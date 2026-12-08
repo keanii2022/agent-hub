@@ -86,6 +86,10 @@ Set these when starting the hub, for example
 | `APPROVAL_DESK_DATABASE` | The path to approval-desk's database. The approval-desk house then shows its real activity instead of the scripted day, and loses its DEMO tag. The hub only reads it. |
 | `HUB_DATABASE_PATH` | Where the hub keeps its own record. Defaults to `data/hub.sqlite`, which git ignores. |
 
+## Hook up a Claude session
+
+`claude mcp add agent-hub -- npm run --silent --prefix /path/to/agent-hub mcp`
+
 ## Tests and the safety check
 
 ```
