@@ -219,8 +219,8 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** steps 19 and 20.
   - **Out of scope:** clicking anything (step 22); build-board's files and its look.
 
-- [ ] **Step 22: The desk in the widget**
-  - **Status:** current
+- [x] **Step 22: The desk in the widget**
+  - **Status:** done
   - **Goal:** Click the paperwork or the computer and the desk opens inside the widget: everything waiting, urgent first, demo marked DEMO. Approve and Reject work there, and Reject asks for a note. A decision goes through the same decision code as the web desk, by a one-shot command.
   - **Done when:** step 12's rule tests also pass against the command; approving in the widget sends the house back to work within one refresh; reject without a note is refused; a decision that cannot be written is not sent.
   - **Scope:** `widget/`, `scripts/hub/` (the decide command), tests.
@@ -236,7 +236,7 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Out of scope:** schedules; anything that lets an agent decide.
 
 - [ ] **Step 24: The run button**
-  - **Status:** not-started
+  - **Status:** current
   - **Goal:** A house's entry in the list can name one way to wake its agent: the project's own command, or "open a Claude session in that folder with this prompt". Its house gets a run button in the widget. One press, one run. The button shows when the agent last ran and does nothing while a run is still going. The hub only starts the project's own door; it never changes the project.
   - **Done when:** tests show one press starts one run and a second press during a run starts none; a house with no way to wake it has no button; a test proves no path starts a run without the owner's press; the whole loop works with an invented stand-in agent that reports through step 23.
   - **Scope:** `config/houses.ts`, `widget/`, `scripts/hub/` (the run command), tests.
@@ -352,3 +352,5 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 21: the floating look.** A small grass island with a soil lip and faint shadow, bottom-right, 24px in, about 410px wide at 2x. Picked by Claude, kept by the owner after seeing the preview.
 - **Step 21: idle bob and refresh.** 4px over 6 seconds (off when reduce motion is on); refreshes every 5 seconds; a failed catch-up counts as no news.
 - **Step 23: MCP tool names.** village_houses, waiting_for_owner, report. A report can never use needs_human or close a request that waits for the owner.
+- **Step 22: the widget desk.** Opens over the island at the same size; results to read have no button (mark as seen stays on the web desk); heading trimmed to "Your desk".
+
