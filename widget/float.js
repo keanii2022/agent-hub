@@ -1,0 +1,125 @@
+// The floating village: the plaza on a small island of ground, with nothing
+// around it, so it floats on the desktop wallpaper. The Übersicht widget that
+// `npm run widget:install` writes loads this file as it is (plain JavaScript)
+// and hands it the widget package from dist/widget plus each command result.
+// The plaza frame is put together the way the plaza screen does it.
+
+export const FLOAT_PIXEL_SCALE = 2;
+const LOOK_ID = "agent-hub-float-look";
+const WAITING_LABEL = "The village, waiting for its first news.";
+
+const LOOK = `
+.agent-hub-float {
+  display: inline-block;
+  filter: drop-shadow(0 16px 12px rgba(0, 0, 0, 0.28));
+  animation: agent-hub-bob 6s ease-in-out infinite;
+}
+@keyframes agent-hub-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-hub-float { animation: none; }
+}
+.agent-hub-island {
+  padding: 14px 14px 28px;
+  border-radius: 26px 26px 34px 34px;
+  /* Grass round the plaza, then a lip of soil underneath: the island's underside. */
+  background: linear-gradient(to bottom, #3e5a36, #2f4a2c calc(100% - 26px), #6a4b33 calc(100% - 24px), #4a3324 calc(100% - 10px), #33231a);
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 9px, #000 calc(100% - 9px), transparent),
+    linear-gradient(to bottom, transparent, #000 9px, #000 calc(100% - 9px), transparent);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent, #000 9px, #000 calc(100% - 9px), transparent),
+    linear-gradient(to bottom, transparent, #000 9px, #000 calc(100% - 9px), transparent);
+  mask-composite: intersect;
+}
+.agent-hub-island canvas {
+  display: block;
+  border-radius: 6px;
+}
+`;
+
+function looksLikeVillageState(body) {
+  return typeof body === "object" && body !== null && typeof body.asOf === "string" && Array.isArray(body.projects);
+}
+
+/**
+ * What one command result means for the village. Before the first run there is
+ * no output yet ("loading"); a failed run or anything that isn't the village's
+ * JSON is "unreachable", which every house shows as "no news".
+ */
+export function newsFromCommand({ output, error }) {
+  if (error) return "unreachable";
+  if (output === undefined || output === null || output.trim() === "") return "loading";
+  try {
+    const body = JSON.parse(output);
+    return looksLikeVillageState(body) ? body : "unreachable";
+  } catch {
+    return "unreachable";
+  }
+}
+
+function addLookOnce(page) {
+  if (page.getElementById(LOOK_ID)) return;
+  const look = page.createElement("style");
+  look.id = LOOK_ID;
+  look.textContent = LOOK;
+  page.head.append(look);
+}
+
+function startIsland(host, village) {
+  const page = host.ownerDocument;
+  addLookOnce(page);
+  const float = page.createElement("div");
+  float.className = "agent-hub-float";
+  const island = page.createElement("div");
+  island.className = "agent-hub-island";
+  const canvas = page.createElement("canvas");
+  canvas.setAttribute("role", "img");
+  island.append(canvas);
+  float.append(island);
+  host.replaceChildren(float);
+
+  const shown = { host, canvas, island, news: "loading", screen: null };
+  let delivery = null;
+  shown.screen = village.engine.startScreen(canvas, {
+    pixelScale: FLOAT_PIXEL_SCALE,
+    draw: (surface, timeMs) => {
+      delivery = village.delivery.deliveryFollowing(
+        delivery ?? village.delivery.deliveryStartingAt(timeMs),
+        timeMs,
+        shown.news,
+      );
+      const scene = village.delivery.deliverySceneOf(delivery);
+      village.houses.drawVillage(
+        surface,
+        village.plaza.plazaStateAt(timeMs, { computerHasFocus: false, ownerIsBeingTapped: scene.ownerIsBeingTapped }),
+        village.houses.villageHouses,
+        village.villageState.statusOfVillage(shown.news, (project) => village.delivery.agentsAwayFrom(delivery, project)),
+        [...village.delivery.deliveryDrawables(scene), village.clipboardOnTheDesk],
+      );
+      village.delivery.drawDeliveryAir(surface, scene);
+    },
+  });
+  return shown;
+}
+
+let shown = null;
+
+/**
+ * Shows the latest command result. The first call builds the island in `host`
+ * and starts its clock; later calls only swap the news, so the animation never
+ * restarts. A new host (the widget was drawn again from scratch) gets a new island.
+ */
+export function showFloatingVillage(host, village, commandResult) {
+  if (shown === null || shown.host !== host || !host.contains(shown.canvas)) {
+    shown?.screen.stop();
+    shown = startIsland(host, village);
+  }
+  const news = newsFromCommand(commandResult);
+  shown.news = news;
+  shown.canvas.setAttribute("aria-label", village.villageState.describeVillageNews(news) || WAITING_LABEL);
+  shown.island.dataset.news = typeof news === "string" ? news : "fresh";
+}
