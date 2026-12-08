@@ -235,8 +235,8 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** step 19.
   - **Out of scope:** schedules; anything that lets an agent decide.
 
-- [ ] **Step 24: The run button**
-  - **Status:** current
+- [x] **Step 24: The run button**
+  - **Status:** done
   - **Goal:** A house's entry in the list can name one way to wake its agent: the project's own command, or "open a Claude session in that folder with this prompt". Its house gets a run button in the widget. One press, one run. The button shows when the agent last ran and does nothing while a run is still going. The hub only starts the project's own door; it never changes the project.
   - **Done when:** tests show one press starts one run and a second press during a run starts none; a house with no way to wake it has no button; a test proves no path starts a run without the owner's press; the whole loop works with an invented stand-in agent that reports through step 23.
   - **Scope:** `config/houses.ts`, `widget/`, `scripts/hub/` (the run command), tests.
@@ -276,7 +276,7 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Out of scope:** new features.
 
 - [ ] **Step 29: Real residents from build-board's crew list**
-  - **Status:** not-started
+  - **Status:** current
   - **Goal:** When one of the owner's crew agents is working in a project, that project's house shows a resident at work, read from build-board's live crew file. The hub only reads the file; build-board does not change.
   - **Done when:** a test with a scripted crew file lights the right house for working, and not for done, failed or stuck; a missing or broken crew file leaves the village as it was; a test proves the hub never writes the crew file; a project with no house is ignored; no real crew data is in any tracked file or screenshot.
   - **Scope:** `lib/feed/translators/`, `config/houses.ts` (the crew file path setting), tests.
@@ -361,4 +361,6 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 21: idle bob and refresh.** 4px over 6 seconds (off when reduce motion is on); refreshes every 5 seconds; a failed catch-up counts as no news.
 - **Step 23: MCP tool names.** village_houses, waiting_for_owner, report. A report can never use needs_human or close a request that waits for the owner.
 - **Step 22: the widget desk.** Opens over the island at the same size; results to read have no button (mark as seen stays on the web desk); heading trimmed to "Your desk".
+- **Step 24: the run button.** "Run" / "Running" under the door with "ran 5 min ago"; the Claude-session kind runs headless (`claude -p`). No real house has a wake yet, so no button shows and nothing can spend API money until the owner adds one.
+
 
