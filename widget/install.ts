@@ -1,4 +1,4 @@
-// Installs the floating village as an Übersicht widget (run by install.mjs,
+// Installs the floating village as an Übersicht widget (run by run-install.mjs,
 // see there). Like the other scripts, it works from the repo's top folder.
 //
 // The widget it writes is small: the drawing code and the island stay in this
