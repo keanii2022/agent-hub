@@ -179,7 +179,7 @@ in through an MCP server and wake up only when the owner presses a button.
 - **Paid AI calls happen only on that button.** Tests never make one.
 - **No server to start.** The widget and the MCP server are small one-shot programs that share the hub's record, the way build-board's two halves share plan files.
 - **The web hub stays.** It is the version a stranger can run from the README. Web and widget draw with the same code.
-- The widget is its own thing. It shares nothing with build-board but the idea.
+- The widget is its own thing. It shares no code with build-board. Since step 29 it reads build-board's live crew file, read only (the owner asked on 2026-12-08).
 
 **Milestones**
 
@@ -274,6 +274,14 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Scope:** `README.md`, `docs/screenshots/`, `scripts/check-public.ts`.
   - **Dependencies:** steps 21 to 24.
   - **Out of scope:** new features.
+
+- [ ] **Step 29: Real residents from build-board's crew list**
+  - **Status:** not-started
+  - **Goal:** When one of the owner's crew agents is working in a project, that project's house shows a resident at work, read from build-board's live crew file. The hub only reads the file; build-board does not change.
+  - **Done when:** a test with a scripted crew file lights the right house for working, and not for done, failed or stuck; a missing or broken crew file leaves the village as it was; a test proves the hub never writes the crew file; a project with no house is ignored; no real crew data is in any tracked file or screenshot.
+  - **Scope:** `lib/feed/translators/`, `config/houses.ts` (the crew file path setting), tests.
+  - **Dependencies:** steps 19 and 24.
+  - **Out of scope:** any change to build-board; showing build-board's progress bars (the clipboard already does that).
 
 ---
 
