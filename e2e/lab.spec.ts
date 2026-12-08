@@ -4,6 +4,9 @@ import { SCREEN_HEIGHT, SCREEN_WIDTH, colourNames, palette } from "../lib/villag
 // Paused at a known moment, the lab always paints the same frame.
 const FIXED_TIME_MS = 4200;
 
+// Tall enough for the picture at 3x, so the browser never squeezes it.
+test.use({ viewport: { width: 1280, height: 900 } });
+
 async function openLab(page: Page, query: string, expectedScale: number): Promise<Locator> {
   await page.goto(`/lab${query}`);
   // The development server adds its own floating badge, which is not part of the page.
@@ -94,7 +97,7 @@ test("the lab shows every palette colour", async ({ page }) => {
 });
 
 test("the lab fits the window with a whole scale when none is asked for", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.setViewportSize({ width: 1280, height: 900 });
   const canvas = await openLab(page, `?time=${FIXED_TIME_MS}`, 3);
   await page.setViewportSize({ width: 900, height: 600 });
   await expect(canvas).toHaveAttribute("data-pixel-scale", "2");

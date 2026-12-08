@@ -1,4 +1,5 @@
 import { TEAM_HOUSE_PROJECT } from "../lib/demo/scripts/team-house";
+import type { ColourName } from "../lib/village/engine/palette";
 import type { HouseEntry } from "../lib/village/houses/list";
 
 export type HouseWake =
@@ -37,7 +38,8 @@ export type WakeableHouseEntry = HouseEntry & { readonly wake?: HouseWake };
 //
 // A crew agent working in a project shows as a resident at work in that
 // project's house, read (never written) from build-board's crew file. Where
-// that file is: CREW_FILE_VARIABLE, at the bottom.
+// that file is: CREW_FILE_VARIABLE, at the bottom. Each crew member lives in
+// a cottage of their own and walks to the house to work: see `crew` below.
 //
 // An empty house is { forSale: true, lot: "..." }. To move a project in,
 // replace that entry with the project's own.
@@ -65,6 +67,30 @@ export const houses: readonly WakeableHouseEntry[] = [
   },
   { forSale: true, lot: "left of the lower street" },
   { forSale: true, lot: "right of the lower street" },
+];
+
+export type CrewEntry = {
+  /** The name build-board's crew file uses, which is also the resident's name in the house. */
+  readonly name: string;
+  /** The name on the cottage's sign. Small capitals; 8 letters at most fit. */
+  readonly sign: string;
+  /** The cottage's door, and the stripe and bulb on its owner's head, so the crew can be told apart. */
+  readonly colour: ColourName;
+};
+
+// The crew, one cottage each, in a row along the bottom of the plaza: the
+// first five left of the middle path, the rest right of it. Ten fit.
+export const crew: readonly CrewEntry[] = [
+  { name: "hexx", sign: "Hexx", colour: "sunset" },
+  { name: "carmina", sign: "C", colour: "pink" },
+  { name: "mello", sign: "Mello", colour: "teal" },
+  { name: "jig", sign: "Jig", colour: "lime" },
+  { name: "maya", sign: "Maya", colour: "violet" },
+  { name: "sora", sign: "Sora", colour: "cyan" },
+  { name: "mars", sign: "Mars", colour: "ember" },
+  { name: "neo", sign: "Neo", colour: "grass" },
+  { name: "big-bro", sign: "Big Bro", colour: "peach" },
+  { name: "benjamin", sign: "Benjamin", colour: "lamp" },
 ];
 
 // build-board's live crew file. Without the setting, the hub looks for it in

@@ -9,6 +9,7 @@ import {
   type ColourName,
   type Surface,
 } from "../engine";
+import { crewDrawables } from "../crew/walks";
 import type { PlacedHouse } from "../houses/place";
 import type { Drawable } from "../plaza/draw";
 import { desk, type Point } from "../plaza/layout";
@@ -192,6 +193,7 @@ export function deliveryDrawables(scene: DeliveryScene): Drawable[] {
     ]),
     // Same foot as the desk, and later in the list: it stands on the table.
     { footY: desk.footY, draw: (surface: Surface) => drawStack(surface, scene.stack) },
+    ...crewDrawables(scene.crewAtHome, scene.crewOut),
   ];
 }
 

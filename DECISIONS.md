@@ -412,3 +412,19 @@ Template:
 - The browser test "a new line in the record shows on the next refresh" runs the installed widget's real command, so it now covers the one-process refresh.
 **Left for later:**
 - Pausing the animation when nothing in the village moves waits until step 30 lands. The frame loop and the "is anything moving" state live in `lib/village/`, which step 30 is changing.
+
+## Step 30: Crew homes and the walk to work (2026-12-08)
+
+**Built:** Each of the ten crew members has a small cottage with a name board on its roof, in a row along a new crew lane at the bottom of the plaza. When the crew list says one is working in a project with a house, they leave their cottage and walk the paths to that house's door and go in; when the job ends they walk home and their cottage lamps come back on. A stuck one walks out and waits on the street beside the house. A job in a project with no house leaves them home. The crew list is `crew` in `config/houses.ts`; the walking lives in `lib/village/crew/` and is stepped with the rest of the handover, so the web plaza and the widget both show it without a change to the widget.
+**Decided:**
+- The plaza grew from 216 to 272 rows, at the bottom, so nothing above moved. The two corner oaks moved down with the bottom edge. The top is sky, so the row went along the bottom edge rather than the back.
+- Walking reuses the manager's paths (`lib/village/routes`): the new lane and the walk down to it are two paths in the layout, and the route finder picks them up. Crew walk at the manager's pace.
+- Bodies are the agents' own robot, with the stripe and the antenna bulb in each crew member's colour; the cottage door wears the same colour. A stuck one has the worn-out eyes.
+- A crew member is known by name: any resident whose name is on the crew list is that crew member.
+- On the page's first news, everyone is already where the hub says: nobody walks from the cottages just because the page opened.
+- While a crew member is on the way, or waiting outside, they count as away from the house, so the house inside shows their station empty until they arrive.
+- The plaza's own letters are too wide for a name over a cottage, so the boards use small capitals, three pixels wide.
+- On a 1080p screen the web plaza now fits at 3x instead of 4x, because it is taller. The scale tests use a taller window.
+**Left for later:**
+- A crew house with no other news goes dark after five minutes (H9), which empties it, so a long crew job in a project whose only lines are crew lines sends the crew member home early. It doesn't happen in the scripted houses, which always have news.
+- Two crew members stuck at the same house stand on the same spot.

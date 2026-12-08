@@ -303,6 +303,7 @@ describe("depth", () => {
         plazaLayout.trees.length +
         plazaLayout.plants.length +
         plazaLayout.lampPosts.length +
+        plazaLayout.cottages.length +
         plazaLayout.clutter.filter((piece) => !liesFlat(piece.kind)).length,
     );
   });

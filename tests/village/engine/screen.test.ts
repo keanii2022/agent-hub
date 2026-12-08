@@ -3,18 +3,18 @@ import { SCREEN_HEIGHT, SCREEN_WIDTH, wholeScaleThatFits } from "../../../lib/vi
 
 describe("screen scaling", () => {
   it("has a fixed size", () => {
-    expect([SCREEN_WIDTH, SCREEN_HEIGHT]).toEqual([384, 216]);
+    expect([SCREEN_WIDTH, SCREEN_HEIGHT]).toEqual([384, 272]);
   });
 
-  it("fills common wide screens exactly", () => {
-    expect(wholeScaleThatFits(1920, 1080)).toBe(5);
-    expect(wholeScaleThatFits(3840, 2160)).toBe(10);
+  it("fits common wide screens, held back by their height", () => {
+    expect(wholeScaleThatFits(1920, 1080)).toBe(3);
+    expect(wholeScaleThatFits(3840, 2160)).toBe(7);
   });
 
   it("picks the largest whole scale that fits", () => {
     expect(wholeScaleThatFits(SCREEN_WIDTH * 2, SCREEN_HEIGHT * 2)).toBe(2);
     expect(wholeScaleThatFits(SCREEN_WIDTH * 3, SCREEN_HEIGHT * 3)).toBe(3);
-    expect(wholeScaleThatFits(1280, 672)).toBe(3);
+    expect(wholeScaleThatFits(1280, 816)).toBe(3);
   });
 
   it("never picks a part scale: one pixel short drops to the scale below", () => {
