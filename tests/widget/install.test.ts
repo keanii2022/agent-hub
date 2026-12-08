@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { REFRESH_EVERY_MS, WIDGET_FOLDER_NAME, installWidget, widgetCommand } from "../../widget/install";
+import { decideCommandFor } from "../../widget/desk.js";
+import { REFRESH_EVERY_MS, WIDGET_FOLDER_NAME, installWidget, widgetCommand, widgetDecideCommand } from "../../widget/install";
 
 // Inside the repo's git-ignored test output, so a test run writes nothing anywhere else.
 const SCRATCH = join(import.meta.dirname, "..", "..", "test-results");
@@ -39,14 +40,30 @@ describe("the widget install command", () => {
     expect(widgetFolder).toBe(join(widgetsFolder, WIDGET_FOLDER_NAME));
     expect(readdirSync(widgetsFolder)).toEqual([WIDGET_FOLDER_NAME]);
     expect(readdirSync(widgetFolder).sort()).toEqual(["index.jsx", "lib"]);
-    expect(readdirSync(join(widgetFolder, "lib")).sort()).toEqual(["float.js", "village"]);
+    expect(readdirSync(join(widgetFolder, "lib")).sort()).toEqual(["desk.js", "float.js", "village"]);
     expect(readlinkSync(join(widgetFolder, "lib", "float.js"))).toBe(join(repo, "widget", "float.js"));
+    expect(readlinkSync(join(widgetFolder, "lib", "desk.js"))).toBe(join(repo, "widget", "desk.js"));
     expect(readlinkSync(join(widgetFolder, "lib", "village"))).toBe(join(repo, "dist", "widget"));
 
     const widget = readFileSync(join(widgetFolder, "index.jsx"), "utf8");
     expect(widget).toContain(`export const command = ${JSON.stringify(widgetCommand(repo, "/opt/node/bin"))};`);
     expect(widget).toContain(`export const refreshFrequency = ${REFRESH_EVERY_MS};`);
     expect(widget).toContain(`"/${WIDGET_FOLDER_NAME}/lib"`);
+    expect(widget).toContain(`const DECIDE_COMMAND = ${JSON.stringify(widgetDecideCommand(repo, "/opt/node/bin"))};`);
+    expect(widget).toContain(`import { React, run } from "uebersicht";`);
+  });
+
+  it("hands a decision to npm run hub:decide exactly as the button sent it, whatever the note says", () => {
+    const { repo } = setUp();
+    const request = { project: "approval-desk", lineId: "7", choice: "reject", note: `it's "$(rm -rf ~)" \`no\` €; done\nnext` };
+    const command = decideCommandFor(widgetDecideCommand(repo, "/opt/node/bin"), request);
+
+    expect(command).toContain("npm run --silent hub:decide -- '");
+    // The shell hands the one argument over untouched: nothing in the note runs.
+    const seen = execFileSync("/bin/sh", ["-c", command.replace(/ && npm run --silent hub:decide --/, ' && printf "%s" ')], {
+      encoding: "utf8",
+    });
+    expect(JSON.parse(seen)).toEqual(request);
   });
 
   it("runs step 19's two commands from the repo, even with a quote in its path", () => {

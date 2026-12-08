@@ -13,3 +13,7 @@ export * as delivery from "../../lib/village/delivery";
 export * as villageState from "../../lib/village/state/house-status";
 export { askForVillageState, watchVillageState } from "../../lib/village/state/watch";
 export { clipboardBounds, clipboardOnTheDesk, drawClipboard } from "../../lib/village/clipboard";
+// The desk inside the widget (step 22) reads the web desk's own order and words.
+export * as desk from "../../lib/desk/waiting";
+export * as decisions from "../../lib/decisions/words";
+export { REJECT_CHOICE_ID } from "../../lib/feed/format";

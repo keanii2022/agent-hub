@@ -2,7 +2,7 @@
 // see there). Like the other scripts, it works from the repo's top folder.
 //
 // The widget it writes is small: the drawing code and the island stay in this
-// repo, and the widget reaches them through two links in its lib/ folder
+// repo, and the widget reaches them through links in its lib/ folder
 // (Übersicht never treats files under lib/ as widgets of their own).
 
 import { existsSync, lstatSync, mkdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
@@ -34,14 +34,23 @@ export function widgetCommand(repo: string, nodeFolder: string): string {
   ].join("; ");
 }
 
+/**
+ * The start of the shell command a decision runs: float.js adds what the
+ * button sent, quoted, as the one argument of `npm run hub:decide`.
+ */
+export function widgetDecideCommand(repo: string, nodeFolder: string): string {
+  return [`export PATH=${shellQuoted(nodeFolder)}:"$PATH"`, `cd ${shellQuoted(repo)} && npm run --silent hub:decide --`].join("; ");
+}
+
 function widgetSource(repo: string, nodeFolder: string): string {
   return `// Agent Hub's floating village. Written by \`npm run widget:install\` in
 // ${repo}
 // Run that again to update it; the drawing code lives in the repo.
 
-import { React } from "uebersicht";
+import { React, run } from "uebersicht";
 
 export const command = ${JSON.stringify(widgetCommand(repo, nodeFolder))};
+const DECIDE_COMMAND = ${JSON.stringify(widgetDecideCommand(repo, nodeFolder))};
 export const refreshFrequency = ${REFRESH_EVERY_MS};
 export const className = "right: 24px; bottom: 24px;";
 
@@ -62,7 +71,7 @@ class Village extends React.Component {
   show() {
     const { output, error } = this.props;
     floatingVillage()
-      .then(([float, village]) => float.showFloatingVillage(this.host, village, { output, error }))
+      .then(([float, village]) => float.showFloatingVillage(this.host, village, { output, error }, { run, decideCommand: DECIDE_COMMAND }))
       .catch(() => {
         loading = null;
         this.host.textContent = "The village couldn't load. Run npm run widget:install in agent-hub again.";
@@ -91,6 +100,7 @@ export function installWidget({ widgetsFolder, repo = REPO, nodeFolder = dirname
   mkdirSync(lib, { recursive: true });
   writeFileSync(join(widgetFolder, "index.jsx"), widgetSource(repo, nodeFolder));
   linkFresh(join(lib, "float.js"), join(repo, "widget", "float.js"));
+  linkFresh(join(lib, "desk.js"), join(repo, "widget", "desk.js"));
   linkFresh(join(lib, "village"), drawingCode);
   return widgetFolder;
 }

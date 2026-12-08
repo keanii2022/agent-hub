@@ -3,6 +3,9 @@
 // `npm run widget:install` writes loads this file as it is (plain JavaScript)
 // and hands it the widget package from dist/widget plus each command result.
 // The plaza frame is put together the way the plaza screen does it.
+// Clicking the computer or the paperwork opens the desk over the island (desk.js).
+
+import { startDesk } from "./desk.js";
 
 export const FLOAT_PIXEL_SCALE = 2;
 const LOOK_ID = "agent-hub-float-look";
@@ -35,6 +38,7 @@ const LOOK = `
     linear-gradient(to bottom, transparent, #000 9px, #000 calc(100% - 9px), transparent);
   mask-composite: intersect;
 }
+.agent-hub-stage { position: relative; }
 .agent-hub-island canvas {
   display: block;
   border-radius: 6px;
@@ -69,6 +73,22 @@ function addLookOnce(page) {
   page.head.append(look);
 }
 
+function placeSpot(spot, area, village) {
+  const { SCREEN_WIDTH, SCREEN_HEIGHT } = village.engine;
+  spot.className = "agent-hub-spot";
+  spot.type = "button";
+  spot.style.left = `${(area.x / SCREEN_WIDTH) * 100}%`;
+  spot.style.top = `${(area.y / SCREEN_HEIGHT) * 100}%`;
+  spot.style.width = `${(area.width / SCREEN_WIDTH) * 100}%`;
+  spot.style.height = `${(area.height / SCREEN_HEIGHT) * 100}%`;
+}
+
+/** Where a click reaches the paperwork: the tallest stack, and the sheets that fall by the desk when it overflows. */
+function paperworkArea(desk) {
+  const top = desk.stackSpot.y - 14;
+  return { x: desk.stackSpot.x - 6, y: top, width: 28, height: desk.footY + 3 - top };
+}
+
 function startIsland(host, village) {
   const page = host.ownerDocument;
   addLookOnce(page);
@@ -78,12 +98,30 @@ function startIsland(host, village) {
   island.className = "agent-hub-island";
   const canvas = page.createElement("canvas");
   canvas.setAttribute("role", "img");
-  island.append(canvas);
+  const stage = page.createElement("div");
+  stage.className = "agent-hub-stage";
+  const computerSpot = page.createElement("button");
+  placeSpot(computerSpot, village.plaza.plazaLayout.desk.computerBounds, village);
+  computerSpot.setAttribute("aria-label", "The computer on the desk");
+  const paperworkSpot = page.createElement("button");
+  placeSpot(paperworkSpot, paperworkArea(village.plaza.plazaLayout.desk), village);
+  paperworkSpot.setAttribute("aria-label", "The paperwork on the desk");
+  paperworkSpot.hidden = true;
+  stage.append(canvas, computerSpot, paperworkSpot);
+  island.append(stage);
   float.append(island);
   host.replaceChildren(float);
 
-  const shown = { host, canvas, island, news: "loading", screen: null };
+  const shown = { host, canvas, island, paperworkSpot, news: "loading", screen: null, desk: null };
   let delivery = null;
+  shown.desk = startDesk(stage, village, {
+    onOpen: () => {
+      // As on the web plaza: opening the desk is news to whoever is on the way to it.
+      if (delivery !== null) delivery = village.delivery.deliveryAfter(delivery, { type: "desk opened", atMs: delivery.atMs });
+    },
+  });
+  computerSpot.addEventListener("click", () => shown.desk.open(computerSpot));
+  paperworkSpot.addEventListener("click", () => shown.desk.open(paperworkSpot));
   shown.screen = village.engine.startScreen(canvas, {
     pixelScale: FLOAT_PIXEL_SCALE,
     draw: (surface, timeMs) => {
@@ -109,11 +147,14 @@ function startIsland(host, village) {
 let shown = null;
 
 /**
- * Shows the latest command result. The first call builds the island in `host`
+ * Shows the latest command result. `deskDoor` is how the desk carries a
+ * decision: `run(command)` runs a shell command and resolves with what it
+ * printed (Übersicht's own `run`), and `decideCommand` is the widget's decide
+ * command from install.ts. The first call builds the island in `host`
  * and starts its clock; later calls only swap the news, so the animation never
  * restarts. A new host (the widget was drawn again from scratch) gets a new island.
  */
-export function showFloatingVillage(host, village, commandResult) {
+export function showFloatingVillage(host, village, commandResult, deskDoor) {
   if (shown === null || shown.host !== host || !host.contains(shown.canvas)) {
     shown?.screen.stop();
     shown = startIsland(host, village);
@@ -122,4 +163,6 @@ export function showFloatingVillage(host, village, commandResult) {
   shown.news = news;
   shown.canvas.setAttribute("aria-label", village.villageState.describeVillageNews(news) || WAITING_LABEL);
   shown.island.dataset.news = typeof news === "string" ? news : "fresh";
+  shown.paperworkSpot.hidden = typeof news === "string" || village.desk.deskItemsFrom(news).length === 0;
+  shown.desk.show(news, deskDoor);
 }
