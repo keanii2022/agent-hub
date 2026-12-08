@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { execFile } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -8,7 +8,10 @@ import { APPROVAL_DESK_DATABASE_VARIABLE, HUB_DATABASE_PATH_VARIABLE, HUB_FROZEN
 import { notRecordedWords } from "../lib/decisions/words";
 import { openHubStore } from "../lib/store";
 import { WIDGET_PACKAGE_FOLDER, buildWidgetPackage } from "../scripts/widget-build/package";
-import { WIDGET_FOLDER_NAME, widgetCommand, widgetDecideCommand } from "../widget/install";
+import { houses, type WakeableHouseEntry } from "../config/houses";
+import { carryingLauncher, runStatus, startRun } from "../scripts/hub/run-house";
+import { runCommandFor } from "../widget/run.js";
+import { WIDGET_FOLDER_NAME, widgetCommand, widgetDecideCommand, widgetRunCommand } from "../widget/install";
 import { FROZEN_HUB_MOMENT, expectTheFrozenVillage } from "./frozen-hub";
 import { RULE_CODE, wordsOnScreen } from "./plain-words";
 
@@ -137,7 +140,7 @@ function harnessPage(wallpaper: boolean): string {
   const [float, village] = await Promise.all([import("${LIB}float.js"), import("${LIB}village/index.js")]);
   const host = document.getElementById("widget");
   // Übersicht's own run(), played by the test: the command goes to a real shell against the test's record.
-  const door = { run: (command) => window.runCommand(command), decideCommand: window.decideCommand };
+  const door = { run: (command) => window.runCommand(command), decideCommand: window.decideCommand, runCommand: window.runButtonCommand };
   window.refresh = (result) => float.showFloatingVillage(host, village, result, door);
   window.refresh({ output: "" });
 </script></body></html>`;
@@ -149,16 +152,26 @@ async function runAgainst(databasePath: string, command: string): Promise<string
   return stdout;
 }
 
-async function openHarness(page: Page, { wallpaper, record }: { wallpaper: boolean; record?: string }): Promise<void> {
+type HarnessOptions = { wallpaper: boolean; record?: string; onRun?: (command: string) => string };
+
+async function openHarness(page: Page, { wallpaper, record, onRun }: HarnessOptions): Promise<void> {
+  const runButtonCommand = widgetRunCommand(REPO, dirname(process.execPath));
   await page.exposeFunction("runCommand", (command: string) => {
     if (record === undefined) throw new Error("This test runs no commands from the widget.");
+    if (command.startsWith(`${runButtonCommand} `)) {
+      if (onRun === undefined) throw new Error("This test presses no run button.");
+      return onRun(command);
+    }
     return runAgainst(record, command);
   });
-  await page.addInitScript((decideCommand) => Object.assign(window, { decideCommand }), widgetDecideCommand(REPO, dirname(process.execPath)));
+  await page.addInitScript(
+    (commands) => Object.assign(window, commands),
+    { decideCommand: widgetDecideCommand(REPO, dirname(process.execPath)), runButtonCommand },
+  );
   await page.route(`${HARNESS}**`, (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/") return route.fulfill({ body: harnessPage(wallpaper), contentType: "text/html" });
-    if (path === `${LIB}float.js` || path === `${LIB}desk.js`) {
+    if (path === `${LIB}float.js` || path === `${LIB}desk.js` || path === `${LIB}run.js`) {
       return route.fulfill({ path: join(REPO, "widget", path.slice(LIB.length)), contentType: "text/javascript" });
     }
     if (path.startsWith(`${LIB}village/`)) {
@@ -456,5 +469,76 @@ test.describe("the desk in the widget", () => {
     await showRefresh(page, await widgetRefresh(record));
     await expect(card(page, TOBIAS).getByRole("button", { name: "Approve", exact: true })).toBeVisible();
     await expect(desk(page).getByRole("heading", { name: /Waiting for you \(8\)/ })).toBeVisible();
+  });
+});
+
+// Step 24. No real house can be woken yet, so the test gives approval-desk a
+// way to wake an invented stand-in agent (tests/hub/stand-in-agent.mjs) that
+// reports through the hub's MCP server. It plays the run command's part with
+// that list, the way the other tests play Übersicht's run().
+test.describe("the run button in the widget", () => {
+  test.use({ deviceScaleFactor: 2, reducedMotion: "reduce", viewport: { width: 760, height: 470 } });
+  test.setTimeout(60_000);
+
+  const HOUSE = "approval-desk";
+  const STAND_IN = join(REPO, "tests", "hub", "stand-in-agent.mjs");
+
+  test("one press wakes the stand-in once, a press during the run does nothing, and the village shows its report", async ({ page }, testInfo) => {
+    const record = recordIn(testInfo.outputPath("record"));
+    const runsFolder = testInfo.outputPath("runs");
+    const projectFolder = testInfo.outputPath("stand-in-project");
+    mkdirSync(projectFolder, { recursive: true });
+    const holdUntil = testInfo.outputPath("let-it-report");
+    const standInHouses: WakeableHouseEntry[] = houses.map((entry) =>
+      "project" in entry && entry.project === HOUSE
+        ? { ...entry, wake: { kind: "project command", folder: projectFolder, command: [process.execPath, STAND_IN, HOUSE, holdUntil] } }
+        : entry,
+    );
+    const presses: string[] = [];
+    const onRun = (command: string) => {
+      presses.push(command);
+      expect(command).toBe(runCommandFor(widgetRunCommand(REPO, dirname(process.execPath)), HOUSE));
+      const desk = { houses: standInHouses, runsFolder, launch: carryingLauncher(environmentFor(record)), now: new Date() };
+      return JSON.stringify(startRun(desk, [HOUSE]));
+    };
+    const refreshWithRuns = async () => {
+      const village = JSON.parse((await widgetRefresh(record)).output) as object;
+      await showRefresh(page, { output: JSON.stringify({ ...village, runs: runStatus(standInHouses, runsFolder) }) });
+    };
+    const runButton = page.locator(".agent-hub-run");
+
+    await openHarness(page, { wallpaper: true, record, onRun });
+    // The real list: no house can be woken, so there is no button.
+    await showRefresh(page, await widgetRefresh(record));
+    await expect(page.locator(".agent-hub-island")).toHaveAttribute("data-news", "fresh");
+    await expect(runButton).toHaveCount(0);
+
+    // Refreshing, again and again, starts nothing.
+    for (let refresh = 0; refresh < 3; refresh += 1) await refreshWithRuns();
+    await expect(runButton).toHaveCount(1);
+    await expect(page.getByRole("button", { name: `Run ${HOUSE}'s agent (never run).` })).toBeVisible();
+    expect(presses).toHaveLength(0);
+
+    await runButton.click();
+    await expect(runButton).toHaveAttribute("aria-disabled", "true");
+    await expect(runButton).toContainText("Running");
+    await expect.poll(() => presses.length).toBe(1);
+    // Forced: the button says it is disabled, and the press must still do nothing.
+    await runButton.click({ force: true });
+    await refreshWithRuns();
+    await expect(page.getByRole("button", { name: `${HOUSE}'s agent is running (ran just now).` })).toBeVisible();
+    await runButton.click({ force: true });
+    expect(presses).toHaveLength(1);
+
+    writeFileSync(holdUntil, "");
+    await expect.poll(() => runStatus(standInHouses, runsFolder)[0].running, { timeout: 15_000 }).toBe(false);
+    await refreshWithRuns();
+    await expect(page.getByRole("button", { name: `Run ${HOUSE}'s agent (ran just now).` })).toBeVisible();
+    await expect(runButton).toHaveAttribute("aria-disabled", "false");
+
+    const village = JSON.parse((await widgetRefresh(record)).output) as { projects: { project: string; agents: { name: string; latest: { what: string } }[] }[] };
+    const standIn = village.projects.find((house) => house.project === HOUSE)?.agents.find((agent) => agent.name === "stand-in");
+    expect(standIn?.latest.what).toMatch(/The stand-in woke up in .* and reported in\./);
+    expect(presses).toHaveLength(1);
   });
 });

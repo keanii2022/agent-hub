@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlink
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { decideCommandFor } from "../../widget/desk.js";
-import { REFRESH_EVERY_MS, WIDGET_FOLDER_NAME, installWidget, widgetCommand, widgetDecideCommand } from "../../widget/install";
+import { REFRESH_EVERY_MS, WIDGET_FOLDER_NAME, installWidget, widgetCommand, widgetDecideCommand, widgetRunCommand } from "../../widget/install";
 
 // Inside the repo's git-ignored test output, so a test run writes nothing anywhere else.
 const SCRATCH = join(import.meta.dirname, "..", "..", "test-results");
@@ -40,9 +40,10 @@ describe("the widget install command", () => {
     expect(widgetFolder).toBe(join(widgetsFolder, WIDGET_FOLDER_NAME));
     expect(readdirSync(widgetsFolder)).toEqual([WIDGET_FOLDER_NAME]);
     expect(readdirSync(widgetFolder).sort()).toEqual(["index.jsx", "lib"]);
-    expect(readdirSync(join(widgetFolder, "lib")).sort()).toEqual(["desk.js", "float.js", "village"]);
+    expect(readdirSync(join(widgetFolder, "lib")).sort()).toEqual(["desk.js", "float.js", "run.js", "village"]);
     expect(readlinkSync(join(widgetFolder, "lib", "float.js"))).toBe(join(repo, "widget", "float.js"));
     expect(readlinkSync(join(widgetFolder, "lib", "desk.js"))).toBe(join(repo, "widget", "desk.js"));
+    expect(readlinkSync(join(widgetFolder, "lib", "run.js"))).toBe(join(repo, "widget", "run.js"));
     expect(readlinkSync(join(widgetFolder, "lib", "village"))).toBe(join(repo, "dist", "widget"));
 
     const widget = readFileSync(join(widgetFolder, "index.jsx"), "utf8");
@@ -50,6 +51,7 @@ describe("the widget install command", () => {
     expect(widget).toContain(`export const refreshFrequency = ${REFRESH_EVERY_MS};`);
     expect(widget).toContain(`"/${WIDGET_FOLDER_NAME}/lib"`);
     expect(widget).toContain(`const DECIDE_COMMAND = ${JSON.stringify(widgetDecideCommand(repo, "/opt/node/bin"))};`);
+    expect(widget).toContain(`const RUN_COMMAND = ${JSON.stringify(widgetRunCommand(repo, "/opt/node/bin"))};`);
     expect(widget).toContain(`import { React, run } from "uebersicht";`);
   });
 
