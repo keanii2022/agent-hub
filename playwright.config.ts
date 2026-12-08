@@ -9,6 +9,7 @@ import {
   decisionsHubRecordFolder,
   decisionsHubUrl,
 } from "./e2e/decisions-hub";
+import { CREW_FILE_VARIABLE } from "./config/houses";
 import { FROZEN_HUB_MOMENT } from "./e2e/frozen-hub";
 import { HUB_DATABASE_PATH_VARIABLE, HUB_FROZEN_AT_VARIABLE } from "./lib/demo/hub";
 import { IN_MEMORY_DATABASE } from "./lib/store/database";
@@ -46,6 +47,8 @@ export default defineConfig({
         [HUB_DATABASE_PATH_VARIABLE]: IN_MEMORY_DATABASE,
         // The clipboard reads invented plans kept in this repo, never the owner's own projects.
         [HUB_PLANS_FOLDER_VARIABLE]: SCRIPTED_PLANS_FOLDER,
+        // Nor the owner's own crew file: no real crew run ever lands in a screenshot.
+        [CREW_FILE_VARIABLE]: "",
       },
     },
     {
@@ -57,6 +60,7 @@ export default defineConfig({
         [HUB_FROZEN_AT_VARIABLE]: DECISIONS_HUB_MOMENT,
         [HUB_DATABASE_PATH_VARIABLE]: decisionsHubRecord(),
         HUB_BUILD_FOLDER: DECISIONS_HUB_BUILD_FOLDER,
+        [CREW_FILE_VARIABLE]: "",
       },
     },
   ],

@@ -384,3 +384,18 @@ Template:
 - Giving a real house its wake entry is the owner's call, one house at a time.
 - A Claude session started this way runs headless with Claude's default permissions; whether it should get more (or open a visible window instead) is for the owner to settle before any house uses it.
 - Not yet tried inside Übersicht itself.
+
+## Step 29: Real residents from build-board's crew list (2026-12-08)
+
+**Built:** When one of the owner's crew agents is working in a project that has a house, that house shows the crew member as a resident at work. The hub reads build-board's live crew file (written by its crew hook) through a new translator, `lib/feed/translators/build-board-crew.ts`, and the lines go the normal way: the feed checker, the hub's record, the village state, so the web hub, the widget and the MCP server all see the same residents. build-board is not changed.
+**Decided:**
+- Where the file is is a setting, `HUB_CREW_FILE` (`config/houses.ts`). Unset, the hub looks in build-board's usual place under the home folder, so a clone without build-board just finds no file and shows no crew. Set empty, the crew feed is off. The default is built from the home folder, so no user name is written in the repo. The tests and the browser tests' hubs set it empty, so the owner's own crew file never reaches a test or a screenshot.
+- A run maps to the house whose project name matches its `project`. A run in a project without a house is left out, not refused.
+- Each run becomes a "working" line at its start. A done or failed run adds a closing line that sends the resident home; a stuck run adds a "seems stuck" line, so the resident stays but isn't at work. While another copy of the same crew member still works in the same house, the others ending doesn't send the resident away.
+- The run's task text is never copied into the hub's lines: it can say anything, and the hub's answers end up on screens. The line says only "Hexx is at work here" and the like.
+- The crew feed sits with the real feeds but under a name no house has, so it never turns a house real, never stops a scripted day, and a missing or broken crew file darkens nothing (H9).
+- A crew resident is real but may live in a scripted house. The scripted house still reads only its scripted lines plus crew lines, and it still says DEMO (H10).
+- H3: the file is only ever read with one plain file read; a test checks that it and its folder are byte for byte the same after the hub reads it again and again.
+**Left for later:**
+- A stuck run takes the time of the crew file's last write, since build-board doesn't write when it became stuck. build-board works stuck out itself and doesn't write it today, so this only matters if it starts to.
+- Not yet tried against the owner's live crew file inside the widget.
