@@ -1,13 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 import { execFile } from "node:child_process";
 import { mkdirSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { APPROVAL_DESK_DATABASE_VARIABLE, HUB_DATABASE_PATH_VARIABLE, HUB_FROZEN_AT_VARIABLE } from "../lib/demo";
+import { notRecordedWords } from "../lib/decisions/words";
 import { openHubStore } from "../lib/store";
 import { WIDGET_PACKAGE_FOLDER, buildWidgetPackage } from "../scripts/widget-build/package";
-import { WIDGET_FOLDER_NAME, widgetCommand } from "../widget/install";
+import { WIDGET_FOLDER_NAME, widgetCommand, widgetDecideCommand } from "../widget/install";
 import { FROZEN_HUB_MOMENT, expectTheFrozenVillage } from "./frozen-hub";
+import { RULE_CODE, wordsOnScreen } from "./plain-words";
 
 // The same paused moment as the plaza's own screenshot test.
 const FIXED_TIME_MS = 4200;
@@ -99,16 +102,22 @@ const NO_NEWS_LABEL = "There is no news from any house.";
 
 type CommandResult = { output: string; error?: string };
 
-/** Runs the installed widget's exact command against a record of the test's own. */
-async function widgetRefresh(databasePath: string): Promise<CommandResult> {
+function environmentFor(databasePath: string): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
     [HUB_DATABASE_PATH_VARIABLE]: databasePath,
     [HUB_FROZEN_AT_VARIABLE]: FROZEN_HUB_MOMENT,
   };
   delete environment[APPROVAL_DESK_DATABASE_VARIABLE];
+  return environment;
+}
+
+/** Runs the installed widget's exact command against a record of the test's own. */
+async function widgetRefresh(databasePath: string): Promise<CommandResult> {
   try {
-    const { stdout } = await run("/bin/sh", ["-c", widgetCommand(REPO, dirname(process.execPath))], { env: environment });
+    const { stdout } = await run("/bin/sh", ["-c", widgetCommand(REPO, dirname(process.execPath))], {
+      env: environmentFor(databasePath),
+    });
     return { output: stdout };
   } catch (failure) {
     const { stdout = "", stderr = "" } = failure as { stdout?: string; stderr?: string };
@@ -127,16 +136,31 @@ function harnessPage(wallpaper: boolean): string {
 <script type="module">
   const [float, village] = await Promise.all([import("${LIB}float.js"), import("${LIB}village/index.js")]);
   const host = document.getElementById("widget");
-  window.refresh = (result) => float.showFloatingVillage(host, village, result);
+  // Übersicht's own run(), played by the test: the command goes to a real shell against the test's record.
+  const door = { run: (command) => window.runCommand(command), decideCommand: window.decideCommand };
+  window.refresh = (result) => float.showFloatingVillage(host, village, result, door);
   window.refresh({ output: "" });
 </script></body></html>`;
 }
 
-async function openHarness(page: Page, { wallpaper }: { wallpaper: boolean }): Promise<void> {
+/** Like Übersicht's run(): resolves with what the command printed, and fails when it fails. */
+async function runAgainst(databasePath: string, command: string): Promise<string> {
+  const { stdout } = await run("/bin/sh", ["-c", command], { env: environmentFor(databasePath) });
+  return stdout;
+}
+
+async function openHarness(page: Page, { wallpaper, record }: { wallpaper: boolean; record?: string }): Promise<void> {
+  await page.exposeFunction("runCommand", (command: string) => {
+    if (record === undefined) throw new Error("This test runs no commands from the widget.");
+    return runAgainst(record, command);
+  });
+  await page.addInitScript((decideCommand) => Object.assign(window, { decideCommand }), widgetDecideCommand(REPO, dirname(process.execPath)));
   await page.route(`${HARNESS}**`, (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/") return route.fulfill({ body: harnessPage(wallpaper), contentType: "text/html" });
-    if (path === `${LIB}float.js`) return route.fulfill({ path: join(REPO, "widget", "float.js"), contentType: "text/javascript" });
+    if (path === `${LIB}float.js` || path === `${LIB}desk.js`) {
+      return route.fulfill({ path: join(REPO, "widget", path.slice(LIB.length)), contentType: "text/javascript" });
+    }
     if (path.startsWith(`${LIB}village/`)) {
       return route.fulfill({ path: join(WIDGET_PACKAGE_FOLDER, path.slice(`${LIB}village/`.length)), contentType: "text/javascript" });
     }
@@ -269,5 +293,168 @@ test.describe("the floating widget", () => {
     const look = await canvasLook(page);
     expect(look.middleAlpha).toBe(255);
     expect(look.colours).toBeGreaterThan(20);
+  });
+});
+
+// The desk inside the widget (step 22). Every decision runs the real
+// `npm run hub:decide` in a shell, against the test's own record.
+test.describe("the desk in the widget", () => {
+  test.use({ deviceScaleFactor: 2, reducedMotion: "reduce", viewport: { width: 760, height: 470 } });
+  // A held record makes the hub wait for it before it gives up.
+  test.setTimeout(60_000);
+
+  const TOBIAS = /Tobias's missing standing desk/;
+  const POSTER = /spring market poster/;
+
+  async function openWidgetOn(page: Page, record: string): Promise<void> {
+    await openHarness(page, { wallpaper: true, record });
+    await showRefresh(page, await widgetRefresh(record));
+    await expect(page.locator(".agent-hub-island")).toHaveAttribute("data-news", "fresh");
+  }
+
+  function desk(page: Page) {
+    return page.getByRole("region", { name: "Your desk" });
+  }
+
+  function card(page: Page, what: RegExp) {
+    return desk(page).locator("article", { has: page.getByRole("heading", { name: what }) });
+  }
+
+  function whatTheDeskSaid(page: Page) {
+    return desk(page).locator("[data-desk-said]");
+  }
+
+  function decisionsOnRecord(record: string) {
+    const store = openHubStore(record);
+    try {
+      return store.readDecisions();
+    } finally {
+      store.close();
+    }
+  }
+
+  type AgentNow = { name: string; isWorking: boolean; latest: { request: string; status: string } | null };
+  type VillageJson = {
+    projects: {
+      project: string;
+      agents: AgentNow[];
+      waiting: { line: { id: string; request: string; what: string } }[];
+      ready: { line: { id: string } }[];
+    }[];
+  };
+
+  async function villageJson(record: string): Promise<VillageJson> {
+    return JSON.parse((await widgetRefresh(record)).output) as VillageJson;
+  }
+
+  test("the paperwork and the computer both open the desk: everything waiting, urgent first, demo marked", async ({ page }, testInfo) => {
+    const record = recordIn(testInfo.outputPath("record"));
+    await openWidgetOn(page, record);
+    await expect(desk(page)).toBeHidden();
+
+    await page.getByRole("button", { name: "The paperwork on the desk" }).click();
+    await expect(desk(page)).toBeVisible();
+    await expect(desk(page).getByRole("heading", { name: "Your desk", level: 1 })).toBeFocused();
+    await expect(desk(page).getByRole("heading", { name: /Waiting for you \(8\)/ })).toBeVisible();
+    await expect(desk(page)).toContainText("Urgent first. Then what needs your answer, then what is ready to read.");
+    await expect(desk(page)).toContainText("DEMO marks a scripted example. It is not real activity.");
+
+    const cards = desk(page).locator("article");
+    await expect(cards).toHaveCount(8);
+    await expect(cards.first()).toContainText("URGENT");
+    await expect(cards.first()).toContainText("Pilar's €410 flower refund");
+    await expect(cards.nth(1)).not.toContainText("URGENT");
+    for (const each of await cards.all()) await expect(each).toContainText("DEMO");
+    await expect(card(page, TOBIAS).getByRole("button")).toHaveText(["Approve", "Reject"]);
+    await expect(card(page, /welcome letter/).getByRole("button")).toHaveCount(0);
+
+    // H12: plain words only, and no line id standing alone.
+    const lineIds = (await villageJson(record)).projects.flatMap((project) => [...project.waiting, ...project.ready].map((item) => item.line.id));
+    for (const piece of await wordsOnScreen(page)) {
+      expect(piece).not.toMatch(RULE_CODE);
+      for (const id of lineIds) expect(piece).not.toMatch(new RegExp(`(?<![\\w-])${id}(?![\\w-])`));
+    }
+
+    await page.keyboard.press("Escape");
+    await expect(desk(page)).toBeHidden();
+    await expect(page.getByRole("button", { name: "The paperwork on the desk" })).toBeFocused();
+    await page.getByRole("button", { name: "The computer on the desk" }).click();
+    await expect(desk(page)).toBeVisible();
+    await desk(page).getByRole("button", { name: "Back to the village" }).click();
+    await expect(desk(page)).toBeHidden();
+  });
+
+  test("approving in the widget sends the house back to work within one refresh", async ({ page }, testInfo) => {
+    const record = recordIn(testInfo.outputPath("record"));
+    await openWidgetOn(page, record);
+    const before = (await villageJson(record)).projects.find((project) => project.project === "approval-desk");
+    const tobias = before?.waiting.find((item) => TOBIAS.test(item.line.what))?.line;
+    if (tobias === undefined) throw new Error("Tobias's refund isn't waiting");
+    await expect(village(page)).toHaveAttribute("aria-label", /approval-desk: [^.]*, 2 waiting for your answer\./);
+
+    await page.getByRole("button", { name: "The computer on the desk" }).click();
+    await card(page, TOBIAS).getByRole("button", { name: "Approve", exact: true }).click();
+    await expect(whatTheDeskSaid(page)).toHaveText("approval-desk took your answer: Approve.");
+    await expect(card(page, TOBIAS)).toContainText("approval-desk took your answer: Approve.");
+    expect(decisionsOnRecord(record)).toMatchObject([{ project: "approval-desk", choice: "approve", note: null }]);
+
+    await showRefresh(page, await widgetRefresh(record));
+    await expect(card(page, TOBIAS)).toHaveCount(0);
+    await expect(desk(page).getByRole("heading", { name: /Waiting for you \(7\)/ })).toBeVisible();
+    await expect(village(page)).toHaveAttribute("aria-label", /approval-desk: 1 agent home, 1 working, 1 waiting for your answer\./);
+    // The house's agent is back at work on the very request that was answered.
+    const after = (await villageJson(record)).projects.find((project) => project.project === "approval-desk");
+    expect(after?.agents).toMatchObject([{ isWorking: true, latest: { request: tobias.request, status: "working" } }]);
+  });
+
+  test("H7: reject without a note is refused, and the note is carried exactly as written", async ({ page }, testInfo) => {
+    const record = recordIn(testInfo.outputPath("record"));
+    await openWidgetOn(page, record);
+    await page.getByRole("button", { name: "The computer on the desk" }).click();
+
+    await card(page, POSTER).getByRole("button", { name: "Reject", exact: true }).click();
+    const note = card(page, POSTER).getByLabel("Your note saying why (needed)");
+    await expect(note).toBeFocused();
+    await card(page, POSTER).getByRole("button", { name: "Reject with this note" }).click();
+    await expect(card(page, POSTER)).toContainText("Reject needs a note saying why. Nothing was sent.");
+    await expect(note).toHaveAttribute("aria-invalid", "true");
+    await note.fill("   ");
+    await card(page, POSTER).getByRole("button", { name: "Reject with this note" }).click();
+    await expect(card(page, POSTER)).toContainText("Reject needs a note saying why. Nothing was sent.");
+    expect(decisionsOnRecord(record)).toHaveLength(0);
+
+    // A refresh while the note is open never wipes it.
+    await note.fill("Not yet");
+    await showRefresh(page, await widgetRefresh(record));
+    await expect(note).toHaveValue("Not yet");
+
+    const written = `It's "too loud" — $(say no) \`now\`; try again`;
+    await note.fill(written);
+    await card(page, POSTER).getByRole("button", { name: "Reject with this note" }).click();
+    await expect(whatTheDeskSaid(page)).toHaveText("boxcutter took your answer: Reject.");
+    expect(decisionsOnRecord(record)).toMatchObject([{ project: "boxcutter", choice: "reject", note: written }]);
+  });
+
+  test("H5: a decision that can't be written is not sent", async ({ page }, testInfo) => {
+    const record = recordIn(testInfo.outputPath("record"));
+    await openWidgetOn(page, record);
+    await page.getByRole("button", { name: "The computer on the desk" }).click();
+    const approve = card(page, TOBIAS).getByRole("button", { name: "Approve", exact: true });
+
+    // Another writer holds the record, so the command's own write fails after its wait.
+    const otherWriter = new DatabaseSync(record);
+    try {
+      otherWriter.exec("BEGIN IMMEDIATE");
+      await approve.click();
+      await expect(whatTheDeskSaid(page)).toHaveText(notRecordedWords("approval-desk"), { timeout: 30_000 });
+    } finally {
+      if (otherWriter.isTransaction) otherWriter.exec("ROLLBACK");
+      otherWriter.close();
+    }
+
+    expect(decisionsOnRecord(record)).toHaveLength(0);
+    await showRefresh(page, await widgetRefresh(record));
+    await expect(card(page, TOBIAS).getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+    await expect(desk(page).getByRole("heading", { name: /Waiting for you \(8\)/ })).toBeVisible();
   });
 });

@@ -352,3 +352,19 @@ Template:
 - Not yet run inside Übersicht itself: the tests use a harness page. The owner runs the real install.
 - Clicking the village does nothing yet (step 22).
 - If node moves (for example a new version manager), run the install again.
+
+## Step 22: The desk in the widget (2026-12-08)
+
+**Built:** Clicking the computer or the paperwork on the floating island opens the desk over it: everything waiting, urgent first, scripted items marked DEMO, in the web desk's own order and words. Approve and Reject work there; Reject asks for a note first. A decision runs `npm run hub:decide`, a one-shot command that hands what the button sent to the web desk's own decision writer and prints the outcome as JSON. Esc or "Back to the village" closes the desk.
+**Decided:**
+- The command takes one argument: exactly what a web desk button sends, as JSON. It refuses anything else before it is looked at, and everything after that is the same writer the web desk uses, so it refuses whatever the web desk refuses. Every outcome, refusals included, is printed as JSON and the command ends normally; it fails only when the record can't be opened at all.
+- Step 12's rule tests run twice, once against the web desk's writer and once through the command, from the same test code.
+- The widget quotes what the button sent for the shell, so nothing in a note can run. Tested with quotes, `$(...)` and backticks through the real shell and npm.
+- The desk opens over the island, the same size, rather than beside it, so it fits wherever the widget sits.
+- Results ready to read are listed but carry no button in the widget: marking them as seen stays on the web desk.
+- A half-written note, or an answer on its way, is never wiped by the next refresh. A request that already had its answer keeps the hub's words in place of its buttons.
+- The desk's words and order come from the web desk's code, added to the widget package, so the two can't drift apart.
+**Left for later:**
+- Not yet tried inside Übersicht itself; the tests run the real commands from a harness page. Übersicht must let clicks through to widgets.
+- After a refused answer the request stays on the desk; the widget shows the project's reply only until it is reloaded, since the village command doesn't carry decisions.
+- Real projects' doors (step 27).
