@@ -195,16 +195,16 @@ in through an MCP server and wake up only when the owner presses a button.
 
 ---
 
-- [ ] **Step 19: The hub without a server**
-  - **Status:** current
+- [x] **Step 19: The hub without a server**
+  - **Status:** done
   - **Goal:** Two one-shot commands that do what the running hub does. "Catch up" adds anything new to the record (the scripted days up to now, real feeds read again). "Village state" prints what the village should show right now. Both use the same code as the web hub, and nothing keeps running afterwards.
   - **Done when:** for one frozen moment, the command prints the same village state the web hub serves, checked by a test; catching up twice adds nothing twice; a test runs the web hub's code and the command on one record at the same time and no line is written twice.
   - **Scope:** `scripts/hub/`, a shared entry in `lib/` that the web hub and the commands both call, `package.json` scripts, tests.
   - **Dependencies:** steps 3, 4 and 8.
   - **Out of scope:** the widget; any change to how the village looks.
 
-- [ ] **Step 20: Drawing code the widget can load**
-  - **Status:** not-started
+- [x] **Step 20: Drawing code the widget can load**
+  - **Status:** done
   - **Goal:** Package the village's drawing code (engine, plaza, houses, characters, insides) as plain JavaScript a desktop widget can import. It is built from the same source the web page uses. No second copy to keep in step.
   - **Done when:** one build command makes the package using only tools already in the stack; a test draws the frozen plaza from the package and it matches the web picture pixel for pixel.
   - **Scope:** the build script, the package's output folder (git-ignored), tests.
@@ -212,7 +212,7 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Out of scope:** Übersicht; any change to the look.
 
 - [ ] **Step 21: The floating village widget**
-  - **Status:** not-started
+  - **Status:** current
   - **Goal:** An Übersicht widget that draws the village on the desktop with a see-through background, so it floats on the wallpaper. Every few seconds it runs step 19's commands; in between it animates on its own clock. Installing it is one command. Before it is drawn, the owner picks what "floating" looks like (an island, loose houses, how big, which corner).
   - **Done when:** after the install command the village is on the desktop within a minute; a new line in the record shows up without touching anything; if a command fails the village shows its "no news" look instead of going blank; the owner has seen a screenshot and likes the look.
   - **Scope:** `widget/`, the install command, the stack list in `CLAUDE.md` (Übersicht added; the owner asked for the widget on 2026-11-13), `ARCHITECTURE.md`.
@@ -227,8 +227,8 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** steps 12 and 21.
   - **Out of scope:** real projects' doors (step 27).
 
-- [ ] **Step 23: MCP server**
-  - **Status:** not-started
+- [x] **Step 23: MCP server**
+  - **Status:** done
   - **Goal:** A small MCP server, written by hand with no new packages, so any Claude session can read the village and report in. Three tools: what each house is doing, what is waiting for the owner, and "report" (add one line for the project the session is working in). A report goes through the feed checker like any other line. There is no tool that approves, rejects or decides.
   - **Done when:** listing the tools from the shell shows exactly those three; a bad report is refused with a plain reason; a report for a project with no house is refused; a test proves no tool can write a decision; a reported line shows in the village on the next refresh; the README has the one-line hookup command.
   - **Scope:** `mcp/`, tests, `README.md` (hookup line only).
