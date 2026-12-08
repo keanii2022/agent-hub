@@ -368,3 +368,19 @@ Template:
 - Not yet tried inside Übersicht itself; the tests run the real commands from a harness page. Übersicht must let clicks through to widgets.
 - After a refused answer the request stays on the desk; the widget shows the project's reply only until it is reloaded, since the village command doesn't carry decisions.
 - Real projects' doors (step 27).
+
+## Step 24: The run button (2026-12-08)
+
+**Built:** A house's entry in `config/houses.ts` can name one way to wake its agent (`wake`): the project's own command, run in its folder, or a Claude session started in that folder with a prompt. Such a house gets a run button under its door on the floating island. One press runs `npm run hub:run -- <house>` once, which starts the agent and returns at once. The button shows when the agent last ran, and while a run is going it says "Running" and does nothing. No real house has a way to wake it yet, so no button shows today.
+**Decided:**
+- The run command takes only the house's name. What to run always comes from the house list, never from the widget, and the hub only starts the project's own door; it writes nothing into the project.
+- A small watcher (`scripts/hub/carry-run.mjs`) starts the agent detached, waits for it and writes the run's end. The hub keeps its run notes (started, ended, the agent's output) in `data/runs/`, next to its record, not in the record itself, so the add-only record (H4) is untouched.
+- A run counts as going until its end is written or its watcher is gone, so a run that crashed never blocks the button for good. Two presses at once can't both start one: starting takes a lock that only one press can get.
+- When at least one house can be woken, `hub:village-state` adds `runs` (last ran, still going) to its answer for the widget. With none, its answer stays exactly the web hub's.
+- A Claude session wake runs `claude -p "<prompt>"` in the project's folder. It is only supported in code and tested with a launcher that writes down what it would have run; nothing in the tests calls claude or any paid service.
+- Nothing starts a run by itself (H1): a test checks that only the run command can start one, only the widget's run button calls it, only from a press, and that nothing about runs uses a timer. The commands that run on every refresh only read the runs.
+- The whole loop is tested with an invented stand-in agent (`tests/hub/stand-in-agent.mjs`) that reports one line through the hub's MCP server (step 23): a press wakes it, a second press during the run starts nothing, and its line shows in the village.
+**Left for later:**
+- Giving a real house its wake entry is the owner's call, one house at a time.
+- A Claude session started this way runs headless with Claude's default permissions; whether it should get more (or open a visible window instead) is for the owner to settle before any house uses it.
+- Not yet tried inside Übersicht itself.

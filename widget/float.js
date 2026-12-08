@@ -4,8 +4,10 @@
 // and hands it the widget package from dist/widget plus each command result.
 // The plaza frame is put together the way the plaza screen does it.
 // Clicking the computer or the paperwork opens the desk over the island (desk.js).
+// A house that can be woken gets a run button under its door (run.js).
 
 import { startDesk } from "./desk.js";
+import { startRunButtons } from "./run.js";
 
 export const FLOAT_PIXEL_SCALE = 2;
 const LOOK_ID = "agent-hub-float-look";
@@ -112,7 +114,7 @@ function startIsland(host, village) {
   float.append(island);
   host.replaceChildren(float);
 
-  const shown = { host, canvas, island, paperworkSpot, news: "loading", screen: null, desk: null };
+  const shown = { host, canvas, island, paperworkSpot, news: "loading", screen: null, desk: null, runButtons: startRunButtons(stage, village) };
   let delivery = null;
   shown.desk = startDesk(stage, village, {
     onOpen: () => {
@@ -149,8 +151,8 @@ let shown = null;
 /**
  * Shows the latest command result. `deskDoor` is how the desk carries a
  * decision: `run(command)` runs a shell command and resolves with what it
- * printed (Übersicht's own `run`), and `decideCommand` is the widget's decide
- * command from install.ts. The first call builds the island in `host`
+ * printed (Übersicht's own `run`), `decideCommand` is the widget's decide
+ * command and `runCommand` its run command, both from install.ts. The first call builds the island in `host`
  * and starts its clock; later calls only swap the news, so the animation never
  * restarts. A new host (the widget was drawn again from scratch) gets a new island.
  */
@@ -165,4 +167,5 @@ export function showFloatingVillage(host, village, commandResult, deskDoor) {
   shown.island.dataset.news = typeof news === "string" ? news : "fresh";
   shown.paperworkSpot.hidden = typeof news === "string" || village.desk.deskItemsFrom(news).length === 0;
   shown.desk.show(news, deskDoor);
+  shown.runButtons.show(news, deskDoor);
 }
