@@ -68,14 +68,20 @@ describe("the widget install command", () => {
     expect(JSON.parse(seen)).toEqual(request);
   });
 
-  it("runs step 19's two commands from the repo, even with a quote in its path", () => {
+  it("runs the refresh in one node process from the repo, without npm, even with a quote in its path", () => {
     const { repo } = setUp();
     const command = widgetCommand(repo, "/opt/node/bin");
 
-    expect(command).toContain("npm run --silent hub:catch-up >/dev/null && npm run --silent hub:village-state");
+    expect(command).not.toContain("npm");
+    expect(command).toContain("'/opt/node/bin/node' ");
+    expect(command.endsWith("--import ./scripts/hub/find-typescript.ts scripts/hub/refresh.ts")).toBe(true);
     // The shell sees the path exactly as it is.
-    const seen = execFileSync("/bin/sh", ["-c", command.replace(/ && npm run.*$/, " && pwd -P")], { encoding: "utf8" });
+    const seen = execFileSync("/bin/sh", ["-c", command.replace(/ && .*$/, " && pwd -P")], { encoding: "utf8" });
     expect(seen.trim().endsWith("it's the repo")).toBe(true);
+  });
+
+  it("refreshes every 20 seconds", () => {
+    expect(REFRESH_EVERY_MS).toBe(20000);
   });
 
   it("can be run again to update the widget", () => {

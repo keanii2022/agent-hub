@@ -10,7 +10,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 export const WIDGET_FOLDER_NAME = "agent-hub.widget";
-export const REFRESH_EVERY_MS = 5000;
+export const REFRESH_EVERY_MS = 20000;
 export const DEFAULT_WIDGETS_FOLDER = join(homedir(), "Library", "Application Support", "Übersicht", "widgets");
 
 const REPO = process.cwd();
@@ -26,12 +26,14 @@ function shellQuoted(text: string): string {
   return `'${text.replaceAll("'", `'\\''`)}'`;
 }
 
-/** The shell command the widget runs on every refresh: step 19's catch-up, then the village as one line of JSON. */
+/**
+ * The shell command the widget runs on every refresh: step 19's catch-up, then
+ * the village as one line of JSON, in one Node process. It calls node itself
+ * with the same flags as the npm scripts: npm would start Node twice more.
+ */
 export function widgetCommand(repo: string, nodeFolder: string): string {
-  return [
-    `export PATH=${shellQuoted(nodeFolder)}:"$PATH"`,
-    `cd ${shellQuoted(repo)} && npm run --silent hub:catch-up >/dev/null && npm run --silent hub:village-state`,
-  ].join("; ");
+  const node = shellQuoted(join(nodeFolder, "node"));
+  return `cd ${shellQuoted(repo)} && ${node} --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts scripts/hub/refresh.ts`;
 }
 
 /**
