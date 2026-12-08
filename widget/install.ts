@@ -1,0 +1,96 @@
+// Installs the floating village as an Übersicht widget (run by install.mjs,
+// see there). Like the other scripts, it works from the repo's top folder.
+//
+// The widget it writes is small: the drawing code and the island stay in this
+// repo, and the widget reaches them through two links in its lib/ folder
+// (Übersicht never treats files under lib/ as widgets of their own).
+
+import { existsSync, lstatSync, mkdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+
+export const WIDGET_FOLDER_NAME = "agent-hub.widget";
+export const REFRESH_EVERY_MS = 5000;
+export const DEFAULT_WIDGETS_FOLDER = join(homedir(), "Library", "Application Support", "Übersicht", "widgets");
+
+const REPO = process.cwd();
+
+export type WidgetInstall = {
+  widgetsFolder: string;
+  repo?: string;
+  /** Where node and npm live. Übersicht runs commands without the owner's shell setup, so the widget names it. */
+  nodeFolder?: string;
+};
+
+function shellQuoted(text: string): string {
+  return `'${text.replaceAll("'", `'\\''`)}'`;
+}
+
+/** The shell command the widget runs on every refresh: step 19's catch-up, then the village as one line of JSON. */
+export function widgetCommand(repo: string, nodeFolder: string): string {
+  return [
+    `export PATH=${shellQuoted(nodeFolder)}:"$PATH"`,
+    `cd ${shellQuoted(repo)} && npm run --silent hub:catch-up >/dev/null && npm run --silent hub:village-state`,
+  ].join("; ");
+}
+
+function widgetSource(repo: string, nodeFolder: string): string {
+  return `// Agent Hub's floating village. Written by \`npm run widget:install\` in
+// ${repo}
+// Run that again to update it; the drawing code lives in the repo.
+
+import { React } from "uebersicht";
+
+export const command = ${JSON.stringify(widgetCommand(repo, nodeFolder))};
+export const refreshFrequency = ${REFRESH_EVERY_MS};
+export const className = "right: 24px; bottom: 24px;";
+
+// Übersicht bundles this file with browserify, which would turn a plain
+// import() into require(). Built this way, the browser loads the modules itself.
+const loadModule = new Function("address", "return import(address)");
+const LIB = "/${WIDGET_FOLDER_NAME}/lib";
+let loading = null;
+
+function floatingVillage() {
+  loading = loading || Promise.all([loadModule(LIB + "/float.js"), loadModule(LIB + "/village/index.js")]);
+  return loading;
+}
+
+class Village extends React.Component {
+  componentDidMount() { this.show(); }
+  componentDidUpdate() { this.show(); }
+  show() {
+    const { output, error } = this.props;
+    floatingVillage()
+      .then(([float, village]) => float.showFloatingVillage(this.host, village, { output, error }))
+      .catch(() => {
+        loading = null;
+        this.host.textContent = "The village couldn't load. Run npm run widget:install in agent-hub again.";
+      });
+  }
+  render() { return <div ref={(host) => { this.host = host; }} />; }
+}
+
+export const render = ({ output, error }) => <Village output={output} error={error} />;
+`;
+}
+
+function linkFresh(link: string, target: string): void {
+  if (lstatSync(link, { throwIfNoEntry: false })) unlinkSync(link);
+  symlinkSync(target, link);
+}
+
+/** Writes the widget into `widgetsFolder` and returns its folder. Touches nothing else. */
+export function installWidget({ widgetsFolder, repo = REPO, nodeFolder = dirname(process.execPath) }: WidgetInstall): string {
+  const drawingCode = join(repo, "dist", "widget");
+  if (!existsSync(join(drawingCode, "index.js"))) {
+    throw new Error(`The drawing code isn't built yet. Run npm run build:widget in ${repo} first.`);
+  }
+  const widgetFolder = join(widgetsFolder, WIDGET_FOLDER_NAME);
+  const lib = join(widgetFolder, "lib");
+  mkdirSync(lib, { recursive: true });
+  writeFileSync(join(widgetFolder, "index.jsx"), widgetSource(repo, nodeFolder));
+  linkFresh(join(lib, "float.js"), join(repo, "widget", "float.js"));
+  linkFresh(join(lib, "village"), drawingCode);
+  return widgetFolder;
+}

@@ -337,3 +337,18 @@ Template:
 - Parts are grouped by name (`engine`, `plaza`, `houses`, ...) because a few names repeat between parts.
 - Built in the parallel run, with the owner's go-ahead for the whole remaining plan.
 **Left for later:** the widget itself (step 21) still has to put the plaza frame together, as the test does.
+
+## Step 21: The floating village widget (2026-12-07)
+
+**Built:** An Übersicht widget that floats the village on the desktop: the plaza on a small island of ground, see-through all around. Every 5 seconds it runs the catch-up and village-state commands; in between the village animates on its own clock. `npm run widget:install` puts it in Übersicht's widgets folder. If a run fails, every house shows "no news" instead of the village going blank. A preview is in `docs/screenshots/widget-preview.png`.
+**Decided:**
+- The look (the owner said "go with your suggestions"): a small island, the plaza on a soft-edged patch of grass with a lip of soil underneath and a faint shadow, bottom-right corner, about 410px wide at 2x pixel scale, with a gentle bob that stops when the Mac asks for reduced motion.
+- The installed widget is small: the command, plus links back to `widget/float.js` and `dist/widget/` in this repo. The links sit in its `lib/` folder, which Übersicht never treats as widgets. Running the install again updates it; it deletes nothing.
+- The widget names the folder node lives in, taken when it is installed, because Übersicht runs commands without the owner's shell setup.
+- The island code is plain JavaScript in `widget/` and loads the drawing code by address, because Übersicht's bundler would rewrite a normal import.
+- Before the first run, the houses wait unlit with no note, as on the web page. A failed command, or anything that isn't the village's JSON, counts as no news.
+- The browser tests run the widget's exact command against a record of their own and feed the result to the island the way Übersicht does. They live in step 20's package test file, so the package is built once per run: two files rebuilding it in parallel broke each other.
+**Left for later:**
+- Not yet run inside Übersicht itself: the tests use a harness page. The owner runs the real install.
+- Clicking the village does nothing yet (step 22).
+- If node moves (for example a new version manager), run the install again.

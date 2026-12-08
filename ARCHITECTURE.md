@@ -17,6 +17,7 @@ add-only logbook and its own rules. The hub never decides anything by itself.
 | 8 | Desk screen | Lists everything waiting from all projects, plus the log | No | No | 11 |
 | 9 | Decision writer | Writes the owner's decision to the store first, then sends it | No | No | 12 |
 | 10 | Decision door | Each project's own entrance for decisions. It re-checks with its own rules and may refuse | No | Only the project's own door | 12 (stand-in), Stage 2 (real) |
+| 11 | Floating widget | An Übersicht widget that draws the village on the desktop as a small island over the wallpaper. Every 5 seconds it runs the catch-up and village-state commands; in between it animates on its own clock. A failed run shows every house with "no news" | No | No | 21 |
 
 ## Flow
 
@@ -119,6 +120,7 @@ lib/village/         pixel engine, plaza, houses, characters, insides
 lib/desk/            what the desk screen shows
 lib/decisions/       the decision writer and the stand-in doors
 lib/translators/     one per project (Stage 2)
+widget/              the floating widget's island and its install command
 config/              the list of projects and houses
 tests/  e2e/         Vitest and Playwright
 data/                the database file (git-ignored)
@@ -126,6 +128,8 @@ private/             the owner's own notes (git-ignored)
 ```
 
 The village is drawn on a plain canvas: no game library. The desk screen is an ordinary web page, so it is easy to test and to reach by keyboard.
+
+The floating widget is installed with `npm run widget:install` (optionally followed by `-- <widgets folder>`). It writes a small `agent-hub.widget` into Übersicht's widgets folder holding the command and two links back into this repo: `widget/float.js` (the island) and `dist/widget/` (the drawing code, step 20). So the widget always draws with the repo's current code; after changing the village, `npm run build:widget` updates it.
 
 ## Test standards
 
