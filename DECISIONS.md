@@ -313,3 +313,16 @@ Template:
 **Left for later:**
 - A catch-up remembers nothing between runs, so for a real feed it reads the newest entries, like the hub's first ask. After a long gap, entries older than those are not filled in.
 - The README does not mention the two commands yet.
+
+## Step 23: MCP server (2026-12-07)
+
+**Built:** A small MCP server in `mcp/`, written by hand over stdio with no new package, so any Claude session can read the village and report in. It has three tools: `village_houses` (what each house is doing), `waiting_for_owner` (what waits for the owner) and `report` (adds one line for a project that has a house). `npm run --silent mcp` starts it; the README has the hookup line.
+**Decided:**
+- The server reads through the same shared entry as the web hub and the one-shot commands (`lib/hub/`), and runs on Node with step 19's resolve hook. It opens the record for each call and closes it again, so it never holds it while idle.
+- A report goes through the store, so the feed checker judges it like any other line (H8), and its plain reason is passed back.
+- No tool can decide (H1). The tools get a store without the decision writer. A report takes only project, what, agent, status, request and step: no choices, no `refers_to`, no `needs_human`. A finish (`done`, `blocked`, `failed`) on a request waiting for the owner is refused, because it would close that request without the owner.
+- A report's mark follows its house: in a demo house it is marked demo, so it shows there and a demo house never looks real (H10); in a real house it is real.
+- Defaults when a session leaves them out: agent `claude`, request `session`, step `report`, status `working`.
+**Left for later:**
+- Nothing registers the server; the owner runs the hookup line.
+- A report only shows once the village is read again; the server doesn't push anything.
