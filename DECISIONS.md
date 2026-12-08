@@ -326,3 +326,14 @@ Template:
 **Left for later:**
 - Nothing registers the server; the owner runs the hookup line.
 - A report only shows once the village is read again; the server doesn't push anything.
+
+## Step 20: Drawing code the widget can load (2026-12-07)
+
+**Built:** One command (`npm run build:widget`) turns the village's drawing code (engine, plaza, houses, characters, insides, plus the delivery and clipboard pieces the plaza frame uses) into plain JavaScript modules in `dist/widget/` (git-ignored). A widget imports `dist/widget/index.js`. A browser test loads the package the way a widget would, draws the frozen plaza with it, and checks it matches the web page's picture pixel for pixel.
+**Decided:**
+- Built with the TypeScript compiler the repo already has, straight from `lib/village`: no second copy and no bundler.
+- The package is a folder of plain modules rather than one file. The build adds the file endings a widget needs, and fails loudly if any file reaches outside the package (React, Next.js, Node).
+- Settings Next.js builds into the page are read from `next.config.ts`, so the package shows the same DEMO or real tags as the page.
+- Parts are grouped by name (`engine`, `plaza`, `houses`, ...) because a few names repeat between parts.
+- Built in the parallel run, with the owner's go-ahead for the whole remaining plan.
+**Left for later:** the widget itself (step 21) still has to put the plaza frame together, as the test does.
