@@ -399,3 +399,16 @@ Template:
 **Left for later:**
 - A stuck run takes the time of the crew file's last write, since build-board doesn't write when it became stuck. build-board works stuck out itself and doesn't write it today, so this only matters if it starts to.
 - Not yet tried against the owner's live crew file inside the widget.
+
+## Step 31: A lighter widget, refresh part (2026-12-08)
+
+**Built:** A widget refresh now starts Node once, without npm. `scripts/hub/refresh.ts` does the catch-up and then prints the village state in the same process. The installed widget calls it with the node path it already records, plus the same `find-typescript` hook the npm scripts use. The widget refreshes every 20 seconds instead of every 5. The village answer moved into `scripts/hub/village-answer.ts`, which `village-state.ts` and `refresh.ts` both use, so no logic is copied.
+**Measured** (`/usr/bin/time -p` on the widget's exact command, user + sys, five runs each, same Mac, same day):
+- Old (`npm run hub:catch-up` then `npm run hub:village-state`, four Node starts): 0.37 s per refresh, every 5 s, about 7.4% of one core.
+- New (`node … scripts/hub/refresh.ts`, one Node start): 0.13 s per refresh, every 20 s, about 0.65% of one core.
+**Decided:**
+- If the catch-up fails, the refresh prints nothing on stdout and exits with an error, the same as the old `a && b`. The widget then shows the village with no news.
+- The catch-up's summary line isn't printed: the old command threw it away anyway.
+- The browser test "a new line in the record shows on the next refresh" runs the installed widget's real command, so it now covers the one-process refresh.
+**Left for later:**
+- Pausing the animation when nothing in the village moves waits until step 30 lands. The frame loop and the "is anything moving" state live in `lib/village/`, which step 30 is changing.

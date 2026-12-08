@@ -5,21 +5,13 @@
 // each such house last ran and whether a run is going, for the widget's run
 // buttons. With no such house it is exactly the web hub's answer.
 
-import { configuredRealFeeds, hubDatabasePath, hubFrozenAt } from "../../lib/demo";
-import { lookAtRealFeeds, villageNow } from "../../lib/hub";
-import { houses } from "../../config/houses";
+import { hubDatabasePath } from "../../lib/demo";
 import { openHubStore } from "../../lib/store";
-import { hubRunsFolder, runStatus } from "./run-house";
+import { villageAnswer } from "./village-answer";
 
 const store = openHubStore(hubDatabasePath());
 try {
-  const village = villageNow({
-    store,
-    now: hubFrozenAt() ?? new Date(),
-    realFeeds: lookAtRealFeeds(configuredRealFeeds()),
-  });
-  const runs = runStatus(houses, hubRunsFolder());
-  console.log(JSON.stringify(runs.length === 0 ? village : { ...village, runs }));
+  console.log(villageAnswer(store));
 } catch (problem) {
   console.error(problem instanceof Error ? problem.message : String(problem));
   process.exitCode = 1;
