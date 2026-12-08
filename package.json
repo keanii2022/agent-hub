@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "hub": "next dev -p 4040",
+    "hub:catch-up": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts scripts/hub/catch-up.ts",
+    "hub:village-state": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts scripts/hub/village-state.ts",
     "build": "next build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

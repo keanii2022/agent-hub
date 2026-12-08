@@ -300,3 +300,16 @@ Template:
 - `ARCHITECTURE.md`'s "how approval-desk fits" paragraph and its folder list are out of date.
 - `/api/events` still lists every stored line, real and scripted.
 - Neither the README nor `.env.example` mentions the new setting yet.
+
+## Step 19: The hub without a server (2026-12-07)
+
+**Built:** Two one-shot commands. `npm run hub:catch-up` adds what the running hub would have added by now (the scripted days, each real feed read once) and stops. `npm run hub:village-state` prints, as JSON, the same answer `/api/village` gives, and only reads. Both go through `lib/hub/`, which the web hub now calls too.
+**Decided:**
+- One shared entry (`lib/hub/`): the web hub's start and the catch-up run the same feeding code, and `/api/village` and the command run the same village reading. The catch-up is the hub's first moment with a timer that never ticks.
+- Nothing new guards against double writes: the record already keeps each line once per project and id, inside one write at a time. Tests prove it with the web hub and three catch-ups writing one record at once.
+- The village-state command takes one fresh look at each real project's records to know whether it can be read, the way the running hub's latest ask does. It writes nothing.
+- The commands run on Node itself. A small resolve hook in `scripts/hub/` lets Node find the hub's imports, which leave out the `.ts` ending. No new package.
+- Both read the same settings as the web hub (`HUB_DATABASE_PATH`, `HUB_FROZEN_AT`, `APPROVAL_DESK_DATABASE`).
+**Left for later:**
+- A catch-up remembers nothing between runs, so for a real feed it reads the newest entries, like the hub's first ask. After a long gap, entries older than those are not filled in.
+- The README does not mention the two commands yet.

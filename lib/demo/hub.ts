@@ -1,18 +1,8 @@
+import { neverTicks, startHubFeeding } from "../hub";
 import { HUB_DATABASE_PATH, openHubStore, type HubStore } from "../store";
-import {
-  startDemoPlayer,
-  type DemoClock,
-  type DemoTimer,
-  type RunningDemoPlayer,
-} from "./player";
-import {
-  configuredRealFeeds,
-  startRealFeeds,
-  type RealFeed,
-  type RunningRealFeeds,
-} from "./real-feeds";
+import type { DemoClock, DemoTimer, RunningDemoPlayer } from "./player";
+import { configuredRealFeeds, type RealFeed, type RunningRealFeeds } from "./real-feeds";
 import type { DemoScript } from "./script";
-import { DEMO_SCRIPTS } from "./scripts";
 
 export const HUB_DATABASE_PATH_VARIABLE = "HUB_DATABASE_PATH";
 
@@ -44,8 +34,6 @@ export function hubFrozenAt(environment: Environment = process.env): Date | null
   }
   return moment;
 }
-
-const neverTicks: DemoTimer = () => () => {};
 
 export type DemoHub = {
   databasePath: string;
@@ -89,17 +77,16 @@ export function demoHub(options: DemoHubOptions = {}): DemoHub {
   const now = options.now ?? (isFrozen ? () => frozenAt : () => new Date());
   const databasePath = options.databasePath ?? hubDatabasePath();
   const feeds = options.realFeeds ?? configuredRealFeeds();
-  const isReal = (project: string) => feeds.some((feed) => feed.project === project);
   const timer = options.timer ?? (isFrozen ? neverTicks : undefined);
   const store = openHubStore(databasePath);
   try {
-    const player = startDemoPlayer({
+    const { player, realFeeds } = startHubFeeding({
       store,
-      scripts: (options.scripts ?? DEMO_SCRIPTS).filter((script) => !isReal(script.project)),
       now,
+      scripts: options.scripts,
+      realFeeds: feeds,
       timer,
     });
-    const realFeeds = startRealFeeds({ store, feeds, timer });
     const hub = { databasePath, store, player, realFeeds, now, isFrozen };
     holder[RUNNING_HUB] = hub;
     return hub;
