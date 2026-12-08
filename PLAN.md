@@ -211,8 +211,8 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** steps 5 to 10, 13 and 14.
   - **Out of scope:** Übersicht; any change to the look.
 
-- [ ] **Step 21: The floating village widget**
-  - **Status:** current
+- [x] **Step 21: The floating village widget**
+  - **Status:** done
   - **Goal:** An Übersicht widget that draws the village on the desktop with a see-through background, so it floats on the wallpaper. Every few seconds it runs step 19's commands; in between it animates on its own clock. Installing it is one command. Before it is drawn, the owner picks what "floating" looks like (an island, loose houses, how big, which corner).
   - **Done when:** after the install command the village is on the desktop within a minute; a new line in the record shows up without touching anything; if a command fails the village shows its "no news" look instead of going blank; the owner has seen a screenshot and likes the look.
   - **Scope:** `widget/`, the install command, the stack list in `CLAUDE.md` (Übersicht added; the owner asked for the widget on 2026-11-13), `ARCHITECTURE.md`.
@@ -220,7 +220,7 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Out of scope:** clicking anything (step 22); build-board's files and its look.
 
 - [ ] **Step 22: The desk in the widget**
-  - **Status:** not-started
+  - **Status:** current
   - **Goal:** Click the paperwork or the computer and the desk opens inside the widget: everything waiting, urgent first, demo marked DEMO. Approve and Reject work there, and Reject asks for a note. A decision goes through the same decision code as the web desk, by a one-shot command.
   - **Done when:** step 12's rule tests also pass against the command; approving in the widget sends the house back to work within one refresh; reject without a note is refused; a decision that cannot be written is not sent.
   - **Scope:** `widget/`, `scripts/hub/` (the decide command), tests.
@@ -349,3 +349,6 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 18: every real approval-desk line is credited to `refund-agent`**, the same resident as the scripted house.
 - **Step 18: the real house is switched on with `APPROVAL_DESK_DATABASE`** set to the database's path when starting the hub. Unset, the house stays on demo data.
 - **Step 18: wording of real lines**, for example "The gate sent a $340.00 refund to a person" and "The owner approved a $340.00 refund".
+- **Step 21: the floating look.** A small grass island with a soil lip and faint shadow, bottom-right, 24px in, about 410px wide at 2x. Picked by Claude, kept by the owner after seeing the preview.
+- **Step 21: idle bob and refresh.** 4px over 6 seconds (off when reduce motion is on); refreshes every 5 seconds; a failed catch-up counts as no news.
+- **Step 23: MCP tool names.** village_houses, waiting_for_owner, report. A report can never use needs_human or close a request that waits for the owner.
