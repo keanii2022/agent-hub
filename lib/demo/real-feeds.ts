@@ -4,6 +4,7 @@ import {
   readApprovalDeskFeed,
   type RefusedLogbookRow,
 } from "../feed/translators/approval-desk";
+import { CREW_FEED_NAME, crewFilePath, isCrewLine, readCrewFeed } from "../feed/translators/build-board-crew";
 import type { HubStore } from "../store";
 import { readVillageState } from "../village/state/read";
 import { projectStateOf, type VillageProject, type VillageState } from "../village/state/village-state";
@@ -47,10 +48,20 @@ export function approvalDeskFeed(databasePath: string): RealFeed {
   };
 }
 
-/** One feed per project the hub was told how to read. Empty when it was told nothing. */
+/**
+ * build-board's crew runs, spread over the houses of the projects they work
+ * in. Its name is no house's, so it never turns a house real, and a crew file
+ * that can't be read darkens nothing.
+ */
+export function crewFeed(path: string): RealFeed {
+  return { project: CREW_FEED_NAME, read: () => readCrewFeed(path) };
+}
+
+/** One feed per project the hub was told how to read, plus the crew feed unless it is turned off. */
 export function configuredRealFeeds(environment: Environment = process.env): RealFeed[] {
   const approvalDesk = approvalDeskDatabasePath(environment);
-  return approvalDesk === null ? [] : [approvalDeskFeed(approvalDesk)];
+  const crew = crewFilePath(environment);
+  return [...(approvalDesk === null ? [] : [approvalDeskFeed(approvalDesk)]), ...(crew === null ? [] : [crewFeed(crew)])];
 }
 
 export const REAL_FEEDS_ASKED_EVERY_MS = 5000;
@@ -163,7 +174,8 @@ export function readVillageOfHub(reading: HubVillageReading): VillageState {
       if (!demo && filter?.project !== undefined && unreadable.includes(filter.project)) {
         throw new Error(`${filter.project}'s own records can't be read.`);
       }
-      return store.readLines(filter).filter((stored) => stored.line.demo === demo);
+      // A crew resident is real, but may live in a scripted house: the house still says demo.
+      return store.readLines(filter).filter((stored) => stored.line.demo === demo || (demo && isCrewLine(stored.line)));
     },
   });
 

@@ -35,6 +35,10 @@ export type WakeableHouseEntry = HouseEntry & { readonly wake?: HouseWake };
 // APPROVAL_DESK_DATABASE naming that project's own database file. Without it,
 // it plays its scripted day and says DEMO.
 //
+// A crew agent working in a project shows as a resident at work in that
+// project's house, read (never written) from build-board's crew file. Where
+// that file is: CREW_FILE_VARIABLE, at the bottom.
+//
 // An empty house is { forSale: true, lot: "..." }. To move a project in,
 // replace that entry with the project's own.
 //
@@ -62,3 +66,9 @@ export const houses: readonly WakeableHouseEntry[] = [
   { forSale: true, lot: "left of the lower street" },
   { forSale: true, lot: "right of the lower street" },
 ];
+
+// build-board's live crew file. Without the setting, the hub looks for it in
+// its usual place under the home folder; a clone without build-board simply
+// finds no file and shows no crew. Set it to an empty value to turn it off.
+export const CREW_FILE_VARIABLE = "HUB_CREW_FILE";
+export const CREW_FILE_IN_HOME = "Library/Application Support/Übersicht/widgets/build-board/.crew.json";

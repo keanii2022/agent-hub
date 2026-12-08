@@ -120,8 +120,8 @@ describe("where approval-desk's database is", () => {
     expect(approvalDeskDatabasePath({ APPROVAL_DESK_DATABASE: "   " })).toBeNull();
     expect(approvalDeskDatabasePath({ APPROVAL_DESK_DATABASE: "somewhere/desk.db" })).toBe("somewhere/desk.db");
 
-    expect(configuredRealFeeds({})).toEqual([]);
-    expect(configuredRealFeeds({ APPROVAL_DESK_DATABASE: "somewhere/desk.db" }).map((feed) => feed.project)).toEqual([
+    expect(configuredRealFeeds({ HUB_CREW_FILE: "" })).toEqual([]);
+    expect(configuredRealFeeds({ APPROVAL_DESK_DATABASE: "somewhere/desk.db", HUB_CREW_FILE: "" }).map((feed) => feed.project)).toEqual([
       APPROVAL_DESK_PROJECT,
     ]);
   });
@@ -278,7 +278,7 @@ describe("H10: real and scripted lines of one project are never shown together",
     createDemoPlayer({ store, scripts: DEMO_SCRIPTS, now: () => now }).playDueLines();
 
   function feedOnce(store: HubStore, databasePath: string) {
-    const feeds = configuredRealFeeds({ APPROVAL_DESK_DATABASE: databasePath });
+    const feeds = configuredRealFeeds({ APPROVAL_DESK_DATABASE: databasePath, HUB_CREW_FILE: "" });
     return startRealFeeds({ store, feeds, timer: handTimers().timer });
   }
 
@@ -352,7 +352,7 @@ describe("new logbook entries reach the village while the hub runs", () => {
 
   it("H4: a hub started again on the same record adds nothing twice", () => {
     const store = emptyStore();
-    const feeds = () => configuredRealFeeds({ APPROVAL_DESK_DATABASE: made.databasePath });
+    const feeds = () => configuredRealFeeds({ APPROVAL_DESK_DATABASE: made.databasePath, HUB_CREW_FILE: "" });
     const made = fixture();
     startRealFeeds({ store, feeds: feeds(), timer: handTimers().timer });
     const before = store.readLines({ order: "stored" });
@@ -386,7 +386,7 @@ describe("H9: trouble with approval-desk's records stays in its own house", () =
 
   it("H9: the house goes dark when its records stop being readable, and lights up when they are readable again", async () => {
     let readable = true;
-    const working = configuredRealFeeds({ APPROVAL_DESK_DATABASE: fixture().databasePath })[0];
+    const working = configuredRealFeeds({ APPROVAL_DESK_DATABASE: fixture().databasePath, HUB_CREW_FILE: "" })[0];
     const flaky: RealFeed = {
       project: working.project,
       read(afterRow) {
@@ -436,7 +436,7 @@ describe("H9: trouble with approval-desk's records stays in its own house", () =
     const timers = handTimers();
     const realFeeds = startRealFeeds({
       store: flakyStore,
-      feeds: configuredRealFeeds({ APPROVAL_DESK_DATABASE: fixture().databasePath }),
+      feeds: configuredRealFeeds({ APPROVAL_DESK_DATABASE: fixture().databasePath, HUB_CREW_FILE: "" }),
       timer: timers.timer,
     });
     expect(realFeeds.unreadable()).toEqual([APPROVAL_DESK_PROJECT]);
