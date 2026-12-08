@@ -275,13 +275,29 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** steps 21 to 24.
   - **Out of scope:** new features.
 
-- [ ] **Step 29: Real residents from build-board's crew list**
-  - **Status:** current
+- [x] **Step 29: Real residents from build-board's crew list**
+  - **Status:** done
   - **Goal:** When one of the owner's crew agents is working in a project, that project's house shows a resident at work, read from build-board's live crew file. The hub only reads the file; build-board does not change.
   - **Done when:** a test with a scripted crew file lights the right house for working, and not for done, failed or stuck; a missing or broken crew file leaves the village as it was; a test proves the hub never writes the crew file; a project with no house is ignored; no real crew data is in any tracked file or screenshot.
   - **Scope:** `lib/feed/translators/`, `config/houses.ts` (the crew file path setting), tests.
   - **Dependencies:** steps 19 and 24.
   - **Out of scope:** any change to build-board; showing build-board's progress bars (the clipboard already does that).
+
+- [ ] **Step 30: Crew homes and the walk to work**
+  - **Status:** current
+  - **Goal:** Project buildings are workplaces, not homes. Each crew member (hexx, carmina, mello, jig, maya, sora, mars, neo, big-bro, benjamin) has a small cottage with a name sign in a row along the back edge of the island. When the crew list says one is working in a project, they leave home and walk to that project's building; when the job ends they walk home. A stuck one waits outside the building. The owner picked the cottage row on 2026-12-08.
+  - **Done when:** the frozen plaza shows ten cottages with signs, on the web and in the widget; a test with a scripted crew file shows a crew member walking from their cottage to the right building and back when the job ends; a stuck one stands outside; a job in a project with no building leaves them home; screenshot tests are updated; residents from step 29 now come from the cottages instead of appearing inside.
+  - **Scope:** `lib/village/`, `config/houses.ts` (the crew list), screenshot tests, `e2e/`.
+  - **Dependencies:** step 29.
+  - **Out of scope:** each house's inside (step 26); build-board.
+
+- [ ] **Step 31: A lighter widget**
+  - **Status:** current
+  - **Goal:** The widget costs the Mac as little as possible. Measured on 2026-12-08: each refresh starts Node four times through npm, about 0.37 s of processor time every 5 s (around 7% of one core, all day).
+  - **Done when:** a refresh starts Node once, without npm; it refreshes every 20 seconds; the animation pauses when nothing in the village is moving and resumes on news; a new line still shows within one refresh (test); the measured cost per refresh is written in DECISIONS.md next to the old one.
+  - **Scope:** `widget/`, `scripts/hub/`, tests.
+  - **Dependencies:** step 21.
+  - **Out of scope:** the look.
 
 ---
 
@@ -362,5 +378,4 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 23: MCP tool names.** village_houses, waiting_for_owner, report. A report can never use needs_human or close a request that waits for the owner.
 - **Step 22: the widget desk.** Opens over the island at the same size; results to read have no button (mark as seen stays on the web desk); heading trimmed to "Your desk".
 - **Step 24: the run button.** "Run" / "Running" under the door with "ran 5 min ago"; the Claude-session kind runs headless (`claude -p`). No real house has a wake yet, so no button shows and nothing can spend API money until the owner adds one.
-
-
+- **Step 29: crew in scripted houses.** A crew resident may stand in a DEMO house (the house keeps its tag); only crew lines may mix with scripted ones. Task text is never copied, only "Hexx is at work here".
