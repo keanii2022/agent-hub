@@ -9,6 +9,7 @@ export {
 } from "./draw";
 export { frameFromQuery, type FixedFrame, type PageQuery } from "./frameQuery";
 export {
+  COTTAGE_SPACING,
   HORIZON_Y,
   PATH_WIDTH,
   desk,
@@ -20,6 +21,7 @@ export {
   plazaLayout,
   reachInEllipse,
   type ClutterKind,
+  type Cottage,
   type Ellipse,
   type FireflyRoute,
   type GroundKind,

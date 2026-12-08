@@ -4,6 +4,7 @@ import {
   managerStateAt,
   type ManagerRound,
 } from "../characters/manager";
+import { crewAfterNews, crewAwayFrom, crewStartingAtHome, describeCrew, type CrewMember } from "../crew/walks";
 import { housesToVisit, type PlacedHouse } from "../houses/place";
 import { villageHouses } from "../houses/village";
 import { AGENTS_SHARING_BUNKS_FROM } from "../interiors/state";
@@ -84,6 +85,8 @@ export type DeliveryState = {
   readonly seenBefore: readonly string[];
   /** Who was home in each house at the last news that said. Only an agent known to be home walks out. */
   readonly agentsAtHome: AgentsAtHome;
+  /** The crew, in the order of their cottages: where each is headed, and the walk there. */
+  readonly crew: readonly CrewMember[];
 };
 
 export type DeliveryEvent =
@@ -99,6 +102,8 @@ export type DeliveryEvent =
       readonly atMs: number;
       readonly waiting: readonly WaitingPaper[];
       readonly agentsAtHome?: AgentsAtHome;
+      /** The hub's whole answer, for where the crew should be. Left out, they stay where they are headed. */
+      readonly village?: VillageState;
     }
   /** The owner opened the desk: what lies on it has been seen. */
   | { readonly type: "desk opened"; readonly atMs: number }
@@ -132,6 +137,7 @@ export function deliveryStartingAt(timeMs: number, seenBefore: readonly string[]
     managersRound: { roundMs: atMs, atMs },
     seenBefore,
     agentsAtHome: new Map(),
+    crew: crewStartingAtHome(),
   };
 }
 
@@ -490,6 +496,16 @@ function afterNews(
     : { ...state, hasHeardNews: true, paperwork: [...kept, ...fresh], agentsAtHome };
 }
 
+function afterCrewNews(
+  state: DeliveryState,
+  village: VillageState,
+  isFirstNews: boolean,
+  houses: readonly PlacedHouse[],
+): DeliveryState {
+  const crew = crewAfterNews(state.crew, village, state.atMs, isFirstNews, houses);
+  return crew.every((member, index) => member === state.crew[index]) ? state : { ...state, crew };
+}
+
 function afterTheDeskIsOpened(state: DeliveryState): DeliveryState {
   if (!markIsShowing(state)) return state;
   return {
@@ -513,9 +529,11 @@ export function deliveryAfter(
   switch (event.type) {
     case "time passed":
       return now;
-    case "news":
+    case "news": {
       // He may be waiting at the very door the news is about, and it may be urgent.
-      return advancedTo(afterNews(now, event.waiting, event.agentsAtHome), now.atMs, houses);
+      const heard = advancedTo(afterNews(now, event.waiting, event.agentsAtHome), now.atMs, houses);
+      return event.village ? afterCrewNews(heard, event.village, !now.hasHeardNews, houses) : heard;
+    }
     case "desk opened":
       return afterTheDeskIsOpened(now);
     case "carrier sets off":
@@ -535,7 +553,13 @@ export function deliveryFollowing(
   if (typeof news === "string") return now;
   return deliveryAfter(
     now,
-    { type: "news", atMs: timeMs, waiting: waitingPapersOf(news), agentsAtHome: agentsAtHomeOf(news) },
+    {
+      type: "news",
+      atMs: timeMs,
+      waiting: waitingPapersOf(news),
+      agentsAtHome: agentsAtHomeOf(news),
+      village: news,
+    },
     houses,
   );
 }
@@ -547,10 +571,14 @@ export function agentTripsOf(state: DeliveryState): Trip[] {
 
 /**
  * The names of a project's agents who are out of its house right now: from
- * the moment one steps out of the door until it has gone back in.
+ * the moment one steps out of the door until it has gone back in, and a crew
+ * member on the way to work there or waiting outside.
  */
 export function agentsAwayFrom(state: DeliveryState, project: string): string[] {
-  return state.trips.flatMap((trip) => (trip.agent !== null && trip.project === project ? [trip.agent.name] : []));
+  return [
+    ...state.trips.flatMap((trip) => (trip.agent !== null && trip.project === project ? [trip.agent.name] : [])),
+    ...crewAwayFrom(state.crew, project, state.atMs),
+  ];
 }
 
 /**
@@ -574,6 +602,8 @@ export function describeDelivery(state: DeliveryState, houses: readonly PlacedHo
   const sentences = [`The manager is ${doing}.`];
   const agentsOut = describeAgentsOut(state);
   if (agentsOut) sentences.push(agentsOut);
+  const crewOut = describeCrew(state.crew, state.atMs, houses);
+  if (crewOut) sentences.push(crewOut);
 
   for (const house of housesToVisit(houses)) {
     const atTheHouse = state.paperwork.filter(
@@ -605,17 +635,18 @@ export function describeDelivery(state: DeliveryState, houses: readonly PlacedHo
 
 /**
  * The same, as marks for the page to hang on its canvas (`data-desk-papers`,
- * `data-desk-mark`, `data-delivery`, `data-agents-out`), so a browser test can
- * follow the sequence without reading pixels.
+ * `data-desk-mark`, `data-delivery`, `data-agents-out`, `data-crew-out`), so a
+ * browser test can follow the sequence without reading pixels.
  */
 export function deliveryMarksOf(
   state: DeliveryState,
   houses: readonly PlacedHouse[] = villageHouses,
-): { deskPapers: string; deskMark: "showing" | "cleared"; delivery: string; agentsOut: string } {
+): { deskPapers: string; deskMark: "showing" | "cleared"; delivery: string; agentsOut: string; crewOut: string } {
   return {
     deskPapers: String(paperworkOnTheDesk(state).length),
     deskMark: markIsShowing(state) ? "showing" : "cleared",
     delivery: describeDelivery(state, houses),
     agentsOut: describeAgentsOut(state),
+    crewOut: describeCrew(state.crew, state.atMs, houses),
   };
 }

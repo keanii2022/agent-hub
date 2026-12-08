@@ -6,6 +6,7 @@ import {
   managerStateAt,
   type ManagerState,
 } from "../characters/manager";
+import { crewAtHome, crewFiguresAt, type CrewFigure } from "../crew/walks";
 import type { PlacedHouse } from "../houses/place";
 import { villageHouses } from "../houses/village";
 import type { Point } from "../plaza/layout";
@@ -53,6 +54,10 @@ export type DeliveryScene = {
   readonly speech: readonly SpeechBubble[];
   /** Someone has a hand on the owner's shoulder, so he looks up from his screen. */
   readonly ownerIsBeingTapped: boolean;
+  /** The crew members whose cottage lamps are on: they are home. */
+  readonly crewAtHome: readonly string[];
+  /** The crew members out in the plaza: walking, or waiting outside a house. */
+  readonly crewOut: readonly CrewFigure[];
 };
 
 const MARK_BOB_MS = 500;
@@ -151,5 +156,7 @@ export function deliverySceneOf(
     walkers,
     speech: state.trips.flatMap((trip) => speechOf(state, trip, manager, walkers)),
     ownerIsBeingTapped: state.trips.some((trip) => trip.legs[trip.onLeg].activity === "tapping the shoulder"),
+    crewAtHome: crewAtHome(state.crew, state.atMs),
+    crewOut: crewFiguresAt(state.crew, state.atMs, houses),
   };
 }

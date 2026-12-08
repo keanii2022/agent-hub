@@ -1,3 +1,4 @@
+import { crew, type CrewEntry } from "../../../config/houses";
 import { humanPoints } from "../characters/human";
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from "../engine";
 
@@ -56,6 +57,7 @@ export const PATH_WIDTH = 11;
 
 const UPPER_STREET_Y = 94;
 const LOWER_STREET_Y = 190;
+const CREW_LANE_Y = 254;
 const MIDDLE_X = SCREEN_WIDTH / 2;
 
 const square: Ellipse = { centre: { x: MIDDLE_X, y: 142 }, radiusX: 74, radiusY: 29 };
@@ -119,6 +121,32 @@ const houseLots: readonly HouseLot[] = [
   lot("right of the lower street", 296, LOWER_STREET_Y),
 ];
 
+/** One crew member's cottage. Its door opens straight onto the crew lane. */
+export type Cottage = CrewEntry & {
+  /** The middle of the bottom row of its wall. */
+  readonly foot: Point;
+  /** On the crew lane, right below the door: where its owner steps out and in. */
+  readonly doorstep: Point;
+};
+
+export const COTTAGE_SPACING = 34;
+const COTTAGES_EACH_SIDE = 5;
+// The nearest cottage on each side keeps this far from the middle path.
+const COTTAGE_NEAREST_TO_MIDDLE = 24;
+
+function cottageAt(entry: CrewEntry, place: number): Cottage {
+  const side = place < COTTAGES_EACH_SIDE ? -1 : 1;
+  const outwards = side < 0 ? COTTAGES_EACH_SIDE - 1 - place : place - COTTAGES_EACH_SIDE;
+  const x = MIDDLE_X + side * (COTTAGE_NEAREST_TO_MIDDLE + outwards * COTTAGE_SPACING);
+  const laneTop = CREW_LANE_Y - (PATH_WIDTH - 1) / 2;
+  return { ...entry, foot: { x, y: laneTop - 1 }, doorstep: { x, y: laneTop } };
+}
+
+if (crew.length > 2 * COTTAGES_EACH_SIDE) {
+  throw new Error(`The crew row has room for ${2 * COTTAGES_EACH_SIDE} cottages, not ${crew.length}`);
+}
+const cottages: readonly Cottage[] = crew.map(cottageAt);
+
 const paths: readonly PlazaPath[] = [
   {
     name: "road to the hills",
@@ -148,6 +176,20 @@ const paths: readonly PlazaPath[] = [
       { x: SCREEN_WIDTH - 1, y: LOWER_STREET_Y },
     ],
   },
+  {
+    name: "walk to the crew lane",
+    points: [
+      { x: MIDDLE_X, y: LOWER_STREET_Y },
+      { x: MIDDLE_X, y: CREW_LANE_Y },
+    ],
+  },
+  {
+    name: "crew lane",
+    points: [
+      { x: 0, y: CREW_LANE_Y },
+      { x: SCREEN_WIDTH - 1, y: CREW_LANE_Y },
+    ],
+  },
 ];
 
 const trees: readonly Planted<TreeKind>[] = [
@@ -156,8 +198,9 @@ const trees: readonly Planted<TreeKind>[] = [
   { kind: "sapling", at: { x: 286, y: 122 } },
   { kind: "blossom", at: { x: 276, y: 180 } },
   { kind: "pine", at: { x: 104, y: 181 } },
-  { kind: "oak", at: { x: 12, y: 226 } },
-  { kind: "oak", at: { x: 372, y: 230 }, mirrored: true },
+  // The two front corners, as far below the bottom edge as they were before the crew row was added.
+  { kind: "oak", at: { x: 12, y: SCREEN_HEIGHT + 10 } },
+  { kind: "oak", at: { x: 372, y: SCREEN_HEIGHT + 14 }, mirrored: true },
 ];
 
 const plants: readonly Planted<PlantKind>[] = [
@@ -248,6 +291,8 @@ export const plazaLayout = {
   paths,
   pathWidth: PATH_WIDTH,
   houseLots,
+  /** The crew's cottages, in the order of the crew list. */
+  cottages,
   trees,
   plants,
   clutter,
