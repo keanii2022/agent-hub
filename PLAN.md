@@ -386,7 +386,8 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Status:** done
   - **Goal:** Every house and the bottom signs fit when zoomed in; right now boxcutter and the signs get cut off. Owner: "agent hub is too zoomed in".
 
-- [ ] **Step 44: A pixel ledger under the village**
+- [x] **Step 44: A pixel ledger under the village**
+  - **Status:** done (widget only; the web hub can't start git, so no ledger there)
   - **Goal:** Docked under the village, in its font and colours: every project with its step bar (done/total) and commits today. Projects without a house (demo-day, year-2029, phone-setup) still get a row. No crew list: the village characters are the crew, and hovering one shows its name.
   - **Dependencies:** step 42.
 
@@ -539,3 +540,6 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 46: stamps are never invented.** A plain approve/reject email shows SEND / HOLD, no EDIT. Choices that don't fall one each onto go/edit/no show their own labels.
 - **Step 46: fonts.** Names, stamps and tags in the pixel sign font; preview and letter text in a regular bold font (the pixel font has no € or accents). The letter is headed "THE LETTER".
 - **Step 46: old desk kept** as the keyboard and screen-reader path (D key, "Open the desk"). Demo asks hide in the village once a real one exists; the desk still lists everything.
+- **Step 44: widget only.** The web hub isn't allowed to start processes, so it can't count commits; its clipboard already shows the build board.
+- **Step 44: project list** comes from this hub, the house folders and the build-board crew file. demo-day, year-2029 and phone-setup only show if the crew file names them or HUB_PLANS_FOLDER is set (no projects path hardcoded in the repo).
+- **Step 44: look.** Rows in name order; header "project / steps / commits today"; finished plan = gold bar, no plan = grey "no plan", zero commits grey, non-repo shows nothing. Hover names on the manager, walkers and crew who are out.
