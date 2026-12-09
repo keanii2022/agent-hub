@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { INVENTED_AWAY_AGENT, INVENTED_HOUSE_NAME, inventedInside } from "../app/lab/inside/inventedInside";
-import { SCREEN_WIDTH, palette, type ColourName } from "../lib/village/engine";
+import { SCREEN_HEIGHT, SCREEN_WIDTH, palette, type ColourName } from "../lib/village/engine";
 import { houses } from "../config/houses";
 import type { FeedLine } from "../lib/feed/format";
 import { translateCrewFile } from "../lib/feed/translators/build-board-crew";
@@ -272,7 +272,7 @@ test("when the feed moves an agent to a new step, the open room shows the new st
   await door(page, approvalDeskHouse).click();
   await expectInside(canvas, approvalDeskHouse);
   await expect(canvas).toHaveAccessibleDescription(/refund-agent is working at its station\. Step: summary\./);
-  const roomBefore = await pictureOf(canvas, { x: 0, y: 15, width: SCREEN_WIDTH, height: 201 });
+  const roomBefore = await pictureOf(canvas, { x: 0, y: 15, width: SCREEN_WIDTH, height: SCREEN_HEIGHT - 15 });
 
   village = {
     ...frozen,
@@ -291,7 +291,7 @@ test("when the feed moves an agent to a new step, the open room shows the new st
   await expect(canvas).toHaveAccessibleDescription(/Step: payout\. Paying back the morning's refunds\./, {
     timeout: 10_000,
   });
-  await expect.poll(() => pictureOf(canvas, { x: 0, y: 15, width: SCREEN_WIDTH, height: 201 })).not.toBe(roomBefore);
+  await expect.poll(() => pictureOf(canvas, { x: 0, y: 15, width: SCREEN_WIDTH, height: SCREEN_HEIGHT - 15 })).not.toBe(roomBefore);
 });
 
 test("a house for sale is empty inside", async ({ page }) => {
@@ -380,7 +380,7 @@ test("H9: a house whose feed fails is dark inside with a plain note, and the oth
   await expect(canvas).toHaveAccessibleDescription(
     startingWith(`Inside the ${teamHouse.name} house (demo). The room is dark: no news. This house's news could not be read.`),
   );
-  const room = await coloursIn(canvas, { x: 0, y: 15, width: SCREEN_WIDTH, height: 201 });
+  const room = await coloursIn(canvas, { x: 0, y: 15, width: SCREEN_WIDTH, height: SCREEN_HEIGHT - 15 });
   expect(room, "no lamp is lit").not.toContain(hex("lamp"));
   await expect(canvas).toHaveScreenshot("inside-no-news-2x.png", { maxDiffPixels: 0, threshold: 0 });
 
@@ -389,7 +389,7 @@ test("H9: a house whose feed fails is dark inside with a plain note, and the oth
   await door(page, approvalDeskHouse).click();
   await expectInside(canvas, approvalDeskHouse);
   await expect(canvas).toHaveAccessibleDescription(/refund-agent is working at its station\./);
-  expect(await coloursIn(canvas, { x: 0, y: 15, width: SCREEN_WIDTH, height: 201 }), "its lamps are lit").toContain(
+  expect(await coloursIn(canvas, { x: 0, y: 15, width: SCREEN_WIDTH, height: SCREEN_HEIGHT - 15 }), "its lamps are lit").toContain(
     hex("lamp"),
   );
 });

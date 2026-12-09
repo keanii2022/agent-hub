@@ -11,6 +11,7 @@ import {
   insideOf,
   insideSentences,
   layoutInside,
+  ROOM_ZOOM,
   stationStateAt,
   stepInPlainWords,
   type InsideState,
@@ -165,9 +166,9 @@ describe("bunk beds and the worn-out look", () => {
     const [bunk] = layoutInside(shared.agents).beds;
     expect(ownBed.kind).toBe("bed");
     expect(bunk.kind).toBe("bunk bed");
-    // Each bunk has a pillow of its own.
+    // Each bunk has a pillow of its own: one row of the room's pixels, ROOM_ZOOM rows of the screen.
     const pillowRows = (picture: Surface, bed: Rect): number =>
-      new Set(pixelsIn(bed).filter(({ x, y }) => colourAt(picture, x, y) === "cream").map(({ y }) => y)).size;
+      new Set(pixelsIn(bed).filter(({ x, y }) => colourAt(picture, x, y) === "cream").map(({ y }) => Math.floor(y / ROOM_ZOOM))).size;
     expect(pillowRows(pictureOfInside(alone), ownBed.bounds)).toBe(1);
     expect(pillowRows(pictureOfInside(shared), bunk.bounds)).toBe(2);
   });
@@ -182,10 +183,10 @@ describe("bunk beds and the worn-out look", () => {
 
   it("a shared room is littered round every station; a room of one's own is not", () => {
     const litterBeside = (place: StationPlace): Rect => ({
-      x: place.station.x + place.station.width + 1,
-      y: place.station.y + 12,
-      width: 10,
-      height: 10,
+      x: place.station.x + place.station.width + 2,
+      y: place.station.y + 24,
+      width: 20,
+      height: 20,
     });
     for (const place of layoutInside(shared.agents).stations) {
       expect(coloursIn(pictureOfInside(shared), litterBeside(place))).toContain("cream");

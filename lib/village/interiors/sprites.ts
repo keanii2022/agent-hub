@@ -114,17 +114,17 @@ export type PlacedSprite = {
 };
 
 /** Where the robot's box sits inside the station's box. */
-export const ROBOT_AT = { x: 1, y: 2 } as const;
+export const ROBOT_AT = { x: 0, y: 2 } as const;
 
 export const stool: PlacedSprite = {
-  x: 2,
+  x: 1,
   y: 19,
   sprite: spriteFromRows(["kkkkkkkkk", "krrrrrrmk", "kkkkSkkkk"], colours),
 };
 
 export const arms = {
   handOnTheKeys: {
-    x: 4,
+    x: 3,
     y: 13,
     sprite: spriteFromRows(
       [".kkk...........", "kolokkkkkkkkk..", "koookiiiiiiiuk.", ".kkkkkkkkkkkkk."],
@@ -132,7 +132,7 @@ export const arms = {
     ),
   },
   handLifted: {
-    x: 4,
+    x: 3,
     y: 13,
     sprite: spriteFromRows(
       [".kkk.......kkk.", "kolokkkkkkkiuk.", "koookiiiiiikkk.", ".kkkkkkkkkkk..."],
@@ -140,29 +140,29 @@ export const arms = {
     ),
   },
   hangingDown: {
-    x: 4,
+    x: 3,
     y: 13,
     sprite: spriteFromRows([".kkk.", "kolok", "koook", ".kik.", ".kik.", ".kuk.", ".kkk."], colours),
   },
 } satisfies Record<string, PlacedSprite>;
 
 export const desk: PlacedSprite = {
-  x: 14,
+  x: 13,
   y: 10,
   sprite: spriteFromRows(
     [
-      "kkkkkkkkkkkkkkkkkkkkkkkkkk",
-      "kaaaaaaaaaaaaaaaaaaaaaaaak",
-      "kyyyyyyyyyyyyyyyyyyyyyyyyk",
-      "kyyyyyyyyyyyyyyyyyyyyyyyyk",
-      "kyyyyyyyyyyyyyyyyyyyyyyyyk",
-      "kyyyyyyyyyyyyyyyyyyyyyyyyk",
-      "kwwwwwwwwwwwwwwwwwwwwwwwwk",
-      "kkkkkkkkkkkkkkkkkkkkkkkkkk",
-      "kwk.............kwwwwwwwwk",
-      "kwk.............kwwwaawwwk",
-      "kwk.............kwwwwwwwwk",
-      "kkk.............kkkkkkkkkk",
+      "kkkkkkkkkkkkkkkkkkkkkkkk",
+      "kaaaaaaaaaaaaaaaaaaaaaak",
+      "kyyyyyyyyyyyyyyyyyyyyyyk",
+      "kyyyyyyyyyyyyyyyyyyyyyyk",
+      "kyyyyyyyyyyyyyyyyyyyyyyk",
+      "kyyyyyyyyyyyyyyyyyyyyyyk",
+      "kwwwwwwwwwwwwwwwwwwwwwwk",
+      "kkkkkkkkkkkkkkkkkkkkkkkk",
+      "kwk...........kwwwwwwwwk",
+      "kwk...........kwwwaawwwk",
+      "kwk...........kwwwwwwwwk",
+      "kkk...........kkkkkkkkkk",
     ],
     colours,
   ),
@@ -185,7 +185,7 @@ const monitorRows = [
 
 /** An old boxy computer seen from the side, its glass facing the chair. */
 export const monitor = {
-  x: 27,
+  x: 24,
   y: 1,
   on: spriteFromRows(monitorRows, { ...colours, G: "pine", L: "lime" }),
   off: spriteFromRows(monitorRows, { ...colours, G: "night", L: "stone" }),
@@ -194,20 +194,20 @@ export const monitor = {
 } as const;
 
 export const keyboard: PlacedSprite = {
-  x: 17,
+  x: 16,
   y: 15,
   sprite: spriteFromRows(["titititi", "SSSSSSSS"], colours),
 };
 
 /** A coffee mug left on the desk by whoever has been at it too long. */
 export const mug: PlacedSprite = {
-  x: 22,
+  x: 21,
   y: 11,
   sprite: spriteFromRows([".bb.", "kEEk", "kEEE", ".kk."], colours),
 };
 
 /** Where the first wisp of steam leaves a robot's head, inside the station's box. */
-export const STEAM_FROM = { x: 4, y: 3 } as const;
+export const STEAM_FROM = { x: 3, y: 3 } as const;
 
 export const paperBall = spriteFromRows([".cu.", "cuic", ".ii."], colours);
 export const emptyCan = spriteFromRows([".tt.", "kook", "kolk", "kook", "kkkk"], colours);
@@ -219,7 +219,7 @@ export const paperStack = spriteFromRows(
 
 /** A rug under the station of an agent with a room to itself. `x`, `y` is where it lies inside the station's box. */
 export const rug: PlacedSprite = {
-  x: -9,
+  x: -10,
   y: 15,
   sprite: spriteFromRows(
     [

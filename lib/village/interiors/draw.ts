@@ -1,7 +1,7 @@
 import {
   LINE_HEIGHT,
-  SCREEN_HEIGHT,
   SCREEN_WIDTH,
+  createSurface,
   drawSprite,
   drawText,
   fillRect,
@@ -25,10 +25,16 @@ import {
   CARD_NAME_TOP,
   CARD_STEP_TOP,
   CARD_UNDERLINE_TOP,
+  ROOM_HEIGHT,
+  ROOM_WIDTH,
+  ROOM_ZOOM,
   STATION_SIZE,
   backButtonBounds,
+  inRoomPixels,
   layoutInside,
+  viewInRoomPixels,
   type BedPlace,
+  type CornerView,
   type InsideLayout,
   type StationPlace,
 } from "./layout";
@@ -68,6 +74,9 @@ export const BACK_PLATE_WORDS = "< Plaza";
 // Each room is the corner of a lived-in room, after the owner's references:
 // two walls meeting at the back, the floor running towards whoever looks in,
 // shaded in dithered pixels and lit the way its mood says.
+//
+// The room is painted in room pixels on its own small picture, which is then
+// blown up over the screen; the words go on afterwards at screen size.
 
 const plainFloor = {
   blanket: "plum",
@@ -233,14 +242,53 @@ const vibes: Record<VibeName, RoomTones> = {
   },
 };
 
-const SKIRTING_ROWS = 3;
+const SKIRTING_ROWS = 2;
 /** The panels come this far up the back wall, as a part of its height. */
 const PANEL_REACH = 0.4;
-const PANEL_WIDTH = 14;
-const CORNER_SHADE_COLUMNS = 12;
+const PANEL_WIDTH = 10;
+const CORNER_SHADE_COLUMNS = 6;
+
+/** Where everything of the room is painted, in room pixels. */
+type RoomPlaces = {
+  readonly view: CornerView;
+  readonly wall: Rect;
+  readonly floor: Rect;
+  readonly window: Rect;
+  readonly pinboard: Rect;
+  readonly whiteboard: Rect;
+  readonly stations: readonly Rect[];
+  readonly beds: readonly BedPlace[];
+};
+
+function roomPlacesOf(layout: InsideLayout): RoomPlaces {
+  return {
+    view: viewInRoomPixels(layout.view),
+    wall: inRoomPixels(layout.wall),
+    floor: inRoomPixels(layout.floor),
+    window: inRoomPixels(layout.window),
+    pinboard: inRoomPixels(layout.pinboard),
+    whiteboard: inRoomPixels(layout.whiteboard),
+    stations: layout.stations.map((place) => inRoomPixels(place.station)),
+    beds: layout.beds.map((bed) => ({ kind: bed.kind, bounds: inRoomPixels(bed.bounds) })),
+  };
+}
+
+const BYTES_PER_PIXEL = 4;
+
+/** Paints the room's picture over the whole screen, each room pixel a square of ROOM_ZOOM by ROOM_ZOOM. */
+function blowUp(room: Surface, screen: Surface): void {
+  for (let y = 0; y < screen.height; y += 1) {
+    const rowFrom = Math.floor(y / ROOM_ZOOM) * room.width;
+    for (let x = 0; x < screen.width; x += 1) {
+      const from = (rowFrom + Math.floor(x / ROOM_ZOOM)) * BYTES_PER_PIXEL;
+      const to = (y * screen.width + x) * BYTES_PER_PIXEL;
+      for (let byte = 0; byte < BYTES_PER_PIXEL; byte += 1) screen.pixels[to + byte] = room.pixels[from + byte];
+    }
+  }
+}
 const WALLPAPER_STEP = 8;
 
-function backWallColourAt(tones: RoomTones, layout: InsideLayout, x: number, y: number): ColourName {
+function backWallColourAt(tones: RoomTones, layout: RoomPlaces, x: number, y: number): ColourName {
   const { view, wall } = layout;
   const panelTop = Math.round(view.floorTop - wall.height * PANEL_REACH);
   if (tones.panel !== null && y >= panelTop) {
@@ -267,9 +315,9 @@ function backWallColourAt(tones: RoomTones, layout: InsideLayout, x: number, y: 
 }
 
 /** The ceiling, the side wall and the back wall, each with its trim. */
-function drawWalls(surface: Surface, layout: InsideLayout, tones: RoomTones): void {
+function drawWalls(surface: Surface, layout: RoomPlaces, tones: RoomTones): void {
   const { view, wall } = layout;
-  fillRect(surface, 0, view.ceilingTop, SCREEN_WIDTH, view.wallTop - view.ceilingTop, tones.ceiling);
+  fillRect(surface, 0, 0, ROOM_WIDTH, view.wallTop, tones.ceiling);
   for (let x = 0; x < view.cornerX; x += 1) {
     const top = sideWallTopAt(view, x);
     const foot = floorTopAt(view, x);
@@ -297,7 +345,7 @@ const BOARD_LENGTH = 46;
 /** The rows where one row of tiles or boards meets the next: further apart towards the front. */
 function floorSeamRows(floorTop: number): Set<number> {
   const rows = new Set<number>();
-  for (let row = 1; floorTop + 6 * row + 0.6 * row * row < SCREEN_HEIGHT; row += 1) {
+  for (let row = 1; floorTop + 6 * row + 0.6 * row * row < ROOM_HEIGHT; row += 1) {
     rows.add(Math.round(floorTop + 6 * row + 0.6 * row * row));
   }
   return rows;
@@ -309,11 +357,11 @@ function floorRowOf(seams: Set<number>, y: number): number {
   return row;
 }
 
-function drawFloor(surface: Surface, layout: InsideLayout, tones: RoomTones): void {
+function drawFloor(surface: Surface, layout: RoomPlaces, tones: RoomTones): void {
   const { view } = layout;
   const seams = floorSeamRows(view.floorTop);
-  for (let x = 0; x < SCREEN_WIDTH; x += 1) {
-    for (let y = floorTopAt(view, x); y < SCREEN_HEIGHT; y += 1) {
+  for (let x = 0; x < ROOM_WIDTH; x += 1) {
+    for (let y = floorTopAt(view, x); y < ROOM_HEIGHT; y += 1) {
       const fromBack = y - view.floorTop;
       const row = tones.floorLaid === "carpet" ? 0 : floorRowOf(seams, y);
       const stagger = tones.floorLaid === "boards" && row % 2 === 1 ? BOARD_LENGTH / 2 : 0;
@@ -332,24 +380,24 @@ function drawFloor(surface: Surface, layout: InsideLayout, tones: RoomTones): vo
       } else if (grain(Math.floor(x / 4), y, 11) < 0.04) {
         colour = tones.floorFleck;
       }
-      if (fromBack < 6 && dithered(x, y, 0.5 - fromBack / 12)) colour = tones.floorShade;
+      if (fromBack < 4 && dithered(x, y, 0.5 - fromBack / 8)) colour = tones.floorShade;
       setPixel(surface, x, y, colour);
     }
   }
 }
 
-const SHAFT_REACH = { leftward: 150, narrows: 70 } as const;
+const SHAFT_REACH = { leftward: 80, narrows: 34 } as const;
 
 /** The light through the window: a shaft down the wall and across the floor towards the front left. */
-function drawLightThroughWindow(surface: Surface, layout: InsideLayout, tones: RoomTones): void {
+function drawLightThroughWindow(surface: Surface, layout: RoomPlaces, tones: RoomTones): void {
   const { window } = layout;
   const topY = window.y + window.height + 3;
   shineShaft(
     surface,
     {
       topY,
-      bottomY: SCREEN_HEIGHT - 1,
-      top: [window.x + 2, window.x + window.width - 2],
+      bottomY: ROOM_HEIGHT - 1,
+      top: [window.x + 1, window.x + window.width - 1],
       bottom: [window.x - SHAFT_REACH.leftward, window.x + window.width - SHAFT_REACH.narrows],
     },
     tones.light,
@@ -358,19 +406,25 @@ function drawLightThroughWindow(surface: Surface, layout: InsideLayout, tones: R
   );
 }
 
-const BED_POST = 3;
+const BED_POST = 2;
 
 function drawBed(surface: Surface, place: BedPlace, tones: RoomTones): void {
   const { x, y, width, height } = place.bounds;
   const foot = y + height;
-  for (const postX of [x, x + width - BED_POST]) {
-    fillRect(surface, postX, y, BED_POST, height, "ink");
-    fillRect(surface, postX + 1, y + 1, 1, height - 1, "mist");
+  const inner = width - 2 * BED_POST;
+  const decks = place.kind === "bunk bed" ? [y + 8, foot - 4] : [foot - 8];
+  // A bunk bed's posts run up to its top deck; a bed has a headboard and a low foot.
+  const footPostTop = place.kind === "bunk bed" ? y : decks[0] - 4;
+  for (const [postX, top] of [
+    [x, y],
+    [x + width - BED_POST, footPostTop],
+  ]) {
+    fillRect(surface, postX, top, BED_POST, foot - top, "ink");
+    fillRect(surface, postX + 1, top + 1, 1, foot - top - 1, "mist");
   }
-  const decks = place.kind === "bunk bed" ? [y + 9, foot - 7] : [foot - 8];
   for (const deckY of decks) {
-    fillRect(surface, x + BED_POST, deckY + 2, width - 2 * BED_POST, 3, "ink");
-    fillRect(surface, x + BED_POST, deckY + 3, width - 2 * BED_POST, 1, "stone");
+    fillRect(surface, x + BED_POST, deckY + 2, inner, 3, "ink");
+    fillRect(surface, x + BED_POST, deckY + 3, inner, 1, "stone");
     // Crumpled sheets, a pillow pushed into the corner, the blanket half off.
     for (let row = deckY - 5; row < deckY + 2; row += 1) {
       for (let column = x + BED_POST; column < x + width - BED_POST; column += 1) {
@@ -378,20 +432,21 @@ function drawBed(surface: Surface, place: BedPlace, tones: RoomTones): void {
         setPixel(surface, column, row, row === deckY - 5 ? "ink" : crumple ? "mist" : "cloud");
       }
     }
-    fillRect(surface, x + BED_POST + 1, deckY - 8, 10, 4, "ink");
-    fillRect(surface, x + BED_POST + 2, deckY - 7, 8, 1, "cream");
-    fillRect(surface, x + BED_POST + 2, deckY - 6, 8, 1, "mist");
+    const pillowWidth = Math.min(10, inner - 2);
+    fillRect(surface, x + BED_POST + 1, deckY - 8, pillowWidth, 4, "ink");
+    fillRect(surface, x + BED_POST + 2, deckY - 7, pillowWidth - 2, 1, "cream");
+    fillRect(surface, x + BED_POST + 2, deckY - 6, pillowWidth - 2, 1, "mist");
     const blanketLeft = x + Math.floor(width / 2);
     for (let row = deckY - 4; row < deckY + 5; row += 1) {
-      const right = x + width - BED_POST - (row > deckY + 1 ? 4 : 0);
+      const right = x + width - BED_POST - (row > deckY + 1 ? 3 : 0);
       for (let column = blanketLeft + (row % 3); column < right; column += 1) {
         setPixel(surface, column, row, dithered(column, row, 0.3) ? tones.floorShade : tones.blanket);
       }
     }
   }
   if (place.kind === "bed") {
-    fillRect(surface, x, y, width, 2, "ink");
-    fillRect(surface, x + 1, y, width - 2, 1, "mist");
+    fillRect(surface, x, y, BED_POST + 6, 2, "ink");
+    fillRect(surface, x + 1, y, BED_POST + 4, 1, "mist");
   }
 }
 
@@ -408,8 +463,8 @@ const armSprites: Record<StationArm, PlacedSprite> = {
 const GLASS_LINE_STEP = 2;
 const awayColours: PlateColours = { paper: "cloud", words: "slate" };
 export const AWAY_WORDS = "away";
-/** Where the "away" sign hangs inside the station's box: over the empty stool. */
-const AWAY_SIGN_AT = { x: -8, y: 2 } as const;
+/** Where the "away" sign hangs inside the station's box on the screen: over the empty stool. */
+const AWAY_SIGN_AT = { x: -6, y: 6 } as const;
 
 function drawStation(surface: Surface, station: Rect, state: StationState): void {
   drawPlaced(surface, stool, station);
@@ -437,7 +492,6 @@ function drawStation(surface: Surface, station: Rect, state: StationState): void
     );
   }
   if (state.isSeated) drawPlaced(surface, armSprites[state.arm], station);
-  else drawPlate(surface, AWAY_WORDS, station.x + AWAY_SIGN_AT.x, station.y + AWAY_SIGN_AT.y, awayColours);
 }
 
 /** What long hours leave on the floor round a station: paperwork by the desk, and rubbish behind the stool. */
@@ -538,14 +592,16 @@ function drawSentence(surface: Surface, sentence: string, top: number, colour: C
   });
 }
 
-const SPARE_STATION_BELOW_FLOOR_TOP = 10;
+/** In room pixels: the spare station stands where a lone agent's would. */
+const SPARE_STATION_BELOW_FLOOR_TOP = 28;
+const roomStationSize = { width: STATION_SIZE.width / ROOM_ZOOM, height: STATION_SIZE.height / ROOM_ZOOM };
 
 /** The one station of a room nobody is known to be in: its stool empty and its computer off. */
-function spareStation(layout: InsideLayout): Rect {
+function spareStation(room: RoomPlaces): Rect {
   return {
-    x: Math.floor((SCREEN_WIDTH - STATION_SIZE.width) / 2),
-    y: layout.floor.y + SPARE_STATION_BELOW_FLOOR_TOP,
-    ...STATION_SIZE,
+    x: Math.floor((ROOM_WIDTH - roomStationSize.width) / 2),
+    y: room.floor.y + SPARE_STATION_BELOW_FLOOR_TOP,
+    ...roomStationSize,
   };
 }
 
@@ -579,140 +635,176 @@ function drawCobweb(surface: Surface, cornerX: number, cornerY: number, towardsR
 const BOARD_LINE_STEP = 9;
 const BOARD_SIDE_PADDING = 6;
 
-/** The same board that stands in the yard, here left leaning against the back wall. */
-function drawYardBoard(surface: Surface, words: readonly string[], middleX: number, floorTop: number): void {
-  const width = Math.max(...words.map((word) => measureText(word).width)) + 2 * BOARD_SIDE_PADDING;
-  const height = words.length * BOARD_LINE_STEP + 4;
-  const board: Rect = { x: Math.floor(middleX - width / 2), y: floorTop + 4 - height, width, height };
+/** The same board that stands in the yard, here left leaning against the back wall. In room pixels. */
+function yardBoardOf(words: readonly string[], middleX: number, floorTop: number): Rect {
+  const width = Math.ceil((Math.max(...words.map((word) => measureText(word).width)) + 2 * BOARD_SIDE_PADDING) / ROOM_ZOOM);
+  const height = Math.ceil((words.length * BOARD_LINE_STEP + 4) / ROOM_ZOOM);
+  return { x: Math.floor(middleX - width / 2), y: floorTop + 2 - height, width, height };
+}
+
+function drawYardBoard(surface: Surface, board: Rect): void {
   fillRect(surface, board.x, board.y, board.width, board.height, "ink");
   fillRect(surface, board.x + 1, board.y + 1, board.width - 2, board.height - 2, "cream");
   fillRect(surface, board.x + 1, board.y + board.height - 2, board.width - 2, 1, "sand");
+}
+
+/** The board's words, at screen size. `board` is in room pixels. */
+function writeOnYardBoard(surface: Surface, words: readonly string[], board: Rect): void {
+  const onScreen = { x: board.x * ROOM_ZOOM, y: board.y * ROOM_ZOOM, width: board.width * ROOM_ZOOM };
   words.forEach((word, line) => {
-    const left = board.x + Math.floor((board.width - measureText(word).width) / 2);
-    drawText(surface, word, left, board.y + 3 + line * BOARD_LINE_STEP, "ember");
+    const left = onScreen.x + Math.floor((onScreen.width - measureText(word).width) / 2);
+    drawText(surface, word, left, onScreen.y + 3 + line * BOARD_LINE_STEP, "ember");
   });
 }
 
-const SENTENCE_BELOW_FLOOR_TOP = 64;
+/** Under the spare station. Both measured on the screen from the floor's first row. */
+const SENTENCE_BELOW_FLOOR_TOP = 110;
 const NOTE_BELOW_FLOOR_TOP = 44;
-/** In the house coming soon, its board leans on the wall between the bunk bed and the window. */
-const COMING_SOON_BOARD_MIDDLE = 222;
+/** In the house coming soon, its board leans on the wall between the bunk bed and the window. In room pixels. */
+const COMING_SOON_BOARD_MIDDLE = 120;
 
-function drawRoomWithoutStations(surface: Surface, layout: InsideLayout, inside: InsideState): void {
-  const { floor, view } = layout;
-  const sentenceTop = floor.y + SENTENCE_BELOW_FLOOR_TOP;
+function yardBoardWordsOf(inside: InsideState): readonly string[] | null {
+  if (inside.kind === "for sale") return FOR_SALE_WORDS;
+  if (inside.kind === "coming soon") return COMING_SOON_WORDS;
+  return null;
+}
 
+function yardBoardIn(room: RoomPlaces, inside: InsideState): Rect | null {
+  const words = yardBoardWordsOf(inside);
+  if (words === null) return null;
+  const middle = inside.kind === "coming soon" ? COMING_SOON_BOARD_MIDDLE : ROOM_WIDTH / 2;
+  return yardBoardOf(words, middle, room.floor.y);
+}
+
+/** What stands in a room with no stations, in room pixels. */
+function furnishRoomWithoutStations(surface: Surface, room: RoomPlaces, inside: InsideState): void {
+  const board = yardBoardIn(room, inside);
+  if (board !== null) drawYardBoard(surface, board);
   if (inside.kind === "for sale") {
-    drawCobweb(surface, view.cornerX, view.wallTop + 1, true);
-    drawCobweb(surface, SCREEN_WIDTH - 1, view.wallTop + 1, false);
-    drawYardBoard(surface, FOR_SALE_WORDS, SCREEN_WIDTH / 2, floor.y);
-    drawSentence(surface, inside.sentence, sentenceTop, "cloud");
+    drawCobweb(surface, room.view.cornerX, room.view.wallTop + 1, true);
+    drawCobweb(surface, ROOM_WIDTH - 1, room.view.wallTop + 1, false);
     return;
   }
-  if (inside.kind === "coming soon") {
-    drawYardBoard(surface, COMING_SOON_WORDS, COMING_SOON_BOARD_MIDDLE, floor.y);
-    drawSentence(surface, inside.sentence, sentenceTop, "cream");
-    return;
-  }
-  if (inside.kind === "nobody home") {
-    drawEmptyLitStation(surface, spareStation(layout));
-    drawSentence(surface, inside.sentence, sentenceTop, "cream");
-    return;
-  }
+  if (inside.kind === "coming soon") return;
+  if (inside.kind === "nobody home") drawEmptyLitStation(surface, spareStation(room));
+  else drawStationInTheDark(surface, spareStation(room));
+}
 
-  drawStationInTheDark(surface, spareStation(layout));
-  if (inside.kind === "no news") {
-    const plate = plateSizeFor(NO_NEWS_NOTE);
-    drawPlate(
-      surface,
-      NO_NEWS_NOTE,
-      Math.floor((SCREEN_WIDTH - plate.width) / 2),
-      floor.y + NOTE_BELOW_FLOOR_TOP,
-      noteColours,
-    );
+/** The words of a room with no stations, at screen size. */
+function wordsOfRoomWithoutStations(surface: Surface, layout: InsideLayout, room: RoomPlaces, inside: InsideState): void {
+  const { floor } = layout;
+  const sentenceTop = floor.y + SENTENCE_BELOW_FLOOR_TOP;
+  const words = yardBoardWordsOf(inside);
+  const board = yardBoardIn(room, inside);
+  if (words !== null && board !== null) writeOnYardBoard(surface, words, board);
+
+  if (inside.kind === "for sale" || inside.kind === "no news") {
+    if (inside.kind === "no news") {
+      const plate = plateSizeFor(NO_NEWS_NOTE);
+      drawPlate(surface, NO_NEWS_NOTE, Math.floor((SCREEN_WIDTH - plate.width) / 2), floor.y + NOTE_BELOW_FLOOR_TOP, noteColours);
+    }
     drawSentence(surface, inside.sentence, sentenceTop, "cloud");
+  } else if (inside.kind === "coming soon" || inside.kind === "nobody home") {
+    drawSentence(surface, inside.sentence, sentenceTop, "cream");
   }
 }
 
 /** A soft shadow under a station, so it stands on the floor. */
 function drawShadowUnder(surface: Surface, station: Rect, tones: RoomTones): void {
   const foot = station.y + station.height;
-  for (let y = foot - 3; y <= foot; y += 1) {
-    for (let x = station.x - 2; x < station.x + station.width + 2; x += 1) {
+  for (let y = foot - 2; y <= foot; y += 1) {
+    for (let x = station.x - 1; x < station.x + station.width + 1; x += 1) {
       if (dithered(x, y, 0.5)) setPixel(surface, x, y, tones.floorShade);
     }
   }
 }
 
-function drawStations(surface: Surface, layout: InsideLayout, inside: InsideState, tones: RoomTones, timeMs: number): void {
-  for (const place of layout.stations) {
+function stationStatesOf(layout: InsideLayout, inside: InsideState, timeMs: number): StationState[] {
+  return layout.stations.map((place) =>
+    stationStateAt(timeMs, place.agentIndex, inside.agents[place.agentIndex], inside.isWornOut),
+  );
+}
+
+/** The stations and whoever sits at them, in room pixels. */
+function drawStations(surface: Surface, room: RoomPlaces, inside: InsideState, tones: RoomTones, states: readonly StationState[]): void {
+  room.stations.forEach((station, index) => {
+    drawShadowUnder(surface, station, tones);
+    if (inside.isWornOut) drawLitter(surface, station, index);
+    else drawPlaced(surface, rug, station);
+    drawStation(surface, station, states[index]);
+  });
+}
+
+/** Each station's card, and the sign of whoever is away, at screen size. */
+function drawCards(surface: Surface, layout: InsideLayout, inside: InsideState, states: readonly StationState[]): void {
+  layout.stations.forEach((place, index) => {
     const agent = inside.agents[place.agentIndex];
-    const state = stationStateAt(timeMs, place.agentIndex, agent, inside.isWornOut);
-    drawShadowUnder(surface, place.station, tones);
-    if (inside.isWornOut) drawLitter(surface, place.station, place.agentIndex);
-    else drawPlaced(surface, rug, place.station);
-    drawStation(surface, place.station, state);
-    drawCard(surface, place, cardColoursFor(agent, state));
-  }
+    if (!states[index].isSeated) {
+      drawPlate(surface, AWAY_WORDS, place.station.x + AWAY_SIGN_AT.x, place.station.y + AWAY_SIGN_AT.y, awayColours);
+    }
+    drawCard(surface, place, cardColoursFor(agent, states[index]));
+  });
 }
 
 /** The plain room of a house without a look: a window and a corkboard. */
 const plainLook: HouseLook = { vibe: "blue daylight", furniture: "beds", props: ["window", "corkboard"] };
 
-/** Everything in the room before anyone is in it: walls, floor, light, props, beds. */
-function drawRoom(surface: Surface, layout: InsideLayout, inside: InsideState, tones: RoomTones): void {
+/** Everything in the room before anyone is in it: walls, floor, light, props, beds. In room pixels. */
+function drawRoom(surface: Surface, room: RoomPlaces, inside: InsideState, tones: RoomTones): void {
   const look = inside.look ?? plainLook;
-  const room: PropRoom = {
-    view: layout.view,
+  const propRoom: PropRoom = {
+    view: room.view,
     tones,
-    window: layout.window,
-    pinboard: layout.pinboard,
-    whiteboard: layout.whiteboard,
+    window: room.window,
+    pinboard: room.pinboard,
+    whiteboard: room.whiteboard,
     isPiledUp: inside.isWornOut,
     pagerIsLit: inside.pagerIsLit === true,
   };
-  drawWalls(surface, layout, tones);
-  drawFloor(surface, layout, tones);
-  if (look.props.includes("window")) drawLightThroughWindow(surface, layout, tones);
-  for (const prop of look.props) drawProp(surface, prop, room);
-  for (const place of layout.beds) drawBed(surface, place, tones);
+  drawWalls(surface, room, tones);
+  drawFloor(surface, room, tones);
+  if (look.props.includes("window")) drawLightThroughWindow(surface, room, tones);
+  for (const prop of look.props) drawProp(surface, prop, propRoom);
+  for (const place of room.beds) drawBed(surface, place, tones);
 }
 
-const WHITEBOARD_FRAME = 2;
 const WHITEBOARD_PADDING = 3;
 const CURRENT_MARK = "> ";
 const NOT_CURRENT_MARK = "  ";
 
-/** The house's whiteboard on the back wall: the plan's steps still to do, the one being worked on marked. */
+/** The house's whiteboard on the back wall, in room pixels; its words go on at screen size. */
 function drawWhiteboard(surface: Surface, inside: InsideState, board: Rect): void {
   if (inside.whiteboard === undefined) return;
   // Hung from a nail on a string.
-  const nail = { x: board.x + Math.floor(board.width / 2), y: board.y - 5 };
-  for (let step = 0; step < 5; step += 1) {
+  const nail = { x: board.x + Math.floor(board.width / 2), y: board.y - 3 };
+  for (let step = 0; step < 3; step += 1) {
     setPixel(surface, nail.x - 4 * step, nail.y + step, "ink");
     setPixel(surface, nail.x + 4 * step, nail.y + step, "ink");
   }
   fillRect(surface, nail.x - 1, nail.y - 1, 2, 2, "stone");
-  fillRect(surface, board.x - 1, board.y - 1, board.width + 2, board.height + 3, "ink");
+  fillRect(surface, board.x - 1, board.y - 1, board.width + 2, board.height + 2, "ink");
   fillRect(surface, board.x, board.y, board.width, board.height, "slate");
-  fillRect(surface, board.x + 1, board.y + 1, board.width - 2, board.height - 2, "mist");
-  const face = {
-    x: board.x + WHITEBOARD_FRAME,
-    y: board.y + WHITEBOARD_FRAME,
-    width: board.width - 2 * WHITEBOARD_FRAME,
-    height: board.height - 2 * WHITEBOARD_FRAME,
-  };
-  fillRect(surface, face.x, face.y, face.width, face.height, "cloud");
+  fillRect(surface, board.x + 1, board.y + 1, board.width - 2, board.height - 2, "cloud");
   // The marker tray along the bottom edge, with one marker left in it.
   const trayTop = board.y + board.height;
-  fillRect(surface, board.x + 6, trayTop, board.width - 12, 2, "stone");
-  fillRect(surface, board.x + board.width - 30, trayTop - 1, 8, 1, "teal");
+  fillRect(surface, board.x + 3, trayTop, board.width - 6, 1, "stone");
+  fillRect(surface, board.x + board.width - 15, trayTop - 1, 4, 1, "teal");
+}
 
+/** The plan's steps still to do on the whiteboard, the one being worked on marked. `board` is on the screen. */
+function writeOnWhiteboard(surface: Surface, inside: InsideState, board: Rect): void {
+  if (inside.whiteboard === undefined) return;
+  const face = {
+    x: board.x + ROOM_ZOOM,
+    y: board.y + ROOM_ZOOM,
+    width: board.width - 2 * ROOM_ZOOM,
+  };
   const left = face.x + WHITEBOARD_PADDING;
   const letters = lettersThatFit(face.width - 2 * WHITEBOARD_PADDING);
-  drawText(surface, whiteboardWords.title, left, face.y + WHITEBOARD_PADDING - 1, "teal");
+  const titleTop = face.y + WHITEBOARD_PADDING - 1;
+  drawText(surface, whiteboardWords.title, left, titleTop, "teal");
   const lines = inside.whiteboard;
-  const firstLineTop = face.y + WHITEBOARD_PADDING - 1 + LINE_HEIGHT;
+  const firstLineTop = titleTop + LINE_HEIGHT;
   if (lines === null || lines.length === 0) {
     drawText(surface, lines === null ? whiteboardWords.noPlan : whiteboardWords.finished, left, firstLineTop, "slate");
   } else {
@@ -728,6 +820,9 @@ function tonesOf(inside: InsideState): RoomTones {
   return inside.look ? vibes[inside.look.vibe] : plainTones[inside.build];
 }
 
+/** The room's own picture, painted afresh each frame before it is blown up. */
+const roomPicture = createSurface(ROOM_WIDTH, ROOM_HEIGHT);
+
 /** The whole picture of the inside of one house. It covers the screen. */
 export function drawInside(
   surface: Surface,
@@ -736,15 +831,22 @@ export function drawInside(
   input: InsideInput = {},
 ): void {
   const layout = layoutInside(inside.agents, (inside.look ?? plainLook).furniture);
+  const room = roomPlacesOf(layout);
   const lampsAreOn = inside.kind === "agents home" || inside.kind === "nobody home" || inside.kind === "coming soon";
   const tones = tonesOf(inside);
+  const states = inside.kind === "agents home" ? stationStatesOf(layout, inside, timeMs) : [];
 
-  drawRoom(surface, layout, inside, tones);
-  drawWhiteboard(surface, inside, layout.whiteboard);
-  if (!lampsAreOn) darkenArea(surface, { x: 0, y: layout.header.height, width: SCREEN_WIDTH, height: SCREEN_HEIGHT });
+  drawRoom(roomPicture, room, inside, tones);
+  drawWhiteboard(roomPicture, inside, room.whiteboard);
+  if (!lampsAreOn) darkenArea(roomPicture, { x: 0, y: 0, width: ROOM_WIDTH, height: ROOM_HEIGHT });
+  if (inside.kind === "agents home") drawStations(roomPicture, room, inside, tones, states);
+  else furnishRoomWithoutStations(roomPicture, room, inside);
+  blowUp(roomPicture, surface);
 
-  if (inside.kind === "agents home") drawStations(surface, layout, inside, tones, timeMs);
-  else drawRoomWithoutStations(surface, layout, inside);
+  writeOnWhiteboard(surface, inside, layout.whiteboard);
+  if (!lampsAreOn) darkenArea(surface, layout.whiteboard);
+  if (inside.kind === "agents home") drawCards(surface, layout, inside, states);
+  else wordsOfRoomWithoutStations(surface, layout, room, inside);
 
   drawHeader(surface, layout, inside);
   if (input.backHasFocus) drawFocusMark(surface, backButtonBounds);

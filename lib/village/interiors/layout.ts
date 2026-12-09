@@ -7,6 +7,18 @@ import { cutToFit, lettersThatFit, wrapWords, writable } from "./text";
 // Where everything in a room goes, worked out from the list of agents alone.
 // Nothing here is drawn: the same list always gives the same places, and a
 // test can check them as plain numbers.
+//
+// Every place is in screen pixels. The room itself (walls, floor, props,
+// stations, beds) is painted ROOM_ZOOM times bigger than the plaza, so the
+// way in feels close up; the words on it (cards, header, whiteboard lines)
+// stay at screen size to stay readable. That is why every place the room is
+// painted at lies on even pixels.
+
+/** How many screen pixels wide and tall one pixel of the room is. */
+export const ROOM_ZOOM = 2;
+/** The room's own picture, in room pixels: it covers the screen once blown up. */
+export const ROOM_WIDTH = SCREEN_WIDTH / ROOM_ZOOM;
+export const ROOM_HEIGHT = SCREEN_HEIGHT / ROOM_ZOOM;
 
 /** A room has stations for this many agents. More than this still live there, and the room says how many it left out. */
 export const STATIONS_AT_MOST = 10;
@@ -15,17 +27,17 @@ export const STATIONS_PER_ROW_AT_MOST = 5;
 export const AGENTS_PER_BUNK = 2;
 
 /** The strip along the top with the way back, the house's name and its tag. */
-export const HEADER_HEIGHT = 15;
+export const HEADER_HEIGHT = 16;
 /** A desk, its computer, a chair, and whoever sits there. */
-export const STATION_SIZE = { width: 40, height: 22 } as const;
+export const STATION_SIZE = { width: 74, height: 44 } as const;
 /** A lone agent's own bed, unmade. */
-export const BED_SIZE = { width: 64, height: 26 } as const;
-export const BUNK_BED_SIZE = { width: 30, height: 32 } as const;
+export const BED_SIZE = { width: 104, height: 44 } as const;
+export const BUNK_BED_SIZE = { width: 32, height: 44 } as const;
 
 /** Where the side wall on the left meets the back wall. */
-export const CORNER_X = 52;
+export const CORNER_X = 48;
 /** The back wall's first row. Above it, a strip of ceiling, wider on the left where the side wall comes nearer. */
-export const WALL_TOP = 21;
+export const WALL_TOP = 22;
 /** How many rows lower the side wall's foot is at the left edge than in the corner. */
 export const SIDE_WALL_DROP = 30;
 
@@ -90,23 +102,30 @@ type RoomShape = {
   readonly whiteboard: Rect;
 };
 
+// The stations stand well forward, so their cards reach the bottom of the
+// screen and the floor behind them is left to the beds and the clutter.
 const oneRowRoom: RoomShape = {
   floorTop: 112,
-  stationTops: [122],
+  stationTops: [168],
   linesUnderNameAtMost: 7,
-  window: { x: 312, y: 30, width: 64, height: 46 },
-  pinboard: { x: 226, y: 34, width: 40, height: 30 },
-  whiteboard: { x: 58, y: 30, width: 160, height: 68 },
+  window: { x: 316, y: 28, width: 60, height: 40 },
+  pinboard: { x: 204, y: 28, width: 44, height: 36 },
+  whiteboard: { x: 56, y: 28, width: 144, height: 68 },
 };
 
 const twoRowRoom: RoomShape = {
   floorTop: 100,
-  stationTops: [106, 188],
+  stationTops: [102, 206],
   linesUnderNameAtMost: 4,
-  window: { x: 312, y: 26, width: 64, height: 40 },
-  pinboard: { x: 226, y: 28, width: 40, height: 28 },
-  whiteboard: { x: 58, y: 26, width: 160, height: 68 },
+  window: { x: 316, y: 26, width: 60, height: 32 },
+  pinboard: { x: 204, y: 26, width: 44, height: 32 },
+  whiteboard: { x: 56, y: 26, width: 144, height: 68 },
 };
+
+/** The nearest screen column a room pixel starts on, to the left. */
+function onRoomPixel(x: number): number {
+  return Math.floor(x / ROOM_ZOOM) * ROOM_ZOOM;
+}
 
 /** Where the side wall's top and foot, run on to the right, meet. */
 function vanishingPointOf(floorTop: number): Point {
@@ -214,7 +233,7 @@ export function layoutInside(agents: readonly InsideAgent[], furniture: Furnitur
       row,
       column,
       station: {
-        x: cellLeft + Math.floor((cellWidth - STATION_SIZE.width) / 2),
+        x: onRoomPixel(cellLeft + Math.floor((cellWidth - STATION_SIZE.width) / 2)),
         y: stationTop,
         ...STATION_SIZE,
       },
@@ -242,5 +261,22 @@ export function layoutInside(agents: readonly InsideAgent[], furniture: Furnitur
     stations,
     beds: furniture === "beds" ? bedsFor(seated, shape.floorTop) : [],
     agentsWithoutStation: agents.length - seated,
+  };
+}
+
+/** A place on the screen, in room pixels. */
+export function inRoomPixels(rect: Rect): Rect {
+  return { x: rect.x / ROOM_ZOOM, y: rect.y / ROOM_ZOOM, width: rect.width / ROOM_ZOOM, height: rect.height / ROOM_ZOOM };
+}
+
+/** The corner view in room pixels. */
+export function viewInRoomPixels(view: CornerView): CornerView {
+  return {
+    cornerX: view.cornerX / ROOM_ZOOM,
+    ceilingTop: view.ceilingTop / ROOM_ZOOM,
+    wallTop: view.wallTop / ROOM_ZOOM,
+    floorTop: view.floorTop / ROOM_ZOOM,
+    sideWallDrop: view.sideWallDrop / ROOM_ZOOM,
+    vanishingPoint: { x: view.vanishingPoint.x / ROOM_ZOOM, y: view.vanishingPoint.y / ROOM_ZOOM },
   };
 }
