@@ -246,11 +246,12 @@ in through an MCP server and wake up only when the owner presses a button.
 - [ ] **Step 25: Real houses and an "add a house" helper**
   - **Status:** not-started
   - **Owner decision (2026-12-08):** BoxCutter's own agents (Reese, Tess, Otto) are retired; the global crew works there now (Maya researches leads, Big Bro drafts outreach into Notion). So the BoxCutter building is a workplace the crew walks to (steps 29 and 30); crew runs in the boxcutter-business folder should count as BoxCutter. Re-plan this step before building it.
-  - **Goal:** boxcutter becomes a real house. First read how boxcutter records its work (reading only), then pick the lighter way in: a read-only translator, or reports through step 23. A helper command adds a house by asking for the folder, the name and the sign style, and writes the list entry. A house with real data loses its DEMO tag.
-  - **Done when:** boxcutter's house shows its real activity; a test proves the hub never writes to boxcutter; the helper adds a house in a test by changing only the list; no real boxcutter data is in any tracked file or screenshot.
+  - **Re-planned (2026-12-08):** BoxCutter's real activity is the global crew's work there, plus Claude sessions working in the boxcutter repo. Crew runs whose folder is `~/Ventures/boxcutter-business` or `~/Projects/boxcutter` (and anything under them) count as the BoxCutter building, read from build-board's crew file (step 29) and session reports (step 23). No translator reads inside boxcutter itself.
+  - **Goal:** The BoxCutter building shows real work and loses its DEMO tag once it has some. A helper command (`npm run house:add`) adds a building by asking for the folder, the name, the sign style and any extra folders that count as it, and writes only the list entry.
+  - **Done when:** a crew run or session report in either BoxCutter folder lights the BoxCutter building; with no real lines it keeps the DEMO tag; a test proves the hub never writes to either folder; the helper adds a house in a test by changing only the list; no real boxcutter data is in any tracked file or screenshot.
   - **Scope:** `lib/feed/translators/`, `config/houses.ts`, `scripts/` (the helper), tests.
-  - **Dependencies:** steps 19 and 23.
-  - **Out of scope:** any change inside boxcutter or any other project.
+  - **Dependencies:** steps 23 and 29.
+  - **Out of scope:** any change inside boxcutter, boxcutter-business or any other project.
 
 - [ ] **Step 26: Every house gets its own inside**
   - **Status:** not-started
@@ -263,6 +264,7 @@ in through an MCP server and wake up only when the owner presses a button.
 
 - [ ] **Step 27: A real door into approval-desk**
   - **Status:** not-started
+  - **Q6 settled (2026-12-08, owner said start it):** a command the hub runs. approval-desk gets a one-shot command (`npm run hub:decide -- <json>`, built in approval-desk's own step) that checks the decision with its own rules, records it in its own database and logbook, and prints yes or no with a reason. The hub never writes approval-desk's files; approval-desk does its own writing. If the command can't run or times out, the door is down.
   - **Goal:** A decision made at the desk reaches approval-desk for real. approval-desk checks it again with its own rules and may say no. The door itself is built inside approval-desk, in its own session there, with the owner's OK. This step is the hub's half: swap the stand-in door for the real one, and settle open question Q6.
   - **Done when:** Q6 is answered in `RULES.md`; an approval made in the hub shows up in approval-desk's logbook; a decision approval-desk refuses comes back as a plain "no" on the desk; with the door down, the decision is not marked as sent.
   - **Scope:** `lib/decisions/`, `RULES.md` (Q6), tests.
@@ -324,6 +326,14 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Scope:** `lib/village/`, `config/houses.ts`, the hub state file, tests.
   - **Dependencies:** step 33.
   - **Out of scope:** deleting a project's folder or repo (never).
+
+- [ ] **Step 35: Move, resize and zoom the widget**
+  - **Status:** not-started
+  - **Goal:** The owner can drag the widget anywhere on the desktop and pick its size (small, medium, large) from a corner handle; both stick after a restart. Clicking the village (anywhere but the computer and the paperwork) grows the widget big and eases the camera in on the plaza so it feels lively; Esc or a shrink button eases back. The owner asked on 2026-12-08 after finding that clicks did nothing.
+  - **Done when:** drag, size and zoom work in Übersicht on the owner's Mac; position and size survive a refresh and an Übersicht restart; reduce motion skips the ease; tests cover the saved state and the zoom maths; the installed widget is updated with `npm run widget:install`.
+  - **Scope:** `widget/`, `scripts/hub/` (install), tests.
+  - **Dependencies:** steps 21 and 31.
+  - **Out of scope:** build-board's widget; house insides in the widget (step 26).
 
 ---
 
