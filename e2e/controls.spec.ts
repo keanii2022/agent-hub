@@ -187,11 +187,16 @@ test("the plaza: every clickable place is reached by Tab and worked by Enter, pi
   page,
 }) => {
   await openPlaza(page);
+  // Step 46: each agent with an ask is a place in the picture too, after the clipboard.
+  const askers = page.locator("button[data-asker]");
+  await expect(askers.first()).toBeAttached();
+  const askerNames = await askers.evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
   const stops = await expectEveryClickableWorkedByKeyboard(page);
   expect(stops.map((stop) => stop.name)).toEqual([
     "The computer on the desk",
     ...openablePlaces.map(openHouseWords),
     "The clipboard on the desk",
+    ...askerNames,
     "Play",
     "Speed: normal",
     "Open the desk",

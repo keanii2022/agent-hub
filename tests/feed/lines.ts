@@ -1,4 +1,4 @@
-import { STAGE_1_CHOICES, WAITING_STATUS, checkFeedLine, type FeedLine, type FeedStatus } from "../../lib/feed";
+import { STAGE_1_CHOICES, WAITING_STATUS, checkFeedLine, type FeedLine, type FeedStatus, type JsonValue } from "../../lib/feed";
 
 export const GARDEN_DAY_STARTS = new Date("2026-10-05T09:00:00Z");
 
@@ -15,6 +15,7 @@ export type InventedLine = {
   refers_to?: string;
   urgent?: boolean;
   demo?: boolean;
+  details?: JsonValue;
 };
 
 export function momentAt(minutesAndSeconds: string, dayStarts: Date = GARDEN_DAY_STARTS): Date {

@@ -4,6 +4,7 @@
 // and hands it the widget package from dist/widget plus each command result.
 // The plaza frame is put together the way the plaza screen does it.
 // Clicking the computer or the paperwork opens the desk over the island (desk.js).
+// An agent with an ask stands outside its door with a yellow "!"; clicking it opens the desk too.
 // A house that can be woken gets a run button under its door (run.js).
 // Moving, sizing and the close look at the village live in place.js.
 // In the close look, clicking a house opens its inside; its back plate or Esc returns.
@@ -138,7 +139,7 @@ function startIsland(host, village) {
   place.append(float);
   host.replaceChildren(place);
 
-  const shown = { host, canvas, island, float, lens, paperworkSpot, houseSpots, backSpot, openHouse: null, news: "loading", lastOutput: undefined, screen: null, desk: null, placement: null, runButtons: startRunButtons(lens, village) };
+  const shown = { host, canvas, island, float, lens, paperworkSpot, houseSpots, backSpot, openHouse: null, news: "loading", lastOutput: undefined, screen: null, desk: null, placement: null, runButtons: startRunButtons(lens, village), askerSpots: [] };
   let delivery = null;
   shown.desk = startDesk(stage, village, {
     onOpen: () => {
@@ -163,7 +164,7 @@ function startIsland(host, village) {
         village.plaza.plazaStateAt(timeMs, { computerHasFocus: false, ownerIsBeingTapped: scene.ownerIsBeingTapped }),
         village.houses.villageHouses,
         village.villageState.statusOfVillage(shown.news, (project) => village.delivery.agentsAwayFrom(delivery, project)),
-        [...village.delivery.deliveryDrawables(scene), village.clipboardOnTheDesk],
+        [...village.delivery.deliveryDrawables(scene), village.clipboardOnTheDesk, ...askerDrawablesOf(shown, village, delivery, timeMs)],
       );
       village.delivery.drawDeliveryAir(surface, scene);
       if (shown.openHouse !== null) {
@@ -200,6 +201,33 @@ function startIsland(host, village) {
   return shown;
 }
 
+function askersOf(island, village) {
+  return typeof island.news === "string" ? [] : village.asks.askersInVillage(island.news);
+}
+
+function askerDrawablesOf(island, village, delivery, timeMs) {
+  const atHome = askersOf(island, village).filter(
+    (asker) => !village.delivery.agentsAwayFrom(delivery, asker.project).includes(asker.agent),
+  );
+  return village.asks.askerDrawables(atHome, timeMs);
+}
+
+/** One spot over each agent with an ask, made again whenever the news changes who is asking. */
+function showAskerSpots(island, village) {
+  const page = island.lens.ownerDocument;
+  for (const spot of island.askerSpots) spot.remove();
+  island.askerSpots = askersOf(island, village).map((asker) => {
+    const spot = page.createElement("button");
+    placeSpot(spot, village.asks.askerReach(asker), village);
+    spot.dataset.asker = asker.key;
+    spot.setAttribute("aria-label", village.asks.askerButtonWords(asker.asks[0].from, asker.project, asker.asks.length));
+    spot.hidden = island.openHouse !== null;
+    spot.addEventListener("click", () => island.desk.open(spot));
+    return spot;
+  });
+  island.lens.append(...island.askerSpots);
+}
+
 function showHouseSpots(island, show) {
   for (const { spot } of island.houseSpots) spot.hidden = !show;
 }
@@ -217,6 +245,7 @@ function openInside(island, village, house) {
   island.lens.dataset.inside = "yes";
   island.backSpot.hidden = false;
   showHouseSpots(island, false);
+  for (const spot of island.askerSpots) spot.hidden = true;
   labelCanvas(island, village);
   island.backSpot.focus({ preventScroll: true });
   wake(island);
@@ -228,6 +257,7 @@ function closeInside(island, village) {
   island.openHouse = null;
   delete island.lens.dataset.inside;
   island.backSpot.hidden = true;
+  for (const spot of island.askerSpots) spot.hidden = false;
   const zoomed = island.placement.isZoomed();
   showHouseSpots(island, zoomed);
   labelCanvas(island, village);
@@ -262,7 +292,9 @@ export function showFloatingVillage(host, village, commandResult, deskDoor) {
     shown.lastOutput = commandResult.output;
     wake(shown);
   }
+  const askersChanged = news !== shown.news;
   shown.news = news;
+  if (askersChanged) showAskerSpots(shown, village);
   labelCanvas(shown, village);
   shown.island.dataset.news = typeof news === "string" ? news : "fresh";
   shown.paperworkSpot.hidden = typeof news === "string" || village.desk.deskItemsFrom(news).length === 0;

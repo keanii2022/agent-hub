@@ -63,7 +63,19 @@ test("the widget package draws the frozen plaza exactly as the web page does", a
             village.villageState.statusOfVillage(news, (project: string) =>
               village.delivery.agentsAwayFrom(delivery, project),
             ),
-            [...village.delivery.deliveryDrawables(scene), village.clipboardOnTheDesk],
+            [
+              ...village.delivery.deliveryDrawables(scene),
+              village.clipboardOnTheDesk,
+              ...village.asks.askerDrawables(
+                village.asks
+                  .askersInVillage(news)
+                  .filter(
+                    (asker: { project: string; agent: string }) =>
+                      !village.delivery.agentsAwayFrom(delivery, asker.project).includes(asker.agent),
+                  ),
+                frameTimeMs,
+              ),
+            ],
           );
           village.delivery.drawDeliveryAir(surface, scene);
         },

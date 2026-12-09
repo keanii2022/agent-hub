@@ -1,7 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { askerButtonWords, askerDrawables, askerReach, askersInVillage, WALK_UP_MS, type Ask, type Asker } from "../asks";
+import { AskDialog, askCss } from "../asks/AskDialog";
+import { useAskDesk } from "../asks/useAskDesk";
 import {
   CLIPBOARD_KEY,
   CLIPBOARD_NAME,
@@ -39,7 +42,7 @@ import {
 } from "./controls";
 import { drawFocusMark } from "./draw";
 import type { FixedFrame } from "./frameQuery";
-import { desk } from "./layout";
+import { desk, type Rect } from "./layout";
 import { plazaStateAt } from "./state";
 import { announcementBetween, describeScene, type SceneSummary } from "./summary";
 
@@ -161,7 +164,23 @@ function pictureName(insideWords: string | null): string {
   return `${insideWords.split(". ")[0].replace(/\.$/, "")}.`;
 }
 
-type CanvasSize ={ width: number; height: number };
+type CanvasSize = { width: number; height: number };
+
+/** The asker the owner picked, and when: it walks up before the dialog opens. */
+type WalkingUp = { key: string; startedAtMs: number };
+
+function partsOfScreen(area: Rect): CSSProperties {
+  return {
+    left: partOfScreen(area.x, SCREEN_WIDTH),
+    top: partOfScreen(area.y, SCREEN_HEIGHT),
+    width: partOfScreen(area.width, SCREEN_WIDTH),
+    height: partOfScreen(area.height, SCREEN_HEIGHT),
+  };
+}
+
+function prefersLessMotion(): boolean {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 type PlazaScreenProps = FixedFrame & {
   /**
@@ -193,6 +212,36 @@ export function PlazaScreen({ fixedTimeMs, pixelScale, onComputerPress, papersSe
   const houseInside = useHouseInside(openablePlaces, villageNews, canvasRef, {
     awayAgentsOf: (project) => agentsAwayFrom(deliveryRef.current, project),
   });
+  const askDesk = useAskDesk();
+  const askers = useMemo(
+    () => (typeof villageNews === "string" ? [] : askersInVillage(villageNews, askDesk.answered)),
+    [askDesk.answered, villageNews],
+  );
+  // The picture reads it on every frame, with the news it is drawing, so the askers never lag behind the houses.
+  const answeredRef = useRef(askDesk.answered);
+  answeredRef.current = askDesk.answered;
+  const walkingUpRef = useRef<WalkingUp | null>(null);
+  const [talkingTo, setTalkingTo] = useState<{ asker: Asker; ask: Ask } | null>(null);
+  const askerButtonsRef = useRef(new Map<string, HTMLButtonElement>());
+
+  const walkUp = (asker: Asker): void => {
+    if (walkingUpRef.current !== null) return;
+    walkingUpRef.current = { key: asker.key, startedAtMs: performance.now() };
+    const ask = asker.asks[0];
+    setTimeout(() => setTalkingTo({ asker, ask }), prefersLessMotion() ? 0 : WALK_UP_MS);
+  };
+
+  const stopTalking = (): void => {
+    const key = walkingUpRef.current?.key;
+    walkingUpRef.current = null;
+    setTalkingTo(null);
+    // Back to the agent it came from; if that one has nothing left to ask, back to the picture.
+    requestAnimationFrame(() => {
+      const button = key === undefined ? undefined : askerButtonsRef.current.get(key);
+      if (button?.isConnected && !button.hidden) button.focus();
+      else canvasRef.current?.focus();
+    });
+  };
 
   useEffect(
     () =>
@@ -274,7 +323,20 @@ export function PlazaScreen({ fixedTimeMs, pixelScale, onComputerPress, papersSe
           }),
           villageHouses,
           statusOfVillage(news, (project) => agentsAwayFrom(delivery, project)),
-          [...deliveryDrawables(scene), clipboardOnTheDesk],
+          [
+            ...deliveryDrawables(scene),
+            clipboardOnTheDesk,
+            ...askerDrawables(
+              (typeof news === "string" ? [] : askersInVillage(news, answeredRef.current)).filter(
+                (asker) => !agentsAwayFrom(delivery, asker.project).includes(asker.agent),
+              ),
+              timeMs,
+              walkingUpRef.current && {
+                key: walkingUpRef.current.key,
+                walkedMs: performance.now() - walkingUpRef.current.startedAtMs,
+              },
+            ),
+          ],
         );
         drawDeliveryAir(surface, scene);
         if (clipboardHasFocusRef.current) drawFocusMark(surface, clipboardBounds);
@@ -320,6 +382,7 @@ export function PlazaScreen({ fixedTimeMs, pixelScale, onComputerPress, papersSe
 
   return (
     <main style={pageStyle}>
+      <style>{askCss}</style>
       <div style={barStyle}>
         <h1 style={headingStyle}>Agent Hub</h1>
         <p style={clipboardHintStyle}>
@@ -330,6 +393,7 @@ export function PlazaScreen({ fixedTimeMs, pixelScale, onComputerPress, papersSe
         <canvas
           ref={canvasRef}
           role="img"
+          tabIndex={-1}
           aria-label={pictureName(houseInside.words)}
           aria-describedby={SCENE_SUMMARY_ID}
         />
@@ -369,6 +433,33 @@ export function PlazaScreen({ fixedTimeMs, pixelScale, onComputerPress, papersSe
               clipboardHasFocusRef.current = false;
             }}
           />
+          {/* After the clipboard, so the keyboard keeps the desk's own things together. */}
+          {askers.map((asker) => (
+            <button
+              key={asker.key}
+              ref={(button) => {
+                if (button) askerButtonsRef.current.set(asker.key, button);
+                else askerButtonsRef.current.delete(asker.key);
+              }}
+              type="button"
+              aria-label={askerButtonWords(asker.asks[0].from, asker.project, asker.asks.length)}
+              aria-haspopup="dialog"
+              data-asker={asker.key}
+              hidden={houseInside.openHouse !== null || talkingTo !== null}
+              className="ask-asker"
+              style={{ ...computerButtonStyle, outline: undefined, ...partsOfScreen(askerReach(asker)) }}
+              onClick={() => walkUp(asker)}
+            />
+          ))}
+          {talkingTo !== null && (
+            <AskDialog
+              asker={talkingTo.asker}
+              ask={talkingTo.ask}
+              canAnswer={askDesk.canAnswer(talkingTo.ask)}
+              onAnswer={(stamp, note) => askDesk.answer(talkingTo.ask, stamp.choice, note)}
+              onClose={stopTalking}
+            />
+          )}
         </div>
       </div>
       <div style={controlsStyle}>
