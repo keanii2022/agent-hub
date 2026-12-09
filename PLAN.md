@@ -301,8 +301,8 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** step 21.
   - **Out of scope:** the look.
 
-- [ ] **Step 32: Roles on the cottage signs**
-  - **Status:** current
+- [x] **Step 32: Roles on the cottage signs**
+  - **Status:** done
   - **Goal:** Each cottage sign shows the crew member's role under their name, so the row reads like a street of who does what: Hexx Builder, C Tester, Mello Reviewer, Jig Skeptic, Maya Researcher, Sora Designer, Mars Publicist, Neo Sensei, Big Bro Chief of Staff, Benjamin Accountant. The owner asked on 2026-12-08.
   - **Done when:** every sign shows name and role, readable at the widget's size and on the web; no sign overlaps its neighbour; screenshot tests are updated.
   - **Scope:** `lib/village/`, `config/houses.ts` (roles in the crew list), screenshot tests.
