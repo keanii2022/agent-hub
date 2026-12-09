@@ -383,6 +383,7 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Gotcha:** if the lock screen comes over, never use `input type="password"`: a focused password field turns on macOS Secure Event Input, which mutes the owner's Thock key sounds. Use `type="text"` with `-webkit-text-security: disc` (as build-board's index.jsx does), with a one-line why comment.
 
 - [ ] **Step 43: Zoom out the widget's village**
+  - **Status:** current
   - **Goal:** Every house and the bottom signs fit when zoomed in; right now boxcutter and the signs get cut off. Owner: "agent hub is too zoomed in".
 
 - [ ] **Step 44: A pixel ledger under the village**
@@ -400,7 +401,7 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** step 39 (note box for "Make changes" lands there first).
 
 - [ ] **Step 47: Close-up rooms**
-  - **Status:** not started (owner: "chill for now", 2026-12-09)
+  - **Status:** current
   - **Goal:** Going inside should feel up close and personal, not the same viewing distance as the plaza. Owner on step 41: "the rooms look humongous and the agents look so little". The camera moves in: a smaller, cozier room filling the view, agents and desks several times bigger, clutter packed around them like the references.
   - **Dependencies:** step 41.
 
