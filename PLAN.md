@@ -395,8 +395,8 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Goal:** `board`, `steps` and `tick` move into agent-hub's MCP server, so the owner can still track and tick from chat.
   - **Dependencies:** step 42.
 
-- [ ] **Step 46: Asks become a game moment in the village**
-  - **Status:** current
+- [x] **Step 46: Asks become a game moment in the village**
+  - **Status:** done (widget click still opens the old desk; step 46b)
   - **Goal:** No separate desk screen. An agent with an ask gets a yellow "!" over their head in the village; click them and they walk up. Quick ask: an RPG dialog box at the bottom over the dimmed village with the agent's pixel portrait, a type icon (envelope = email reply, briefcase = client outreach, coin = money, megaphone = public post), a preview of at most 2 lines in big text, and chunky rubber-stamp buttons about twice the mockup's size: green go, orange edit, red no. Stamp words match the type: SEND/EDIT/HOLD, SEND/EDIT/SKIP, CANCEL IT/KEEP BOTH, POST/EDIT/NOT YET. Clicking the preview unrolls a parchment letter (FROM, SUBJ, the full draft) with the same stamps. Our own village art, palette and sign font; no dashboards, diffs, risk meters or explainer paragraphs; a tiny DEMO tag; demo asks hidden once real ones exist. Owner: "this styling is shit" (old desk).
   - **References:** `docs/references/desk/dialog-quick-ask.png` and `letter-full-read.png` (mockups, style only). They and `docs/screenshots/before-merge/` stay untracked, never committed.
   - **Dependencies:** step 39 (note box for "Make changes" lands there first).
@@ -534,3 +534,8 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 45: `tick` writes "not-started"** with build-board's hyphen, fixes build-board's "current started" bug, skips "## Later"/"## Parked", lists projects by name, and flags failed requests as errors.
 - **Step 47: 2x, not 3x.** At 3x, three cards plus a readable whiteboard don't fit beside boxcutter's 3 agents. Words stay at screen size over the 2x art.
 - **Step 47: stations moved forward**, clutter behind the desks and in the front corners; approval-desk's bed got a headboard; the whiteboard is about 22 letters wide.
+- **Step 46: asker spot.** The agent with an ask stands on the street just past its house's right wall (by the door it covered a window); up to 3 askers per house.
+- **Step 46: type icon** comes from the line's `kind`, else a coin for any line with an amount, else an envelope. CANCEL IT / KEEP BOTH only when the go choice is a cancel; a refund keeps APPROVE / REJECT.
+- **Step 46: stamps are never invented.** A plain approve/reject email shows SEND / HOLD, no EDIT. Choices that don't fall one each onto go/edit/no show their own labels.
+- **Step 46: fonts.** Names, stamps and tags in the pixel sign font; preview and letter text in a regular bold font (the pixel font has no € or accents). The letter is headed "THE LETTER".
+- **Step 46: old desk kept** as the keyboard and screen-reader path (D key, "Open the desk"). Demo asks hide in the village once a real one exists; the desk still lists everything.
