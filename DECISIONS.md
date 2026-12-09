@@ -466,3 +466,14 @@ Template:
 **Left for later:**
 - Clicks only reach the widget when macOS lets them through to the desktop; with Stage Manager on they may not.
 
+
+## Step 27: a real door into approval-desk (2026-12-08)
+
+**Built:** With `APPROVAL_DESK_FOLDER` set, an answer to one of approval-desk's real requests is carried to approval-desk's own command, `npm run hub:decide -- '<json>'` (approval-desk's step 34), run in its folder with a 15 second timeout. approval-desk checks it with its own rules, writes its own database and logbook, and prints yes or no with a reason. A no shows on the desk as the usual plain no. Unset, the stand-in door stays. The door lives in `lib/decisions/approval-desk-door.ts`; `lib/decisions/desk-doors.ts` lists the doors the web route and the hub's command use.
+**Decided:**
+- Q6 answered: a command the hub runs (owner, 2026-12-08). The hub never writes approval-desk's files (H3).
+- A command that can't start, exits with an error, times out or prints anything but its answer means the door is down: the decision stays on the hub's record with no reply written, so it is not marked as sent, and it is not sent again (H6).
+- A real door answers real lines only; a stand-in answers scripted lines only. The desk is told both lists, so a real house shows buttons only while its real door is set up.
+- The hub writes no feed line of its own for a real yes; approval-desk's logbook line comes in through the translator.
+- When `APPROVAL_DESK_DATABASE` is set, the command is pointed at that same database, so the hub and approval-desk look at one record.
+**Tests:** the command runner is a stand-in in the door tests; a tiny temp package proves the runner's timeout and failures for free. One test runs approval-desk's real command on a temp copy of its seeded queue, only when `APPROVAL_DESK_FOLDER` is set.

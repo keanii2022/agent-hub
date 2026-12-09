@@ -243,7 +243,9 @@ export function DeskScreen() {
     decisions.latest?.answers.find((made) => made.project === item.project && made.lineId === item.lineId) ??
     null;
   const canAnswer = (item: DeskItem): boolean | null =>
-    decisions.latest === null ? null : item.line.demo && decisions.latest.canAnswer.includes(item.project);
+    decisions.latest === null
+      ? null
+      : (item.line.demo ? decisions.latest.canAnswer : decisions.latest.canAnswerReal).includes(item.project);
   const silentHouses = useMemo(() => (village.latest ? housesWithNoNews(village.latest) : []), [village.latest]);
 
   // Whatever the desk has shown, the owner has seen: the plaza's mark stays away for these.

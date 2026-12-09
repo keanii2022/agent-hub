@@ -4,7 +4,7 @@
 // A reject needs its note: `..."choice":"reject","note":"Too late."}'`.
 
 import { configuredRealFeeds, hubDatabasePath, hubFrozenAt } from "../../lib/demo";
-import { STAND_IN_DOORS } from "../../lib/decisions/doors";
+import { deskDoors } from "../../lib/decisions/desk-doors";
 import type { DecisionOutcome } from "../../lib/decisions/words";
 import { openHubStore, type HubStore } from "../../lib/store";
 import { RECORD_UNREADABLE_WORDS, decideByCommand } from "./decide-by-command";
@@ -15,7 +15,7 @@ try {
   const outcome = decideByCommand(
     {
       store,
-      doors: STAND_IN_DOORS,
+      doors: deskDoors(),
       realProjects: configuredRealFeeds().map((feed) => feed.project),
       now: hubFrozenAt() ?? new Date(),
     },

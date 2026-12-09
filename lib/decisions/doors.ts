@@ -13,8 +13,9 @@ import { openRequestsFrom } from "../feed/requests";
 // A project's decision door: the one way an owner's decision gets in (H3).
 // The project re-checks every decision with its own rules and may refuse (H2).
 //
-// In Stage 1 each demo project has a stand-in door with a small scripted rule.
-// A real project has none until Stage 2 settles how a decision reaches it.
+// Each demo project has a stand-in door with a small scripted rule, for its
+// scripted lines only. A real project's door is a command the project itself
+// runs (Q6); approval-desk's is in `approval-desk-door.ts`.
 
 export type DoorDelivery = {
   /** The waiting line the owner answered, as the hub's record holds it. */
@@ -33,9 +34,14 @@ export type DoorAnswer =
   /** `reason`: the project's own reason, in plain words. */
   | { accepted: false; reason: string };
 
+/** The door couldn't be reached: the decision is not counted as sent. */
+export const DOOR_DOWN = "door_down";
+
 export type DecisionDoor = {
   project: string;
-  knock(delivery: DoorDelivery): DoorAnswer;
+  /** True for a project's own door, which answers its real lines. A stand-in answers scripted lines only. */
+  takesRealLines?: boolean;
+  knock(delivery: DoorDelivery): DoorAnswer | typeof DOOR_DOWN;
 };
 
 export const NO_LONGER_WAITING_REASON = "This request is no longer waiting for an answer.";

@@ -1,13 +1,14 @@
 import { REJECT_CHOICE_ID, WAITING_STATUS, type FeedLine, type WaitingFeedLine } from "../feed/format";
 import type { RecordedDecision } from "../store/desk-record";
 import type { HubStore } from "../store/hub-store";
-import type { DecisionDoor, DoorAnswer, DoorDelivery } from "./doors";
+import { DOOR_DOWN, type DecisionDoor, type DoorAnswer, type DoorDelivery } from "./doors";
 import {
   NOTE_MAX_LENGTH,
   NOT_OFFERED_WORDS,
   NOT_UNDERSTOOD_WORDS,
   NOT_WAITING_WORDS,
   alreadyDecidedWords,
+  doorDownWords,
   labelOfChoice,
   noDoorWords,
   noteNeededWords,
@@ -72,12 +73,14 @@ export function doorFor(
   desk: Pick<DecisionDesk, "doors" | "realProjects">,
   ask: Pick<FeedLine, "project" | "demo">,
 ): DecisionDoor | null {
-  // A stand-in answers for a scripted house only: never for a project on its own data (H3).
-  if (!ask.demo || desk.realProjects.includes(ask.project)) return null;
-  return desk.doors.find((door) => door.project === ask.project) ?? null;
+  // A stand-in answers scripted lines of a scripted house only; a real line goes
+  // only to the project's own door (H3).
+  const isReal = desk.realProjects.includes(ask.project);
+  if (ask.demo === isReal) return null;
+  return desk.doors.find((door) => door.project === ask.project && (door.takesRealLines === true) === isReal) ?? null;
 }
 
-function knockOnce(door: DecisionDoor, delivery: DoorDelivery): DoorAnswer | "no_answer" {
+function knockOnce(door: DecisionDoor, delivery: DoorDelivery): DoorAnswer | typeof DOOR_DOWN | "no_answer" {
   try {
     return door.knock(delivery);
   } catch {
@@ -155,6 +158,8 @@ export function decideAtTheDesk(desk: DecisionDesk, sent: unknown): DecisionOutc
 
   // H2, H6: handed over once. Whatever comes back is the answer; there is no second try and no other way in.
   const said = knockOnce(door, { ask, choice, note: noteOrNone, at: now, linesOfRequest });
+  // No door answer is written, so the record never says this was sent.
+  if (said === DOOR_DOWN) return { outcome: "door_down", words: doorDownWords(ask.project), answer: deskAnswerOf(decision) };
 
   const doorAnswer =
     said === "no_answer"

@@ -262,8 +262,8 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** steps 13 and 20.
   - **Out of scope:** the shared station and card logic; approval-desk's own prototype files.
 
-- [ ] **Step 27: A real door into approval-desk**
-  - **Status:** not-started
+- [x] **Step 27: A real door into approval-desk**
+  - **Status:** done
   - **Q6 settled (2026-12-08, owner said start it):** a command the hub runs. approval-desk gets a one-shot command (`npm run hub:decide -- <json>`, built in approval-desk's own step) that checks the decision with its own rules, records it in its own database and logbook, and prints yes or no with a reason. The hub never writes approval-desk's files; approval-desk does its own writing. If the command can't run or times out, the door is down.
   - **Goal:** A decision made at the desk reaches approval-desk for real. approval-desk checks it again with its own rules and may say no. The door itself is built inside approval-desk, in its own session there, with the owner's OK. This step is the hub's half: swap the stand-in door for the real one, and settle open question Q6.
   - **Done when:** Q6 is answered in `RULES.md`; an approval made in the hub shows up in approval-desk's logbook; a decision approval-desk refuses comes back as a plain "no" on the desk; with the door down, the decision is not marked as sent.
@@ -409,6 +409,12 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 18: every real approval-desk line is credited to `refund-agent`**, the same resident as the scripted house.
 - **Step 18: the real house is switched on with `APPROVAL_DESK_DATABASE`** set to the database's path when starting the hub. Unset, the house stays on demo data.
 - **Step 18: wording of real lines**, for example "The gate sent a $340.00 refund to a person" and "The owner approved a $340.00 refund".
+- **Step 27: the setting is `APPROVAL_DESK_FOLDER`.** Unset, approval-desk's stand-in door stays. Set, its real lines go to `npm run hub:decide` in that folder; its scripted lines still go to the stand-in, never to the real command. When `APPROVAL_DESK_DATABASE` is set too, the command is told to decide in that same database.
+- **Step 27: the timeout is 15 seconds.** A decision takes milliseconds; the rest is npm and Node starting on a busy Mac.
+- **Step 27: door down keeps the one decision.** The decision stays on the hub's record with no reply, the desk says "approval-desk's door didn't answer, so your answer was not sent. It stays on record here; decide this one in approval-desk itself.", and the hub never sends it again (H6, the step 12 reading). A timeout could still have reached approval-desk; if it did, approval-desk's own logbook line closes the request on the desk.
+- **Step 27: a yes from the hub means the agent's suggested order and amount.** The button carries nothing else (Q7), so a request with no suggestion (the AI was down) gets approval-desk's plain no and is decided on its own screen.
+- **Step 27: the hub adds no line of its own for a real yes.** approval-desk writes its logbook, and the translator brings that line in.
+- **Step 27: wiring outside `lib/decisions/`.** The web route and the hub's own `hub:decide` take the desk's doors from one place, and the desk screen asks separately whether a project's scripted lines and its real lines can be answered, so a real house shows buttons only when its real door is set up. The widget needs the same settings in its environment as the web hub to use the real door.
 - **Step 21: the floating look.** A small grass island with a soil lip and faint shadow, bottom-right, 24px in, about 410px wide at 2x. Picked by Claude, kept by the owner after seeing the preview.
 - **Step 21: idle bob and refresh.** 4px over 6 seconds (off when reduce motion is on); refreshes every 5 seconds; a failed catch-up counts as no news.
 - **Step 23: MCP tool names.** village_houses, waiting_for_owner, report. A report can never use needs_human or close a request that waits for the owner.

@@ -46,8 +46,10 @@ export type DeskAnswer = {
 export type DeskDecisions = {
   /** The recent decisions on record, in the order they were made. */
   answers: DeskAnswer[];
-  /** The projects whose door can take an answer from the hub right now. */
+  /** The projects whose door can take an answer to a scripted line right now. */
   canAnswer: string[];
+  /** The projects whose own door can take an answer to a real line right now. */
+  canAnswerReal: string[];
 };
 
 /**
@@ -57,6 +59,7 @@ export type DeskDecisions = {
  * accepted            the decision is on record, was handed over, and the project took it
  * refused_by_project  on record and handed over; the project said no, and `answer.reason` says why (H2)
  * no_answer           on record and handed over, but nothing came back; it is not sent again (H6)
+ * door_down           on record, but the project's door couldn't be reached, so it is not counted as sent
  * already_decided     this request already had its one decision; `answer` is that first one (H6)
  * note_needed         a reject without a note; nothing written, nothing sent (H7)
  * not_recorded        the record couldn't be written, so nothing was sent (H5)
@@ -66,7 +69,11 @@ export type DeskDecisions = {
  * not_understood      not something a desk button sends
  */
 export type DecisionOutcome =
-  | { outcome: "accepted" | "refused_by_project" | "no_answer" | "already_decided"; words: string; answer: DeskAnswer }
+  | {
+      outcome: "accepted" | "refused_by_project" | "no_answer" | "door_down" | "already_decided";
+      words: string;
+      answer: DeskAnswer;
+    }
   | {
       outcome: "note_needed" | "not_recorded" | "no_door" | "not_waiting" | "not_offered" | "not_understood";
       words: string;
@@ -76,6 +83,7 @@ export const STATUS_OF_DECISION_OUTCOME: Record<DecisionOutcome["outcome"], numb
   accepted: 200,
   refused_by_project: 200,
   no_answer: 200,
+  door_down: 503,
   already_decided: 409,
   note_needed: 422,
   not_recorded: 503,
@@ -140,6 +148,10 @@ export function noDoorWords(project: string): string {
 }
 
 /** What the project's door said to a decision, in a plain sentence or two. */
+export function doorDownWords(project: string): string {
+  return `${project}'s door didn't answer, so your answer was not sent. It stays on record here; decide this one in ${project} itself.`;
+}
+
 export function projectSaidWords(answer: DeskAnswer): string {
   if (answer.projectSaid === "accepted") return `${answer.project} took it.`;
   if (answer.projectSaid === "refused") {

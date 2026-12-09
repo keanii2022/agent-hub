@@ -1,6 +1,6 @@
 import { demoHub } from "../../../../lib/demo";
 import { decideAtTheDesk } from "../../../../lib/decisions/decide";
-import { STAND_IN_DOORS } from "../../../../lib/decisions/doors";
+import { deskDoors } from "../../../../lib/decisions/desk-doors";
 import { readDeskRequest } from "../../../../lib/decisions/from-the-desk";
 import { readDeskDecisions } from "../../../../lib/decisions/read";
 import { STATUS_OF_DECISION_OUTCOME, type DecisionOutcome } from "../../../../lib/decisions/words";
@@ -15,7 +15,7 @@ export function GET(): Response {
   try {
     const { store, now, realFeeds } = demoHub();
     return Response.json(
-      readDeskDecisions({ store, doors: STAND_IN_DOORS, realProjects: realFeeds.projects, now: now() }),
+      readDeskDecisions({ store, doors: deskDoors(), realProjects: realFeeds.projects, now: now() }),
     );
   } catch (problem) {
     console.error(problem);
@@ -34,7 +34,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const { store, now, realFeeds } = demoHub();
     const outcome = decideAtTheDesk(
-      { store, doors: STAND_IN_DOORS, realProjects: realFeeds.projects, now: now() },
+      { store, doors: deskDoors(), realProjects: realFeeds.projects, now: now() },
       reading.sent,
     );
     return Response.json(outcome, { status: STATUS_OF_DECISION_OUTCOME[outcome.outcome] });

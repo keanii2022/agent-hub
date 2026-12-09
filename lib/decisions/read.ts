@@ -21,6 +21,11 @@ export function readDeskDecisions(reading: DeskDecisionsReading): DeskDecisions 
   const { store, doors, realProjects, now, looksBackMs = VILLAGE_LOOKS_BACK_MS } = reading;
   return {
     answers: store.readDecisions({ decidedSince: new Date(now.getTime() - looksBackMs) }).map(deskAnswerOf),
-    canAnswer: doors.map((door) => door.project).filter((project) => !realProjects.includes(project)),
+    canAnswer: doors
+      .filter((door) => door.takesRealLines !== true && !realProjects.includes(door.project))
+      .map((door) => door.project),
+    canAnswerReal: doors
+      .filter((door) => door.takesRealLines === true && realProjects.includes(door.project))
+      .map((door) => door.project),
   };
 }

@@ -54,8 +54,8 @@ export function sendSeenAtTheDesk(
 
 function looksLikeDeskDecisions(body: unknown): body is DeskDecisions {
   if (typeof body !== "object" || body === null) return false;
-  const { answers, canAnswer } = body as Partial<DeskDecisions>;
-  return Array.isArray(answers) && Array.isArray(canAnswer);
+  const { answers, canAnswer, canAnswerReal } = body as Partial<DeskDecisions>;
+  return Array.isArray(answers) && Array.isArray(canAnswer) && Array.isArray(canAnswerReal);
 }
 
 export async function askForDeskDecisions(sender: Sender = ownFetch): Promise<DeskDecisions | "unreachable"> {
