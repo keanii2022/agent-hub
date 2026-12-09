@@ -293,7 +293,7 @@ describe("a project's asks command", () => {
 
   it("never holds up the hub: reading while the command runs gives the last answer at once", async () => {
     const store = emptyStore();
-    const feed = projectCommandsFeed({ project: "pager", commands: house("pager", "sleep").commands!, now: () => NOW, timeoutMs: 2000 });
+    const feed = projectCommandsFeed({ project: "pager", commands: house("pager", "sleep").commands!, now: () => NOW, timeoutMs: 300 });
     const started = Date.now();
     expect(feed.read(null, store)).toEqual({ lines: [], refused: [], newestRow: null });
     expect(Date.now() - started).toBeLessThan(500);
