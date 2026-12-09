@@ -210,6 +210,16 @@ function widgetColourAt(page: Page, x: number, y: number): Promise<string> {
   );
 }
 
+/** Whether the whole village picture sits inside the stage that clips it, and the stage wholly on a window of `size`. */
+async function wholeVillageFits(page: Page, size: { width: number; height: number }): Promise<boolean> {
+  const picture = await village(page).boundingBox();
+  const stage = await page.locator(".agent-hub-stage").boundingBox();
+  if (!picture || !stage) return false;
+  const within = (inner: typeof picture, outer: { x: number; y: number; width: number; height: number }) =>
+    inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5 && inner.x + inner.width <= outer.x + outer.width + 0.5 && inner.y + inner.height <= outer.y + outer.height + 0.5;
+  return within(picture, stage) && within(stage, { x: 0, y: 0, ...size });
+}
+
 /** How many different colours the village canvas holds, and whether its middle is solid. */
 async function canvasLook(page: Page): Promise<{ colours: number; middleAlpha: number }> {
   return village(page).evaluate((canvas: HTMLCanvasElement) => {
@@ -644,5 +654,24 @@ test.describe("inside a house in the widget", () => {
     await page.keyboard.press("Escape");
     await expect(place).toHaveAttribute("data-zoomed", "no");
     await expect(approvalDeskDoor).toBeHidden();
+  });
+
+  // Step 43: the close look used to crop the picture, cutting off boxcutter and the signs.
+  test("the close look shows every house and sign whole, at any window size, and a house still opens", async ({ page }, testInfo) => {
+    await openHarness(page, { wallpaper: true });
+    await showRefresh(page, await widgetRefresh(recordIn(testInfo.outputPath("record"))));
+    await village(page).click();
+    await expect(page.locator(".agent-hub-place")).toHaveAttribute("data-zoomed", "yes");
+
+    for (const size of [{ width: 760, height: 470 }, { width: 1280, height: 800 }, { width: 520, height: 340 }]) {
+      await page.setViewportSize(size);
+      // Polled: the island is laid out again on the window's resize event, a moment after the new size.
+      await expect.poll(() => wholeVillageFits(page, size)).toBe(true);
+    }
+
+    await page.setViewportSize({ width: 760, height: 470 });
+    await page.screenshot({ path: testInfo.outputPath("zoomed-widget.png") });
+    await page.getByRole("button", { name: "Open the boxcutter house", exact: true }).click();
+    await expect(village(page)).toHaveAttribute("aria-label", /^Inside the boxcutter house \(demo\)\./);
   });
 });

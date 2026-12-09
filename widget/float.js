@@ -5,7 +5,7 @@
 // The plaza frame is put together the way the plaza screen does it.
 // Clicking the computer or the paperwork opens the desk over the island (desk.js).
 // A house that can be woken gets a run button under its door (run.js).
-// Moving, sizing and the close look at the plaza live in place.js.
+// Moving, sizing and the close look at the village live in place.js.
 // In the close look, clicking a house opens its inside; its back plate or Esc returns.
 
 import { startDesk } from "./desk.js";
@@ -109,7 +109,7 @@ function startIsland(host, village) {
   canvas.setAttribute("role", "img");
   const stage = page.createElement("div");
   stage.className = "agent-hub-stage";
-  // The camera moves the lens: the picture and what is pinned to it. The desk sits over the stage, outside the camera.
+  // The lens holds the picture and what is pinned to it. The desk sits over the stage, outside it.
   const lens = page.createElement("div");
   lens.className = "agent-hub-lens";
   const computerSpot = page.createElement("button");
@@ -191,8 +191,6 @@ function startIsland(host, village) {
   shown.stopInsides = () => page.removeEventListener("keydown", leaveOnEscape);
   shown.placement = startPlacement({
     place,
-    lens,
-    focus: plazaMiddle(village),
     onZoom: (zoomed) => {
       if (!zoomed) closeInside(shown, village);
       showHouseSpots(shown, zoomed);
@@ -200,13 +198,6 @@ function startIsland(host, village) {
     },
   });
   return shown;
-}
-
-/** The middle of the desk, the plaza's heart, as fractions of the picture: where the close look aims. */
-function plazaMiddle(village) {
-  const { SCREEN_WIDTH, SCREEN_HEIGHT } = village.engine;
-  const computer = village.plaza.plazaLayout.desk.computerBounds;
-  return { x: (computer.x + computer.width / 2) / SCREEN_WIDTH, y: (computer.y + computer.height / 2) / SCREEN_HEIGHT };
 }
 
 function showHouseSpots(island, show) {
@@ -226,7 +217,6 @@ function openInside(island, village, house) {
   island.lens.dataset.inside = "yes";
   island.backSpot.hidden = false;
   showHouseSpots(island, false);
-  island.placement.showWholePicture(true);
   labelCanvas(island, village);
   island.backSpot.focus({ preventScroll: true });
   wake(island);
@@ -238,7 +228,6 @@ function closeInside(island, village) {
   island.openHouse = null;
   delete island.lens.dataset.inside;
   island.backSpot.hidden = true;
-  island.placement.showWholePicture(false);
   const zoomed = island.placement.isZoomed();
   showHouseSpots(island, zoomed);
   labelCanvas(island, village);

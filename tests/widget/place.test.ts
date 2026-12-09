@@ -6,7 +6,6 @@ import {
   MIN_WIDTH,
   PLACE_KEY,
   bigScale,
-  cameraOn,
   centredSpot,
   clampedSpot,
   cornerSpot,
@@ -179,24 +178,15 @@ describe("the close look", () => {
     expect(bigScale(ISLAND, { width: 500, height: 400 }, 1.4)).toBe(1.4);
   });
 
-  it("puts the focus in the middle of the view", () => {
-    const view = { width: 400, height: 300 };
-    const camera = cameraOn({ x: 0.5, y: 0.5 }, view, 1.5);
-    expect(camera).toEqual({ x: -100, y: -75, zoom: 1.5 });
-    // The focus lands in the middle: offset plus focus times zoom.
-    expect(camera.x + 0.5 * view.width * camera.zoom).toBe(view.width / 2);
-    expect(camera.y + 0.5 * view.height * camera.zoom).toBe(view.height / 2);
-  });
-
-  it("stops at the picture's edge rather than show past it", () => {
-    const view = { width: 400, height: 300 };
-    expect(cameraOn({ x: 0, y: 0 }, view, 2)).toEqual({ x: 0, y: 0, zoom: 2 });
-    expect(cameraOn({ x: 1, y: 1 }, view, 2)).toEqual({ x: -400, y: -300, zoom: 2 });
-  });
-
-  it("does not move at zoom one", () => {
-    const camera = cameraOn({ x: 0.3, y: 0.8 }, { width: 400, height: 300 }, 1);
-    expect(camera.x).toBeCloseTo(0);
-    expect(camera.y).toBeCloseTo(0);
+  it("keeps the whole island on screen at any size the owner left it", () => {
+    for (const saved of [0.4, 1, 1.4, 2.2, 9]) {
+      const shown = fittedScale(saved, ISLAND, SCREEN);
+      const big = bigScale(ISLAND, SCREEN, shown);
+      const spot = centredSpot({ width: ISLAND.width * big, height: ISLAND.height * big }, SCREEN);
+      expect(spot.x).toBeGreaterThanOrEqual(0);
+      expect(spot.y).toBeGreaterThanOrEqual(0);
+      expect(spot.x + ISLAND.width * big).toBeLessThanOrEqual(SCREEN.width + 0.5);
+      expect(spot.y + ISLAND.height * big).toBeLessThanOrEqual(SCREEN.height + 0.5);
+    }
   });
 });

@@ -1,11 +1,11 @@
 // Where the floating village sits on the desktop, how big it is, and the close
-// look at the plaza. Dragging the island moves it; dragging any of its edges or
+// look at the village. Dragging the island moves it; dragging any of its edges or
 // corners resizes it, held to the picture's shape; a click on the village grows
-// it big and moves the camera in on the plaza, and the shrink button or Esc
+// it big, every house and sign still in view, and the shrink button or Esc
 // takes it back. Position and size
 // are kept in the widget's localStorage, so they survive a refresh and an
-// Übersicht restart. The drawing is never changed: the size is a scale on the
-// whole island and the camera is a scale on the picture, both plain CSS.
+// Übersicht restart. The drawing is never changed: the size is a plain CSS
+// scale on the whole island, and the canvas keeps its pixels crisp.
 // Plain JavaScript, loaded by float.js next to it.
 
 export const DEFAULT_SCALE = 1;
@@ -23,7 +23,6 @@ export const EDGE_GAP = 24;
 export const DRAG_START_PX = 4;
 /** How much of the screen the big view takes, at most, in each direction. */
 export const BIG_SHARE = 0.86;
-export const CAMERA_ZOOM = 1.5;
 const EASE_MS = 600;
 const LOOK_ID = "agent-hub-place-look";
 
@@ -38,14 +37,12 @@ const LOOK = `
 .agent-hub-place[data-zoomed="yes"] { cursor: default; }
 .agent-hub-place[data-zoomed="no"] .agent-hub-stage canvas { cursor: zoom-in; }
 .agent-hub-stage { overflow: hidden; border-radius: 6px; }
-.agent-hub-lens { position: relative; transform-origin: 0 0; }
-.agent-hub-place[data-easing="yes"],
-.agent-hub-place[data-easing="yes"] .agent-hub-lens {
+.agent-hub-lens { position: relative; }
+.agent-hub-place[data-easing="yes"] {
   transition: left ${EASE_MS}ms ease-in-out, top ${EASE_MS}ms ease-in-out, transform ${EASE_MS}ms ease-in-out;
 }
 @media (prefers-reduced-motion: reduce) {
-  .agent-hub-place[data-easing="yes"],
-  .agent-hub-place[data-easing="yes"] .agent-hub-lens { transition: none; }
+  .agent-hub-place[data-easing="yes"] { transition: none; }
 }
 .agent-hub-handle {
   position: absolute;
@@ -175,18 +172,6 @@ export function bigScale(box, screen, currentScale) {
   return Math.max(fits, currentScale);
 }
 
-/**
- * The camera that looks at `focus` (a point given as fractions of the picture,
- * 0 to 1 across and down) through a view of `view` size, `zoom` times closer.
- * The picture is moved by (x, y) after scaling from its top-left corner. The
- * focus sits in the middle of the view unless that would show past the
- * picture's edge; then the camera stops at the edge.
- */
-export function cameraOn(focus, view, zoom) {
-  const along = (fraction, length) => clampedTo(length / 2 - fraction * length * zoom, length - length * zoom, 0);
-  return { x: along(focus.x, view.width), y: along(focus.y, view.height), zoom };
-}
-
 function addLookOnce(page) {
   if (page.getElementById(LOOK_ID)) return;
   const look = page.createElement("style");
@@ -207,11 +192,9 @@ function handle(page, className, label, text) {
 
 /**
  * Wires the island in `place` up for moving, resizing and the close look.
- * `lens` holds the picture and what is pinned to it; `focus` is the plaza's
- * middle as fractions of the picture. `onZoom(zoomed)` is told when the close
- * look starts or ends.
+ * `onZoom(zoomed)` is told when the close look starts or ends.
  */
-export function startPlacement({ place, lens, focus, onZoom }) {
+export function startPlacement({ place, onZoom }) {
   const page = place.ownerDocument;
   const view = page.defaultView;
   const storage = view.localStorage;
@@ -229,8 +212,6 @@ export function startPlacement({ place, lens, focus, onZoom }) {
 
   let { scale, spot } = loadPlace(storage);
   let zoomed = false;
-  // While a house's inside shows, the camera steps back so the whole room is in view.
-  let wholePicture = false;
   let easeTimer = null;
 
   const screenSize = () => ({ width: view.innerWidth, height: view.innerHeight });
@@ -251,10 +232,6 @@ export function startPlacement({ place, lens, focus, onZoom }) {
     if (zoomed) {
       shown = bigScale(island, screen, shown);
       at = centredSpot(scaled(island, shown), screen);
-      const camera = cameraOn(focus, { width: lens.offsetWidth, height: lens.offsetHeight }, CAMERA_ZOOM);
-      lens.style.transform = wholePicture ? "" : `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
-    } else {
-      lens.style.transform = "";
     }
     place.style.left = `${at.x}px`;
     place.style.top = `${at.y}px`;
@@ -342,14 +319,6 @@ export function startPlacement({ place, lens, focus, onZoom }) {
   layOut();
   return {
     isZoomed: () => zoomed,
-    /** In the big view, shows the whole picture (true) or the close look at the plaza (false). */
-    showWholePicture(whole) {
-      if (wholePicture === whole) return;
-      easeInto(() => {
-        wholePicture = whole;
-        layOut();
-      });
-    },
     stop() {
       page.removeEventListener("pointermove", followPress);
       page.removeEventListener("pointerup", endPress);
