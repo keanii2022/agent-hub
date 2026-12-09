@@ -310,7 +310,7 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Out of scope:** cottage shapes and colours.
 
 - [ ] **Step 33: Main Street for life work**
-  - **Status:** not-started
+  - **Status:** current
   - **Goal:** A street across from the project buildings for work that isn't coding. Post office: Big Bro sorts email and drafts wait on the counter for the owner's stamp. Big Bro Pager's code is the post office's back room: it keeps sorting while the laptop is off, so a pager on the wall blinks when it has found something. Notice board: posts Mars drafted, pinned until approved. Library: Maya's research. Bank: Benjamin. The owner asked on 2026-12-08.
   - **Done when:** the four places stand on the street; a crew member doing life work walks from their cottage to the right one; coding work still goes to project buildings.
   - **Scope:** `lib/village/`, `config/houses.ts`, screenshot tests.
