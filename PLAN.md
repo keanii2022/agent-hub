@@ -364,6 +364,7 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Goal:** big-bro-pager gets `hub:asks` and `hub:decide`. Asks are Job Leads rows at Draft ready. Choices match the Notion flow: Approve (To apply), Make changes (Needs changes, the owner's note goes in My notes), Reject (Passed). The Notion token is read from the macOS Keychain, never from a file.
   - **Done when:** the post office's pinboard and the desk show real Draft ready jobs; a pick changes the row's Status in Notion; tests mock Notion.
   - **Needs the owner:** a Notion connection with access to Job Leads only, and one Keychain command they run themselves.
+  - **Hub side first (found in step 38):** the desk and widget show a note box only for `reject`; they should show one for any choice with `needsNote` ("Make changes"). Main Street places (the post office) need to accept `commands` like houses do.
 
 - [ ] **Step 40: BoxCutter's drafts at the desk** (lands in `~/Projects/boxcutter`)
   - **Status:** not started
