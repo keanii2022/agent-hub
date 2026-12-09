@@ -380,6 +380,7 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Status:** current
   - **Goal:** build-board folds into agent-hub, and the build-board widget leaves Übersicht. Owner (2026-12-09, via side chat): "the widget gets hidden means you have to start up two widgets for the main widget to work? sounds dumb". Crew data already comes from the crew-hook.py hook; plan progress is read from each project's PLAN.md like the whiteboard does.
   - **Needs the owner:** moving build-board's folder out of Übersicht's widgets folder (proposed `~/Projects/build-board`) means changing the two hook paths in `~/.claude/settings.json`; that edit waits for the owner's yes in the main chat. The repo is never deleted. build-board's uncommitted lock fix and the owner's Nov 21 changes are kept.
+  - **Gotcha:** if the lock screen comes over, never use `input type="password"`: a focused password field turns on macOS Secure Event Input, which mutes the owner's Thock key sounds. Use `type="text"` with `-webkit-text-security: disc` (as build-board's index.jsx does), with a one-line why comment.
 
 - [ ] **Step 43: Zoom out the widget's village**
   - **Goal:** Every house and the bottom signs fit when zoomed in; right now boxcutter and the signs get cut off. Owner: "agent hub is too zoomed in".
