@@ -12,6 +12,7 @@ export {
   CREW_PACE,
   crewAfterNews,
   crewAtHome,
+  crewIsWalking,
   crewAwayFrom,
   crewDrawables,
   crewFiguresAt,

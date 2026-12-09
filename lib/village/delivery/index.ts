@@ -26,6 +26,7 @@ export {
   agentTripsOf,
   agentsAtHomeOf,
   agentsAwayFrom,
+  anythingIsMoving,
   carrierNameOf,
   deliveryAfter,
   deliveryFollowing,
