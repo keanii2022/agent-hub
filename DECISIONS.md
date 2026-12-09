@@ -450,8 +450,8 @@ Template:
 - The village state carries projects without a house in a new `withoutHouse` list, left out when empty. Those projects never go dark for silence, since a crew job sends one line when it starts and one when it ends.
 - Doors wear the colour of whoever works there, as the cottage doors do. Each place has a one-line board in the cottages' small capitals.
 - A crew member at the post office, library or bank goes inside; at the notice board, which has no door, they stand out front facing it.
+- Real crew runs reach the street: the crew translator now turns runs in projects without a house into lines too, and the hub's reader hands them back as `withoutHouse`. Only crew lines go there, read from the last day of the record; they never turn a house real or show as a house's residents.
 - The pager lights while big-bro-pager has anything waiting for the owner: its screen glows green and a small light over it blinks. The blink doesn't count as movement, so the widget still stops drawing when nothing moves; the screen stays lit on the still frame.
 **Left for later:**
-- Real life work doesn't reach the street yet. build-board's crew translator (`lib/feed/translators/build-board-crew.ts`) drops runs in projects without a house, and the hub's reader (`lib/demo/real-feeds.ts`) builds the village answer project by project, so `withoutHouse` never fills from the real hub. Both are outside this step's scope; the tests feed the village state directly.
 - No feed for big-bro-pager exists yet, so the pager stays dark in real use until one does.
 - The notice board's pinned posts are a fixed picture: they don't show Mars's real drafts.

@@ -14,7 +14,9 @@ import {
 } from "../../../lib/feed/translators/build-board-crew";
 import { catchUpHub, lookAtRealFeeds, villageNow } from "../../../lib/hub";
 import { IN_MEMORY_DATABASE, openHubStore } from "../../../lib/store";
+import { crewGoalOf } from "../../../lib/village/crew";
 import { projectStateOf, type VillageState } from "../../../lib/village/state";
+import { pagerHasNews } from "../../../lib/village/street";
 
 // A crew file shaped like the one build-board's crew-hook.py writes. Every
 // run, id and time in it is invented; crew names and project names are the
@@ -145,14 +147,38 @@ describe("crew residents in the village", () => {
     expect(crewAtWork(village, "approval-desk")).toEqual(["hexx"]);
   });
 
-  it("ignores a run in a project that has no house", () => {
+  it("sends a run in a project without a house to Main Street, never into a house", () => {
     const file = crewFile(
       [run("x1", "hexx", "agent-hub", "working", 60)],
       [run("x2", "mello", "build-board", "done", 90, 30)],
     );
 
-    expect(translateCrewFile(file)).toEqual({ lines: [], refused: [], newestRow: null });
-    expect(villageWithCrew(file)).toEqual(villageFedBy([]));
+    expect(new Set(translateCrewFile(file).lines.map((line) => line.project))).toEqual(new Set(["agent-hub", "build-board"]));
+    const village = villageWithCrew(file);
+    const empty = villageFedBy([]);
+    expect(village.projects).toEqual(empty.projects);
+    expect(village.waitingCount).toBe(empty.waitingCount);
+    const withoutHouse = village.withoutHouse ?? [];
+    expect(withoutHouse.map((project) => project.project)).toEqual(["build-board", "agent-hub"]);
+    expect(withoutHouse.find((project) => project.project === "agent-hub")?.agents.map((agent) => [agent.name, agent.isWorking])).toEqual([
+      ["hexx", true],
+    ]);
+    expect(withoutHouse.find((project) => project.project === "build-board")?.agents).toEqual([]);
+  });
+
+  it("walks Big Bro to the post office for real when he works on big-bro-pager, and coding in a house still comes first", () => {
+    const village = villageWithCrew(
+      crewFile([
+        run("p1", "big-bro", "big-bro-pager", "working", 60),
+        run("m1", "maya", "a-houseless-project", "working", 60),
+        run("m2", "maya", "approval-desk", "working", 30),
+      ]),
+    );
+
+    expect(crewGoalOf("big-bro", village)).toEqual({ kind: "life work", project: "big-bro-pager", place: "post office" });
+    expect(crewGoalOf("maya", village)).toEqual({ kind: "at work", project: "approval-desk" });
+    expect(pagerHasNews(village)).toBe(false);
+    expect(village.projects.find((project) => project.project === "approval-desk")?.isDemo).toBe(true);
   });
 
   it("H8: refuses a run that doesn't say enough, and still shows the others", () => {

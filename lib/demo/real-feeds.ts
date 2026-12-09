@@ -6,8 +6,8 @@ import {
 } from "../feed/translators/approval-desk";
 import { CREW_FEED_NAME, crewFilePath, isCrewLine, readCrewFeed } from "../feed/translators/build-board-crew";
 import type { HubStore } from "../store";
-import { readVillageState } from "../village/state/read";
-import { projectStateOf, type VillageProject, type VillageState } from "../village/state/village-state";
+import { readVillageState, VILLAGE_LOOKS_BACK_MS } from "../village/state/read";
+import { projectStateOf, villageStateAt, type VillageProject, type VillageState } from "../village/state/village-state";
 import { everyInterval, type DemoTimer } from "./player";
 
 // The houses that show a project's own activity instead of a scripted day.
@@ -157,7 +157,9 @@ export type HubVillageReading = {
  * The village's state, with real and scripted lines kept apart. A real house
  * is read from its real lines only and a demo house from its scripted lines
  * only, so whatever an earlier run left in the record, no house shows a mix
- * of the two (H10). Only ever reads.
+ * of the two (H10). Crew runs in projects without a house come back as
+ * `withoutHouse`, for Main Street: they never turn a house real and are no
+ * house's residents. Only ever reads.
  */
 export function readVillageOfHub(reading: HubVillageReading): VillageState {
   const { store, now, realFeeds } = reading;
@@ -191,11 +193,24 @@ export function readVillageOfHub(reading: HubVillageReading): VillageState {
     noNewsAfterMs: REAL_HOUSE_NO_NEWS_AFTER_MS,
   });
 
+  const listed = new Set(projects.map((project) => project.project));
+  let crewLinesWithoutHouse: FeedLine[] = [];
+  try {
+    crewLinesWithoutHouse = store
+      .readLines({ happenedSince: new Date(now.getTime() - VILLAGE_LOOKS_BACK_MS) })
+      .map((stored) => stored.line)
+      .filter((line) => isCrewLine(line) && !listed.has(line.project));
+  } catch {
+    // H9: a record that can't be read leaves Main Street empty, and the houses go dark as they would anyway.
+  }
+  const { withoutHouse } = villageStateAt({ projects: [], lines: crewLinesWithoutHouse, now });
+
   return {
     asOf: demoVillage.asOf,
     projects: projects.flatMap(
       (project) => projectStateOf(project.data === "real" ? realVillage : demoVillage, project.project) ?? [],
     ),
     waitingCount: demoVillage.waitingCount + realVillage.waitingCount,
+    ...(withoutHouse ? { withoutHouse } : {}),
   };
 }

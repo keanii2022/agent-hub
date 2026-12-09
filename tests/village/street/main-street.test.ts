@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { houses } from "../../../config/houses";
 import { TEAM_HOUSE_PROJECT } from "../../../lib/demo/scripts/team-house";
-import { HOUSE_PROJECTS, translateCrewFile } from "../../../lib/feed/translators/build-board-crew";
+import { translateCrewFile } from "../../../lib/feed/translators/build-board-crew";
 import { CREW_PACE, crewGoalOf, signBoardOf } from "../../../lib/village/crew";
 import {
   deliveryDrawables,
@@ -27,11 +27,10 @@ const INBOX = "an-inbox-with-no-house";
 
 const run = (id: string, who: string, project: string) => ({ id, who, project, status: "working", started: secondsAgo(60) });
 
-/** The crew file's runs as the village sees them, runs in projects without a house kept too. */
+/** The crew file's runs as the village sees them. */
 function villageOf(runs: object[]): VillageState {
   const file = { updated: secondsAgo(5), open: Object.fromEntries(runs.map((found, index) => [`run-${index}`, found])), agents: {} };
-  const projects = [...new Set([...HOUSE_PROJECTS, ...runs.map((found) => (found as { project: string }).project)])];
-  return villageStateAt({ projects: projectsOf(houses), lines: translateCrewFile(file, projects).lines, now: NOW });
+  return villageStateAt({ projects: projectsOf(houses), lines: translateCrewFile(file).lines, now: NOW });
 }
 
 const placeNamed = (name: string): MainStreetPlace => plazaLayout.mainStreet.find((place) => place.place === name)!;

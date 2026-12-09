@@ -1,16 +1,16 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { CREW_FILE_IN_HOME, CREW_FILE_VARIABLE, houses } from "../../../config/houses";
+import { CREW_FILE_IN_HOME, CREW_FILE_VARIABLE } from "../../../config/houses";
 import { LEAVE_STEP } from "../../demo/script";
-import { isForSale } from "../../village/houses/list";
 import { checkFeedLine, type FeedProblem } from "../checker";
 import type { FeedLine, FeedStatus, JsonValue } from "../format";
 
 // build-board's crew file, read and never written (H3), turned into feed
 // lines. Each crew run becomes a resident of the house named like its
 // project: at work while the run is working, gone once it is done or failed.
-// Runs in a project without a house are left out. A run that doesn't say
+// A run in a project without a house becomes lines too, under that project's
+// name: the village sends its crew member to Main Street (`withoutHouse`). A run that doesn't say
 // enough is refused, never guessed (H8). The run's task text is never copied:
 // it can say anything, and the hub's answers end up on screens.
 
@@ -33,8 +33,6 @@ export function isCrewLine(line: Pick<FeedLine, "details">): boolean {
   const details = line.details;
   return typeof details === "object" && details !== null && !Array.isArray(details) && details.from === CREW_FEED_NAME;
 }
-
-export const HOUSE_PROJECTS: readonly string[] = houses.flatMap((entry) => (isForSale(entry) ? [] : [entry.project]));
 
 export type RefusedCrewRun = {
   /** Always null: a crew run has no row number. Kept so the crew feed reads like the others. */
@@ -118,10 +116,10 @@ function endingOf(run: Run, updated: number | null): Ending | FeedProblem | null
 
 /**
  * The crew file's contents as feed lines, each checked by the feed checker.
- * Only runs in a project with a house become lines; all of them are real
- * (`demo: false`) and keep the run's own times.
+ * Every run becomes lines, whether its project has a house or not; all of
+ * them are real (`demo: false`) and keep the run's own times.
  */
-export function translateCrewFile(file: unknown, houseProjects: readonly string[] = HOUSE_PROJECTS): CrewFeed {
+export function translateCrewFile(file: unknown): CrewFeed {
   const feed: CrewFeed = { lines: [], refused: [], newestRow: null };
   const top = asFields(file);
   const open = asFields(top?.open);
@@ -139,7 +137,7 @@ export function translateCrewFile(file: unknown, houseProjects: readonly string[
   ]) {
     const run = readRun(value);
     if ("reason" in run) feed.refused.push({ row: null, problems: [run] });
-    else if (houseProjects.includes(run.project)) runs.push(run);
+    else runs.push(run);
   }
 
   // Several copies of one crew member can work in one house at once, and the
@@ -198,12 +196,12 @@ export class CrewFileError extends Error {
  * lines. Only ever reads (H3). Throws `CrewFileError` when the file is
  * missing or can't be read as a crew file.
  */
-export function readCrewFeed(path: string, houseProjects: readonly string[] = HOUSE_PROJECTS): CrewFeed {
+export function readCrewFeed(path: string): CrewFeed {
   let file: unknown;
   try {
     file = JSON.parse(readFileSync(path, "utf8"));
   } catch (cause) {
     throw new CrewFileError("The hub couldn't read build-board's crew file.", cause);
   }
-  return translateCrewFile(file, houseProjects);
+  return translateCrewFile(file);
 }

@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { houses } from "../config/houses";
 import type { FeedLine } from "../lib/feed/format";
 import { TEAM_HOUSE_PROJECT } from "../lib/demo/scripts/team-house";
-import { HOUSE_PROJECTS, translateCrewFile } from "../lib/feed/translators/build-board-crew";
+import { translateCrewFile } from "../lib/feed/translators/build-board-crew";
 import { palette } from "../lib/village/engine";
 import { panesOf } from "../lib/village/crew";
 import { villageHouses } from "../lib/village/houses";
@@ -203,7 +203,7 @@ const marsPosting = { id: "run-5", who: "mars", project: INBOX, status: "working
 
 /** The frozen hub's answer with work in projects without a house, and something the pager's back room found. */
 function withLifeWork(frozen: VillageState, file: object): VillageState {
-  const runsWithoutHouse = translateCrewFile(file, [...HOUSE_PROJECTS, INBOX]).lines;
+  const runsWithoutHouse = translateCrewFile(file).lines;
   const found: FeedLine = {
     when: new Date(FROZEN_HUB_MOMENT).toISOString(),
     demo: false,
