@@ -391,9 +391,10 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Goal:** `board`, `steps` and `tick` move into agent-hub's MCP server, so the owner can still track and tick from chat.
   - **Dependencies:** step 42.
 
-- [ ] **Step 46: The desk as an in-world pixel desk**
-  - **Status:** not started (direction waiting on the owner's pick)
-  - **Goal (proposed):** The desk stops being the main screen. A pixel desk with a letter tray: each ask is a pixel note with the agent's face and a one-line ask, decided with two stamps, green APPROVE and red NOPE. Village sign font, no explainer paragraphs, a tiny DEMO tag, demo asks hidden once real ones exist. Owner: "this styling is shit".
+- [ ] **Step 46: Asks become a game moment in the village**
+  - **Status:** not started (owner picked the direction on 2026-12-09)
+  - **Goal:** No separate desk screen. An agent with an ask gets a yellow "!" over their head in the village; click them and they walk up. Quick ask: an RPG dialog box at the bottom over the dimmed village with the agent's pixel portrait, a type icon (envelope = email reply, briefcase = client outreach, coin = money, megaphone = public post), a preview of at most 2 lines in big text, and chunky rubber-stamp buttons about twice the mockup's size: green go, orange edit, red no. Stamp words match the type: SEND/EDIT/HOLD, SEND/EDIT/SKIP, CANCEL IT/KEEP BOTH, POST/EDIT/NOT YET. Clicking the preview unrolls a parchment letter (FROM, SUBJ, the full draft) with the same stamps. Our own village art, palette and sign font; no dashboards, diffs, risk meters or explainer paragraphs; a tiny DEMO tag; demo asks hidden once real ones exist. Owner: "this styling is shit" (old desk).
+  - **References:** `docs/references/desk/dialog-quick-ask.png` and `letter-full-read.png` (mockups, style only). They and `docs/screenshots/before-merge/` stay untracked, never committed.
   - **Dependencies:** step 39 (note box for "Make changes" lands there first).
 
 ---
