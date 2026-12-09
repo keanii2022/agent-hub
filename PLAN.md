@@ -398,6 +398,11 @@ in through an MCP server and wake up only when the owner presses a button.
   - **References:** `docs/references/desk/dialog-quick-ask.png` and `letter-full-read.png` (mockups, style only). They and `docs/screenshots/before-merge/` stay untracked, never committed.
   - **Dependencies:** step 39 (note box for "Make changes" lands there first).
 
+- [ ] **Step 47: Close-up rooms**
+  - **Status:** not started (owner: "chill for now", 2026-12-09)
+  - **Goal:** Going inside should feel up close and personal, not the same viewing distance as the plaza. Owner on step 41: "the rooms look humongous and the agents look so little". The camera moves in: a smaller, cozier room filling the view, agents and desks several times bigger, clutter packed around them like the references.
+  - **Dependencies:** step 41.
+
 ---
 
 ## Later (not now)
