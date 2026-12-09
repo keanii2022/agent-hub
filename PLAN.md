@@ -327,8 +327,8 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** step 33.
   - **Out of scope:** deleting a project's folder or repo (never).
 
-- [ ] **Step 35: Move, resize and zoom the widget**
-  - **Status:** not-started
+- [x] **Step 35: Move, resize and zoom the widget**
+  - **Status:** done
   - **Goal:** The owner can drag the widget anywhere on the desktop and pick its size (small, medium, large) from a corner handle; both stick after a restart. Clicking the village (anywhere but the computer and the paperwork) grows the widget big and eases the camera in on the plaza so it feels lively; Esc or a shrink button eases back. The owner asked on 2026-12-08 after finding that clicks did nothing.
   - **Done when:** drag, size and zoom work in Übersicht on the owner's Mac; position and size survive a refresh and an Übersicht restart; reduce motion skips the ease; tests cover the saved state and the zoom maths; the installed widget is updated with `npm run widget:install`.
   - **Scope:** `widget/`, `scripts/hub/` (install), tests.
@@ -417,5 +417,8 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 29: crew in scripted houses.** A crew resident may stand in a DEMO house (the house keeps its tag); only crew lines may mix with scripted ones. Task text is never copied, only "Hexx is at work here".
 - **Step 30: the cottage row.** Along the bottom edge (top is sky); crew colours Hexx orange, C pink, Mello teal, Jig lime, Maya violet, Sora cyan, Mars red, Neo green, Big Bro peach, Benjamin yellow; tiny capitals on roof boards; a stuck one waits on the street left of the door; walk at the manager's pace.
 - **Step 31: the pause.** The manager's endless round doesn't count as moving, so in the widget he freezes mid-step until news comes; paperwork already on the desk doesn't count either.
+- **Step 35: moving.** Press anywhere on the island and drag past 4 pixels; a shorter press is a click. It can't leave the screen, and stays put while the village is big.
+- **Step 35: sizes.** Small, medium and large are 0.75, 1 and 1.4 times today's island. The corner button steps through them, growing from the island's top-left corner.
+- **Step 35: the close look.** The island grows to fill up to 86% of the screen, centred, and the camera moves 1.5 times closer, aimed at the desk and stopping at the picture's edge. It takes 0.6 seconds each way. The village keeps moving while big. The shrink button is in the top-left corner, because the build-board widget can cover the top-right.
 
 

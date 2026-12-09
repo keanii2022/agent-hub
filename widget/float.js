@@ -5,8 +5,10 @@
 // The plaza frame is put together the way the plaza screen does it.
 // Clicking the computer or the paperwork opens the desk over the island (desk.js).
 // A house that can be woken gets a run button under its door (run.js).
+// Moving, sizing and the close look at the plaza live in place.js.
 
 import { startDesk } from "./desk.js";
+import { startPlacement } from "./place.js";
 import { startRunButtons } from "./run.js";
 
 export const FLOAT_PIXEL_SCALE = 2;
@@ -95,6 +97,8 @@ function paperworkArea(desk) {
 function startIsland(host, village) {
   const page = host.ownerDocument;
   addLookOnce(page);
+  const place = page.createElement("div");
+  place.className = "agent-hub-place";
   const float = page.createElement("div");
   float.className = "agent-hub-float";
   const island = page.createElement("div");
@@ -103,6 +107,9 @@ function startIsland(host, village) {
   canvas.setAttribute("role", "img");
   const stage = page.createElement("div");
   stage.className = "agent-hub-stage";
+  // The camera moves the lens: the picture and what is pinned to it. The desk sits over the stage, outside the camera.
+  const lens = page.createElement("div");
+  lens.className = "agent-hub-lens";
   const computerSpot = page.createElement("button");
   placeSpot(computerSpot, village.plaza.plazaLayout.desk.computerBounds, village);
   computerSpot.setAttribute("aria-label", "The computer on the desk");
@@ -110,12 +117,14 @@ function startIsland(host, village) {
   placeSpot(paperworkSpot, paperworkArea(village.plaza.plazaLayout.desk), village);
   paperworkSpot.setAttribute("aria-label", "The paperwork on the desk");
   paperworkSpot.hidden = true;
-  stage.append(canvas, computerSpot, paperworkSpot);
+  lens.append(canvas, computerSpot, paperworkSpot);
+  stage.append(lens);
   island.append(stage);
   float.append(island);
-  host.replaceChildren(float);
+  place.append(float);
+  host.replaceChildren(place);
 
-  const shown = { host, canvas, island, float, paperworkSpot, news: "loading", lastOutput: undefined, screen: null, desk: null, runButtons: startRunButtons(stage, village) };
+  const shown = { host, canvas, island, float, paperworkSpot, news: "loading", lastOutput: undefined, screen: null, desk: null, placement: null, runButtons: startRunButtons(lens, village) };
   let delivery = null;
   shown.desk = startDesk(stage, village, {
     onOpen: () => {
@@ -144,13 +153,27 @@ function startIsland(host, village) {
       );
       village.delivery.drawDeliveryAir(surface, scene);
       // A still village costs nothing: stop drawing until news or the desk wakes it.
-      if (shown.screen !== null && !village.delivery.anythingIsMoving(delivery)) {
+      // The close look keeps it going, so the plaza stays alive while the owner watches.
+      if (shown.screen !== null && !shown.placement?.isZoomed() && !village.delivery.anythingIsMoving(delivery)) {
         shown.screen.pause();
         shown.float.dataset.moving = "no";
       }
     },
   });
+  shown.placement = startPlacement({
+    place,
+    lens,
+    focus: plazaMiddle(village),
+    onZoom: () => wake(shown),
+  });
   return shown;
+}
+
+/** The middle of the desk, the plaza's heart, as fractions of the picture: where the close look aims. */
+function plazaMiddle(village) {
+  const { SCREEN_WIDTH, SCREEN_HEIGHT } = village.engine;
+  const computer = village.plaza.plazaLayout.desk.computerBounds;
+  return { x: (computer.x + computer.width / 2) / SCREEN_WIDTH, y: (computer.y + computer.height / 2) / SCREEN_HEIGHT };
 }
 
 function wake(island) {
@@ -171,6 +194,7 @@ let shown = null;
 export function showFloatingVillage(host, village, commandResult, deskDoor) {
   if (shown === null || shown.host !== host || !host.contains(shown.canvas)) {
     shown?.screen.stop();
+    shown?.placement?.stop();
     shown = startIsland(host, village);
   }
   const news = newsFromCommand(commandResult);

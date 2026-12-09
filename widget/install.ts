@@ -60,7 +60,8 @@ export const command = ${JSON.stringify(widgetCommand(repo, nodeFolder))};
 const DECIDE_COMMAND = ${JSON.stringify(widgetDecideCommand(repo, nodeFolder))};
 const RUN_COMMAND = ${JSON.stringify(widgetRunCommand(repo, nodeFolder))};
 export const refreshFrequency = ${REFRESH_EVERY_MS};
-export const className = "right: 24px; bottom: 24px;";
+// float.js places the island itself (place.js), so the widget only pins its corner.
+export const className = "left: 0; top: 0;";
 
 // Übersicht bundles this file with browserify, which would turn a plain
 // import() into require(). Built this way, the browser loads the modules itself.
@@ -110,6 +111,7 @@ export function installWidget({ widgetsFolder, repo = REPO, nodeFolder = dirname
   linkFresh(join(lib, "float.js"), join(repo, "widget", "float.js"));
   linkFresh(join(lib, "desk.js"), join(repo, "widget", "desk.js"));
   linkFresh(join(lib, "run.js"), join(repo, "widget", "run.js"));
+  linkFresh(join(lib, "place.js"), join(repo, "widget", "place.js"));
   linkFresh(join(lib, "village"), drawingCode);
   return widgetFolder;
 }

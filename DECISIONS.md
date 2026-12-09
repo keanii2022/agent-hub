@@ -455,3 +455,14 @@ Template:
 **Left for later:**
 - No feed for big-bro-pager exists yet, so the pager stays dark in real use until one does.
 - The notice board's pinned posts are a fixed picture: they don't show Mars's real drafts.
+
+## Step 35: Move, resize and zoom the widget (2026-12-08)
+
+**Built:** You can drag the desktop widget anywhere and step it through small, medium and large with a corner button. Both are kept in the widget's localStorage, so they survive a refresh and an Übersicht restart. A click on the village (not on the computer or the paperwork, and not a drag) makes the widget big and moves the camera in on the plaza. The shrink button or Esc takes it back. With reduce motion on it switches with no ease. This lives in `widget/place.js`.
+**Decided:**
+- The drawing is untouched: the size is a CSS scale on the whole island, and the camera is a CSS scale and move on a new "lens" layer holding the picture, the click spots and the run buttons. The desk opens over the stage, outside the camera, so it is never zoomed or cut off.
+- The widget now pins itself to the top-left corner (`left: 0; top: 0`) and the island places itself. Before it is ever moved it starts in the bottom-right corner, 24 pixels in, like before.
+- Moves and releases are heard on the whole page, so a quick drag that slips off the island still counts.
+**Left for later:**
+- Clicks only reach the widget when macOS lets them through to the desktop; with Stage Manager on they may not.
+
