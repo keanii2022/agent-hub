@@ -13,7 +13,7 @@ import {
   type DeliveryState,
 } from "../../../lib/village/delivery";
 import { villageHouses } from "../../../lib/village/houses";
-import { plazaLayout, type Cottage } from "../../../lib/village/plaza";
+import { plazaLayout, type Cottage, type Rect } from "../../../lib/village/plaza";
 import { canBeWalkedOn, msToWalk, routeBetween } from "../../../lib/village/routes";
 import { projectsOf, villageStateAt, type VillageState } from "../../../lib/village/state";
 
@@ -75,7 +75,15 @@ describe("the crew's cottages", () => {
       expect(board.x).toBeGreaterThanOrEqual(0);
       expect(board.x + board.width).toBeLessThanOrEqual(plazaLayout.width);
     }
-    boards.slice(1).forEach((board, index) => expect(board.x).toBeGreaterThan(boards[index].x + boards[index].width - 1));
+    const apart = (a: Rect, b: Rect) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+    boards.forEach((board, index) => boards.slice(index + 1).forEach((other) => expect(apart(board, other)).toBe(true)));
+  });
+
+  it("show each crew member's role under their name", () => {
+    expect(plazaLayout.cottages.map((cottage) => `${cottage.sign} ${cottage.role}`)).toEqual([
+      "Hexx Builder", "C Tester", "Mello Reviewer", "Jig Skeptic", "Maya Researcher",
+      "Sora Designer", "Mars Publicist", "Neo Sensei", "Big Bro Chief of Staff", "Benjamin Accountant",
+    ]);
   });
 });
 
