@@ -80,6 +80,7 @@ export const houses: readonly LookedHouseEntry[] = [
     // Set in next.config.ts. Spelled out in full so the page, which can't
     // read the server's settings, gets the same word built in.
     data: process.env.HUB_APPROVAL_DESK_DATA === "real" ? "real" : "demo",
+    folders: ["~/Projects/Agents/approval-desk"],
   },
   {
     // The team house. Its name is kept in one place until the owner confirms it.

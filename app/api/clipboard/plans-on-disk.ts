@@ -137,8 +137,9 @@ function planFoldersOf(house: Exclude<WakeableHouseEntry, { forSale: true }>, pl
 export function readWhiteboards(places: HousePlans): HouseWhiteboard[] {
   return places.houses.flatMap((house): HouseWhiteboard[] => {
     if ("forSale" in house) return [];
-    for (const folder of planFoldersOf(house, places)) {
-      const plan = planAt(join(folder, PLAN_FILE));
+    // Some projects keep their plan in docs/ (approval-desk does), so that spot is tried second.
+    for (const planPath of planFoldersOf(house, places).flatMap((folder) => [join(folder, PLAN_FILE), join(folder, "docs", PLAN_FILE)])) {
+      const plan = planAt(planPath);
       const lines = plan.found === "text" ? whiteboardLinesOf(plan.text) : null;
       if (lines !== null) return [{ project: house.project, lines }];
     }
