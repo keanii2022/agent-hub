@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { houses } from "../config/houses";
 import { feedTimeOf } from "../lib/demo/script";
 import type { RealFeed } from "../lib/demo/real-feeds";
+import { houseOfFolder } from "../lib/feed/translators/house-folders";
 import { FINISH_STATUSES, openRequestsFrom, type FeedLine, type FeedStatus } from "../lib/feed";
 import { lookAtRealFeeds, villageNow } from "../lib/hub";
 import type { HubStore } from "../lib/store/hub-store";
@@ -35,7 +36,7 @@ export const REPORT_STATUSES = [
   "failed",
 ] as const satisfies readonly FeedStatus[];
 
-const REPORT_INPUTS = ["project", "agent", "what", "status", "request", "step"];
+const REPORT_INPUTS = ["project", "folder", "agent", "what", "status", "request", "step"];
 const DEFAULT_AGENT = "claude";
 const DEFAULT_REQUEST = "session";
 const DEFAULT_STEP = "report";
@@ -132,6 +133,10 @@ const report: Tool = {
     type: "object",
     properties: {
       project: { type: "string", description: "The project's name, as its house in the village spells it." },
+      folder: {
+        type: "string",
+        description: "The folder this session works in. A house that lists it among its folders gets the report, whatever the project's name.",
+      },
       what: { type: "string", description: "One sentence saying what happened." },
       agent: { type: "string", description: `Who is reporting. Defaults to "${DEFAULT_AGENT}".` },
       status: {
@@ -149,11 +154,12 @@ const report: Tool = {
     const extra = Object.keys(input).find((key) => !REPORT_INPUTS.includes(key));
     if (extra !== undefined) {
       return refusal(
-        `A report can only say project, what, agent, status, request and step, not "${extra}". Reports can't approve, reject or decide anything.`,
+        `A report can only say project, folder, what, agent, status, request and step, not "${extra}". Reports can't approve, reject or decide anything.`,
       );
     }
 
-    const { project, agent = DEFAULT_AGENT, what, status = "working", request = DEFAULT_REQUEST, step = DEFAULT_STEP } = input;
+    const { agent = DEFAULT_AGENT, what, status = "working", request = DEFAULT_REQUEST, step = DEFAULT_STEP } = input;
+    const project = (typeof input.folder === "string" ? houseOfFolder(input.folder, houses) : null) ?? input.project;
     const house = projectsOf(houses).find((known) => known.project === project);
     if (house === undefined) {
       const names = projectsOf(houses).map((known) => known.project).join(", ");

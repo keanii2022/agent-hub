@@ -243,8 +243,8 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** steps 21 and 23.
   - **Out of scope:** schedules; paid runs in tests.
 
-- [ ] **Step 25: Real houses and an "add a house" helper**
-  - **Status:** not-started
+- [x] **Step 25: Real houses and an "add a house" helper**
+  - **Status:** done
   - **Owner decision (2026-12-08):** BoxCutter's own agents (Reese, Tess, Otto) are retired; the global crew works there now (Maya researches leads, Big Bro drafts outreach into Notion). So the BoxCutter building is a workplace the crew walks to (steps 29 and 30); crew runs in the boxcutter-business folder should count as BoxCutter. Re-plan this step before building it.
   - **Re-planned (2026-12-08):** BoxCutter's real activity is the global crew's work there, plus Claude sessions working in the boxcutter repo. Crew runs whose folder is `~/Ventures/boxcutter-business` or `~/Projects/boxcutter` (and anything under them) count as the BoxCutter building, read from build-board's crew file (step 29) and session reports (step 23). No translator reads inside boxcutter itself.
   - **Goal:** The BoxCutter building shows real work and loses its DEMO tag once it has some. A helper command (`npm run house:add`) adds a building by asking for the folder, the name, the sign style and any extra folders that count as it, and writes only the list entry.
@@ -428,3 +428,8 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 35: the close look.** The island grows to fill up to 86% of the screen, centred, and the camera moves 1.5 times closer, aimed at the desk and stopping at the picture's edge. It takes 0.6 seconds each way. The village keeps moving while big. The shrink button is in the top-left corner, because the build-board widget can cover the top-right.
 
 
+
+- **Step 25: BoxCutter is listed real.** It is real while crew runs or session reports from `~/Projects/boxcutter` or `~/Ventures/boxcutter-business` came in over the last day, and then shows only those, with no DEMO tag; otherwise it plays its scripted day with DEMO. Before the hub answers, or when it can't be reached, it shows no tag and nothing lit. This replaces step 29's "the house keeps its tag" for BoxCutter only; approval-desk is unchanged.
+- **Step 25: houses claim folders.** A house's `folders` (with "~" for the home folder) claim everything under them, and the deeper folder wins when two nest. Session reports got an optional `folder`. The hub only compares folder names; it never opens them.
+- **Step 25: new houses from `npm run house:add`** go in the first empty lot as a plaster cottage with no props, listed real, with the project folder plus any extras; folders under home are written with "~". Change the build or props in the list.
+- **Step 25: outside the planned scope.** `mcp/tools.ts` (the report's `folder`), `lib/demo/real-feeds.ts` (the real-or-demo choice, now `projectsAsRead`) and `app/api/desk/log/route.ts` (the desk's log goes by the same choice) changed too; the goal needed them. H10 tests and three interiors tests were updated to match.

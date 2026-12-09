@@ -154,19 +154,44 @@ export type HubVillageReading = {
 };
 
 /**
+ * Whether each house is read from its real lines or its scripted ones right
+ * now: real with a feed of its own; listed real without one (its activity is
+ * crew runs and session reports), real only while it has real lines from the
+ * last day. The village and the desk's log both go by this. Only ever reads.
+ */
+export function projectsAsRead(reading: Omit<HubVillageReading, "realFeeds"> & {
+  realFeeds: Pick<RunningRealFeeds, "projects">;
+}): VillageProject[] {
+  const { store, now, realFeeds } = reading;
+  const hasRealLines = (project: string) => {
+    try {
+      return store
+        .readLines({ project, happenedSince: new Date(now.getTime() - VILLAGE_LOOKS_BACK_MS) })
+        .some((stored) => !stored.line.demo);
+    } catch {
+      // H9: the house goes dark either way; read as demo, it can't look real (H10).
+      return false;
+    }
+  };
+  return reading.projects.map((project): VillageProject => {
+    if (realFeeds.projects.includes(project.project)) return { ...project, data: "real" };
+    if (project.data === "real" && !hasRealLines(project.project)) return { ...project, data: "demo" };
+    return project;
+  });
+}
+
+/**
  * The village's state, with real and scripted lines kept apart. A real house
  * is read from its real lines only and a demo house from its scripted lines
  * only, so whatever an earlier run left in the record, no house shows a mix
  * of the two (H10). Crew runs in projects without a house come back as
  * `withoutHouse`, for Main Street: they never turn a house real and are no
- * house's residents. Only ever reads.
+ * house's residents. Which houses are real is `projectsAsRead`'s answer.
+ * Only ever reads.
  */
 export function readVillageOfHub(reading: HubVillageReading): VillageState {
   const { store, now, realFeeds } = reading;
-  const projects = reading.projects.map(
-    (project): VillageProject =>
-      realFeeds.projects.includes(project.project) ? { ...project, data: "real" } : project,
-  );
+  const projects = projectsAsRead(reading);
   const unreadable = realFeeds.unreadable();
 
   const onlyLinesMarked = (demo: boolean): Pick<HubStore, "readLines"> => ({

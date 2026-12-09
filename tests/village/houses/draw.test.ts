@@ -218,8 +218,7 @@ describe("a house with a project in it", () => {
 
 describe("the DEMO tag", () => {
   it("H10: a house on demo data wears a DEMO tag from the start, riding on its sign", () => {
-    for (const house of projectHouses) {
-      expect(house.data).toBe("demo");
+    for (const house of projectHouses.filter((listed) => listed.data === "demo")) {
       expect(defaultHouseStatus(house).tag).toBe(DEMO_TAG);
       const tag = findWords(village, DEMO_TAG, "ember", aboveTheSign(house));
       expect(tag, house.name).not.toBeNull();
@@ -229,7 +228,7 @@ describe("the DEMO tag", () => {
   });
 
   it("H10: the tag stays on when the house goes dark", () => {
-    for (const house of projectHouses) {
+    for (const house of projectHouses.filter((listed) => listed.data === "demo")) {
       const picture = withStatus(house, { isDark: true, note: "no news" });
       expect(findWords(picture, DEMO_TAG, "ember", aboveTheSign(house)), house.name).not.toBeNull();
     }
@@ -359,7 +358,7 @@ describe("the words the houses put on the screen", () => {
 
   it("describe the houses in one sentence for whoever cannot see them, demo houses marked", () => {
     expect(describeHouses()).toBe(
-      `Around the plaza stand the houses of approval-desk (demo) and ${teamHouse.project} (demo), and 2 houses for sale.`,
+      `Around the plaza stand the houses of approval-desk (demo) and ${teamHouse.project}, and 2 houses for sale.`,
     );
     expect(describeHouses([])).toBe("No houses stand around the plaza yet.");
     expect(describeHouses([forSale[0]])).toBe("Around the plaza stands one house for sale.");

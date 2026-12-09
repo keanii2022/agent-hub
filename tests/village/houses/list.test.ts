@@ -50,8 +50,11 @@ describe("the house list", () => {
     expect(teamHouse?.props).toEqual(["cardboard box", "box cutter"]);
   });
 
-  it("H10: marks both projects as running on demo data", () => {
-    for (const entry of projectHouses) expect(entry.data, entry.project).toBe("demo");
+  it("H10: lists approval-desk as demo, and the team house as real: its activity is the crew's work in its folders", () => {
+    expect(projectHouses.map((entry) => [entry.project, entry.data])).toEqual([
+      ["approval-desk", "demo"],
+      [TEAM_HOUSE_PROJECT, "real"],
+    ]);
   });
 
   it("names every build, sign and prop the village can draw in its how-to note", () => {

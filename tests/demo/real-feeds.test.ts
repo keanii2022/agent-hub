@@ -480,10 +480,10 @@ describe("the house list and the page's settings", () => {
   it("H10: approval-desk is listed as demo unless the hub was told where its database is", async () => {
     for (const untold of [undefined, "", "  "]) {
       const { list } = await housesWith(untold);
-      expect(list.map((entry) => ("project" in entry ? entry.data : null))).toEqual(["demo", "demo", null, null]);
+      expect(list.map((entry) => ("project" in entry ? entry.data : null))).toEqual(["demo", "real", null, null]);
     }
     const { list } = await housesWith("somewhere/desk.db");
-    expect(list.map((entry) => ("project" in entry ? entry.data : null))).toEqual(["real", "demo", null, null]);
+    expect(list.map((entry) => ("project" in entry ? entry.data : null))).toEqual(["real", "real", null, null]);
   });
 
   it("H13: the page is only told the word real or demo, never where the database is", async () => {

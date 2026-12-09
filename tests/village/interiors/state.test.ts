@@ -109,8 +109,8 @@ describe("the inside of a house, from the village's news", () => {
 
   it("H10: a house on demo data says so inside too, lit or dark, from the list or from its lines", () => {
     expect(insideOf(approvalDeskHouse, frozenVillage).isDemo).toBe(true);
-    expect(insideOf(teamHouse, "loading").isDemo).toBe(true);
-    expect(insideOf(teamHouse, "unreachable").isDemo).toBe(true);
+    expect(insideOf(approvalDeskHouse, "loading").isDemo).toBe(true);
+    expect(insideOf(approvalDeskHouse, "unreachable").isDemo).toBe(true);
     expect(insideOf(teamHouse, withProject(teamHouse.project!, { isDark: true, whyDark: "no_news", agents: [] })).isDemo).toBe(true);
 
     const [listedAsReal] = placeHouses([
@@ -156,11 +156,11 @@ describe("the inside in plain sentences", () => {
     expect(describeInside(insideOf(houseForSale, frozenVillage))).toBe(
       "Inside a house for sale. The room is empty. Nobody lives here yet.",
     );
-    expect(describeInside(insideOf(teamHouse, "unreachable"))).toBe(
-      `Inside the ${teamHouse.name} house (demo). The room is dark: no news. ${insideSentences.hubSilent}`,
+    expect(describeInside(insideOf(approvalDeskHouse, "unreachable"))).toBe(
+      `Inside the ${approvalDeskHouse.name} house (demo). The room is dark: no news. ${insideSentences.hubSilent}`,
     );
-    expect(describeInside(insideOf(teamHouse, "loading"))).toBe(
-      `Inside the ${teamHouse.name} house (demo). Its news has not arrived yet.`,
+    expect(describeInside(insideOf(approvalDeskHouse, "loading"))).toBe(
+      `Inside the ${approvalDeskHouse.name} house (demo). Its news has not arrived yet.`,
     );
   });
 

@@ -261,8 +261,8 @@ describe("the header", () => {
       insideOf(approvalDeskHouse, frozenVillage),
       insideOf(teamHouse, frozenVillage),
       insideOf(teamHouse, dark),
-      insideOf(teamHouse, "unreachable"),
-      insideOf(teamHouse, "loading"),
+      insideOf(approvalDeskHouse, "unreachable"),
+      insideOf(approvalDeskHouse, "loading"),
     ]) {
       expect(inside.isDemo).toBe(true);
       expect(findWords(pictureOfInside(inside), DEMO_TAG, "ember", tag), inside.kind).not.toBeNull();

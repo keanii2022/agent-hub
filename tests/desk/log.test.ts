@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { GET } from "../../app/api/desk/log/route";
 import * as deskLogRoute from "../../app/api/desk/log/route";
 import { houses } from "../../config/houses";
-import { DEMO_SCRIPTS, closeDemoHub, createDemoPlayer, demoHub } from "../../lib/demo";
+import { DEMO_SCRIPTS, closeDemoHub, createDemoPlayer, demoHub, projectsAsRead } from "../../lib/demo";
 import {
   DESK_LOG_LINES_PER_PROJECT,
   DESK_LOG_ROUTE,
@@ -290,7 +290,8 @@ describe("the hub's route for the desk's log", () => {
     const store = openHubStore(IN_MEMORY_DATABASE);
     openStores.push(store);
     createDemoPlayer({ store, scripts: DEMO_SCRIPTS, now: () => A_MOMENT_IN_THE_DEMO }).playDueLines();
-    const expected = readDeskLog({ store, projects: projectsOf(houses), realProjects: [], now: A_MOMENT_IN_THE_DEMO });
+    const projects = projectsAsRead({ store, projects: projectsOf(houses), now: A_MOMENT_IN_THE_DEMO, realFeeds: { projects: [] } });
+    const expected = readDeskLog({ store, projects, realProjects: [], now: A_MOMENT_IN_THE_DEMO });
 
     expect(Object.keys(log)).toEqual(["asOf", "events", "unreadable", "cutShort"]);
     expect(log.asOf).toBe("2026-10-05T14:07:00Z");

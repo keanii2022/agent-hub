@@ -1,14 +1,17 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { CREW_FILE_IN_HOME, CREW_FILE_VARIABLE } from "../../../config/houses";
+import { CREW_FILE_IN_HOME, CREW_FILE_VARIABLE, houses, type WakeableHouseEntry } from "../../../config/houses";
 import { LEAVE_STEP } from "../../demo/script";
 import { checkFeedLine, type FeedProblem } from "../checker";
 import type { FeedLine, FeedStatus, JsonValue } from "../format";
+import { houseOfFolder } from "./house-folders";
 
 // build-board's crew file, read and never written (H3), turned into feed
 // lines. Each crew run becomes a resident of the house named like its
 // project: at work while the run is working, gone once it is done or failed.
+// A run whose folder a house lists in `folders` belongs to that house, whatever
+// build-board named its project.
 // A run in a project without a house becomes lines too, under that project's
 // name: the village sends its crew member to Main Street (`withoutHouse`). A run that doesn't say
 // enough is refused, never guessed (H8). The run's task text is never copied:
@@ -73,10 +76,14 @@ const timeOf = (seconds: number) => new Date(seconds * 1000).toISOString();
 
 const nameOf = (who: string) => who.charAt(0).toUpperCase() + who.slice(1);
 
-function readRun(value: unknown): Run | FeedProblem {
+/** Which houses claim which folders, and the home folder a "~" in them means. */
+export type FolderClaims = { houses: readonly WakeableHouseEntry[]; home?: string };
+
+function readRun(value: unknown, claims: FolderClaims): Run | FeedProblem {
   const run = asFields(value);
   if (run === null) return { field: "id", reason: "This crew entry isn't one the hub can read." };
-  const { id, who, project, status, started, ended } = run;
+  const { id, who, status, started, ended, cwd } = run;
+  const project = (isName(cwd) ? houseOfFolder(cwd, claims.houses, claims.home) : null) ?? run.project;
   if (!isName(id)) return { field: "id", reason: "This crew entry has no id." };
   if (!isName(who)) return { field: "agent", reason: "This crew entry doesn't say who on the crew it is." };
   if (!isName(project)) return { field: "project", reason: "This crew entry doesn't say which project it is in." };
@@ -119,7 +126,7 @@ function endingOf(run: Run, updated: number | null): Ending | FeedProblem | null
  * Every run becomes lines, whether its project has a house or not; all of
  * them are real (`demo: false`) and keep the run's own times.
  */
-export function translateCrewFile(file: unknown): CrewFeed {
+export function translateCrewFile(file: unknown, claims: FolderClaims = { houses }): CrewFeed {
   const feed: CrewFeed = { lines: [], refused: [], newestRow: null };
   const top = asFields(file);
   const open = asFields(top?.open);
@@ -135,7 +142,7 @@ export function translateCrewFile(file: unknown): CrewFeed {
     ...Object.values(open),
     ...histories.flatMap((history) => (Array.isArray(history) ? history : [])),
   ]) {
-    const run = readRun(value);
+    const run = readRun(value, claims);
     if ("reason" in run) feed.refused.push({ row: null, problems: [run] });
     else runs.push(run);
   }
@@ -196,12 +203,12 @@ export class CrewFileError extends Error {
  * lines. Only ever reads (H3). Throws `CrewFileError` when the file is
  * missing or can't be read as a crew file.
  */
-export function readCrewFeed(path: string): CrewFeed {
+export function readCrewFeed(path: string, claims: FolderClaims = { houses }): CrewFeed {
   let file: unknown;
   try {
     file = JSON.parse(readFileSync(path, "utf8"));
   } catch (cause) {
     throw new CrewFileError("The hub couldn't read build-board's crew file.", cause);
   }
-  return translateCrewFile(file);
+  return translateCrewFile(file, claims);
 }

@@ -21,6 +21,8 @@ plain words (H12).
 | H12 | The screen speaks plain words. Rule codes and ids never show. | Fix before done | Every screen | Playwright text scan |
 | H13 | Nothing secret or private is committed: no keys, no company, client or employer names, no personal data. | Block | Every tracked file | `.gitignore`, the public check |
 
+**H10, a real house with no lines (step 25):** a house listed real whose lines haven't come in, or whose news hasn't arrived, shows no DEMO tag and nothing lit. It shows nothing scripted, so there is nothing to mark. Once it plays its scripted day, it says DEMO.
+
 ## Where each rule is tested
 
 | ID | Tested in step |

@@ -18,8 +18,8 @@ keepTheNetworkOff();
 const run = promisify(execFile);
 const REPO = join(import.meta.dirname, "..", "..");
 const NOW = new Date("2026-10-05T09:10:00Z");
-const DEMO_HOUSE = "boxcutter";
-const REAL_HOUSE = "approval-desk";
+const DEMO_HOUSE = "approval-desk";
+const REAL_HOUSE = "boxcutter";
 
 const temporaryFolders: string[] = [];
 

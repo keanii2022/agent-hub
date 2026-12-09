@@ -477,3 +477,13 @@ Template:
 - The hub writes no feed line of its own for a real yes; approval-desk's logbook line comes in through the translator.
 - When `APPROVAL_DESK_DATABASE` is set, the command is pointed at that same database, so the hub and approval-desk look at one record.
 **Tests:** the command runner is a stand-in in the door tests; a tiny temp package proves the runner's timeout and failures for free. One test runs approval-desk's real command on a temp copy of its seeded queue, only when `APPROVAL_DESK_FOLDER` is set.
+
+## Step 25: Real BoxCutter building and add-a-house helper (2026-12-08)
+**Built:** The BoxCutter building shows the crew's real work. A house can list folders in `config/houses.ts`; crew runs from build-board's crew file and session reports whose folder is under one of them belong to that house. BoxCutter lists `~/Projects/boxcutter` and `~/Ventures/boxcutter-business`. `npm run house:add` asks for a folder, a name, a sign style and extra folders, and writes one entry into the first empty lot.
+**Decided:**
+- BoxCutter is listed real. A house listed real without a feed of its own is real while it has real lines from the last day, else it plays its scripted day marked DEMO (`projectsAsRead`, used by the village and the desk's log). Before the hub answers it shows no tag and nothing lit; RULES.md says so under H10.
+- Folders are only compared as names; the hub never opens or writes them (H3, tested with invented folders).
+- The report tool takes an optional `folder`; a house listing it wins over the project name.
+- New houses: plaster cottage, no props, listed real; folders under home written with "~".
+**Left for later:**
+- A session only counts by folder if it sends `folder` with its report.

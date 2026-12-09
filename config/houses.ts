@@ -6,11 +6,14 @@ export type HouseWake =
   | { readonly kind: "project command"; readonly folder: string; readonly command: readonly string[] }
   | { readonly kind: "claude session"; readonly folder: string; readonly prompt: string };
 
-export type WakeableHouseEntry = HouseEntry & { readonly wake?: HouseWake };
+export type WakeableHouseEntry = HouseEntry & {
+  readonly wake?: HouseWake;
+  readonly folders?: readonly string[];
+};
 
 // Every house in the village, and so every project the hub knows.
 //
-// To add a house, add one entry to the list below. That is the whole job: it
+// To add a house, run `npm run house:add`, or add one entry to the list below. That is the whole job: it
 // is placed, drawn, named and joined to the desk by a path from this entry.
 //
 //   project  the project's name, spelled as its neon sign should spell it
@@ -23,7 +26,14 @@ export type WakeableHouseEntry = HouseEntry & { readonly wake?: HouseWake };
 //            "cardboard box", "box cutter". A new kind of prop needs a picture
 //            first, in lib/village/houses/props.ts.
 //   data     "demo" while its activity is scripted, "real" once it is the
-//            project's own. A demo house always says DEMO.
+//            project's own. A demo house always says DEMO. A real house with
+//            no feed of its own is real only while crew runs or session
+//            reports in its folders have come in over the last day; until
+//            then it plays its scripted day, if it has one, and says DEMO.
+//   folders  optional: the folders on this computer that count as the house,
+//            and everything under them ("~" is the home folder). A crew run
+//            or a session report from one of them lights this house. The hub
+//            only compares the names; it never opens or writes them.
 //   wake     optional: the one way to wake the house's agent. Its house gets a
 //            run button in the widget, and only the owner's press starts a run.
 //              { kind: "project command", folder: "/path/to/project", command: ["npm", "run", "agent"] }
@@ -63,7 +73,9 @@ export const houses: readonly WakeableHouseEntry[] = [
     build: "timber workshop",
     sign: "blue arrow",
     props: ["cardboard box", "box cutter"],
-    data: "demo",
+    // Real: the crew's work in these folders is its own activity. See `data` above.
+    data: "real",
+    folders: [`~/Projects/${TEAM_HOUSE_PROJECT}`, `~/Ventures/${TEAM_HOUSE_PROJECT}-business`],
   },
   { forSale: true, lot: "left of the lower street" },
   { forSale: true, lot: "right of the lower street" },

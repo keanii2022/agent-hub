@@ -36,7 +36,7 @@ describe("where the houses stand", () => {
   it("knows which houses have a project and which are for sale", () => {
     expect(villageHouses.map((house) => house.project)).toEqual(["approval-desk", TEAM_HOUSE_PROJECT, null, null]);
     expect(villageHouses.map((house) => house.isForSale)).toEqual([false, false, true, true]);
-    expect(villageHouses.map((house) => house.data)).toEqual(["demo", "demo", null, null]);
+    expect(villageHouses.map((house) => house.data)).toEqual(["demo", "real", null, null]);
     expect(villageHouses.map((house) => house.name)).toEqual([
       "approval-desk",
       TEAM_HOUSE_PROJECT,

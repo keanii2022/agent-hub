@@ -20,7 +20,9 @@ import { A_MOMENT_IN_THE_DEMO, clockAt, dayStartOf, daysOf } from "../../demo/he
 import { feedLine, momentAt } from "../../feed/lines";
 
 const [approvalDeskHouse, teamHouse] = villageHouses;
-const villageProjects = projectsOf(houses);
+// As the hub reads the list on a scripted day: the team house is listed real,
+// but with no real lines it is read as demo (projectsAsRead).
+const villageProjects = projectsOf(houses).map((project) => ({ ...project, data: "demo" as const }));
 
 /** The scripted day `A_MOMENT_IN_THE_DEMO` falls in, and the one before it, so the day starts with yesterday behind it. */
 function yesterdayAndToday(script: DemoScript): { dayStarts: Date; lines: FeedLine[] } {
@@ -70,7 +72,7 @@ describe("the village's state, from feed lines and one moment", () => {
     ]);
     expect(projectsOf(houses)).toEqual([
       { project: approvalDeskHouse.project, data: "demo" },
-      { project: teamHouse.project, data: "demo" },
+      { project: teamHouse.project, data: "real" },
     ]);
   });
 

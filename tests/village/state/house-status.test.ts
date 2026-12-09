@@ -187,7 +187,8 @@ describe("what each house shows for the village's state", () => {
         softWindows: 0,
         isDark: true,
         note: null,
-        tag: DEMO_TAG,
+        // A house listed real claims nothing before the first answer, not even DEMO.
+        tag: house.data === "demo" ? DEMO_TAG : null,
       });
       expect(findWords(picture, "no news", "slate", underTheSign(house)), house.name).toBeNull();
     }
@@ -209,13 +210,14 @@ describe("what each house shows for the village's state", () => {
 });
 
 describe("the DEMO tag, whatever the news", () => {
-  it("H10: every house on demo data shows DEMO: lit, dark, before the first answer, and with the hub unreachable", () => {
+  it("H10: every house on demo data shows DEMO: lit, dark, before the first answer, and with the hub unreachable; a house listed real, only while scripted lines show", () => {
     const teamHouseDark = withProject(teamHouse.project!, { isDark: true, whyDark: "no_news", agents: [], workingCount: 0 });
     for (const news of [village, teamHouseDark, "loading", "unreachable"] as const) {
       const picture = pictureOf(news);
       for (const house of projectHouses) {
-        expect(houseStatusFrom(house, news).tag, house.name).toBe(DEMO_TAG);
-        expect(findWords(picture, DEMO_TAG, "ember", aboveTheSign(house)), house.name).not.toBeNull();
+        const showsScripted = house.data === "demo" || typeof news === "object";
+        expect(houseStatusFrom(house, news).tag, house.name).toBe(showsScripted ? DEMO_TAG : null);
+        expect(findWords(picture, DEMO_TAG, "ember", aboveTheSign(house)) !== null, house.name).toBe(showsScripted);
       }
     }
   });
