@@ -44,10 +44,10 @@ export const runCommand: CommandRunner = ({ folder, args, environment, timeoutMs
   return ran.error !== undefined || ran.status !== 0 ? "failed" : { stdout: ran.stdout };
 };
 
-type PrintedAnswer = { accepted: boolean; reason: string };
+export type PrintedAnswer = { accepted: boolean; reason: string };
 
-/** The command's last printed line, if it is exactly the answer approval-desk promises. */
-function readPrintedAnswer(stdout: string): PrintedAnswer | null {
+/** The command's last printed line, if it is exactly the answer a project's decide command promises. */
+export function readPrintedAnswer(stdout: string): PrintedAnswer | null {
   const last = stdout.trim().split("\n").at(-1) ?? "";
   try {
     const printed: unknown = JSON.parse(last);

@@ -430,11 +430,12 @@ describe("H9: trouble with approval-desk's records stays in its own house", () =
   it("H9: lines the record can't take are read again on the next ask", () => {
     const store = emptyStore();
     let diskWorks = false;
-    const flakyStore: Pick<HubStore, "addLines"> = {
+    const flakyStore: Pick<HubStore, "addLines" | "readLines"> = {
       addLines(lines) {
         if (!diskWorks) throw new Error("the disk gave up");
         return store.addLines(lines);
       },
+      readLines: (filter) => store.readLines(filter),
     };
     const timers = handTimers();
     const realFeeds = startRealFeeds({

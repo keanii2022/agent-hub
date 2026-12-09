@@ -527,3 +527,18 @@ Template:
 **Left for later:**
 - approval-desk shows "No plan yet" on a hub without `HUB_PLANS_FOLDER`, as it lists no folder of its own.
 - Fixed in the merge before this step: the widget's tests read the owner's real crew file, which made boxcutter real and broke seven of them; they now turn it off like the web tests. The picture's description now marks a house listed real but on scripted lines as demo, as its tag already did (H10).
+
+## Step 38: Any project can bring its own asks to the desk (2026-12-09)
+
+**Built:** A house in `config/houses.ts` can name `commands: { folder, asks, decide }`. The hub runs `asks` in that folder (no shell, 15 seconds at most) and turns each printed JSON line into a real waiting line for that house, with the project's own choices. A pick at the desk runs `decide` with one JSON argument, `{id, choice, note}`, and reads `{accepted, reason}`: a yes closes the ask, a no shows the project's reason, and a command that fails, times out or prints junk is a down door (H2, H6). A house with commands counts as real (H10). The widget's refresh finds the commands in the house list, so it needs no settings, and node and npm are found next to the Node that runs the hub.
+**Decided:**
+- The runner and the asks reader are in `lib/feed/translators/project-commands.ts`, the door in `lib/decisions/command-door.ts`; both are generic, nothing per project.
+- A real feed is now handed what the hub already keeps for its project, so a printed ask keeps the time it was first seen and an ask the project no longer prints is closed.
+- An asks command that fails, times out or prints only junk darkens its own house only (H9). Single junk lines are refused with a reason (H8).
+- The widget's refresh reads each project once: the village goes by the catch-up's reading instead of asking again.
+- The wording, the 20-second pace and what happens to a changed or vanished ask are in "Calls to review" in `PLAN.md`.
+**Left for later:**
+- No real house has commands yet (steps 39 and 40).
+- The desk asks for a note only on `reject`; `needsNote` isn't shown yet.
+- Main Street places (the post office's back room) can't name commands yet.
+- The running web hub runs the asks command synchronously, so a slow command holds the server for up to 15 seconds, at most every 20 seconds.

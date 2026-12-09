@@ -5,6 +5,13 @@ import {
   type RefusedLogbookRow,
 } from "../feed/translators/approval-desk";
 import { CREW_FEED_NAME, crewFilePath, isCrewLine, readCrewFeed } from "../feed/translators/build-board-crew";
+import {
+  askProject,
+  asksAsLines,
+  type ProjectAsksSetup,
+  type RefusedAsk,
+} from "../feed/translators/project-commands";
+import { houses as houseList, type HouseCommands, type WakeableHouseEntry } from "../../config/houses";
 import type { HubStore } from "../store";
 import { readVillageState, VILLAGE_LOOKS_BACK_MS } from "../village/state/read";
 import { projectStateOf, villageStateAt, type VillageProject, type VillageState } from "../village/state/village-state";
@@ -26,7 +33,7 @@ export function approvalDeskDatabasePath(environment: Environment = process.env)
 
 export type RealFeedReading = {
   lines: FeedLine[];
-  refused: RefusedLogbookRow[];
+  refused: (RefusedLogbookRow | RefusedAsk)[];
   /** How far this reading got in the project's records; handed back on the next ask. */
   newestRow: number | null;
 };
@@ -36,9 +43,10 @@ export type RealFeed = {
   /**
    * The first ask (`afterRow` null) gives the project's newest lines; a later
    * one gives everything after the row the last ask got to. Throws when the
-   * project's records can't be read.
+   * project's records can't be read. `record` is what the hub already keeps;
+   * without it, a feed that needs it only checks it can be read and gives no lines.
    */
-  read(afterRow: number | null): RealFeedReading;
+  read(afterRow: number | null, record?: Pick<HubStore, "readLines">): RealFeedReading;
 };
 
 export function approvalDeskFeed(databasePath: string): RealFeed {
@@ -57,11 +65,61 @@ export function crewFeed(path: string): RealFeed {
   return { project: CREW_FEED_NAME, read: () => readCrewFeed(path) };
 }
 
-/** One feed per project the hub was told how to read, plus the crew feed unless it is turned off. */
-export function configuredRealFeeds(environment: Environment = process.env): RealFeed[] {
+/**
+ * How often a project's asks command is run at most. The running hub asks
+ * every feed every few seconds, and starting npm each time would keep the
+ * server busy; in between, the last answer is read again.
+ */
+export const PROJECT_ASKS_RUN_EVERY_MS = 20_000;
+
+/** A project's own asks, from the `asks` command its house names. */
+export function projectCommandsFeed(
+  setup: ProjectAsksSetup & { runEveryMs?: number; clockMs?: () => number },
+): RealFeed {
+  const { runEveryMs = PROJECT_ASKS_RUN_EVERY_MS, clockMs = Date.now } = setup;
+  let last: { atMs: number; answer: ReturnType<typeof askProject> | { problem: unknown } } | null = null;
+  return {
+    project: setup.project,
+    read(_afterRow, record) {
+      if (last === null || clockMs() - last.atMs >= runEveryMs) {
+        let answer: ReturnType<typeof askProject> | { problem: unknown };
+        try {
+          answer = askProject(setup);
+        } catch (problem) {
+          answer = { problem };
+        }
+        last = { atMs: clockMs(), answer };
+      }
+      if ("problem" in last.answer) throw last.answer.problem;
+      if (record === undefined) return { lines: [], refused: last.answer.refused, newestRow: null };
+      const kept = record.readLines({ project: setup.project }).map((stored) => stored.line);
+      return asksAsLines(setup, last.answer, kept);
+    },
+  };
+}
+
+type HouseWithCommands = WakeableHouseEntry & { project: string; commands: HouseCommands };
+
+/** The houses whose projects bring their own asks to the desk. */
+export function housesWithCommands(houses: readonly WakeableHouseEntry[] = houseList): HouseWithCommands[] {
+  return houses.filter((house): house is HouseWithCommands => !("forSale" in house) && house.commands !== undefined);
+}
+
+/**
+ * One feed per project the hub was told how to read, plus the crew feed
+ * unless it is turned off. `now` dates the asks a project's command brings.
+ */
+export function configuredRealFeeds(
+  environment: Environment = process.env,
+  { houses = houseList, now = () => new Date() }: { houses?: readonly WakeableHouseEntry[]; now?: () => Date } = {},
+): RealFeed[] {
   const approvalDesk = approvalDeskDatabasePath(environment);
   const crew = crewFilePath(environment);
-  return [...(approvalDesk === null ? [] : [approvalDeskFeed(approvalDesk)]), ...(crew === null ? [] : [crewFeed(crew)])];
+  return [
+    ...(approvalDesk === null ? [] : [approvalDeskFeed(approvalDesk)]),
+    ...housesWithCommands(houses).map((house) => projectCommandsFeed({ project: house.project, commands: house.commands, now })),
+    ...(crew === null ? [] : [crewFeed(crew)]),
+  ];
 }
 
 export const REAL_FEEDS_ASKED_EVERY_MS = 5000;
@@ -86,7 +144,7 @@ export type RunningRealFeeds = {
 };
 
 export type RealFeedsOptions = {
-  store: Pick<HubStore, "addLines">;
+  store: Pick<HubStore, "addLines" | "readLines">;
   feeds: readonly RealFeed[];
   timer?: DemoTimer;
   everyMs?: number;
@@ -105,7 +163,7 @@ export function startRealFeeds(options: RealFeedsOptions): RunningRealFeeds {
   function ask(feed: RealFeed): RealFeedReport {
     const report: RealFeedReport = { project: feed.project, added: 0, alreadyStored: 0, refused: [], problem: null };
     try {
-      const reading = feed.read(gotTo.get(feed.project) ?? null);
+      const reading = feed.read(gotTo.get(feed.project) ?? null, store);
       report.refused = reading.refused.map((row) => row.problems);
       for (const answer of store.addLines(reading.lines)) {
         if (!answer.ok) report.refused.push(answer.problems);

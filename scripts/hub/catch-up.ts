@@ -7,13 +7,10 @@ import { catchUpHub } from "../../lib/hub";
 import { openHubStore } from "../../lib/store";
 
 const frozenAt = hubFrozenAt();
+const now = () => frozenAt ?? new Date();
 const store = openHubStore(hubDatabasePath());
 try {
-  const { play, realFeeds } = catchUpHub({
-    store,
-    now: () => frozenAt ?? new Date(),
-    realFeeds: configuredRealFeeds(),
-  });
+  const { play, realFeeds } = catchUpHub({ store, now, realFeeds: configuredRealFeeds(process.env, { now }) });
   const added = play.added + realFeeds.reduce((sum, feed) => sum + feed.added, 0);
   const alreadyStored = play.alreadyStored + realFeeds.reduce((sum, feed) => sum + feed.alreadyStored, 0);
   console.log(`Caught up to ${play.upTo}: ${added} new lines, ${alreadyStored} already in the record.`);

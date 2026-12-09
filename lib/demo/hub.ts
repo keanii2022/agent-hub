@@ -76,7 +76,7 @@ export function demoHub(options: DemoHubOptions = {}): DemoHub {
   const isFrozen = frozenAt !== null;
   const now = options.now ?? (isFrozen ? () => frozenAt : () => new Date());
   const databasePath = options.databasePath ?? hubDatabasePath();
-  const feeds = options.realFeeds ?? configuredRealFeeds();
+  const feeds = options.realFeeds ?? configuredRealFeeds(process.env, { now });
   const timer = options.timer ?? (isFrozen ? neverTicks : undefined);
   const store = openHubStore(databasePath);
   try {

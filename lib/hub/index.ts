@@ -25,7 +25,7 @@ import { projectsOf, type VillageState } from "../village/state/village-state";
 export const neverTicks: DemoTimer = () => () => {};
 
 export type HubFeeding = {
-  store: Pick<HubStore, "addLines">;
+  store: Pick<HubStore, "addLines" | "readLines">;
   now: DemoClock;
   scripts?: readonly DemoScript[];
   realFeeds: readonly RealFeed[];

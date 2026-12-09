@@ -351,8 +351,8 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** steps 17, 25 and 26.
   - **Out of scope:** writing to any plan; restyling the rooms (the owner will send reference images).
 
-- [ ] **Step 38: Any project can bring its own asks to the desk**
-  - **Status:** not started
+- [x] **Step 38: Any project can bring its own asks to the desk**
+  - **Status:** done
   - **Goal:** The desk shows real asks from projects beyond approval-desk, the same way Q6 works: each project ships two one-shot commands. `hub:asks` prints what is waiting on the owner as JSON lines (id, title, what, choices, optional link). `hub:decide -- '<json>'` takes the owner's pick and prints `{accepted, reason}`. A house lists both commands and the folder to run them in. The hub runs them with a timeout and never touches the project's files or services (H3). The owner asked on 2026-12-09 ("make it real").
   - **Done when:** a house with commands shows their asks on the desk and in its room's pinboard, marked real (no DEMO tag); a pick runs the project's decide command, and a no or a down door shows like approval-desk's; a command that fails, times out or prints junk counts as down and darkens nothing else; tests use fake commands only.
   - **Scope:** `config/houses.ts`, `lib/decisions/` (a command door next to `approval-desk-door.ts`), `lib/demo/real-feeds.ts` and a command translator in `lib/feed/translators/`, `scripts/hub/`, tests.
@@ -360,7 +360,7 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Out of scope:** the projects' own commands (steps 39 and 40); Gmail drafts (Big Bro's mail stays in Gmail, Keani sends it there).
 
 - [ ] **Step 39: Big Bro's job drafts at the desk** (lands in `~/Projects/big-bro-pager`)
-  - **Status:** not started
+  - **Status:** current
   - **Goal:** big-bro-pager gets `hub:asks` and `hub:decide`. Asks are Job Leads rows at Draft ready. Choices match the Notion flow: Approve (To apply), Make changes (Needs changes, the owner's note goes in My notes), Reject (Passed). The Notion token is read from the macOS Keychain, never from a file.
   - **Done when:** the post office's pinboard and the desk show real Draft ready jobs; a pick changes the row's Status in Notion; tests mock Notion.
   - **Needs the owner:** a Notion connection with access to Job Leads only, and one Keychain command they run themselves.
@@ -477,3 +477,9 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 37: where the whiteboard stands.** The back walls are full of each house's look (approval-desk's flow, boxcutter's window, cork board and bench), so the whiteboard stands on two legs in the empty strip along the bottom of the room, under every card. It moves when the owner's reference images come in.
 - **Step 37: which plan a house reads.** First its project in `HUB_PLANS_FOLDER` (where the build board finds it), then the folder its run button wakes, then each of its `folders`. boxcutter finds its plan through its folders. approval-desk has neither, so it shows "No plan yet" unless `HUB_PLANS_FOLDER` holds an `approval-desk` folder.
 - **Step 37: what the board lists.** Up to five steps not yet done: the ones marked current first (in red, with a ">"), then the rest in plan order. A finished plan says "Every step is done". A house for sale has no whiteboard, and none shows before the hub has answered.
+- **Step 38: an ask's wording.** The desk card reads "title: what". The resident is the hub's own (`system`), so no made-up agent moves into the house; the card says "From system at <project>".
+- **Step 38: a changed ask is a new question.** The same ask printed again is the line the hub already has. If the project changes its title, text, choices or link (a redraft), it waits again as a new line. An ask the hub already answered, or closed because the project stopped printing it, stays closed if it comes back unchanged (H6).
+- **Step 38: an ask that disappears.** When the project stops printing an ask, the hub closes it with "No longer waiting in <project>". If any printed line was junk that round, nothing is closed, since the hub can't tell what is still waiting.
+- **Step 38: how often.** The running hub runs a project's asks command at most every 20 seconds (the widget's refresh); in between it reads the last answer again.
+- **Step 38: needsNote isn't on screen yet.** The desk only asks for a note on a choice with the id `reject`. A choice marked `needsNote` is kept in the line's details, and its project can say no to a pick without a note, which the desk shows. Showing a note box for it needs the desk and widget changed: a step of its own, before step 39's "Make changes" is used.
+- **Step 38: only houses.** `commands` sits on a house entry. big-bro-pager is the post office's back room, not a house, so step 39 needs Main Street places to take `commands` too.

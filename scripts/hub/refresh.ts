@@ -9,10 +9,14 @@ import { openHubStore } from "../../lib/store";
 import { villageAnswer } from "./village-answer";
 
 const frozenAt = hubFrozenAt();
+const now = () => frozenAt ?? new Date();
 const store = openHubStore(hubDatabasePath());
 try {
-  catchUpHub({ store, now: () => frozenAt ?? new Date(), realFeeds: configuredRealFeeds() });
-  console.log(villageAnswer(store));
+  const feeds = configuredRealFeeds(process.env, { now });
+  const { realFeeds } = catchUpHub({ store, now, realFeeds: feeds });
+  // A project's asks command takes a moment to run, so the catch-up's reading is the one the village goes by.
+  const unreadable = realFeeds.filter((report) => report.problem !== null).map((report) => report.project);
+  console.log(villageAnswer(store, { projects: feeds.map((feed) => feed.project), unreadable: () => unreadable }));
 } catch (problem) {
   console.error(problem instanceof Error ? problem.message : String(problem));
   process.exitCode = 1;
