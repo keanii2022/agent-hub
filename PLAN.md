@@ -309,6 +309,22 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** step 30.
   - **Out of scope:** cottage shapes and colours.
 
+- [ ] **Step 33: Main Street for life work**
+  - **Status:** not-started
+  - **Goal:** A street across from the project buildings for work that isn't coding. Post office: Big Bro sorts email and drafts wait on the counter for the owner's stamp. Big Bro Pager's code is the post office's back room: it keeps sorting while the laptop is off, so a pager on the wall blinks when it has found something. Notice board: posts Mars drafted, pinned until approved. Library: Maya's research. Bank: Benjamin. The owner asked on 2026-12-08.
+  - **Done when:** the four places stand on the street; a crew member doing life work walks from their cottage to the right one; coding work still goes to project buildings.
+  - **Scope:** `lib/village/`, `config/houses.ts`, screenshot tests.
+  - **Dependencies:** steps 30 and 32.
+  - **Out of scope:** reading real Gmail or Notion from the widget.
+
+- [ ] **Step 34: A parking lot for parked projects**
+  - **Status:** not-started
+  - **Goal:** Parked projects (content pipeline and anything else not active) sit as trailers in a parking lot at the edge of the village. The owner drags a building into the lot to park it, or drags a trailer back onto the street to make it active again, like build-board's chest. Only active projects are buildings. The owner asked on 2026-12-08.
+  - **Done when:** parking and unparking take one drag, survive a restart, and the street re-flows with no gaps; a test covers both ways.
+  - **Scope:** `lib/village/`, `config/houses.ts`, the hub state file, tests.
+  - **Dependencies:** step 33.
+  - **Out of scope:** deleting a project's folder or repo (never).
+
 ---
 
 ## Later (not now)
