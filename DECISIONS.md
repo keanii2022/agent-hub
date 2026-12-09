@@ -430,3 +430,13 @@ Template:
 **Left for later:**
 - A crew house with no other news goes dark after five minutes (H9), which empties it, so a long crew job in a project whose only lines are crew lines sends the crew member home early. It doesn't happen in the scripted houses, which always have news.
 - Two crew members stuck at the same house stand on the same spot.
+
+## Step 32: Roles on the cottage signs (2026-12-08)
+
+**Built:** Each cottage board shows the crew member's role on a second line under their name, so the row reads like a street of who does what. The roles are `role` in the crew list in `config/houses.ts`.
+**Decided:**
+- The role is in the same small capitals as the name, in a softer peach under the cream name, so the name still reads first.
+- Roles are spelled out in full, on one line: no short forms. Ten cottages leave each board about 34 pixels, and "Chief of Staff" needs 59, so every other board stands one board higher on longer posts. Neighbours pass above and below each other instead of side by side, and the posts stay over their own roof.
+- The raised boards sit just under the lower street, so nothing else in the plaza moved.
+**Left for later:**
+- A role over 14 letters would not fit between the boards two apart; the overlap test catches it.

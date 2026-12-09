@@ -74,6 +74,8 @@ export type CrewEntry = {
   readonly name: string;
   /** The name on the cottage's sign. Small capitals; 8 letters at most fit. */
   readonly sign: string;
+  /** What they do, on a second line under the name. Every other board stands higher, so up to 14 letters fit. */
+  readonly role: string;
   /** The cottage's door, and the stripe and bulb on its owner's head, so the crew can be told apart. */
   readonly colour: ColourName;
 };
@@ -81,16 +83,16 @@ export type CrewEntry = {
 // The crew, one cottage each, in a row along the bottom of the plaza: the
 // first five left of the middle path, the rest right of it. Ten fit.
 export const crew: readonly CrewEntry[] = [
-  { name: "hexx", sign: "Hexx", colour: "sunset" },
-  { name: "carmina", sign: "C", colour: "pink" },
-  { name: "mello", sign: "Mello", colour: "teal" },
-  { name: "jig", sign: "Jig", colour: "lime" },
-  { name: "maya", sign: "Maya", colour: "violet" },
-  { name: "sora", sign: "Sora", colour: "cyan" },
-  { name: "mars", sign: "Mars", colour: "ember" },
-  { name: "neo", sign: "Neo", colour: "grass" },
-  { name: "big-bro", sign: "Big Bro", colour: "peach" },
-  { name: "benjamin", sign: "Benjamin", colour: "lamp" },
+  { name: "hexx", sign: "Hexx", role: "Builder", colour: "sunset" },
+  { name: "carmina", sign: "C", role: "Tester", colour: "pink" },
+  { name: "mello", sign: "Mello", role: "Reviewer", colour: "teal" },
+  { name: "jig", sign: "Jig", role: "Skeptic", colour: "lime" },
+  { name: "maya", sign: "Maya", role: "Researcher", colour: "violet" },
+  { name: "sora", sign: "Sora", role: "Designer", colour: "cyan" },
+  { name: "mars", sign: "Mars", role: "Publicist", colour: "ember" },
+  { name: "neo", sign: "Neo", role: "Sensei", colour: "grass" },
+  { name: "big-bro", sign: "Big Bro", role: "Chief of Staff", colour: "peach" },
+  { name: "benjamin", sign: "Benjamin", role: "Accountant", colour: "lamp" },
 ];
 
 // build-board's live crew file. Without the setting, the hub looks for it in
