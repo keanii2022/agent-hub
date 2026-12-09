@@ -142,6 +142,7 @@ describe("session reports from BoxCutter's folders", () => {
       openStore: () => ({ ...store, close: () => {} }),
       now: () => NOW,
       realFeeds: () => [],
+      plans: () => ({ plansFolder: null, hubFolder: process.cwd() }),
     };
     const reply = answerLine(
       JSON.stringify({

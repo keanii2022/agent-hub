@@ -556,3 +556,14 @@ Template:
 - The post office card shows the crew feed's own words ("Big-bro is at work here").
 - Other Main Street places have no inside yet.
 
+## Step 45: build-board's tools in agent-hub's MCP server (2026-12-09)
+
+**Built:** The hub's MCP server now has build-board's `board`, `steps` and `tick`, with the same inputs and answers, so the owner can track and tick plans from chat through agent-hub. Plans are found through the hub's one plan reader: each project in `HUB_PLANS_FOLDER` (or only the hub's own plan without it), its `PLAN.md` first, then `docs/PLAN.md`, like the whiteboard. build-board itself is unchanged; step 42 swaps the MCP registration.
+**Decided:**
+- `tick` is the one tool that writes, and only a step's box and status line, ported from build-board's `tick_plan` (`mcp/tick-plan.ts`). How that squares with H3 is under H3 in `RULES.md`.
+- The ticked plan is written beside the old one and renamed into place, so a failed write never leaves half a plan and a link is never followed.
+- A "Later" or "Parked" list is left out of `steps` and can't be ticked, as in build-board.
+- One build-board slip fixed on the way: "not started" is replaced whole, where build-board left "current started".
+**Left for later:**
+- No commit counts or streak in `board`, and no hand-kept "tools" track: those come from git and build-board's own `tools.json`, which the hub doesn't read.
+- build-board's `crew` tool didn't move; it wasn't part of this step.

@@ -23,13 +23,15 @@ plain words (H12).
 
 **H10, a real house with no lines (step 25):** a house listed real whose lines haven't come in, or whose news hasn't arrived, shows no DEMO tag and nothing lit. It shows nothing scripted, so there is nothing to mark. Once it plays its scripted day, it says DEMO.
 
+**H3, the owner's tick from chat (step 45):** the MCP server's `tick` writes one thing outside the hub: a step's box and status line in a project's own `PLAN.md` (or `docs/PLAN.md`), plus handing "current" to the next open step, exactly as build-board's tick did. It runs only when the owner asks for it in chat, so it is the owner ticking their own plan, not the hub deciding or touching a project's logbook, database or code. It refuses an unknown project or step, a "Later" idea and a plan that is a link, and writes nothing then.
+
 ## Where each rule is tested
 
 | ID | Tested in step |
 |----|----------------|
 | H1 | 12 |
 | H2 | 12 |
-| H3 | 3 (store), 12 (decision writer), Stage 2 (translators open projects read-only) |
+| H3 | 3 (store), 12 (decision writer), Stage 2 (translators open projects read-only), 45 (the MCP tick changes only a step's box and status) |
 | H4 | 3 |
 | H5 | 12 |
 | H6 | 12 |

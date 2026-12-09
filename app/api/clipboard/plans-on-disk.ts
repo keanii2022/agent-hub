@@ -15,21 +15,22 @@ import {
 // The only place the hub opens a project's plan. It opens `<folder>/<project>/PLAN.md`,
 // and for a house's whiteboard the PLAN.md at the top of the house's own
 // folders, for reading and nothing else: no other file, no link, nothing named
-// "private", and it never writes (H3).
+// "private", and it never writes (H3). The MCP server's tick (mcp/plan-tools.ts)
+// finds plans through here too; its one write lives there, not here.
 
 export const PLAN_FILE = "PLAN.md";
 
 /** A plan is a page or two of words. Anything far bigger is not one, and is left unread. */
 const PLAN_BYTES_AT_MOST = 1_000_000;
 
-type PlanOnDisk = { found: "text"; text: string } | { found: "nothing" } | { found: "unreadable" };
+export type PlanOnDisk = { found: "text"; text: string } | { found: "nothing" } | { found: "unreadable" };
 
 function isNoSuchFile(problem: unknown): boolean {
   const code = (problem as { code?: unknown } | null)?.code;
   return code === "ENOENT" || code === "ENOTDIR";
 }
 
-function planAt(path: string): PlanOnDisk {
+export function planAt(path: string): PlanOnDisk {
   let file: number;
   try {
     // O_NOFOLLOW: a PLAN.md that is a link is refused here, so a link can never lead the hub out of the folder.
@@ -72,21 +73,21 @@ export type PlansOnDisk = {
   hubFolder: string;
 };
 
-/**
- * The build board, read fresh from the plans. One project's missing, odd or
- * unreadable plan never stops the others (H9): it gets its own row saying so.
- */
-export function readBuildBoard({ plansFolder, hubFolder }: PlansOnDisk): BuildBoard {
+export type ProjectFolders = {
+  from: BuildBoard["from"];
+  cannotOpenFolder: boolean;
+  /** Each project's own folder, in name order. */
+  projects: { project: string; folder: string }[];
+};
+
+/** The project folders the board reads: the plans folder's direct subfolders, or just this hub's own. */
+export function projectFoldersOf({ plansFolder, hubFolder }: PlansOnDisk): ProjectFolders {
   if (plansFolder === null) {
-    return {
-      from: "this hub only",
-      cannotOpenFolder: false,
-      projects: [rowFor(THIS_HUB, join(hubFolder, PLAN_FILE))],
-    };
+    return { from: "this hub only", cannotOpenFolder: false, projects: [{ project: THIS_HUB, folder: hubFolder }] };
   }
 
   const folder = resolve(hubFolder, plansFolder);
-  const nothingRead: BuildBoard = { from: "plans folder", cannotOpenFolder: true, projects: [] };
+  const nothingRead: ProjectFolders = { from: "plans folder", cannotOpenFolder: true, projects: [] };
   if (isNamedPrivate(basename(folder))) return nothingRead;
 
   let projectNames: string[];
@@ -103,7 +104,20 @@ export function readBuildBoard({ plansFolder, hubFolder }: PlansOnDisk): BuildBo
   return {
     from: "plans folder",
     cannotOpenFolder: false,
-    projects: projectNames.map((project) => rowFor(project, join(folder, project, PLAN_FILE))),
+    projects: projectNames.map((project) => ({ project, folder: join(folder, project) })),
+  };
+}
+
+/**
+ * The build board, read fresh from the plans. One project's missing, odd or
+ * unreadable plan never stops the others (H9): it gets its own row saying so.
+ */
+export function readBuildBoard(places: PlansOnDisk): BuildBoard {
+  const { from, cannotOpenFolder, projects } = projectFoldersOf(places);
+  return {
+    from,
+    cannotOpenFolder,
+    projects: projects.map(({ project, folder }) => rowFor(project, join(folder, PLAN_FILE))),
   };
 }
 

@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { HUB_DATABASE_PATH_VARIABLE, HUB_FROZEN_AT_VARIABLE, type RealFeed } from "../../lib/demo";
@@ -57,6 +57,7 @@ function hubOn(realFeeds: readonly RealFeed[] = []): TestHub {
     },
     now: () => NOW,
     realFeeds: () => realFeeds,
+    plans: () => ({ plansFolder: null, hubFolder: dirname(databasePath) }),
   };
   return { hub, databasePath };
 }
@@ -82,7 +83,7 @@ function withRecord<T>(databasePath: string, use: (store: HubStore) => T): T {
 }
 
 describe("the MCP server from the shell", () => {
-  it("lists exactly three tools: the houses, what waits for the owner, and report", async () => {
+  it("lists exactly six tools: the houses, what waits for the owner, report, and the plan tools", async () => {
     const messages = [
       { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } },
       { jsonrpc: "2.0", method: "notifications/initialized" },
@@ -102,6 +103,9 @@ describe("the MCP server from the shell", () => {
       "village_houses",
       "waiting_for_owner",
       "report",
+      "board",
+      "steps",
+      "tick",
     ]);
   });
 });
@@ -172,6 +176,7 @@ describe("H1: no tool can decide", () => {
       },
       now: () => NOW,
       realFeeds: () => [],
+      plans: () => ({ plansFolder: null, hubFolder: dirname(databasePath) }),
     };
 
     const attempts: Record<string, unknown>[] = [

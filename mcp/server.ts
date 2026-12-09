@@ -1,10 +1,11 @@
-// The hub's MCP server: lets a Claude session read the village and report in,
-// over stdio. Run it with `npm run --silent mcp`. Stdout carries only the
+// The hub's MCP server: lets a Claude session read the village, report in,
+// and read and tick the projects' plans, over stdio. Run it with `npm run --silent mcp`. Stdout carries only the
 // protocol, so anything else goes to stderr.
 
 import { createInterface } from "node:readline";
 import { configuredRealFeeds, hubDatabasePath, hubFrozenAt } from "../lib/demo";
 import { openHubStore } from "../lib/store";
+import { plansFolderFrom } from "../lib/village/clipboard";
 import { answerLine } from "./json-rpc";
 import { HUB_TOOLS, type HubTools } from "./tools";
 
@@ -12,6 +13,8 @@ const hub: HubTools = {
   openStore: () => openHubStore(hubDatabasePath()),
   now: () => hubFrozenAt() ?? new Date(),
   realFeeds: () => configuredRealFeeds(),
+  // npm runs the server from the hub's own folder, so that is where its own plan is.
+  plans: () => ({ plansFolder: plansFolderFrom(process.env), hubFolder: process.cwd() }),
 };
 
 const lines = createInterface({ input: process.stdin });
