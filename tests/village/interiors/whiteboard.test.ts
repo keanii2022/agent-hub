@@ -5,11 +5,9 @@ import {
   describeInside,
   insideOf,
   layoutInside,
-  whiteboardBounds,
   whiteboardWords,
 } from "../../../lib/village/interiors";
 import type { VillageState } from "../../../lib/village/state";
-import { SCREEN_HEIGHT } from "../../../lib/village/engine";
 import { coloursIn, findWords, overlap } from "../houses/helpers";
 import {
   approvalDeskHouse,
@@ -38,7 +36,11 @@ function withWhiteboards(village: VillageState): VillageState {
   };
 }
 
-const wholeBoard = { ...whiteboardBounds, height: SCREEN_HEIGHT - whiteboardBounds.y };
+/** The board on the back wall, with its marker tray along the bottom. */
+function boardWithTray(agentCount: number) {
+  const board = layoutInside(inventedAgents(agentCount)).whiteboard;
+  return { ...board, height: board.height + 3 };
+}
 
 describe("the whiteboard inside each house", () => {
   it("takes each house's own lines from the hub's answer, in every state the room can be in", () => {
@@ -67,26 +69,31 @@ describe("the whiteboard inside each house", () => {
   });
 
   it("shows its lines on the board, the current one in red with a mark", () => {
-    const picture = pictureOfInside(insideWith(inventedAgents(3), { whiteboard: inventedLines }));
-    expect(findWords(picture, whiteboardWords.title, "teal", whiteboardBounds)).not.toBeNull();
-    expect(findWords(picture, "> 3 Sorting trays", "ember", whiteboardBounds)).not.toBeNull();
-    expect(findWords(picture, "4 Weekly scoreboard", "night", whiteboardBounds)).not.toBeNull();
+    for (const count of [1, 3, 10]) {
+      const picture = pictureOfInside(insideWith(inventedAgents(count), { whiteboard: inventedLines }));
+      const board = boardWithTray(count);
+      expect(findWords(picture, whiteboardWords.title, "teal", board)).not.toBeNull();
+      expect(findWords(picture, "> 3 Sorting trays", "ember", board)).not.toBeNull();
+      expect(findWords(picture, "4 Weekly scoreboard", "night", board)).not.toBeNull();
+    }
   });
 
   it("says no plan yet when there is none", () => {
     const picture = pictureOfInside(insideWith([], { whiteboard: null }));
-    expect(findWords(picture, whiteboardWords.noPlan, "slate", whiteboardBounds)).not.toBeNull();
+    expect(findWords(picture, whiteboardWords.noPlan, "slate", boardWithTray(0))).not.toBeNull();
   });
 
   it("is not drawn when the room has no lines for it", () => {
     const picture = pictureOfInside(insideWith(inventedAgents(3)));
-    expect(coloursIn(picture, whiteboardBounds).has("cloud")).toBe(false);
+    expect(coloursIn(picture, boardWithTray(3)).has("cloud")).toBe(false);
   });
 
-  it("never covers a card, however many agents are home", () => {
+  it("hangs on the wall, clear of every station and card, however many agents are home", () => {
     for (let count = 1; count <= STATIONS_AT_MOST; count += 1) {
+      const board = boardWithTray(count);
       for (const place of layoutInside(inventedAgents(count)).stations) {
-        expect(overlap(place.card, wholeBoard), `${count} agents, card ${place.agentIndex}`).toBe(false);
+        expect(overlap(place.card, board), `${count} agents, card ${place.agentIndex}`).toBe(false);
+        expect(overlap(place.station, board), `${count} agents, station ${place.agentIndex}`).toBe(false);
       }
     }
   });

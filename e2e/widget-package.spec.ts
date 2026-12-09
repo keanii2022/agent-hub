@@ -623,11 +623,11 @@ test.describe("inside a house in the widget", () => {
     await village(page).click();
     await expect(place).toHaveAttribute("data-zoomed", "yes");
     await approvalDeskDoor.click();
-    await expect(village(page)).toHaveAttribute("aria-label", /^Inside the approval-desk house \(demo\)\..*an inbox where customer emails land/);
+    await expect(village(page)).toHaveAttribute("aria-label", /^Inside the approval-desk house \(demo\)\..*pipes along the wall/);
     // Step 37: the whiteboard, read from the invented plan in e2e/plans.
     await expect(village(page)).toHaveAttribute("aria-label", /The whiteboard lists what is still to do: step 3, Sorting trays \(now\); step 4/);
-    // A pixel of the inbox's striped awning, in the widget's own picture.
-    await expect.poll(() => widgetColourAt(page, 5, 46)).toBe("#e2453c");
+    // The middle of the duffel bag on the floor, in the widget's own picture.
+    await expect.poll(() => widgetColourAt(page, 34, 290)).toBe("#f0875a");
     await expect(page.getByRole("button", { name: "The computer on the desk" })).toBeHidden();
 
     await page.keyboard.press("Escape");
@@ -635,9 +635,9 @@ test.describe("inside a house in the widget", () => {
     await expect(place).toHaveAttribute("data-zoomed", "yes");
 
     await page.getByRole("button", { name: "Open the boxcutter house", exact: true }).click();
-    await expect(village(page)).toHaveAttribute("aria-label", /^Inside the boxcutter house \(demo\)\..*a long workbench/);
-    // The sand edge along the workbench's top.
-    await expect.poll(() => widgetColourAt(page, 280, 67)).toBe("#cba57c");
+    await expect(village(page)).toHaveAttribute("aria-label", /^Inside the boxcutter house \(demo\)\..*an old TV with a games console/);
+    // The lit display of the boom box on the floor.
+    await expect.poll(() => widgetColourAt(page, 320, 290)).toBe("#3ddcf0");
     await page.getByRole("button", { name: "Back to the plaza", exact: true }).click();
     await expect(village(page)).not.toHaveAttribute("aria-label", /^Inside/);
 

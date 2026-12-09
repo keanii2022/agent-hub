@@ -119,7 +119,7 @@ function startIsland(host, village) {
   placeSpot(paperworkSpot, paperworkArea(village.plaza.plazaLayout.desk), village);
   paperworkSpot.setAttribute("aria-label", "The paperwork on the desk");
   paperworkSpot.hidden = true;
-  const houseSpots = village.houses.villageHouses.map((house) => {
+  const houseSpots = village.interiors.openablePlaces.map((house) => {
     const spot = page.createElement("button");
     placeSpot(spot, house.clickBounds, village);
     spot.setAttribute("aria-label", village.interiors.openHouseWords(house));

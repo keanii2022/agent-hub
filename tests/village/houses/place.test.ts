@@ -37,10 +37,11 @@ describe("where the houses stand", () => {
     expect(villageHouses.map((house) => house.project)).toEqual(["approval-desk", TEAM_HOUSE_PROJECT, null, null]);
     expect(villageHouses.map((house) => house.isForSale)).toEqual([false, false, true, true]);
     expect(villageHouses.map((house) => house.data)).toEqual(["demo", "real", null, null]);
+    expect(villageHouses.map((house) => house.isComingSoon)).toEqual([false, false, true, false]);
     expect(villageHouses.map((house) => house.name)).toEqual([
       "approval-desk",
       TEAM_HOUSE_PROJECT,
-      "House for sale",
+      "House coming soon",
       "House for sale",
     ]);
   });
@@ -205,9 +206,9 @@ describe("the spots later steps use", () => {
       expect(house.forSaleBoard).not.toBeNull();
       expect(overlap(house.forSaleBoard!, house.door), house.name).toBe(false);
       expect(house.forSaleBoard!.x, house.name).toBeGreaterThanOrEqual(house.lot.area.x);
-      expect(house.forSaleBoard!.x + house.forSaleBoard!.width, house.name).toBeLessThanOrEqual(
-        house.lot.area.x + house.lot.area.width,
-      );
+      // The COMING SOON board is wider than the yard beside the door: it may stand out towards the square, never away from it.
+      const reachesTo = house.lot.area.x + house.lot.area.width + (house.isComingSoon ? house.forSaleBoard!.width : 0);
+      expect(house.forSaleBoard!.x + house.forSaleBoard!.width, house.name).toBeLessThanOrEqual(reachesTo);
     }
     for (const house of villageHouses.filter((candidate) => !candidate.isForSale)) {
       expect(house.forSaleBoard).toBeNull();

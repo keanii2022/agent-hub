@@ -25,6 +25,7 @@ import {
 import { SCREEN_HEIGHT, SCREEN_WIDTH, createClock, palette, startScreen, type Clock } from "../engine";
 import { drawVillage } from "../houses/draw";
 import { villageHouses } from "../houses/village";
+import { openablePlaces } from "../interiors/doors";
 import { useHouseInside } from "../interiors/HouseInside";
 import { statusOfVillage, type VillageNews } from "../state/house-status";
 import { watchVillageState } from "../state/watch";
@@ -189,7 +190,7 @@ export function PlazaScreen({ fixedTimeMs, pixelScale, onComputerPress, papersSe
   const [canvasSize, setCanvasSize] = useState<CanvasSize | null>(null);
   // What has been carried to the desk so far: stepped on every frame, and by the press that opens the desk.
   const deliveryRef = useRef(deliveryStartingAt(fixedTimeMs ?? 0));
-  const houseInside = useHouseInside(villageHouses, villageNews, canvasRef, {
+  const houseInside = useHouseInside(openablePlaces, villageNews, canvasRef, {
     awayAgentsOf: (project) => agentsAwayFrom(deliveryRef.current, project),
   });
 

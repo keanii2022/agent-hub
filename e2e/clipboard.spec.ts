@@ -21,7 +21,7 @@ import {
 } from "../lib/village/clipboard";
 import { SCREEN_WIDTH, palette } from "../lib/village/engine";
 import { villageHouses } from "../lib/village/houses";
-import { openHouseWords } from "../lib/village/interiors";
+import { openHouseWords, openablePlaces } from "../lib/village/interiors";
 import type { Rect } from "../lib/village/plaza";
 import { expectTheFrozenVillage } from "./frozen-hub";
 import { SCRIPTED_PLANS_FOLDER } from "./scripted-plans";
@@ -89,7 +89,7 @@ const focusMarkCorner = { x: clipboardBounds.x - 2, y: clipboardBounds.y - 2 };
 
 /** Tabs through the plaza until the keyboard is on the clipboard. */
 async function tabToTheClipboard(page: Page): Promise<void> {
-  for (let presses = 0; presses < villageHouses.length + 2; presses += 1) {
+  for (let presses = 0; presses < openablePlaces.length + 2; presses += 1) {
     await page.keyboard.press("Tab");
     if (await clipboardButton(page).evaluate((button) => button === document.activeElement)) return;
   }
@@ -178,7 +178,7 @@ test("a click on the clipboard's picture opens the build board, and reading star
   expect(pageErrors).toEqual([]);
 });
 
-test("the clipboard is reached with the keyboard, after the computer and the houses, and shows a focus mark", async ({
+test("the clipboard is reached with the keyboard, after the computer, the houses and the post office, and shows a focus mark", async ({
   page,
 }) => {
   const canvas = await openPlaza(page);
@@ -186,7 +186,7 @@ test("the clipboard is reached with the keyboard, after the computer and the hou
 
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: COMPUTER_NAME })).toBeFocused();
-  for (const house of villageHouses) {
+  for (const house of openablePlaces) {
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: openHouseWords(house), exact: true })).toBeFocused();
   }

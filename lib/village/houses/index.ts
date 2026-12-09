@@ -2,6 +2,7 @@ export { BODY_HEIGHT, BODY_WIDTH, buildNames, glassOfWindow, type BuildName } fr
 export { drawHouse, drawVillage, houseDrawables } from "./draw";
 export { isForSale, type HouseData, type HouseEntry, type HouseForSale, type ProjectHouse } from "./list";
 export {
+  COMING_SOON_WORDS,
   FOR_SALE_WORDS,
   PROPS_AT_MOST,
   housesToVisit,

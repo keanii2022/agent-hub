@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { DEMO_SCRIPTS } from "../../../lib/demo/scripts";
 import { SCREEN_HEIGHT, SCREEN_WIDTH, measureText } from "../../../lib/village/engine";
 import {
+  CORNER_X,
+  WALL_TOP,
   AGENTS_PER_BUNK,
   BED_SIZE,
   BUNK_BED_SIZE,
@@ -194,7 +196,7 @@ describe("beds", () => {
     }
   });
 
-  it.each(everyRoomSize)("%i: the beds stand against the back wall, clear of the window, the board, the lamps and each other", (count) => {
+  it.each(everyRoomSize)("%i: the beds stand against the back wall, clear of the window, the boards and each other", (count) => {
     const layout = layoutFor(count);
     const floorTop = layout.floor.y;
     for (const bed of layout.beds) {
@@ -204,9 +206,7 @@ describe("beds", () => {
       expect(feet - floorTop).toBeLessThanOrEqual(3);
       expect(overlap(bed.bounds, layout.window)).toBe(false);
       expect(overlap(bed.bounds, layout.pinboard)).toBe(false);
-      for (const lamp of layout.wallLamps) {
-        expect(overlap(bed.bounds, { x: lamp.x - 11, y: lamp.y - 11, width: 23, height: 23 })).toBe(false);
-      }
+      expect(overlap(bed.bounds, layout.whiteboard)).toBe(false);
     }
     for (const [first, second] of everyPair(layout.beds)) {
       expect(overlap(first.bounds, second.bounds)).toBe(false);
@@ -215,26 +215,28 @@ describe("beds", () => {
 });
 
 describe("the room itself", () => {
-  it.each([0, ...everyRoomSize])("%i: header, wall and floor stack to fill the screen", (count) => {
-    const { header, wall, floor } = layoutFor(count);
+  it.each([0, ...everyRoomSize])("%i: under the header, the ceiling, the back wall right of the corner and the floor fill the screen", (count) => {
+    const { header, view, wall, floor } = layoutFor(count);
     expect(header).toEqual({ x: 0, y: 0, width: SCREEN_WIDTH, height: HEADER_HEIGHT });
-    expect(wall.y).toBe(header.height);
-    expect(floor.y).toBe(wall.y + wall.height);
+    expect(view.ceilingTop).toBe(header.height);
+    expect(wall).toEqual({ x: CORNER_X, y: WALL_TOP, width: SCREEN_WIDTH - CORNER_X, height: floor.y - WALL_TOP });
+    expect(floor.y).toBe(view.floorTop);
     expect(floor.y + floor.height).toBe(SCREEN_HEIGHT);
-    expect(wall.width).toBe(SCREEN_WIDTH);
     expect(floor.width).toBe(SCREEN_WIDTH);
   });
 
-  it.each([0, ...everyRoomSize])("%i: the window and the board hang on the wall, clear of each other and the lamps", (count) => {
+  it.each([0, ...everyRoomSize])("%i: the floor's depth lines run to one point above the floor, left of the corner", (count) => {
+    const { view } = layoutFor(count);
+    expect(view.vanishingPoint.y).toBeLessThan(view.floorTop);
+    expect(view.vanishingPoint.x).toBeGreaterThan(CORNER_X);
+  });
+
+  it.each([0, ...everyRoomSize])("%i: the window, the corkboard and the whiteboard hang on the back wall, clear of each other", (count) => {
     const layout = layoutFor(count);
-    expect(contains(layout.wall, layout.window)).toBe(true);
-    expect(contains(layout.wall, layout.pinboard)).toBe(true);
+    for (const hung of [layout.window, layout.pinboard, layout.whiteboard]) expect(contains(layout.wall, hung)).toBe(true);
     expect(overlap(layout.window, layout.pinboard)).toBe(false);
-    for (const lamp of layout.wallLamps) {
-      const glow: Rect = { x: lamp.x - 11, y: lamp.y - 11, width: 23, height: 23 };
-      expect(overlap(glow, layout.window)).toBe(false);
-      expect(overlap(glow, layout.pinboard)).toBe(false);
-    }
+    expect(overlap(layout.whiteboard, layout.pinboard)).toBe(false);
+    expect(overlap(layout.whiteboard, layout.window)).toBe(false);
   });
 
   it("the back button sits in the header", () => {

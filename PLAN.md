@@ -371,12 +371,13 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Goal:** Same two commands for BoxCutter's Ready for Keani drafts in Notion, using the same Keychain token (the connection also gets that one board).
   - **Done when:** BoxCutter's room and the desk show its real drafts; a pick moves the draft in Notion; tests mock Notion.
 
-- [ ] **Step 41: Rooms restyled from the owner's references**
-  - **Status:** current
+- [x] **Step 41: Rooms restyled from the owner's references**
+  - **Status:** done
   - **Goal:** Each room becomes a lived-in corner view (two walls and the floor at an angle, cluttered, pixel-dithered) after the owner's three references in `private/room-refs/` (gitignored, never committed). Owner's split (2026-12-09): blue messy room (`1.webp`) for approval-desk, night room with the old TV (`2.png`) for boxcutter, pink sunny room (`3.png`) for one for-sale house, which becomes a "coming soon" placeholder for the owner's next project. The post office is not a bedroom: its inside is Big Bro's mailroom (sorting shelves, mail sacks, a pager on the counter) in the same corner style. Desks, pinboard and whiteboard stay, restyled to match; the whiteboard moves onto a wall.
   - **Out of scope:** copying the references pixel for pixel. They set the mood, the rooms are drawn fresh.
 
 - [ ] **Step 42: One widget only**
+  - **Status:** current
   - **Goal:** build-board folds into agent-hub, and the build-board widget leaves Übersicht. Owner (2026-12-09, via side chat): "the widget gets hidden means you have to start up two widgets for the main widget to work? sounds dumb". Crew data already comes from the crew-hook.py hook; plan progress is read from each project's PLAN.md like the whiteboard does.
   - **Needs the owner:** moving build-board's folder out of Übersicht's widgets folder (proposed `~/Projects/build-board`) means changing the two hook paths in `~/.claude/settings.json`; that edit waits for the owner's yes in the main chat. The repo is never deleted. build-board's uncommitted lock fix and the owner's Nov 21 changes are kept.
 
@@ -510,3 +511,10 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 38: how often.** The running hub runs a project's asks command at most every 20 seconds (the widget's refresh); in between it reads the last answer again.
 - **Step 38: needsNote isn't on screen yet.** The desk only asks for a note on a choice with the id `reject`. A choice marked `needsNote` is kept in the line's details, and its project can say no to a pick without a note, which the desk shows. Showing a note box for it needs the desk and widget changed: a step of its own, before step 39's "Make changes" is used.
 - **Step 38: only houses.** `commands` sits on a house entry. big-bro-pager is the post office's back room, not a house, so step 39 needs Main Street places to take `commands` too.
+- **Step 41: approval-desk's bed.** The lone agent in the blue room gets an unmade bed of its own under the window; shared rooms with beds still get bunks.
+- **Step 41: boxcutter has no beds.** The night room is left to the TV, posters and clutter (its crew sleep in their cottages). The long workbench, kraft boxes, neon sign and the old approval-desk props (inbox, gate, trays, scoreboard) are gone.
+- **Step 41: which lot is coming soon.** The left one on the lower street; the right one stays for sale. `npm run house:add` now fills the for-sale lot and leaves the coming-soon one alone.
+- **Step 41: the COMING SOON board.** Wider than the yard beside the door, so it stands out on the grass towards the square, still clear of every path.
+- **Step 41: who is in the post office.** Only crew whose life work brings them there (work in a project without a house that walks them to the post office), one station each. With nobody there it is lit and says "Nobody is at work here right now." The pager on the counter lights when the pager has news.
+- **Step 41: whiteboard on the wall.** It hangs from a nail on the back wall; lines longer than the board are cut with "...".
+- **Step 41: no new colours.** The references' softer tones are made by dithering the 28 palette colours, not by adding any.

@@ -1,10 +1,14 @@
+import { crew } from "../../../config/houses";
 import type { WhiteboardLine } from "../clipboard";
+import { crewGoalOf } from "../crew/walks";
 import type { BuildName } from "../houses/builds";
 import type { PlacedHouse } from "../houses/place";
 import type { SignStyleName } from "../houses/signs";
 import { NO_NEWS_NOTE, type VillageNews } from "../state/house-status";
-import type { ProjectState } from "../state/village-state";
-import { lookInWords, lookOf, type HouseLook } from "./looks";
+import type { ProjectState, VillageState } from "../state/village-state";
+import { pagerHasNews } from "../street/places";
+import type { StreetDoor } from "./doors";
+import { lookInWords, lookOf, lookOfPlace, type HouseLook } from "./looks";
 
 // What the inside of one house shows at one moment, worked out from the house
 // and the village's news and nothing else. Drawing and the words for a screen
@@ -30,12 +34,18 @@ export type InsideKind =
   | "no news"
   /** The hub has not answered yet, so nothing is claimed. */
   | "not known yet"
-  | "for sale";
+  | "for sale"
+  /** Empty, and kept for a project still to come. */
+  | "coming soon";
 
 export type InsideState = {
   readonly kind: InsideKind;
-  /** Plain words for the title, for example "approval-desk" or "House for sale". */
+  /** Plain words for the title, for example "approval-desk", "House for sale" or "post office". */
   readonly houseName: string;
+  /** A place on Main Street rather than a house. */
+  readonly isStreetPlace?: true;
+  /** The post office's pager has something waiting for the owner. */
+  readonly pagerIsLit?: boolean;
   readonly project: string | null;
   readonly build: BuildName;
   /** The style of the house's neon sign; null when it is for sale. */
@@ -67,6 +77,8 @@ export const AGENTS_SHARING_BUNKS_FROM = 2;
 
 export const insideSentences = {
   forSale: "Nobody lives here yet.",
+  comingSoon: "Kept for the next project. Nobody works here yet.",
+  nobodyAtWork: "Nobody is at work here right now.",
   nobodyHome: "Nobody is home right now.",
   noNews: "Nothing has been heard from this house for a while.",
   feedFailed: "This house's news could not be read.",
@@ -77,8 +89,63 @@ function sentenceForDark(project: ProjectState | null): string {
   return project?.whyDark === "feed_failed" ? insideSentences.feedFailed : insideSentences.noNews;
 }
 
-export function insideOf(house: PlacedHouse, news: VillageNews, options: InsideOptions = {}): InsideState {
-  const look = lookOf(house.project);
+/** A house, or a place on Main Street with an inside. */
+export type OpenablePlace = PlacedHouse | StreetDoor;
+
+function isStreetDoor(place: OpenablePlace): place is StreetDoor {
+  return "street" in place;
+}
+
+/** The agents of `village` at work in a place on Main Street, in the crew's order, each as its project's feed has it. */
+function agentsAtWorkIn(place: StreetDoor, village: VillageState): { agents: InsideAgent[]; isDemo: boolean } {
+  let isDemo = false;
+  const agents = crew.flatMap((member): InsideAgent[] => {
+    const goal = crewGoalOf(member.name, village);
+    if (goal.kind !== "life work" || goal.place !== place.street.place) return [];
+    const project = village.withoutHouse?.find((state) => state.project === goal.project);
+    const agent = project?.agents.find((candidate) => candidate.name === member.name);
+    if (!project || !agent) return [];
+    isDemo ||= project.isDemo;
+    return [{ name: agent.name, step: agent.latest.step, what: agent.latest.what, isWorking: agent.isWorking, isAway: false }];
+  });
+  return { agents, isDemo };
+}
+
+function streetInsideOf(place: StreetDoor, news: VillageNews): InsideState {
+  const look = lookOfPlace(place.street.place);
+  const empty = {
+    ...(look ? { look } : {}),
+    houseName: place.name,
+    isStreetPlace: true as const,
+    project: null,
+    // Main Street's places are plaster, and the build only shows in a room without a look.
+    build: "plaster cottage" as const,
+    sign: null,
+    agents: [],
+    isWornOut: false,
+  };
+  if (news === "loading") return { ...empty, kind: "not known yet", isDemo: false, sentence: "" };
+  if (news === "unreachable") return { ...empty, kind: "no news", isDemo: false, sentence: insideSentences.hubSilent };
+  const pagerIsLit = place.street.place === "post office" && pagerHasNews(news);
+  const { agents, isDemo } = agentsAtWorkIn(place, news);
+  if (agents.length === 0) {
+    return { ...empty, kind: "nobody home", isDemo, pagerIsLit, sentence: insideSentences.nobodyAtWork };
+  }
+  return {
+    ...empty,
+    kind: "agents home",
+    isDemo,
+    pagerIsLit,
+    agents,
+    isWornOut: agents.length >= AGENTS_SHARING_BUNKS_FROM,
+    sentence: "",
+  };
+}
+
+export function insideOf(place: OpenablePlace, news: VillageNews, options: InsideOptions = {}): InsideState {
+  if (isStreetDoor(place)) return streetInsideOf(place, news);
+  const house = place;
+  const look = lookOf(house);
   const empty = {
     ...(look ? { look } : {}),
     houseName: house.name,
@@ -88,6 +155,9 @@ export function insideOf(house: PlacedHouse, news: VillageNews, options: InsideO
     agents: [],
     isWornOut: false,
   };
+  if (house.isComingSoon) {
+    return { ...empty, kind: "coming soon", isDemo: false, sentence: insideSentences.comingSoon };
+  }
   if (house.isForSale) {
     return { ...empty, kind: "for sale", isDemo: false, sentence: insideSentences.forSale };
   }
@@ -148,9 +218,11 @@ function describeAgent(agent: InsideAgent): string {
   return `${agent.name} ${doing}. ${stepWords}: ${stepInPlainWords(agent.step)}. ${endedWithAStop(agent.what)}`;
 }
 
-/** The accessible name of the control that opens a house from the plaza. */
-export function openHouseWords(house: PlacedHouse): string {
-  return house.isForSale ? `Open the house for sale, ${house.lot.name}` : `Open the ${house.name} house`;
+/** The accessible name of the control that opens a house, or a place on Main Street, from the plaza. */
+export function openHouseWords(place: OpenablePlace): string {
+  if (isStreetDoor(place)) return `Open the ${place.name}`;
+  if (place.isComingSoon) return `Open the house coming soon, ${place.lot.name}`;
+  return place.isForSale ? `Open the house for sale, ${place.lot.name}` : `Open the ${place.name} house`;
 }
 
 export const BACK_TO_PLAZA_WORDS = "Back to the plaza";
@@ -177,8 +249,13 @@ function describeWhiteboard(lines: readonly WhiteboardLine[] | null): string {
 /** The inside of a house in plain sentences, for whoever cannot see the picture. */
 export function describeInside(inside: InsideState): string {
   if (inside.kind === "for sale") return `Inside a house for sale. The room is empty. ${inside.sentence}`;
+  if (inside.kind === "coming soon") {
+    const look = inside.look ? ` ${lookInWords(inside.look)}` : "";
+    return `Inside the house coming soon. ${inside.sentence}${look}`;
+  }
 
-  const parts = [`Inside the ${inside.houseName} house${inside.isDemo ? " (demo)" : ""}.`];
+  const where = inside.isStreetPlace ? inside.houseName : `${inside.houseName} house`;
+  const parts = [`Inside the ${where}${inside.isDemo ? " (demo)" : ""}.`];
   const hasBeds = (inside.look?.furniture ?? "beds") === "beds";
   if (inside.kind === "not known yet") parts.push("Its news has not arrived yet.");
   else if (inside.kind === "no news") parts.push(`The room is dark: ${NO_NEWS_NOTE}.`, inside.sentence);
@@ -194,6 +271,7 @@ export function describeInside(inside: InsideState): string {
     );
   }
   if (inside.look) parts.push(lookInWords(inside.look));
+  if (inside.pagerIsLit) parts.push("The pager on the counter is lit: something is waiting for you.");
   if (inside.whiteboard !== undefined) parts.push(describeWhiteboard(inside.whiteboard));
   return parts.join(" ");
 }

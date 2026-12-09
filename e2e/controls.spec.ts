@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { villageHouses } from "../lib/village/houses";
-import { openHouseWords } from "../lib/village/interiors";
+import { openHouseWords, openablePlaces, type OpenablePlace } from "../lib/village/interiors";
 import { PAUSED_NOTE } from "../lib/village/plaza/controls";
 import { FROZEN_HUB_MOMENT, expectTheFrozenVillage } from "./frozen-hub";
 import { expectEveryClickableWorkedByKeyboard } from "./keyboard";
@@ -36,7 +36,7 @@ function speedButton(page: Page): Locator {
   return page.getByRole("button", { name: /^Speed: / });
 }
 
-function door(page: Page, house: (typeof villageHouses)[number]): Locator {
+function door(page: Page, house: OpenablePlace): Locator {
   return page.getByRole("button", { name: openHouseWords(house), exact: true });
 }
 
@@ -190,7 +190,7 @@ test("the plaza: every clickable place is reached by Tab and worked by Enter, pi
   const stops = await expectEveryClickableWorkedByKeyboard(page);
   expect(stops.map((stop) => stop.name)).toEqual([
     "The computer on the desk",
-    ...villageHouses.map(openHouseWords),
+    ...openablePlaces.map(openHouseWords),
     "The clipboard on the desk",
     "Play",
     "Speed: normal",
@@ -272,9 +272,9 @@ test("H12: no rule codes or ids on the plaza, paused or running", async ({ page 
   await expectPlainWordsOnScreen(page);
 });
 
-test("H12: no rule codes or ids inside any house", async ({ page }) => {
+test("H12: no rule codes or ids inside any house or the post office", async ({ page }) => {
   const canvas = await openPlaza(page);
-  for (const house of villageHouses) {
+  for (const house of openablePlaces) {
     await door(page, house).click();
     await expect(canvas).toHaveAttribute("data-inside-of", house.name);
     await expectPlainWordsOnScreen(page);

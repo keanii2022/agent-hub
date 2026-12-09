@@ -206,27 +206,6 @@ export const mug: PlacedSprite = {
   sprite: spriteFromRows([".bb.", "kEEk", "kEEE", ".kk."], colours),
 };
 
-/** A lamp on the back wall. Its glass is the third row down, in the middle. */
-export const wallLamp = spriteFromRows([".kkk.", "klllk", "klclk", "klllk", ".kSk.", "..k.."], colours);
-export const WALL_LAMP_GLASS = { x: 2, y: 2 } as const;
-
-/** A fern in a pot: what a room looks like when someone has time to water it. */
-export const pottedFern = spriteFromRows(
-  [
-    "....L....",
-    ".L..L..L.",
-    "..L.M.L..",
-    "L.LMMML.L",
-    ".LMMMMML.",
-    "..kMMMk..",
-    ".kkkkkkk.",
-    ".kyyyyak.",
-    "..kyyak..",
-    "..kkkkk..",
-  ],
-  { ...colours, L: "leaf", M: "moss" },
-);
-
 /** Where the first wisp of steam leaves a robot's head, inside the station's box. */
 export const STEAM_FROM = { x: 4, y: 3 } as const;
 
@@ -257,67 +236,6 @@ export const rug: PlacedSprite = {
     colours,
   ),
 };
-
-const BED_POST = "kwk";
-const BED_INSIDE_WIDTH = 30;
-const LADDER = "k...k";
-const LADDER_RUNG = "kkkkk";
-const LADDER_FROM_LEFT = 23;
-
-function bedRow(inside: string): string {
-  return `${BED_POST}${inside}${BED_POST}`;
-}
-
-function gapRow(rowOfGap: number, hasLadder: boolean): string {
-  if (!hasLadder) return bedRow(".".repeat(BED_INSIDE_WIDTH));
-  const ladder = rowOfGap % 2 === 1 ? LADDER_RUNG : LADDER;
-  return bedRow(
-    ".".repeat(LADDER_FROM_LEFT) + ladder + ".".repeat(BED_INSIDE_WIDTH - LADDER_FROM_LEFT - ladder.length),
-  );
-}
-
-/** A pillow at the head, a blanket (B, shaded D) to the foot, on a wooden rail. */
-const mattressRows = [
-  bedRow(".kkkkkkk" + ".".repeat(22)),
-  bedRow("kuuuuuuuk" + "k".repeat(21)),
-  bedRow("kuuuuuuuk" + "B".repeat(20) + "k"),
-  bedRow("kccccccck" + "B".repeat(20) + "k"),
-  bedRow("kkkkkkkkk" + "D".repeat(20) + "k"),
-  bedRow("k".repeat(BED_INSIDE_WIDTH)),
-  bedRow("w".repeat(BED_INSIDE_WIDTH)),
-  bedRow("y".repeat(BED_INSIDE_WIDTH)),
-  bedRow("k".repeat(BED_INSIDE_WIDTH)),
-];
-
-const postTopsRow = `kkk${".".repeat(BED_INSIDE_WIDTH)}kkk`;
-const BED_LEG_ROWS = 2;
-const ROWS_BETWEEN_BUNKS = 7;
-
-function recoloured(rows: readonly string[], blanket: string, blanketShade: string): string[] {
-  return rows.map((row) => row.replaceAll("B", blanket).replaceAll("D", blanketShade));
-}
-
-export const bed = spriteFromRows(
-  [
-    postTopsRow,
-    ...recoloured(mattressRows, "r", "m"),
-    ...Array.from({ length: BED_LEG_ROWS }, (_, row) => gapRow(row, false)),
-    postTopsRow,
-  ],
-  colours,
-);
-
-export const bunkBed = spriteFromRows(
-  [
-    postTopsRow,
-    ...recoloured(mattressRows, "m", "p"),
-    ...Array.from({ length: ROWS_BETWEEN_BUNKS }, (_, row) => gapRow(row, true)),
-    ...recoloured(mattressRows, "T", "P"),
-    ...Array.from({ length: BED_LEG_ROWS + 1 }, (_, row) => gapRow(row, false)),
-    postTopsRow,
-  ],
-  colours,
-);
 
 const shadowOf: Partial<Record<ColourName, ColourName>> = {
   ink: "ink",

@@ -1,36 +1,58 @@
-import { houses } from "../../../config/houses";
+import { houses, mainStreet } from "../../../config/houses";
 
-// A house's own inside, as its look sheet in config/houses.ts gives it. The
-// stations, cards and who is working stay the same in every house; a look
-// only changes the room round them. A house without a look keeps the plain
-// room every house had before: its build's walls, a window, a pinboard, wall
-// lamps and beds.
+// A place's own inside, as its look sheet in config/houses.ts gives it. The
+// stations, cards and who is working stay the same everywhere; a look only
+// changes the room round them. A house without a look keeps the plain room:
+// the same corner, in its build's colours, with a window, a corkboard and beds.
 
-/** The room's mood: the colours of its walls and floor, and how the wall is laid. */
-export type VibeName = "village office" | "warm workshop";
+/**
+ * The room's mood: its colours and its light.
+ *   blue daylight  pale blue plaster, a tiled floor, a lamp on and daylight in
+ *   moonlit night  dark blue walls, a carpet, moonlight falling through the blinds
+ *   warm sun       pink wallpaper, wooden boards, the sun pouring in
+ *   mailroom       peach plaster over wooden panels, worn boards, a warm lamp
+ */
+export type VibeName = "blue daylight" | "moonlit night" | "warm sun" | "mailroom";
 
 /**
  * What stands along the back wall's right end.
- *   beds            a bed of its own for a lone agent, bunk beds when shared
- *   long workbench  a workplace: one long bench, no beds (the crew sleep in their cottages)
- *   nothing         the wall is left to the props
+ *   beds     a bed of its own for a lone agent, bunk beds when shared
+ *   nothing  the wall is left to the props (the crew sleep in their cottages)
  */
-export type FurnitureName = "beds" | "long workbench" | "nothing";
+export type FurnitureName = "beds" | "nothing";
 
-/** Everything a look can put in the room. Each has its own spot on the wall or the floor. */
+/** Everything a look can put in the room. Each has its own spot on a wall or the floor. */
 export type LookPropName =
   | "window"
-  | "wall lamps"
-  | "inbox"
-  | "gate"
-  | "trays"
-  | "scoreboard"
-  | "lead cards"
-  | "neon sign"
-  | "kraft boxes"
-  | "box cutter"
-  | "tape rolls"
-  | "desk phone";
+  | "corkboard"
+  | "ceiling lamp"
+  | "pipes"
+  | "bookshelf"
+  | "coat rack"
+  | "rug"
+  | "duffel bag"
+  | "clothes on the floor"
+  | "bottles"
+  | "band posters"
+  | "movie poster"
+  | "skateboard"
+  | "old tv"
+  | "pizza box"
+  | "cans"
+  | "boom box"
+  | "pink posters"
+  | "empty bunk bed"
+  | "radiator"
+  | "round rug"
+  | "plush toys"
+  | "books"
+  | "pigeonholes"
+  | "sorting shelves"
+  | "wall clock"
+  | "counter"
+  | "mail sacks"
+  | "parcels"
+  | "letters";
 
 export type HouseLook = {
   readonly vibe: VibeName;
@@ -41,32 +63,50 @@ export type HouseLook = {
 
 const lookPropWords: Record<LookPropName, string> = {
   window: "a window",
-  "wall lamps": "lamps on the wall",
-  inbox: "an inbox where customer emails land",
-  gate: "the gate that checks every refund",
-  trays: "three trays (paid, your desk, refused)",
-  scoreboard: "a small scoreboard",
-  "lead cards": "a pinboard of lead cards",
-  "neon sign": "a small neon sign",
-  "kraft boxes": "kraft-paper boxes stacked by the wall",
-  "box cutter": "a box cutter",
-  "tape rolls": "tape rolls",
-  "desk phone": "an old desk phone for Jack, the AI helper",
+  corkboard: "a corkboard with notes pinned up",
+  "ceiling lamp": "a lamp hanging from the ceiling",
+  pipes: "pipes along the wall",
+  bookshelf: "a crammed bookshelf",
+  "coat rack": "coats on a rack",
+  rug: "a rug",
+  "duffel bag": "a duffel bag",
+  "clothes on the floor": "clothes on the floor",
+  bottles: "empty bottles",
+  "band posters": "band posters",
+  "movie poster": "a film poster",
+  skateboard: "a skateboard",
+  "old tv": "an old TV with a games console",
+  "pizza box": "an open pizza box",
+  cans: "empty cans",
+  "boom box": "a boom box",
+  "pink posters": "posters",
+  "empty bunk bed": "an empty bunk bed",
+  radiator: "a radiator",
+  "round rug": "a round rug",
+  "plush toys": "plush toys",
+  books: "a pile of books",
+  pigeonholes: "pigeonholes full of letters",
+  "sorting shelves": "sorting shelves",
+  "wall clock": "a clock",
+  counter: "a counter with a pager on it",
+  "mail sacks": "mail sacks",
+  parcels: "parcels",
+  letters: "letters on the floor",
 };
 
-const furnitureWords: Record<FurnitureName, string | null> = {
-  beds: null,
-  "long workbench": "a long workbench",
-  nothing: null,
-};
-
-/** The look sheet of a project's house; null for a house without one, or one for sale. */
-export function lookOf(project: string | null): HouseLook | null {
-  if (project === null) return null;
+/** The look sheet of a house, found by its project, or by its lot for a house nobody lives in yet; null without one. */
+export function lookOf(house: { readonly project: string | null; readonly lot?: { readonly name: string } }): HouseLook | null {
   for (const entry of houses) {
-    if (!("forSale" in entry) && entry.project === project) return entry.look ?? null;
+    const isThisHouse =
+      "forSale" in entry ? house.project === null && entry.lot === house.lot?.name : entry.project === house.project;
+    if (isThisHouse) return entry.look ?? null;
   }
   return null;
+}
+
+/** The look sheet of a place on Main Street; null for a place without an inside. */
+export function lookOfPlace(place: string): HouseLook | null {
+  return mainStreet.find((entry) => entry.place === place)?.look ?? null;
 }
 
 function listedInWords(items: readonly string[]): string {
@@ -76,7 +116,6 @@ function listedInWords(items: readonly string[]): string {
 
 /** What a look puts in the room, as one plain sentence. */
 export function lookInWords(look: HouseLook): string {
-  const furniture = furnitureWords[look.furniture];
-  const items = [...(furniture ? [furniture] : []), ...look.props.map((prop) => lookPropWords[prop])];
+  const items = look.props.map((prop) => lookPropWords[prop]);
   return items.length === 0 ? "" : `In the room: ${listedInWords(items)}.`;
 }

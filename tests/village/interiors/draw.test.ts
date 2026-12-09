@@ -243,7 +243,10 @@ describe("rooms with nobody at a station", () => {
     const picture = pictureOfInside(insideOf(teamHouse, empty));
     const room: Rect = { x: 0, y: 15, width: wholeScreen.width, height: wholeScreen.height - 15 };
     expect(findWords(picture, insideSentences.nobodyHome, "cream", room)).not.toBeNull();
-    expect(coloursIn(picture, room)).not.toContain(EYE_LIT);
+    // The room's own TV glows cyan; the empty station in the middle does not.
+    const { floor } = layoutInside([]);
+    const middle: Rect = { x: wholeScreen.width / 2 - 40, y: floor.y, width: 80, height: 50 };
+    expect(coloursIn(picture, middle)).not.toContain(EYE_LIT);
   });
 });
 

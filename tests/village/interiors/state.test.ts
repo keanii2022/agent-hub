@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placeHouses, villageHouses } from "../../../lib/village/houses";
+import { placeHouses } from "../../../lib/village/houses";
 import {
   BACK_TO_PLAZA_WORDS,
   describeInside,
@@ -8,10 +8,15 @@ import {
   lookInWords,
   lookOf,
   openHouseWords,
+  openablePlaces,
   stepInPlainWords,
 } from "../../../lib/village/interiors";
-import { projectStateOf } from "../../../lib/village/state";
-import { approvalDeskHouse, frozenVillage, houseForSale, teamHouse, withProject } from "./helpers";
+import { houses } from "../../../config/houses";
+import { translateCrewFile } from "../../../lib/feed/translators/build-board-crew";
+import { projectStateOf, projectsOf, villageStateAt } from "../../../lib/village/state";
+import { FROZEN_MOMENT, approvalDeskHouse, comingSoonHouse, frozenVillage, houseForSale, teamHouse, withProject } from "./helpers";
+
+const postOffice = openablePlaces.find((place) => place.name === "post office")!;
 
 const RULE_CODE = /\b[HQ]\d{1,2}\b/;
 const FEED_WORDS = /needs_human|result_ready|no_news|feed_failed|isWorking|isAway/;
@@ -133,7 +138,7 @@ describe("the inside in plain sentences", () => {
     }
     expect(words).toContain(`Inside the ${teamHouse.name} house (demo).`);
     expect(words).toContain("3 agents share the room, and look worn out from hard work.");
-    expect(words).toContain("In the room: a long workbench, a window, a pinboard of lead cards,");
+    expect(words).toContain("In the room: a window, band posters, a corkboard with notes pinned up, a film poster,");
     expect(words).toContain("builder is working at its station.");
     expect(words).toContain("checker is at its station, not working right now.");
   });
@@ -150,19 +155,25 @@ describe("the inside in plain sentences", () => {
   });
 
   it("tells a lone agent, an away agent, and each kind of empty room apart", () => {
-    const teamHouseLook = lookInWords(lookOf(teamHouse.project)!);
-    const approvalDeskLook = lookInWords(lookOf(approvalDeskHouse.project)!);
+    const approvalDeskLook = lookInWords(lookOf(approvalDeskHouse)!);
     expect(describeInside(insideOf(approvalDeskHouse, frozenVillage))).toContain(
-      "One agent works here. refund-agent is working at its station. Step: summary.",
+      "One agent lives here, with a bed of its own. refund-agent is working at its station. Step: summary.",
     );
     expect(describeInside(insideOf(approvalDeskHouse, frozenVillage))).toContain(
-      "In the room: an inbox where customer emails land, the gate that checks every refund, three trays (paid, your desk, refused) and a small scoreboard.",
+      "In the room: a window, pipes along the wall, a crammed bookshelf, a corkboard with notes pinned up, coats on a rack, a lamp hanging from the ceiling, a rug, a duffel bag, clothes on the floor and empty bottles.",
     );
     expect(describeInside(insideOf(teamHouse, frozenVillage, { awayAgents: ["builder"] }))).toContain(
       "builder is away from its station. Last step:",
     );
     expect(describeInside(insideOf(houseForSale, frozenVillage))).toBe(
       "Inside a house for sale. The room is empty. Nobody lives here yet.",
+    );
+    const comingSoon = insideOf(comingSoonHouse, frozenVillage);
+    expect(comingSoon.kind).toBe("coming soon");
+    expect(comingSoon.isDemo).toBe(false);
+    expect(comingSoon.agents).toEqual([]);
+    expect(describeInside(comingSoon)).toBe(
+      `Inside the house coming soon. ${insideSentences.comingSoon} ${lookInWords(lookOf(comingSoonHouse)!)}`,
     );
     expect(describeInside(insideOf(approvalDeskHouse, "unreachable"))).toBe(
       `Inside the ${approvalDeskHouse.name} house (demo). The room is dark: no news. ${insideSentences.hubSilent} ${approvalDeskLook}`,
@@ -174,7 +185,7 @@ describe("the inside in plain sentences", () => {
 
   it("H12: the words carry no rule codes and no feed words", () => {
     const everyInside = [
-      ...villageHouses.flatMap((house) => [
+      ...openablePlaces.flatMap((house) => [
         insideOf(house, frozenVillage),
         insideOf(house, "loading"),
         insideOf(house, "unreachable"),
@@ -192,15 +203,43 @@ describe("the inside in plain sentences", () => {
   });
 });
 
+describe("the post office, Big Bro's mailroom", () => {
+  const now = FROZEN_MOMENT;
+  const seconds = now.getTime() / 1000;
+  const bigBroAtWork = { id: "run-1", who: "big-bro", project: "an-invented-inbox", status: "working", started: seconds - 40 };
+  const lifeWork = villageStateAt({
+    projects: projectsOf(houses),
+    lines: translateCrewFile({ updated: seconds - 5, open: { [bigBroAtWork.id]: bigBroAtWork }, agents: {} }).lines,
+    now,
+  });
+  const withBigBro = { ...frozenVillage, withoutHouse: lifeWork.withoutHouse };
+
+  it("with nobody's life work bringing them here, it is lit and empty", () => {
+    const inside = insideOf(postOffice, frozenVillage);
+    expect(inside.kind).toBe("nobody home");
+    expect(inside.agents).toEqual([]);
+    expect(describeInside(inside)).toMatch(/^Inside the post office\. Nobody is at work here right now\. In the room: a window, pigeonholes full of letters,/);
+  });
+
+  it("whoever comes here for work in a project without a house sits at a station", () => {
+    const inside = insideOf(postOffice, withBigBro);
+    expect(inside.kind).toBe("agents home");
+    expect(inside.agents.map((agent) => agent.name)).toEqual(["big-bro"]);
+    expect(inside.pagerIsLit).toBe(false);
+  });
+});
+
 describe("the words on the controls", () => {
   it("each house's door says in plain words which house it opens", () => {
     expect(openHouseWords(approvalDeskHouse)).toBe("Open the approval-desk house");
     expect(openHouseWords(teamHouse)).toBe(`Open the ${teamHouse.name} house`);
-    expect(openHouseWords(houseForSale)).toBe("Open the house for sale, left of the lower street");
+    expect(openHouseWords(houseForSale)).toBe("Open the house for sale, right of the lower street");
+    expect(openHouseWords(comingSoonHouse)).toBe("Open the house coming soon, left of the lower street");
+    expect(openHouseWords(postOffice)).toBe("Open the post office");
   });
 
   it("no two doors share a name", () => {
-    const names = villageHouses.map(openHouseWords);
+    const names = openablePlaces.map(openHouseWords);
     expect(new Set(names).size).toBe(names.length);
     for (const name of [...names, BACK_TO_PLAZA_WORDS]) expect(name).not.toMatch(RULE_CODE);
   });

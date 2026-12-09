@@ -15,8 +15,14 @@ const SIGN_OVERLAPS_ROOF_ROWS = 5;
 const BUILD_OF_AN_EMPTY_HOUSE: BuildName = "plaster cottage";
 
 export const FOR_SALE_WORDS = ["FOR", "SALE"] as const;
+export const COMING_SOON_WORDS = ["COMING", "SOON"] as const;
 const FOR_SALE_BOARD = { width: 29, height: 22 };
+/** Wide enough for its longer word. */
+const COMING_SOON_BOARD = { width: 41, height: 22 };
 const FOR_SALE_POST_ROWS = 6;
+/** How far the yard board's middle stands from the door's middle. */
+const FOR_SALE_BOARD_FROM_DOOR = 24;
+const COMING_SOON_BOARD_FROM_DOOR = 30;
 
 /** Where each prop stands, measured across from the door's middle, in the order the list gives them. */
 const propOffsets = [17, 31, -17, -31] as const;
@@ -34,6 +40,8 @@ export type PlacedHouse = {
   /** The project living here; null when the house is for sale. */
   readonly project: string | null;
   readonly isForSale: boolean;
+  /** Empty, but kept for a project still to come: its yard board says coming soon. */
+  readonly isComingSoon: boolean;
   /** Whether the project's activity is scripted or its own; null when the house is for sale. */
   readonly data: HouseData | null;
   /** Plain words for a label or a screen reader. */
@@ -55,8 +63,10 @@ export type PlacedHouse = {
   readonly footY: number;
   /** The neon sign; null when the house is for sale. */
   readonly sign: PlacedSign | null;
-  /** The board of the for-sale sign in the yard; null when a project lives here. */
+  /** The board of the for-sale sign in the yard, or of the coming-soon sign; null when a project lives here. */
   readonly forSaleBoard: Rect | null;
+  /** What that board says, a line each; empty when a project lives here. */
+  readonly boardWords: readonly string[];
   readonly props: readonly PlacedProp[];
   /** The bottom right corner of a tag such as "DEMO", riding on the sign's top edge. */
   readonly tagSpot: Point;
@@ -103,11 +113,14 @@ function placeHouse(entry: HouseEntry, listOrder: number, lot: HouseLot): Placed
   const sign = forSale ? null : placeSign(entry.project, entry.sign, doorstep.x, signBottom);
   // The for-sale sign stands on the side of the yard nearer the square, facing whoever walks up.
   const forSaleSide = doorstep.x < SCREEN_WIDTH / 2 ? 1 : -1;
+  const comingSoon = forSale && entry.comingSoon === true;
+  const board = comingSoon ? COMING_SOON_BOARD : FOR_SALE_BOARD;
+  const boardFromDoor = comingSoon ? COMING_SOON_BOARD_FROM_DOOR : FOR_SALE_BOARD_FROM_DOOR;
   const forSaleBoard: Rect | null = forSale
     ? {
-        x: doorstep.x + forSaleSide * 24 - (FOR_SALE_BOARD.width - 1) / 2,
-        y: yardFoot - FOR_SALE_POST_ROWS - FOR_SALE_BOARD.height + 1,
-        ...FOR_SALE_BOARD,
+        x: doorstep.x + forSaleSide * boardFromDoor - (board.width - 1) / 2,
+        y: yardFoot - FOR_SALE_POST_ROWS - board.height + 1,
+        ...board,
       }
     : null;
 
@@ -115,8 +128,9 @@ function placeHouse(entry: HouseEntry, listOrder: number, lot: HouseLot): Placed
     listOrder,
     project: forSale ? null : entry.project,
     isForSale: forSale,
+    isComingSoon: comingSoon,
     data: forSale ? null : entry.data,
-    name: forSale ? "House for sale" : entry.project,
+    name: comingSoon ? "House coming soon" : forSale ? "House for sale" : entry.project,
     lot,
     build,
     body,
@@ -128,6 +142,7 @@ function placeHouse(entry: HouseEntry, listOrder: number, lot: HouseLot): Placed
     footY: yardFoot,
     sign,
     forSaleBoard,
+    boardWords: comingSoon ? COMING_SOON_WORDS : forSale ? FOR_SALE_WORDS : [],
     props: forSale
       ? []
       : entry.props.map((kind, index) => ({

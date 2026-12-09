@@ -10,13 +10,12 @@ import {
   type RefObject,
 } from "react";
 import { SCREEN_HEIGHT, SCREEN_WIDTH, type Surface } from "../engine";
-import type { PlacedHouse } from "../houses/place";
 import { drawFocusMark } from "../plaza/draw";
 import type { Rect } from "../plaza/layout";
 import type { VillageNews } from "../state/house-status";
 import { drawInside } from "./draw";
 import { backButtonBounds } from "./layout";
-import { BACK_TO_PLAZA_WORDS, describeInside, insideOf, openHouseWords } from "./state";
+import { BACK_TO_PLAZA_WORDS, describeInside, insideOf, openHouseWords, type OpenablePlace } from "./state";
 
 function partOfScreen(pixels: number, screenPixels: number): string {
   return `${(pixels / screenPixels) * 100}%`;
@@ -50,7 +49,7 @@ export type HouseInsideOptions = {
 
 export type HouseInside = {
   /** The house whose inside is showing; null while the plaza is. */
-  readonly openHouse: PlacedHouse | null;
+  readonly openHouse: OpenablePlace | null;
   /** The inside in plain sentences while one is showing; null while the plaza is. */
   readonly words: string | null;
   /**
@@ -63,17 +62,17 @@ export type HouseInside = {
   wordsNow(news: VillageNews): string | null;
   /** The buttons to lay over the picture: a door per house on the plaza, the way back while inside. */
   readonly controls: ReactNode;
-  open(house: PlacedHouse): void;
+  open(house: OpenablePlace): void;
   close(): void;
 };
 
-function awayIn(house: PlacedHouse, awayAgentsOf: HouseInsideOptions["awayAgentsOf"]): readonly string[] {
+function awayIn(house: OpenablePlace, awayAgentsOf: HouseInsideOptions["awayAgentsOf"]): readonly string[] {
   return house.project === null ? [] : (awayAgentsOf?.(house.project) ?? []);
 }
 
 type Pointer = {
-  openHouse: PlacedHouse | null;
-  houseWithFocus: PlacedHouse | null;
+  openHouse: OpenablePlace | null;
+  houseWithFocus: OpenablePlace | null;
   backHasFocus: boolean;
 };
 
@@ -82,21 +81,21 @@ type Pointer = {
  * buttons, the painting, Esc, and where the keyboard's focus goes.
  */
 export function useHouseInside(
-  houses: readonly PlacedHouse[],
+  houses: readonly OpenablePlace[],
   news: VillageNews,
   canvasRef: RefObject<HTMLCanvasElement | null>,
   options: HouseInsideOptions = {},
 ): HouseInside {
-  const [openHouse, setOpenHouse] = useState<PlacedHouse | null>(null);
+  const [openHouse, setOpenHouse] = useState<OpenablePlace | null>(null);
   // The picture reads these on every frame, between React's own updates.
   const pointerRef = useRef<Pointer>({ openHouse: null, houseWithFocus: null, backHasFocus: false });
   const awayAgentsOfRef = useRef(options.awayAgentsOf);
   awayAgentsOfRef.current = options.awayAgentsOf;
   const doorsRef = useRef(new Map<number, HTMLButtonElement>());
   const backRef = useRef<HTMLButtonElement>(null);
-  const lastOpenedRef = useRef<PlacedHouse | null>(null);
+  const lastOpenedRef = useRef<OpenablePlace | null>(null);
 
-  const open = useCallback((house: PlacedHouse): void => {
+  const open = useCallback((house: OpenablePlace): void => {
     pointerRef.current.openHouse = house;
     pointerRef.current.houseWithFocus = null;
     lastOpenedRef.current = house;
@@ -122,8 +121,8 @@ export function useHouseInside(
   // goes to the way back on the way in, and to the house's own door on the way out.
   useEffect(() => {
     if (openHouse !== null) backRef.current?.focus();
-    else if (lastOpenedRef.current) doorsRef.current.get(lastOpenedRef.current.listOrder)?.focus();
-  }, [openHouse]);
+    else if (lastOpenedRef.current) doorsRef.current.get(houses.indexOf(lastOpenedRef.current))?.focus();
+  }, [openHouse, houses]);
 
   const paint = useCallback(
     (surface: Surface, newsNow: VillageNews, timeMs: number): void => {
@@ -153,12 +152,12 @@ export function useHouseInside(
 
   const controls =
     openHouse === null ? (
-      houses.map((house) => (
+      houses.map((house, index) => (
         <button
-          key={house.listOrder}
+          key={index}
           ref={(button) => {
-            if (button) doorsRef.current.set(house.listOrder, button);
-            else doorsRef.current.delete(house.listOrder);
+            if (button) doorsRef.current.set(index, button);
+            else doorsRef.current.delete(index);
           }}
           type="button"
           aria-label={openHouseWords(house)}

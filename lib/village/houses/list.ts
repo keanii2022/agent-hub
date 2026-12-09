@@ -23,6 +23,8 @@ export type ProjectHouse = {
 
 export type HouseForSale = {
   readonly forSale: true;
+  /** Kept for a project still to come: the sign in the yard says coming soon. */
+  readonly comingSoon?: true;
   readonly lot: string;
   readonly build?: BuildName;
 };

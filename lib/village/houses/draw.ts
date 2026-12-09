@@ -19,7 +19,7 @@ import type { Rect } from "../plaza/layout";
 import type { PlazaState } from "../plaza/state";
 import { DOOR_LIGHT, ROWS_ABOVE_ROOF, bodySprite, glassOfWindow, paintWindowBars } from "./builds";
 import { villageHouses } from "./village";
-import { FOR_SALE_WORDS, type PlacedHouse } from "./place";
+import type { PlacedHouse } from "./place";
 import { propSprites } from "./props";
 import { drawPlate, drawSign, plateSizeFor, type PlateColours } from "./signs";
 import { defaultHouseStatus, houseStateAt, type HouseState, type StatusOf } from "./state";
@@ -65,7 +65,7 @@ function drawStep(surface: Surface, step: Rect): void {
 const FOR_SALE_LINE_STEP = 9;
 const FOR_SALE_POST_WIDTH = 3;
 
-function drawForSaleSign(surface: Surface, board: Rect, footY: number): void {
+function drawForSaleSign(surface: Surface, board: Rect, words: readonly string[], footY: number): void {
   const postLeft = board.x + (board.width - FOR_SALE_POST_WIDTH) / 2;
   const postTop = board.y - 2;
   fillRect(surface, postLeft, postTop, FOR_SALE_POST_WIDTH, footY - postTop + 1, "ink");
@@ -74,7 +74,7 @@ function drawForSaleSign(surface: Surface, board: Rect, footY: number): void {
   fillRect(surface, board.x, board.y, board.width, board.height, "ink");
   fillRect(surface, board.x + 1, board.y + 1, board.width - 2, board.height - 2, "cream");
   fillRect(surface, board.x + 1, board.y + board.height - 2, board.width - 2, 1, "sand");
-  FOR_SALE_WORDS.forEach((word, line) => {
+  words.forEach((word, line) => {
     const left = board.x + Math.floor((board.width - measureText(word).width) / 2);
     drawText(surface, word, left, board.y + 3 + line * FOR_SALE_LINE_STEP, "ember");
   });
@@ -120,7 +120,7 @@ export function drawHouse(surface: Surface, house: PlacedHouse, state: HouseStat
     const sprite = propSprites[prop.kind];
     drawSprite(surface, sprite, prop.at.x - Math.floor(sprite.width / 2), prop.at.y - sprite.height + 1);
   }
-  if (house.forSaleBoard) drawForSaleSign(surface, house.forSaleBoard, house.footY);
+  if (house.forSaleBoard) drawForSaleSign(surface, house.forSaleBoard, house.boardWords, house.footY);
 }
 
 /** One thing to draw per house, to mix in with everything else standing in the plaza. */

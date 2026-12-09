@@ -8,15 +8,20 @@ export {
   STATIONS_PER_ROW_AT_MOST,
   STATION_SIZE,
   backButtonBounds,
+  CORNER_X,
+  SIDE_WALL_DROP,
+  WALL_TOP,
+  cornerViewOf,
   layoutInside,
-  whiteboardBounds,
   type BedPlace,
+  type CornerView,
   type InsideLayout,
   type StationPlace,
 } from "./layout";
 export {
   lookInWords,
   lookOf,
+  lookOfPlace,
   type FurnitureName,
   type HouseLook,
   type LookPropName,
@@ -36,7 +41,9 @@ export {
   type InsideKind,
   type InsideOptions,
   type InsideState,
+  type OpenablePlace,
 } from "./state";
+export { openablePlaces, streetDoorsOf, type StreetDoor } from "./doors";
 export {
   KEY_PRESS_MS,
   LONGEST_SCREEN_LINE,

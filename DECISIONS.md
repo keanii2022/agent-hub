@@ -542,3 +542,17 @@ Template:
 - The desk asks for a note only on `reject`; `needsNote` isn't shown yet.
 - Main Street places (the post office's back room) can't name commands yet.
 - The running web hub runs the asks command synchronously, so a slow command holds the server for up to 15 seconds, at most every 20 seconds.
+
+## Step 41: Rooms restyled from the owner's references (2026-12-09)
+
+**Built:** Every inside is now a lived-in corner view: a side wall and the back wall meeting at the back, the floor running towards the viewer with its tiles or boards following the depth lines, and dithered light from the window and the lamps. approval-desk is the pale blue messy room, boxcutter the dark night room with the old TV, the lower-left lot is a pink sunny "coming soon" room kept for the owner's next project (its yard board says COMING SOON), and the post office opens onto Big Bro's mailroom. Stations, cards, beds, the corkboard (the old pinboard) and the whiteboard (now on the wall) work as before, in the web hub and the widget.
+**Decided:**
+- Drawn fresh in code (`lib/village/interiors/corner.ts`, `props.ts`, `draw.ts`); the references in `private/room-refs/` set the mood only and are never copied or committed.
+- A look sheet names a vibe (`blue daylight`, `moonlit night`, `warm sun`, `mailroom`), `beds` or `nothing`, and props from one list; each prop has its own spot on a wall or the floor's front strip, below any card.
+- Main Street places can carry a look in `config/houses.ts`; one with a door and a look opens like a house (`lib/village/interiors/doors.ts`). Only the post office has one.
+- The coming-soon house has no crew, no DEMO tag and no fake activity (H10): just the room and a plain sentence.
+- With the lights out (no news, not known yet) the whole room is darkened after it is drawn, so no lamp, sun or screen shines (H9).
+**Left for later:**
+- The post office card shows the crew feed's own words ("Big-bro is at work here").
+- Other Main Street places have no inside yet.
+

@@ -13,7 +13,7 @@ import { projectsOf, villageStateAt, type ProjectState, type VillageState } from
 import { A_MOMENT_IN_THE_DEMO, dayStartOf, daysOf } from "../../demo/helpers";
 import { SCREENSHOT_MS } from "../houses/helpers";
 
-export const [approvalDeskHouse, teamHouse, houseForSale] = villageHouses;
+export const [approvalDeskHouse, teamHouse, comingSoonHouse, houseForSale] = villageHouses;
 
 /** Both scripted days at the moment the browser tests freeze the hub at: one agent in approval-desk, three in the team house. */
 export const FROZEN_MOMENT = new Date(A_MOMENT_IN_THE_DEMO.getTime() + 30_000);

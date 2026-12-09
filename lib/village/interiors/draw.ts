@@ -12,12 +12,12 @@ import {
   type Surface,
 } from "../engine";
 import type { BuildName } from "../houses/builds";
-import { FOR_SALE_WORDS } from "../houses/place";
+import { COMING_SOON_WORDS, FOR_SALE_WORDS } from "../houses/place";
 import { drawPlate, plateSizeFor, signStyles, type PlateColours } from "../houses/signs";
 import { DEMO_TAG } from "../houses/state";
 import { drawFocusMark } from "../plaza/draw";
 import { grain } from "../plaza/grain";
-import type { Point, Rect } from "../plaza/layout";
+import type { Rect } from "../plaza/layout";
 import { NO_NEWS_NOTE } from "../state/house-status";
 import {
   CARD_INSET,
@@ -28,19 +28,16 @@ import {
   STATION_SIZE,
   backButtonBounds,
   layoutInside,
-  whiteboardBounds,
   type BedPlace,
   type InsideLayout,
   type StationPlace,
 } from "./layout";
+import { dithered, floorColumnAt, floorTopAt, shineShaft, sideWallTopAt } from "./corner";
 import {
   ROBOT_AT,
   arms,
-  bed,
-  bunkBed,
   desk,
   STEAM_FROM,
-  WALL_LAMP_GLASS,
   emptyCan,
   inTheDark,
   keyboard,
@@ -48,15 +45,13 @@ import {
   mug,
   paperBall,
   paperStack,
-  pottedFern,
   robotSprite,
   rug,
   stool,
-  wallLamp,
   type PlacedSprite,
 } from "./sprites";
 import type { HouseLook, VibeName } from "./looks";
-import { WORKBENCH, darkenArea, drawPictureProp, drawWorkbench, type PictureProp, type PropRoom } from "./props";
+import { darkenArea, drawProp, type PropRoom, type RoomTones } from "./props";
 import { whiteboardLineWords, whiteboardWords, type InsideAgent, type InsideState } from "./state";
 import { stationStateAt, type StationArm, type StationState } from "./stations";
 import { cutToFit, lettersThatFit, wrapWords, writable } from "./text";
@@ -70,226 +65,334 @@ export type InsideInput = {
 /** The words painted on the back button. */
 export const BACK_PLATE_WORDS = "< Plaza";
 
-type RoomTones = {
-  readonly wall: ColourName;
-  readonly wallSeam: ColourName;
-  readonly wallFleck: ColourName;
-  readonly skirting: ColourName;
-  readonly floor: ColourName;
-  readonly floorSeam: ColourName;
-  readonly floorFleck: ColourName;
-  readonly windowFrame: ColourName;
-};
+// Each room is the corner of a lived-in room, after the owner's references:
+// two walls meeting at the back, the floor running towards whoever looks in,
+// shaded in dithered pixels and lit the way its mood says.
 
-const lampLitFloor = { skirting: "bark", floor: "bark", floorSeam: "ink", floorFleck: "wood", windowFrame: "clay" } as const;
+const plainFloor = {
+  blanket: "plum",
+  skirting: "bark",
+  floor: "wood",
+  floorSeam: "bark",
+  floorFleck: "clay",
+  floorShade: "bark",
+  floorLaid: "boards",
+  wood: "bark",
+  woodShade: "ink",
+  panel: null,
+  panelSeam: "ink",
+  wallLaid: "plaster",
+  wallTintAmount: 0.12,
+  sky: ["night", "dusk", "plum", "mauve", "rose", "sunset"],
+  isNight: true,
+  light: "plum",
+  lightAmount: 0.3,
+  lampGlow: ["clay", "sunset"],
+  lampShade: ["wood", "sand"],
+} as const;
 
-const litTones: Record<BuildName, RoomTones> = {
-  "brick office": { wall: "slate", wallSeam: "night", wallFleck: "stone", ...lampLitFloor },
-  "timber workshop": { wall: "wood", wallSeam: "bark", wallFleck: "clay", ...lampLitFloor },
-  "plaster cottage": { wall: "plum", wallSeam: "dusk", wallFleck: "mauve", ...lampLitFloor },
-};
-
-/** A look's vibe: its own colours, and which build's way of laying a wall it borrows. */
-const vibes: Record<VibeName, { readonly tones: RoomTones; readonly laidAs: BuildName }> = {
-  "village office": {
-    laidAs: "plaster cottage",
-    tones: {
-      wall: "moss",
-      wallSeam: "pine",
-      wallFleck: "leaf",
-      skirting: "wood",
-      floor: "sand",
-      floorSeam: "clay",
-      floorFleck: "peach",
-      windowFrame: "wood",
-    },
+/** A house without a look sheet: its build's colours, at dusk. */
+const plainTones: Record<BuildName, RoomTones> = {
+  "brick office": {
+    ...plainFloor,
+    ceiling: "night",
+    wall: "stone",
+    wallTint: "slate",
+    wallShade: "slate",
+    wallFleck: "slate",
+    sideWall: "slate",
   },
-  "warm workshop": {
-    laidAs: "timber workshop",
-    tones: {
-      wall: "clay",
-      wallSeam: "wood",
-      wallFleck: "sand",
-      skirting: "bark",
-      floor: "wood",
-      floorSeam: "bark",
-      floorFleck: "clay",
-      windowFrame: "bark",
-    },
+  "timber workshop": {
+    ...plainFloor,
+    ceiling: "bark",
+    wall: "clay",
+    wallTint: "wood",
+    wallShade: "wood",
+    wallFleck: "wood",
+    sideWall: "wood",
+  },
+  "plaster cottage": {
+    ...plainFloor,
+    ceiling: "dusk",
+    wall: "mauve",
+    wallTint: "plum",
+    wallShade: "plum",
+    wallFleck: "plum",
+    sideWall: "plum",
   },
 };
 
-const lightsOutTones: RoomTones = {
-  wall: "night",
-  wallSeam: "ink",
-  wallFleck: "dusk",
-  skirting: "ink",
-  floor: "ink",
-  floorSeam: "night",
-  floorFleck: "night",
-  windowFrame: "bark",
+const vibes: Record<VibeName, RoomTones> = {
+  "blue daylight": {
+    blanket: "teal",
+    ceiling: "mist",
+    wall: "cloud",
+    wallTint: "mist",
+    wallTintAmount: 0.18,
+    wallShade: "mist",
+    wallFleck: "mist",
+    wallLaid: "plaster",
+    panel: null,
+    panelSeam: "stone",
+    sideWall: "mist",
+    skirting: "stone",
+    floor: "mist",
+    floorSeam: "stone",
+    floorFleck: "cloud",
+    floorShade: "stone",
+    floorLaid: "tiles",
+    wood: "cloud",
+    woodShade: "mist",
+    sky: ["cyan", "cyan", "cloud", "cloud"],
+    isNight: false,
+    light: "cloud",
+    lightAmount: 0.4,
+    lampGlow: ["cream", "cream"],
+    lampShade: ["peach", "cream"],
+  },
+  "moonlit night": {
+    blanket: "plum",
+    ceiling: "ink",
+    wall: "dusk",
+    wallTint: "night",
+    wallTintAmount: 0.25,
+    wallShade: "night",
+    wallFleck: "plum",
+    wallLaid: "plaster",
+    panel: null,
+    panelSeam: "night",
+    sideWall: "night",
+    skirting: "ink",
+    floor: "slate",
+    floorSeam: "night",
+    floorFleck: "dusk",
+    floorShade: "night",
+    floorLaid: "carpet",
+    wood: "slate",
+    woodShade: "night",
+    sky: ["ink", "night", "night", "dusk", "dusk"],
+    isNight: true,
+    light: "stone",
+    lightAmount: 0.5,
+    lampGlow: ["dusk", "stone"],
+    lampShade: ["slate", "stone"],
+  },
+  "warm sun": {
+    blanket: "pink",
+    ceiling: "rose",
+    wall: "cream",
+    wallTint: "peach",
+    wallTintAmount: 0.3,
+    wallShade: "rose",
+    wallFleck: "rose",
+    wallLaid: "wallpaper",
+    panel: null,
+    panelSeam: "rose",
+    sideWall: "peach",
+    skirting: "clay",
+    floor: "clay",
+    floorSeam: "wood",
+    floorFleck: "sand",
+    floorShade: "wood",
+    floorLaid: "boards",
+    wood: "cream",
+    woodShade: "sand",
+    sky: ["cyan", "cloud", "cream", "cream", "peach"],
+    isNight: false,
+    light: "lamp",
+    lightAmount: 0.4,
+    lampGlow: ["lamp", "cream"],
+    lampShade: ["rose", "pink"],
+  },
+  mailroom: {
+    blanket: "clay",
+    ceiling: "sand",
+    wall: "peach",
+    wallTint: "sand",
+    wallTintAmount: 0.3,
+    wallShade: "sand",
+    wallFleck: "clay",
+    wallLaid: "plaster",
+    panel: "clay",
+    panelSeam: "wood",
+    sideWall: "sand",
+    skirting: "bark",
+    floor: "wood",
+    floorSeam: "bark",
+    floorFleck: "clay",
+    floorShade: "bark",
+    floorLaid: "boards",
+    wood: "wood",
+    woodShade: "bark",
+    sky: ["cyan", "cyan", "cloud", "cream"],
+    isNight: false,
+    light: "cream",
+    lightAmount: 0.3,
+    lampGlow: ["lamp", "cream"],
+    lampShade: ["sunset", "peach"],
+  },
 };
 
-const BRICK = { width: 8, height: 4 };
-const WALL_PLANK_WIDTH = 7;
+const SKIRTING_ROWS = 3;
+/** The panels come this far up the back wall, as a part of its height. */
+const PANEL_REACH = 0.4;
+const PANEL_WIDTH = 14;
+const CORNER_SHADE_COLUMNS = 12;
+const WALLPAPER_STEP = 8;
 
-/** Each build's wall is laid its own way: bricks, upright planks, or rough plaster. */
-function wallColourAt(build: BuildName, x: number, y: number, tones: RoomTones): ColourName {
-  if (build === "brick office") {
-    const course = Math.floor(y / BRICK.height);
-    const along = x + (course % 2) * (BRICK.width / 2);
-    if (y % BRICK.height === BRICK.height - 1 || along % BRICK.width === BRICK.width - 1) return tones.wallSeam;
-    return grain(Math.floor(along / BRICK.width), course, 7) < 0.2 ? tones.wallFleck : tones.wall;
+function backWallColourAt(tones: RoomTones, layout: InsideLayout, x: number, y: number): ColourName {
+  const { view, wall } = layout;
+  const panelTop = Math.round(view.floorTop - wall.height * PANEL_REACH);
+  if (tones.panel !== null && y >= panelTop) {
+    if (y === panelTop || y === panelTop + 1) return y === panelTop ? "ink" : tones.wallFleck;
+    if ((x - view.cornerX) % PANEL_WIDTH === 0) return tones.panelSeam;
+    return grain(x, Math.floor(y / 3), 19) < 0.05 ? tones.panelSeam : tones.panel;
   }
-  if (build === "timber workshop") {
-    if (x % WALL_PLANK_WIDTH === WALL_PLANK_WIDTH - 1) return tones.wallSeam;
-    return grain(x, Math.floor(y / 4), 3) < 0.05 ? tones.wallFleck : tones.wall;
+  if (tones.wallLaid === "wallpaper") {
+    const across = (x - view.cornerX) % WALLPAPER_STEP;
+    const down = (y - view.wallTop) % WALLPAPER_STEP;
+    const shifted = Math.floor((y - view.wallTop) / WALLPAPER_STEP) % 2 === 0 ? across : (across + WALLPAPER_STEP / 2) % WALLPAPER_STEP;
+    if ((shifted === 3 && down >= 2 && down <= 4) || (down === 3 && shifted >= 2 && shifted <= 4)) {
+      return shifted === 3 && down === 3 ? "lamp" : tones.wallFleck;
+    }
+  } else if (grain(Math.floor(x / 2), y, 5) < 0.04) {
+    return tones.wallFleck;
   }
-  return grain(Math.floor(x / 2), y, 5) < 0.05 ? tones.wallFleck : tones.wall;
+  const nearCorner = x - view.cornerX;
+  if (nearCorner < CORNER_SHADE_COLUMNS && dithered(x, y, 0.55 * (1 - nearCorner / CORNER_SHADE_COLUMNS))) {
+    return tones.wallShade;
+  }
+  if (y - view.wallTop < 3 && dithered(x, y, 0.5)) return tones.wallShade;
+  return dithered(x, y, tones.wallTintAmount) ? tones.wallTint : tones.wall;
 }
 
-const CEILING_SHADOW_ROWS = 2;
-const SKIRTING_ROWS = 3;
-
-function drawWall(surface: Surface, wall: Rect, build: BuildName, tones: RoomTones): void {
-  for (let y = wall.y; y < wall.y + wall.height; y += 1) {
-    for (let x = wall.x; x < wall.x + wall.width; x += 1) {
-      setPixel(surface, x, y, wallColourAt(build, x, y - wall.y, tones));
+/** The ceiling, the side wall and the back wall, each with its trim. */
+function drawWalls(surface: Surface, layout: InsideLayout, tones: RoomTones): void {
+  const { view, wall } = layout;
+  fillRect(surface, 0, view.ceilingTop, SCREEN_WIDTH, view.wallTop - view.ceilingTop, tones.ceiling);
+  for (let x = 0; x < view.cornerX; x += 1) {
+    const top = sideWallTopAt(view, x);
+    const foot = floorTopAt(view, x);
+    for (let y = top; y < foot; y += 1) {
+      const shade = dithered(x, y, 0.2 + (0.25 * (view.cornerX - x)) / view.cornerX);
+      setPixel(surface, x, y, shade ? tones.wallShade : tones.sideWall);
     }
+    setPixel(surface, x, top, "ink");
+    fillRect(surface, x, foot - SKIRTING_ROWS, 1, SKIRTING_ROWS, tones.skirting);
+    setPixel(surface, x, foot - SKIRTING_ROWS, "ink");
   }
-  fillRect(surface, wall.x, wall.y, wall.width, CEILING_SHADOW_ROWS, tones.wallSeam);
-  const skirtingTop = wall.y + wall.height - SKIRTING_ROWS;
+  for (let y = wall.y; y < wall.y + wall.height; y += 1) {
+    for (let x = wall.x; x < wall.x + wall.width; x += 1) setPixel(surface, x, y, backWallColourAt(tones, layout, x, y));
+  }
+  fillRect(surface, wall.x, wall.y, wall.width, 1, "ink");
+  const skirtingTop = view.floorTop - SKIRTING_ROWS;
   fillRect(surface, wall.x, skirtingTop, wall.width, SKIRTING_ROWS, tones.skirting);
   fillRect(surface, wall.x, skirtingTop, wall.width, 1, "ink");
+  fillRect(surface, view.cornerX, view.wallTop, 1, view.floorTop - view.wallTop, "ink");
 }
 
-const FLOORBOARD_HEIGHT = 6;
-const FLOORBOARD_LENGTH = 47;
-/** Each board's ends sit this much further along than the board above, so the joints never line up. */
-const FLOORBOARD_STAGGER = 37;
+const TILE_WIDTH = 22;
+const BOARD_LENGTH = 46;
 
-function drawFloor(surface: Surface, floor: Rect, tones: RoomTones): void {
-  for (let y = floor.y; y < floor.y + floor.height; y += 1) {
-    const board = Math.floor((y - floor.y) / FLOORBOARD_HEIGHT);
-    const isSeamRow = (y - floor.y) % FLOORBOARD_HEIGHT === FLOORBOARD_HEIGHT - 1;
-    for (let x = floor.x; x < floor.x + floor.width; x += 1) {
-      const isJoint = (x + board * FLOORBOARD_STAGGER) % FLOORBOARD_LENGTH === 0;
-      const colour =
-        isSeamRow || isJoint
-          ? tones.floorSeam
-          : grain(Math.floor(x / 3), y, 11) < 0.015
-            ? tones.floorFleck
-            : tones.floor;
+/** The rows where one row of tiles or boards meets the next: further apart towards the front. */
+function floorSeamRows(floorTop: number): Set<number> {
+  const rows = new Set<number>();
+  for (let row = 1; floorTop + 6 * row + 0.6 * row * row < SCREEN_HEIGHT; row += 1) {
+    rows.add(Math.round(floorTop + 6 * row + 0.6 * row * row));
+  }
+  return rows;
+}
+
+function floorRowOf(seams: Set<number>, y: number): number {
+  let row = 0;
+  for (const seam of seams) if (seam <= y) row += 1;
+  return row;
+}
+
+function drawFloor(surface: Surface, layout: InsideLayout, tones: RoomTones): void {
+  const { view } = layout;
+  const seams = floorSeamRows(view.floorTop);
+  for (let x = 0; x < SCREEN_WIDTH; x += 1) {
+    for (let y = floorTopAt(view, x); y < SCREEN_HEIGHT; y += 1) {
+      const fromBack = y - view.floorTop;
+      const row = tones.floorLaid === "carpet" ? 0 : floorRowOf(seams, y);
+      const stagger = tones.floorLaid === "boards" && row % 2 === 1 ? BOARD_LENGTH / 2 : 0;
+      const length = tones.floorLaid === "boards" ? BOARD_LENGTH : TILE_WIDTH;
+      const piece = Math.floor((floorColumnAt(view, x, y) - view.cornerX + stagger) / length);
+      const pieceLeft = Math.floor((floorColumnAt(view, x - 1, y) - view.cornerX + stagger) / length);
+      let colour: ColourName = tones.floor;
+      if (tones.floorLaid === "carpet") {
+        if (dithered(x, y, 0.15) || grain(x, y, 13) < 0.08) colour = tones.floorFleck;
+      } else if (seams.has(y) || piece !== pieceLeft) {
+        colour = tones.floorSeam;
+      } else if (tones.floorLaid === "tiles") {
+        // Every other tile a shade lighter, and here and there a crack.
+        if ((piece + row) % 2 === 0 && dithered(x, y, 0.2)) colour = tones.floorFleck;
+        if (grain(piece, row, 29) < 0.15 && Math.abs(floorColumnAt(view, x, y) % length - (y % length)) < 0.6) colour = tones.floorSeam;
+      } else if (grain(Math.floor(x / 4), y, 11) < 0.04) {
+        colour = tones.floorFleck;
+      }
+      if (fromBack < 6 && dithered(x, y, 0.5 - fromBack / 12)) colour = tones.floorShade;
       setPixel(surface, x, y, colour);
     }
   }
 }
 
-/** The dusk outside, top of the glass to the bottom: the same sky the plaza stands under. */
-const duskSky: readonly ColourName[] = ["night", "dusk", "dusk", "plum", "plum", "mauve", "rose", "sunset", "peach"];
-const HILL_ROWS = 4;
-const WINDOW_FRAME = 2;
-const starsInWindow = [
-  { x: 5, y: 2 },
-  { x: 17, y: 4 },
-  { x: 29, y: 1 },
-  { x: 34, y: 5 },
-] as const;
+const SHAFT_REACH = { leftward: 150, narrows: 70 } as const;
 
-function drawWindow(surface: Surface, window: Rect, tones: RoomTones): void {
-  fillRect(surface, window.x - 1, window.y - 1, window.width + 2, window.height + 2, "ink");
-  fillRect(surface, window.x, window.y, window.width, window.height, tones.windowFrame);
-  const glass: Rect = {
-    x: window.x + WINDOW_FRAME,
-    y: window.y + WINDOW_FRAME,
-    width: window.width - 2 * WINDOW_FRAME,
-    height: window.height - 2 * WINDOW_FRAME,
-  };
-  for (let row = 0; row < glass.height; row += 1) {
-    const band = Math.floor((row * duskSky.length) / glass.height);
-    fillRect(surface, glass.x, glass.y + row, glass.width, 1, duskSky[band]);
-  }
-  for (const star of starsInWindow) setPixel(surface, glass.x + star.x, glass.y + star.y, "cream");
-  for (let x = 0; x < glass.width; x += 1) {
-    const rise = Math.round(1.5 + 1.5 * Math.sin(x / 5));
-    fillRect(surface, glass.x + x, glass.y + glass.height - HILL_ROWS + (3 - rise), 1, HILL_ROWS - (3 - rise), "pine");
-  }
-  fillRect(surface, glass.x + Math.floor(glass.width / 2) - 1, glass.y, 2, glass.height, tones.windowFrame);
-  fillRect(surface, glass.x, glass.y + Math.floor(glass.height * 0.4), glass.width, 1, tones.windowFrame);
-  fillRect(surface, window.x - 2, window.y + window.height, window.width + 4, 2, "ink");
-  fillRect(surface, window.x - 1, window.y + window.height, window.width + 2, 1, tones.windowFrame);
+/** The light through the window: a shaft down the wall and across the floor towards the front left. */
+function drawLightThroughWindow(surface: Surface, layout: InsideLayout, tones: RoomTones): void {
+  const { window } = layout;
+  const topY = window.y + window.height + 3;
+  shineShaft(
+    surface,
+    {
+      topY,
+      bottomY: SCREEN_HEIGHT - 1,
+      top: [window.x + 2, window.x + window.width - 2],
+      bottom: [window.x - SHAFT_REACH.leftward, window.x + window.width - SHAFT_REACH.narrows],
+    },
+    tones.light,
+    tones.lightAmount,
+    0.35,
+  );
 }
 
-const DUSK_LIGHT_ROWS = 22;
+const BED_POST = 3;
 
-/** With the lamps out, the last of the dusk falls through the window onto the floor. */
-function drawDuskLightOnFloor(surface: Surface, layout: InsideLayout): void {
-  for (let row = 0; row < DUSK_LIGHT_ROWS; row += 1) {
-    const y = layout.floor.y + 2 + row;
-    const left = layout.window.x + 8 + row;
-    for (let x = left; x < left + layout.window.width - 6; x += 1) {
-      if ((x + y) % 2 === 0) setPixel(surface, x, y, row < DUSK_LIGHT_ROWS / 2 ? "plum" : "dusk");
+function drawBed(surface: Surface, place: BedPlace, tones: RoomTones): void {
+  const { x, y, width, height } = place.bounds;
+  const foot = y + height;
+  for (const postX of [x, x + width - BED_POST]) {
+    fillRect(surface, postX, y, BED_POST, height, "ink");
+    fillRect(surface, postX + 1, y + 1, 1, height - 1, "mist");
+  }
+  const decks = place.kind === "bunk bed" ? [y + 9, foot - 7] : [foot - 8];
+  for (const deckY of decks) {
+    fillRect(surface, x + BED_POST, deckY + 2, width - 2 * BED_POST, 3, "ink");
+    fillRect(surface, x + BED_POST, deckY + 3, width - 2 * BED_POST, 1, "stone");
+    // Crumpled sheets, a pillow pushed into the corner, the blanket half off.
+    for (let row = deckY - 5; row < deckY + 2; row += 1) {
+      for (let column = x + BED_POST; column < x + width - BED_POST; column += 1) {
+        const crumple = grain(Math.floor(column / 3), row, 37) < 0.35 && dithered(column, row, 0.5);
+        setPixel(surface, column, row, row === deckY - 5 ? "ink" : crumple ? "mist" : "cloud");
+      }
     }
-  }
-}
-
-// Rings of speckles, warmer and denser towards the glass, stand in for a soft glow, as round the plaza's lamp posts.
-const WALL_LAMP_HALO: readonly { reach: number; colour: ColourName; isLit(x: number, y: number): boolean }[] = [
-  { reach: 11, colour: "clay", isLit: (x, y) => (x + 2 * y) % 4 === 0 },
-  { reach: 7, colour: "sunset", isLit: (x, y) => (x + y) % 2 === 0 },
-  { reach: 4, colour: "peach", isLit: (x, y) => (x + y) % 2 === 0 },
-];
-
-function drawWallLamp(surface: Surface, glass: Point): void {
-  for (const ring of WALL_LAMP_HALO) {
-    for (let y = glass.y - ring.reach; y <= glass.y + ring.reach; y += 1) {
-      for (let x = glass.x - ring.reach; x <= glass.x + ring.reach; x += 1) {
-        const inReach = Math.hypot(x - glass.x, y - glass.y) <= ring.reach;
-        if (inReach && ring.isLit(x, y)) setPixel(surface, x, y, ring.colour);
+    fillRect(surface, x + BED_POST + 1, deckY - 8, 10, 4, "ink");
+    fillRect(surface, x + BED_POST + 2, deckY - 7, 8, 1, "cream");
+    fillRect(surface, x + BED_POST + 2, deckY - 6, 8, 1, "mist");
+    const blanketLeft = x + Math.floor(width / 2);
+    for (let row = deckY - 4; row < deckY + 5; row += 1) {
+      const right = x + width - BED_POST - (row > deckY + 1 ? 4 : 0);
+      for (let column = blanketLeft + (row % 3); column < right; column += 1) {
+        setPixel(surface, column, row, dithered(column, row, 0.3) ? tones.floorShade : tones.blanket);
       }
     }
   }
-  drawSprite(surface, wallLamp, glass.x - WALL_LAMP_GLASS.x, glass.y - WALL_LAMP_GLASS.y);
-}
-
-type PinnedNote = { x: number; y: number; width: number; height: number; paper: ColourName };
-
-const tidyNotes: readonly PinnedNote[] = [
-  { x: 5, y: 4, width: 9, height: 8, paper: "cream" },
-  { x: 20, y: 6, width: 9, height: 8, paper: "peach" },
-];
-
-/** The board of a shared house: more lists than it has room for, pinned over one another. */
-const piledUpNotes: readonly PinnedNote[] = [
-  { x: 3, y: 3, width: 9, height: 8, paper: "cream" },
-  { x: 9, y: 7, width: 9, height: 8, paper: "peach" },
-  { x: 15, y: 2, width: 8, height: 7, paper: "cloud" },
-  { x: 21, y: 6, width: 9, height: 8, paper: "cream" },
-  { x: 26, y: 2, width: 7, height: 6, paper: "lamp" },
-  { x: 4, y: 12, width: 8, height: 7, paper: "cloud" },
-  { x: 17, y: 11, width: 9, height: 7, paper: "peach" },
-];
-
-function drawPinboard(surface: Surface, board: Rect, isPiledUp: boolean): void {
-  fillRect(surface, board.x - 1, board.y - 1, board.width + 2, board.height + 2, "ink");
-  fillRect(surface, board.x, board.y, board.width, board.height, "wood");
-  fillRect(surface, board.x + 2, board.y + 2, board.width - 4, board.height - 4, "clay");
-  for (const note of isPiledUp ? piledUpNotes : tidyNotes) {
-    const height = Math.min(note.height, board.height - 3 - note.y);
-    if (height < 4) continue;
-    const left = board.x + note.x;
-    const top = board.y + note.y;
-    fillRect(surface, left, top, note.width, height, "bark");
-    fillRect(surface, left, top, note.width - 1, height - 1, note.paper);
-    for (let line = 2; line < height - 2; line += 2) {
-      fillRect(surface, left + 1, top + line, note.width - 3 - (line % 4), 1, "stone");
-    }
-    setPixel(surface, left + Math.floor(note.width / 2) - 1, top, "ember");
+  if (place.kind === "bed") {
+    fillRect(surface, x, y, width, 2, "ink");
+    fillRect(surface, x + 1, y, width - 2, 1, "mist");
   }
-}
-
-function drawBed(surface: Surface, place: BedPlace): void {
-  drawSprite(surface, place.kind === "bunk bed" ? bunkBed : bed, place.bounds.x, place.bounds.y);
 }
 
 function drawPlaced(surface: Surface, placed: PlacedSprite, station: Rect, sprite: Sprite = placed.sprite): void {
@@ -416,20 +519,32 @@ function drawHeader(surface: Surface, layout: InsideLayout, inside: InsideState)
 }
 
 const SENTENCE_LETTERS_PER_LINE = 44;
+const SENTENCE_PADDING = 4;
 
-/** A plain sentence in the middle of a room with no stations. `top` is its first row. */
+/**
+ * A plain sentence in the middle of a room with no stations, on a dark
+ * plate so it reads over whatever lies on the floor. `top` is its first row.
+ */
 function drawSentence(surface: Surface, sentence: string, top: number, colour: ColourName): void {
-  wrapWords(writable(sentence), SENTENCE_LETTERS_PER_LINE, 3).forEach((line, lineNumber) => {
-    const left = Math.floor((SCREEN_WIDTH - measureText(line).width) / 2);
-    drawText(surface, line, left, top + lineNumber * LINE_HEIGHT, colour);
+  const lines = wrapWords(writable(sentence), SENTENCE_LETTERS_PER_LINE, 3);
+  if (lines.length === 0) return;
+  const width = Math.max(...lines.map((line) => measureText(line).width)) + 2 * SENTENCE_PADDING;
+  const height = lines.length * LINE_HEIGHT + 2 * SENTENCE_PADDING - 1;
+  const left = Math.floor((SCREEN_WIDTH - width) / 2);
+  fillRect(surface, left, top - SENTENCE_PADDING, width, height, "ink");
+  fillRect(surface, left + 1, top - SENTENCE_PADDING + 1, width - 2, height - 2, "night");
+  lines.forEach((line, lineNumber) => {
+    drawText(surface, line, Math.floor((SCREEN_WIDTH - measureText(line).width) / 2), top + lineNumber * LINE_HEIGHT, colour);
   });
 }
+
+const SPARE_STATION_BELOW_FLOOR_TOP = 10;
 
 /** The one station of a room nobody is known to be in: its stool empty and its computer off. */
 function spareStation(layout: InsideLayout): Rect {
   return {
     x: Math.floor((SCREEN_WIDTH - STATION_SIZE.width) / 2),
-    y: layout.floor.y + 6,
+    y: layout.floor.y + SPARE_STATION_BELOW_FLOOR_TOP,
     ...STATION_SIZE,
   };
 }
@@ -461,42 +576,45 @@ function drawCobweb(surface: Surface, cornerX: number, cornerY: number, towardsR
   }
 }
 
-const FOR_SALE_BOARD = { width: 29, height: 22 };
-const FOR_SALE_LINE_STEP = 9;
+const BOARD_LINE_STEP = 9;
+const BOARD_SIDE_PADDING = 6;
 
 /** The same board that stands in the yard, here left leaning against the back wall. */
-function drawForSaleBoard(surface: Surface, floorTop: number): void {
-  const board: Rect = {
-    x: Math.floor((SCREEN_WIDTH - FOR_SALE_BOARD.width) / 2),
-    y: floorTop + 4 - FOR_SALE_BOARD.height,
-    ...FOR_SALE_BOARD,
-  };
+function drawYardBoard(surface: Surface, words: readonly string[], middleX: number, floorTop: number): void {
+  const width = Math.max(...words.map((word) => measureText(word).width)) + 2 * BOARD_SIDE_PADDING;
+  const height = words.length * BOARD_LINE_STEP + 4;
+  const board: Rect = { x: Math.floor(middleX - width / 2), y: floorTop + 4 - height, width, height };
   fillRect(surface, board.x, board.y, board.width, board.height, "ink");
   fillRect(surface, board.x + 1, board.y + 1, board.width - 2, board.height - 2, "cream");
   fillRect(surface, board.x + 1, board.y + board.height - 2, board.width - 2, 1, "sand");
-  FOR_SALE_WORDS.forEach((word, line) => {
+  words.forEach((word, line) => {
     const left = board.x + Math.floor((board.width - measureText(word).width) / 2);
-    drawText(surface, word, left, board.y + 3 + line * FOR_SALE_LINE_STEP, "ember");
+    drawText(surface, word, left, board.y + 3 + line * BOARD_LINE_STEP, "ember");
   });
 }
 
-const SENTENCE_BELOW_FLOOR_TOP = 62;
-const NOTE_BELOW_FLOOR_TOP = 42;
+const SENTENCE_BELOW_FLOOR_TOP = 64;
+const NOTE_BELOW_FLOOR_TOP = 44;
+/** In the house coming soon, its board leans on the wall between the bunk bed and the window. */
+const COMING_SOON_BOARD_MIDDLE = 222;
 
 function drawRoomWithoutStations(surface: Surface, layout: InsideLayout, inside: InsideState): void {
-  const hasPlainWall = inside.look === undefined;
-  const { floor, wall } = layout;
+  const { floor, view } = layout;
   const sentenceTop = floor.y + SENTENCE_BELOW_FLOOR_TOP;
 
   if (inside.kind === "for sale") {
-    drawCobweb(surface, wall.x, wall.y + 2, true);
-    drawCobweb(surface, wall.x + wall.width - 1, wall.y + 2, false);
-    drawForSaleBoard(surface, floor.y);
+    drawCobweb(surface, view.cornerX, view.wallTop + 1, true);
+    drawCobweb(surface, SCREEN_WIDTH - 1, view.wallTop + 1, false);
+    drawYardBoard(surface, FOR_SALE_WORDS, SCREEN_WIDTH / 2, floor.y);
     drawSentence(surface, inside.sentence, sentenceTop, "cloud");
     return;
   }
+  if (inside.kind === "coming soon") {
+    drawYardBoard(surface, COMING_SOON_WORDS, COMING_SOON_BOARD_MIDDLE, floor.y);
+    drawSentence(surface, inside.sentence, sentenceTop, "cream");
+    return;
+  }
   if (inside.kind === "nobody home") {
-    if (hasPlainWall) drawPinboard(surface, layout.pinboard, false);
     drawEmptyLitStation(surface, spareStation(layout));
     drawSentence(surface, inside.sentence, sentenceTop, "cream");
     return;
@@ -516,23 +634,21 @@ function drawRoomWithoutStations(surface: Surface, layout: InsideLayout, inside:
   }
 }
 
-function drawBeds(surface: Surface, layout: InsideLayout): void {
-  for (const place of layout.beds) drawBed(surface, place);
-  const ownBed = layout.beds.find((place) => place.kind === "bed");
-  if (ownBed) {
-    drawSprite(
-      surface,
-      pottedFern,
-      ownBed.bounds.x - pottedFern.width - 4,
-      ownBed.bounds.y + ownBed.bounds.height - pottedFern.height,
-    );
+/** A soft shadow under a station, so it stands on the floor. */
+function drawShadowUnder(surface: Surface, station: Rect, tones: RoomTones): void {
+  const foot = station.y + station.height;
+  for (let y = foot - 3; y <= foot; y += 1) {
+    for (let x = station.x - 2; x < station.x + station.width + 2; x += 1) {
+      if (dithered(x, y, 0.5)) setPixel(surface, x, y, tones.floorShade);
+    }
   }
 }
 
-function drawStations(surface: Surface, layout: InsideLayout, inside: InsideState, timeMs: number): void {
+function drawStations(surface: Surface, layout: InsideLayout, inside: InsideState, tones: RoomTones, timeMs: number): void {
   for (const place of layout.stations) {
     const agent = inside.agents[place.agentIndex];
     const state = stationStateAt(timeMs, place.agentIndex, agent, inside.isWornOut);
+    drawShadowUnder(surface, place.station, tones);
     if (inside.isWornOut) drawLitter(surface, place.station, place.agentIndex);
     else drawPlaced(surface, rug, place.station);
     drawStation(surface, place.station, state);
@@ -540,44 +656,44 @@ function drawStations(surface: Surface, layout: InsideLayout, inside: InsideStat
   }
 }
 
-/** The room round the stations as the house's look sheet has it: its furniture, then its props in order. */
-function drawLook(surface: Surface, layout: InsideLayout, inside: InsideState, look: HouseLook, tones: RoomTones, lampsAreOn: boolean): void {
-  const hasBench = look.furniture === "long workbench";
+/** The plain room of a house without a look: a window and a corkboard. */
+const plainLook: HouseLook = { vibe: "blue daylight", furniture: "beds", props: ["window", "corkboard"] };
+
+/** Everything in the room before anyone is in it: walls, floor, light, props, beds. */
+function drawRoom(surface: Surface, layout: InsideLayout, inside: InsideState, tones: RoomTones): void {
+  const look = inside.look ?? plainLook;
   const room: PropRoom = {
-    floorTop: layout.floor.y,
-    wall: layout.wall,
+    view: layout.view,
+    tones,
+    window: layout.window,
     pinboard: layout.pinboard,
-    benchTop: hasBench ? layout.floor.y - WORKBENCH.topAboveFloor : null,
+    whiteboard: layout.whiteboard,
+    isPiledUp: inside.isWornOut,
+    pagerIsLit: inside.pagerIsLit === true,
   };
-  const inTheLight = (area: Rect): void => {
-    if (!lampsAreOn) darkenArea(surface, area);
-  };
-  if (!lampsAreOn && look.props.includes("window")) drawDuskLightOnFloor(surface, layout);
-  if (hasBench) inTheLight(drawWorkbench(surface, room.floorTop));
-  if (inside.kind === "agents home") drawBeds(surface, layout);
-  for (const prop of look.props) {
-    if (prop === "window") drawWindow(surface, layout.window, tones);
-    else if (prop === "wall lamps") {
-      if (lampsAreOn) for (const lamp of layout.wallLamps) drawWallLamp(surface, lamp);
-    } else inTheLight(drawPictureProp(surface, prop satisfies PictureProp, room));
-  }
+  drawWalls(surface, layout, tones);
+  drawFloor(surface, layout, tones);
+  if (look.props.includes("window")) drawLightThroughWindow(surface, layout, tones);
+  for (const prop of look.props) drawProp(surface, prop, room);
+  for (const place of layout.beds) drawBed(surface, place, tones);
 }
 
 const WHITEBOARD_FRAME = 2;
 const WHITEBOARD_PADDING = 3;
-const WHITEBOARD_LEG_INSET = 18;
 const CURRENT_MARK = "> ";
 const NOT_CURRENT_MARK = "  ";
 
-/** The house's whiteboard on its stand: the plan's steps still to do, the one being worked on marked. */
-function drawWhiteboard(surface: Surface, inside: InsideState, lampsAreOn: boolean): void {
+/** The house's whiteboard on the back wall: the plan's steps still to do, the one being worked on marked. */
+function drawWhiteboard(surface: Surface, inside: InsideState, board: Rect): void {
   if (inside.whiteboard === undefined) return;
-  const board = whiteboardBounds;
-  const legsTop = board.y + board.height;
-  const legs = [board.x + WHITEBOARD_LEG_INSET, board.x + board.width - WHITEBOARD_LEG_INSET - 2].map(
-    (legX): Rect => ({ x: legX, y: legsTop + 1, width: 2, height: SCREEN_HEIGHT - 3 - legsTop }),
-  );
-  for (const leg of legs) fillRect(surface, leg.x, leg.y, leg.width, leg.height, "stone");
+  // Hung from a nail on a string.
+  const nail = { x: board.x + Math.floor(board.width / 2), y: board.y - 5 };
+  for (let step = 0; step < 5; step += 1) {
+    setPixel(surface, nail.x - 4 * step, nail.y + step, "ink");
+    setPixel(surface, nail.x + 4 * step, nail.y + step, "ink");
+  }
+  fillRect(surface, nail.x - 1, nail.y - 1, 2, 2, "stone");
+  fillRect(surface, board.x - 1, board.y - 1, board.width + 2, board.height + 3, "ink");
   fillRect(surface, board.x, board.y, board.width, board.height, "slate");
   fillRect(surface, board.x + 1, board.y + 1, board.width - 2, board.height - 2, "mist");
   const face = {
@@ -588,8 +704,9 @@ function drawWhiteboard(surface: Surface, inside: InsideState, lampsAreOn: boole
   };
   fillRect(surface, face.x, face.y, face.width, face.height, "cloud");
   // The marker tray along the bottom edge, with one marker left in it.
-  fillRect(surface, board.x + 6, legsTop - 1, board.width - 12, 2, "stone");
-  fillRect(surface, board.x + board.width - 30, legsTop - 2, 8, 1, "teal");
+  const trayTop = board.y + board.height;
+  fillRect(surface, board.x + 6, trayTop, board.width - 12, 2, "stone");
+  fillRect(surface, board.x + board.width - 30, trayTop - 1, 8, 1, "teal");
 
   const left = face.x + WHITEBOARD_PADDING;
   const letters = lettersThatFit(face.width - 2 * WHITEBOARD_PADDING);
@@ -604,7 +721,11 @@ function drawWhiteboard(surface: Surface, inside: InsideState, lampsAreOn: boole
       drawText(surface, cutToFit(words, letters), left, firstLineTop + index * LINE_HEIGHT, line.isCurrent ? "ember" : "night");
     });
   }
-  if (!lampsAreOn) for (const part of [{ ...board, height: board.height + 1 }, ...legs]) darkenArea(surface, part);
+}
+
+/** The tones a room is painted in: its look's mood, or its build's colours. */
+function tonesOf(inside: InsideState): RoomTones {
+  return inside.look ? vibes[inside.look.vibe] : plainTones[inside.build];
 }
 
 /** The whole picture of the inside of one house. It covers the screen. */
@@ -614,29 +735,16 @@ export function drawInside(
   timeMs: number,
   input: InsideInput = {},
 ): void {
-  const look = inside.look;
-  const layout = layoutInside(inside.agents, look?.furniture);
-  const lampsAreOn = inside.kind === "agents home" || inside.kind === "nobody home";
-  const vibe = look ? vibes[look.vibe] : null;
-  const tones = lampsAreOn ? (vibe?.tones ?? litTones[inside.build]) : lightsOutTones;
+  const layout = layoutInside(inside.agents, (inside.look ?? plainLook).furniture);
+  const lampsAreOn = inside.kind === "agents home" || inside.kind === "nobody home" || inside.kind === "coming soon";
+  const tones = tonesOf(inside);
 
-  drawWall(surface, layout.wall, vibe?.laidAs ?? inside.build, tones);
-  drawFloor(surface, layout.floor, tones);
-  if (look) {
-    drawLook(surface, layout, inside, look, tones, lampsAreOn);
-  } else {
-    drawWindow(surface, layout.window, tones);
-    if (lampsAreOn) for (const lamp of layout.wallLamps) drawWallLamp(surface, lamp);
-    else drawDuskLightOnFloor(surface, layout);
-    if (inside.kind === "agents home") {
-      drawPinboard(surface, layout.pinboard, inside.isWornOut);
-      drawBeds(surface, layout);
-    }
-  }
+  drawRoom(surface, layout, inside, tones);
+  drawWhiteboard(surface, inside, layout.whiteboard);
+  if (!lampsAreOn) darkenArea(surface, { x: 0, y: layout.header.height, width: SCREEN_WIDTH, height: SCREEN_HEIGHT });
 
-  if (inside.kind === "agents home") drawStations(surface, layout, inside, timeMs);
+  if (inside.kind === "agents home") drawStations(surface, layout, inside, tones, timeMs);
   else drawRoomWithoutStations(surface, layout, inside);
-  drawWhiteboard(surface, inside, lampsAreOn);
 
   drawHeader(surface, layout, inside);
   if (input.backHasFocus) drawFocusMark(surface, backButtonBounds);

@@ -1,7 +1,6 @@
 import { LINE_HEIGHT, SCREEN_HEIGHT, SCREEN_WIDTH } from "../engine";
 import type { Point, Rect } from "../plaza/layout";
 import type { FurnitureName } from "./looks";
-import { WORKBENCH } from "./props";
 import { stepInPlainWords, type InsideAgent } from "./state";
 import { cutToFit, lettersThatFit, wrapWords, writable } from "./text";
 
@@ -19,14 +18,16 @@ export const AGENTS_PER_BUNK = 2;
 export const HEADER_HEIGHT = 15;
 /** A desk, its computer, a chair, and whoever sits there. */
 export const STATION_SIZE = { width: 40, height: 22 } as const;
-export const BED_SIZE = { width: 36, height: 13 } as const;
-export const BUNK_BED_SIZE = { width: 36, height: 30 } as const;
+/** A lone agent's own bed, unmade. */
+export const BED_SIZE = { width: 64, height: 26 } as const;
+export const BUNK_BED_SIZE = { width: 30, height: 32 } as const;
 
-/**
- * The whiteboard on its stand, in the strip along the bottom of the floor that
- * no card reaches: the back walls are full of each house's own look.
- */
-export const whiteboardBounds: Rect = { x: 72, y: 222, width: 240, height: 70 };
+/** Where the side wall on the left meets the back wall. */
+export const CORNER_X = 52;
+/** The back wall's first row. Above it, a strip of ceiling, wider on the left where the side wall comes nearer. */
+export const WALL_TOP = 21;
+/** How many rows lower the side wall's foot is at the left edge than in the corner. */
+export const SIDE_WALL_DROP = 30;
 
 /** The back button's plate: the area a click or the keyboard reaches. */
 export const backButtonBounds: Rect = { x: 3, y: 2, width: 45, height: 11 };
@@ -50,13 +51,30 @@ const CARD_HEIGHT_WITHOUT_LINES = 15;
 const STEP_LINES_AT_MOST = 2;
 
 const GAP_STATION_TO_CARD = 3;
-const BED_GAP = 4;
-/** Where along the wall a lamp can hang, nearest the window first. A lamp gives way to a bed or the workbench. */
-const WALL_LAMP_XS = [144, 222] as const;
-const WALL_LAMP_KEEPS_CLEAR = 14;
+const BED_GAP = 2;
 const BED_RIGHT_MARGIN = 6;
 /** How far a bed's feet stand out from the wall onto the floor. */
 const BED_FEET_ON_FLOOR_ROWS = 2;
+
+/**
+ * The room seen into its back left corner: the side wall on the left, the back
+ * wall facing, and the floor running towards whoever looks in. Its lines meet
+ * at one point behind the back wall, which the floor's seams run to.
+ */
+export type CornerView = {
+  /** Where the side wall meets the back wall. */
+  readonly cornerX: number;
+  /** The ceiling's first row, at the left edge. */
+  readonly ceilingTop: number;
+  /** The back wall's first row. */
+  readonly wallTop: number;
+  /** The back wall's foot: the first row of floor in front of it. */
+  readonly floorTop: number;
+  /** The side wall's foot at the left edge is this many rows lower than in the corner. */
+  readonly sideWallDrop: number;
+  /** Where the room's depth lines meet. */
+  readonly vanishingPoint: Point;
+};
 
 type RoomShape = {
   /** The first row of floor. */
@@ -66,28 +84,47 @@ type RoomShape = {
   /** How many lines fit under the name: the step's and the "what" together. */
   readonly linesUnderNameAtMost: number;
   readonly window: Rect;
+  /** The corkboard on the back wall. */
   readonly pinboard: Rect;
-  /** The row the wall lamps' glass hangs at. */
-  readonly wallLampY: number;
+  /** The whiteboard hangs on the back wall, left of the corkboard. */
+  readonly whiteboard: Rect;
 };
 
 const oneRowRoom: RoomShape = {
-  floorTop: 78,
-  stationTops: [82],
+  floorTop: 112,
+  stationTops: [122],
   linesUnderNameAtMost: 7,
-  window: { x: 14, y: 27, width: 44, height: 32 },
-  pinboard: { x: 76, y: 31, width: 36, height: 24 },
-  wallLampY: 36,
+  window: { x: 312, y: 30, width: 64, height: 46 },
+  pinboard: { x: 226, y: 34, width: 40, height: 30 },
+  whiteboard: { x: 58, y: 30, width: 160, height: 68 },
 };
 
 const twoRowRoom: RoomShape = {
-  floorTop: 54,
-  stationTops: [54, 136],
+  floorTop: 100,
+  stationTops: [106, 188],
   linesUnderNameAtMost: 4,
-  window: { x: 14, y: 20, width: 44, height: 25 },
-  pinboard: { x: 76, y: 22, width: 36, height: 21 },
-  wallLampY: 24,
+  window: { x: 312, y: 26, width: 64, height: 40 },
+  pinboard: { x: 226, y: 28, width: 40, height: 28 },
+  whiteboard: { x: 58, y: 26, width: 160, height: 68 },
 };
+
+/** Where the side wall's top and foot, run on to the right, meet. */
+function vanishingPointOf(floorTop: number): Point {
+  const ceilingRise = WALL_TOP - HEADER_HEIGHT;
+  const along = (CORNER_X * (floorTop - WALL_TOP)) / (ceilingRise + SIDE_WALL_DROP);
+  return { x: CORNER_X + along, y: WALL_TOP + (along * ceilingRise) / CORNER_X };
+}
+
+export function cornerViewOf(floorTop: number): CornerView {
+  return {
+    cornerX: CORNER_X,
+    ceilingTop: HEADER_HEIGHT,
+    wallTop: WALL_TOP,
+    floorTop,
+    sideWallDrop: SIDE_WALL_DROP,
+    vanishingPoint: vanishingPointOf(floorTop),
+  };
+}
 
 export type StationPlace = {
   /** Which agent of the list works here, counted from 0. */
@@ -113,12 +150,14 @@ export type BedPlace = {
 
 export type InsideLayout = {
   readonly header: Rect;
+  readonly view: CornerView;
+  /** The back wall, from the corner to the right edge. */
   readonly wall: Rect;
+  /** Every row from the back wall's foot down. Left of the corner, the side wall comes down into it. */
   readonly floor: Rect;
   readonly window: Rect;
   readonly pinboard: Rect;
-  /** The middle of the glass of each lamp on the back wall. */
-  readonly wallLamps: readonly Point[];
+  readonly whiteboard: Rect;
   /** How many rows of stations the room has: 1 or 2. */
   readonly rows: number;
   /** One per agent with a station, in list order. */
@@ -191,23 +230,17 @@ export function layoutInside(agents: readonly InsideAgent[], furniture: Furnitur
     };
   });
 
-  const beds = furniture === "beds" ? bedsFor(seated, shape.floorTop) : [];
-  const furnitureStartsAt =
-    furniture === "long workbench" ? WORKBENCH.x : Math.min(SCREEN_WIDTH, ...beds.map((bed) => bed.bounds.x));
-
   return {
     header: { x: 0, y: 0, width: SCREEN_WIDTH, height: HEADER_HEIGHT },
-    wall: { x: 0, y: HEADER_HEIGHT, width: SCREEN_WIDTH, height: shape.floorTop - HEADER_HEIGHT },
+    view: cornerViewOf(shape.floorTop),
+    wall: { x: CORNER_X, y: WALL_TOP, width: SCREEN_WIDTH - CORNER_X, height: shape.floorTop - WALL_TOP },
     floor: { x: 0, y: shape.floorTop, width: SCREEN_WIDTH, height: SCREEN_HEIGHT - shape.floorTop },
     window: shape.window,
     pinboard: shape.pinboard,
-    wallLamps: WALL_LAMP_XS.filter((x) => x + WALL_LAMP_KEEPS_CLEAR <= furnitureStartsAt).map((x) => ({
-      x,
-      y: shape.wallLampY,
-    })),
+    whiteboard: shape.whiteboard,
     rows,
     stations,
-    beds,
+    beds: furniture === "beds" ? bedsFor(seated, shape.floorTop) : [],
     agentsWithoutStation: agents.length - seated,
   };
 }

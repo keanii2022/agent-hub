@@ -4,6 +4,7 @@ import type { VillageState } from "../../../lib/village/state";
 import { colourAt, createSurface, type ColourName, type Surface } from "../../../lib/village/engine";
 import {
   DEMO_TAG,
+  COMING_SOON_WORDS,
   FOR_SALE_WORDS,
   defaultHouseStatus,
   describeHouses,
@@ -52,7 +53,9 @@ function withStatus(house: PlacedHouse, change: Partial<HouseStatus>): Surface {
 /** Everything a house may paint on: its lot, its sign and the light the sign throws. */
 function reachOf(house: PlacedHouse): Rect[] {
   const lot = grownBy(house.lot.area, 6);
-  return house.sign ? [lot, grownBy(house.sign.bounds, 6)] : [lot];
+  // The COMING SOON board is wider than the yard beside the door, so it stands out on the grass towards the square.
+  const board = house.isComingSoon && house.forSaleBoard ? [grownBy(house.forSaleBoard, 2)] : [];
+  return house.sign ? [lot, grownBy(house.sign.bounds, 6)] : [lot, ...board];
 }
 
 function aboveTheSign(house: PlacedHouse): Rect {
@@ -280,11 +283,13 @@ describe("a house for sale", () => {
     }
   });
 
-  it("says FOR SALE on a board in its yard, in plain capitals", () => {
+  it("says FOR SALE on a board in its yard, or COMING SOON on the one kept for the next project, in plain capitals", () => {
     expect(FOR_SALE_WORDS.join(" ")).toBe("FOR SALE");
+    expect(COMING_SOON_WORDS.join(" ")).toBe("COMING SOON");
+    expect(forSale.map((house) => house.boardWords)).toEqual([COMING_SOON_WORDS, FOR_SALE_WORDS]);
     for (const house of forSale) {
       const board = house.forSaleBoard!;
-      const found = FOR_SALE_WORDS.map((word) => findWords(village, word, "ember", board));
+      const found = house.boardWords.map((word) => findWords(village, word, "ember", board));
       expect(found[0], house.name).not.toBeNull();
       expect(found[1], house.name).not.toBeNull();
       expect(found[1]!.y, house.name).toBeGreaterThan(found[0]!.y);
@@ -359,10 +364,11 @@ describe("the words the houses put on the screen", () => {
 
   it("describe the houses in one sentence for whoever cannot see them, demo houses marked", () => {
     expect(describeHouses()).toBe(
-      `Around the plaza stand the houses of approval-desk (demo) and ${teamHouse.project}, and 2 houses for sale.`,
+      `Around the plaza stand the houses of approval-desk (demo) and ${teamHouse.project}, one house coming soon, and one house for sale.`,
     );
     expect(describeHouses([])).toBe("No houses stand around the plaza yet.");
-    expect(describeHouses([forSale[0]])).toBe("Around the plaza stands one house for sale.");
+    expect(describeHouses([forSale[1]])).toBe("Around the plaza stands one house for sale.");
+    expect(describeHouses([forSale[0]])).toBe("Around the plaza stands one house coming soon.");
   });
 
   it("H10: a house listed real that shows scripted lines is described as demo", () => {

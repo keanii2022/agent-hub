@@ -22,16 +22,23 @@ export type WakeableHouseEntry = HouseEntry & {
   readonly commands?: HouseCommands;
 };
 
-// look: optional, the house's own inside. Without it, the room inside is the
-// plain one every house had at first. With it:
-//   vibe       "village office" or "warm workshop": the walls, floor and light
-//   furniture  "beds" (one bed, or bunks when shared), "long workbench" (a
-//              workplace: the crew sleep in their cottages) or "nothing"
-//   props      what is on the wall and lying around, drawn in order. Each has
-//              its own spot: "window", "wall lamps", "inbox", "gate", "trays",
-//              "scoreboard", "lead cards", "neon sign", "kraft boxes",
-//              "box cutter", "tape rolls", "desk phone". A new kind of prop
-//              needs a picture first, in lib/village/interiors/props.ts.
+// look: optional, the house's own inside: a corner of a lived-in room. Without
+// it, the room inside is the plain one, in the build's colours. With it:
+//   vibe       the room's colours and light: "blue daylight", "moonlit night",
+//              "warm sun" or "mailroom"
+//   furniture  "beds" (one bed, or bunks when shared) or "nothing" (the crew
+//              sleep in their cottages)
+//   props      what is on the walls and lying around, drawn in order. Each has
+//              its own spot: "window", "corkboard", "ceiling lamp", "pipes",
+//              "bookshelf", "coat rack", "rug", "duffel bag", "clothes on the
+//              floor", "bottles", "band posters", "movie poster", "skateboard",
+//              "old tv", "pizza box", "cans", "boom box", "pink posters",
+//              "empty bunk bed", "radiator", "round rug", "plush toys", "books",
+//              "pigeonholes", "sorting shelves", "wall clock", "counter",
+//              "mail sacks", "parcels", "letters". "sorting shelves" and
+//              "empty bunk bed" stand where a whiteboard hangs, so they suit a
+//              place without a plan. A new kind of prop needs a picture first,
+//              in lib/village/interiors/props.ts.
 // A new look is one look entry; the stations and cards stay the same in every house.
 export type LookedHouseEntry = WakeableHouseEntry & { readonly look?: HouseLook };
 
@@ -87,8 +94,9 @@ export type LookedHouseEntry = WakeableHouseEntry & { readonly look?: HouseLook 
 // that file is: CREW_FILE_VARIABLE, at the bottom. Each crew member lives in
 // a cottage of their own and walks to the house to work: see `crew` below.
 //
-// An empty house is { forSale: true, lot: "..." }. To move a project in,
-// replace that entry with the project's own.
+// An empty house is { forSale: true, lot: "..." }. One kept for a project
+// still to come adds comingSoon: true, and its sign says coming soon instead.
+// To move a project in, replace that entry with the project's own.
 //
 // The order of the list is the order the houses are visited in.
 export const houses: readonly LookedHouseEntry[] = [
@@ -98,7 +106,22 @@ export const houses: readonly LookedHouseEntry[] = [
     build: "brick office",
     sign: "green tick marquee",
     props: ["rubber stamp", "stamped papers"],
-    look: { vibe: "village office", furniture: "nothing", props: ["inbox", "gate", "trays", "scoreboard"] },
+    look: {
+      vibe: "blue daylight",
+      furniture: "beds",
+      props: [
+        "window",
+        "pipes",
+        "bookshelf",
+        "corkboard",
+        "coat rack",
+        "ceiling lamp",
+        "rug",
+        "duffel bag",
+        "clothes on the floor",
+        "bottles",
+      ],
+    },
     // Set in next.config.ts. Spelled out in full so the page, which can't
     // read the server's settings, gets the same word built in.
     data: process.env.HUB_APPROVAL_DESK_DATA === "real" ? "real" : "demo",
@@ -112,15 +135,25 @@ export const houses: readonly LookedHouseEntry[] = [
     sign: "blue arrow",
     props: ["cardboard box", "box cutter"],
     look: {
-      vibe: "warm workshop",
-      furniture: "long workbench",
-      props: ["window", "lead cards", "wall lamps", "neon sign", "kraft boxes", "desk phone", "tape rolls", "box cutter"],
+      vibe: "moonlit night",
+      furniture: "nothing",
+      props: ["window", "band posters", "corkboard", "movie poster", "skateboard", "old tv", "pizza box", "cans", "boom box"],
     },
     // Real: the crew's work in these folders is its own activity. See `data` above.
     data: "real",
     folders: [`~/Projects/${TEAM_HOUSE_PROJECT}`, `~/Ventures/${TEAM_HOUSE_PROJECT}-business`],
   },
-  { forSale: true, lot: "left of the lower street" },
+  {
+    // Kept for the owner's next project: its sign says coming soon, and nobody works here yet.
+    forSale: true,
+    comingSoon: true,
+    lot: "left of the lower street",
+    look: {
+      vibe: "warm sun",
+      furniture: "nothing",
+      props: ["window", "radiator", "pink posters", "empty bunk bed", "round rug", "plush toys", "books"],
+    },
+  },
   { forSale: true, lot: "right of the lower street" },
 ];
 
@@ -163,6 +196,12 @@ export type MainStreetEntry = {
    * owner lights the pager on the wall.
    */
   readonly backRoom?: string;
+  /**
+   * Its inside, the same kind of look sheet a house has (see `look` above). A
+   * place with a door and a look opens like a house: whoever of its crew is
+   * at work there sits at a station inside.
+   */
+  readonly look?: HouseLook;
 };
 
 // Main Street, a street of its own along the bottom of the plaza, below the
@@ -172,7 +211,29 @@ export type MainStreetEntry = {
 // below, else they stay home. Two places stand each side of the walk down to
 // it, in this order from left to right.
 export const mainStreet: readonly MainStreetEntry[] = [
-  { place: "post office", sign: "Post office", crew: ["big-bro"], backRoom: "big-bro-pager" },
+  {
+    place: "post office",
+    sign: "Post office",
+    crew: ["big-bro"],
+    backRoom: "big-bro-pager",
+    // Big Bro's mailroom. It has no plan, so no whiteboard: the sorting shelves hang there.
+    look: {
+      vibe: "mailroom",
+      furniture: "nothing",
+      props: [
+        "window",
+        "pigeonholes",
+        "sorting shelves",
+        "corkboard",
+        "wall clock",
+        "ceiling lamp",
+        "counter",
+        "mail sacks",
+        "parcels",
+        "letters",
+      ],
+    },
+  },
   { place: "notice board", sign: "Notices", crew: ["mars"] },
   { place: "library", sign: "Library", crew: ["maya"] },
   { place: "bank", sign: "Bank", crew: ["benjamin"] },

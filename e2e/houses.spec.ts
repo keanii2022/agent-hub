@@ -90,7 +90,7 @@ test("the picture's description names every house, for whoever cannot see it", a
   const canvas = await openVillage(page, `?time=${FIXED_TIME_MS}&scale=2`);
   const description = await sceneWords(canvas);
   for (const house of projectHouses) expect(description).toContain(house.project!);
-  expect(description).toContain("2 houses for sale");
+  expect(description).toContain("one house coming soon, and one house for sale");
 });
 
 test("H10: a house on demo data is marked DEMO, on its sign and in the picture's description", async ({ page }) => {
