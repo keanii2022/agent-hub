@@ -59,6 +59,18 @@ export const CHOICE_FIELDS = ["id", "label"] as const satisfies readonly (keyof 
 export const APPROVE_CHOICE_ID = "approve";
 export const REJECT_CHOICE_ID = "reject";
 
+/** Where a line's details name the choices that need the owner's note, besides a reject (step 38). */
+export const NOTES_NEEDED_FOR = "notesNeededFor";
+
+/** A reject always needs the owner's note (H7), and so does any choice the line's details name in `notesNeededFor`. */
+export function choiceNeedsNote(line: Pick<FeedLine, "details">, choiceId: string): boolean {
+  if (choiceId === REJECT_CHOICE_ID) return true;
+  const { details } = line;
+  if (typeof details !== "object" || details === null || Array.isArray(details)) return false;
+  const named = details[NOTES_NEEDED_FOR];
+  return Array.isArray(named) && named.includes(choiceId);
+}
+
 export const STAGE_1_CHOICES: readonly FeedChoice[] = [
   { id: APPROVE_CHOICE_ID, label: "Approve" },
   { id: REJECT_CHOICE_ID, label: "Reject" },

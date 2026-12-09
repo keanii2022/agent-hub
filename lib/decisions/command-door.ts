@@ -1,6 +1,6 @@
 import { feedTimeOf } from "../demo/script";
-import type { HouseCommands, WakeableHouseEntry } from "../../config/houses";
-import { housesWithCommands } from "../demo/real-feeds";
+import type { HouseCommands, MainStreetEntry, WakeableHouseEntry } from "../../config/houses";
+import { projectsWithCommands } from "../demo/real-feeds";
 import {
   ASKS_STEP,
   PROJECT_COMMAND_TIMEOUT_MS,
@@ -62,7 +62,10 @@ export function projectCommandDoor({
   };
 }
 
-/** One door for each house that names its own commands. */
-export function configuredCommandDoors(houses?: readonly WakeableHouseEntry[]): DecisionDoor[] {
-  return housesWithCommands(houses).map((house) => projectCommandDoor({ project: house.project, commands: house.commands }));
+/** One door for each house or Main Street place that names its own commands. */
+export function configuredCommandDoors(
+  houses?: readonly WakeableHouseEntry[],
+  places?: readonly MainStreetEntry[],
+): DecisionDoor[] {
+  return projectsWithCommands(houses, places).map(({ project, commands }) => projectCommandDoor({ project, commands }));
 }

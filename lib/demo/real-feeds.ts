@@ -11,7 +11,13 @@ import {
   type ProjectAsksSetup,
   type RefusedAsk,
 } from "../feed/translators/project-commands";
-import { houses as houseList, type HouseCommands, type WakeableHouseEntry } from "../../config/houses";
+import {
+  houses as houseList,
+  mainStreet as mainStreetList,
+  type HouseCommands,
+  type MainStreetEntry,
+  type WakeableHouseEntry,
+} from "../../config/houses";
 import type { HubStore } from "../store";
 import { readVillageState, VILLAGE_LOOKS_BACK_MS } from "../village/state/read";
 import { projectStateOf, villageStateAt, type VillageProject, type VillageState } from "../village/state/village-state";
@@ -105,19 +111,38 @@ export function housesWithCommands(houses: readonly WakeableHouseEntry[] = house
   return houses.filter((house): house is HouseWithCommands => !("forSale" in house) && house.commands !== undefined);
 }
 
+export type ProjectWithCommands = { project: string; commands: HouseCommands };
+
+/** Every project that brings its own asks to the desk: the houses that name commands, then the Main Street places whose back room does. */
+export function projectsWithCommands(
+  houses: readonly WakeableHouseEntry[] = houseList,
+  places: readonly MainStreetEntry[] = mainStreetList,
+): ProjectWithCommands[] {
+  return [
+    ...housesWithCommands(houses).map(({ project, commands }) => ({ project, commands })),
+    ...places.flatMap((place) =>
+      place.backRoom !== undefined && place.commands !== undefined ? [{ project: place.backRoom, commands: place.commands }] : [],
+    ),
+  ];
+}
+
 /**
  * One feed per project the hub was told how to read, plus the crew feed
  * unless it is turned off. `now` dates the asks a project's command brings.
  */
 export function configuredRealFeeds(
   environment: Environment = process.env,
-  { houses = houseList, now = () => new Date() }: { houses?: readonly WakeableHouseEntry[]; now?: () => Date } = {},
+  {
+    houses = houseList,
+    places = mainStreetList,
+    now = () => new Date(),
+  }: { houses?: readonly WakeableHouseEntry[]; places?: readonly MainStreetEntry[]; now?: () => Date } = {},
 ): RealFeed[] {
   const approvalDesk = approvalDeskDatabasePath(environment);
   const crew = crewFilePath(environment);
   return [
     ...(approvalDesk === null ? [] : [approvalDeskFeed(approvalDesk)]),
-    ...housesWithCommands(houses).map((house) => projectCommandsFeed({ project: house.project, commands: house.commands, now })),
+    ...projectsWithCommands(houses, places).map(({ project, commands }) => projectCommandsFeed({ project, commands, now })),
     ...(crew === null ? [] : [crewFeed(crew)]),
   ];
 }
@@ -244,7 +269,8 @@ export function projectsAsRead(reading: Omit<HubVillageReading, "realFeeds"> & {
  * only, so whatever an earlier run left in the record, no house shows a mix
  * of the two (H10). Crew runs in projects without a house come back as
  * `withoutHouse`, for Main Street: they never turn a house real and are no
- * house's residents. Which houses are real is `projectsAsRead`'s answer.
+ * house's residents. So do the asks of a Main Street back room that names
+ * its own commands. Which houses are real is `projectsAsRead`'s answer.
  * Only ever reads.
  */
 export function readVillageOfHub(reading: HubVillageReading): VillageState {
@@ -286,7 +312,22 @@ export function readVillageOfHub(reading: HubVillageReading): VillageState {
   } catch {
     // H9: a record that can't be read leaves Main Street empty, and the houses go dark as they would anyway.
   }
-  const { withoutHouse } = villageStateAt({ projects: [], lines: crewLinesWithoutHouse, now });
+  // A Main Street back room with its own feed keeps its asks there until they
+  // are answered, however old, like a house does.
+  const backRoomLines = realFeeds.projects
+    .filter((project) => project !== CREW_FEED_NAME && !listed.has(project) && !unreadable.includes(project))
+    .flatMap((project) => {
+      try {
+        return store
+          .readLines({ project })
+          .map((stored) => stored.line)
+          .filter((line) => !line.demo && !isCrewLine(line));
+      } catch {
+        // H9: as with a house whose records can't be read, nothing of it is claimed.
+        return [];
+      }
+    });
+  const { withoutHouse } = villageStateAt({ projects: [], lines: [...crewLinesWithoutHouse, ...backRoomLines], now });
 
   return {
     asOf: demoVillage.asOf,

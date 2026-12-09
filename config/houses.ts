@@ -183,19 +183,28 @@ export const crew: readonly CrewEntry[] = [
   { name: "benjamin", sign: "Benjamin", role: "Accountant", colour: "lamp" },
 ];
 
-export type MainStreetEntry = {
+export type MainStreetEntry = MainStreetPlaceEntry &
+  (
+    | {
+        /**
+         * A project without a house whose work happens in this place's back room,
+         * whoever does it. At the post office, anything it has waiting for the
+         * owner lights the pager on the wall.
+         */
+        readonly backRoom: string;
+        /** The back room project's own asks at the desk, exactly like a house's `commands` above. */
+        readonly commands?: HouseCommands;
+      }
+    | { readonly backRoom?: undefined; readonly commands?: undefined }
+  );
+
+type MainStreetPlaceEntry = {
   /** Which place it is. Each has its own picture, so there is one of each. */
   readonly place: "post office" | "notice board" | "library" | "bank";
   /** The board over it. Small capitals; 11 letters at most fit. */
   readonly sign: string;
   /** Crew members whose work in a project without a house happens here. The door wears the first one's colour. */
   readonly crew: readonly string[];
-  /**
-   * A project without a house whose work happens in this place's back room,
-   * whoever does it. At the post office, anything it has waiting for the
-   * owner lights the pager on the wall.
-   */
-  readonly backRoom?: string;
   /**
    * Its inside, the same kind of look sheet a house has (see `look` above). A
    * place with a door and a look opens like a house: whoever of its crew is

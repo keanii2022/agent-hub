@@ -1,4 +1,4 @@
-import type { FeedChoice } from "../feed/format";
+import { REJECT_CHOICE_ID, type FeedChoice } from "../feed/format";
 
 // What the desk and the hub say to each other about the owner's answers, and
 // the plain words for every way an answer can end. Safe for the browser:
@@ -133,6 +133,11 @@ export const NOT_A_RESULT_WORDS = "The hub's record has no such result ready for
 /** The plain words on a choice's button; never the short word that is carried to the door. */
 export function labelOfChoice(choices: readonly FeedChoice[] | undefined, choiceId: string): string {
   return (choices ?? []).find((choice) => choice.id === choiceId)?.label ?? "your answer";
+}
+
+/** The label over the note box: a reject says why, any other choice that needs a note just takes one. */
+export function noteFieldLabel(choiceId: string): string {
+  return choiceId === REJECT_CHOICE_ID ? "Your note saying why (needed)" : "Your note (needed)";
 }
 
 export function noteNeededWords(label: string): string {

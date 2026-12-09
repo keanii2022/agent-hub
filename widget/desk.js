@@ -207,7 +207,7 @@ export function startDesk(stage, village, { onOpen }) {
     });
     const problem = make(page, "p", { id: problemId, className: "agent-hub-desk-note-problem", hidden: true });
     const form = make(page, "form", { className: "agent-hub-desk-note-form", novalidate: true }, [
-      make(page, "label", { for: noteId, text: "Your note saying why (needed)" }),
+      make(page, "label", { for: noteId, text: decisions.noteFieldLabel(choice.id) }),
       field,
       problem,
       make(page, "div", { className: "agent-hub-desk-buttons" }, [
@@ -260,8 +260,8 @@ export function startDesk(stage, village, { onOpen }) {
         "span",
         { className: "agent-hub-desk-buttons" },
         choices.map((choice) => {
-          // Only a reject asks for a note first (H7); every other choice is sent as it is.
-          const asksForNote = choice.id === village.REJECT_CHOICE_ID;
+          // A choice that needs a note asks for it first (H7); every other choice is sent as it is.
+          const asksForNote = village.choiceNeedsNote(item.line, choice.id);
           const button = make(page, "button", {
             type: "button",
             className: asksForNote ? "agent-hub-desk-button" : "agent-hub-desk-button agent-hub-desk-button-main",

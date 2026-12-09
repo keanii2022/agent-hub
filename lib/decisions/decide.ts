@@ -1,4 +1,4 @@
-import { REJECT_CHOICE_ID, WAITING_STATUS, type FeedLine, type WaitingFeedLine } from "../feed/format";
+import { WAITING_STATUS, choiceNeedsNote, type FeedLine, type WaitingFeedLine } from "../feed/format";
 import type { RecordedDecision } from "../store/desk-record";
 import type { HubStore } from "../store/hub-store";
 import { DOOR_DOWN, type DecisionDoor, type DoorAnswer, type DoorDelivery } from "./doors";
@@ -124,14 +124,15 @@ export function decideAtTheDesk(desk: DecisionDesk, sent: unknown): DecisionOutc
   if (choice === undefined) return { outcome: "not_offered", words: NOT_OFFERED_WORDS };
 
   const note = request.note?.trim() ?? "";
-  if (choice.id === REJECT_CHOICE_ID) {
+  const needsNote = choiceNeedsNote(ask, choice.id);
+  if (needsNote) {
     // H7
     if (note === "") return { outcome: "note_needed", words: noteNeededWords(choice.label) };
   } else if (request.note !== undefined) {
-    // Only a reject carries a note, so no button sends this.
+    // Only a choice that needs a note carries one, so no button sends this.
     return { outcome: "not_understood", words: NOT_UNDERSTOOD_WORDS };
   }
-  const noteOrNone = choice.id === REJECT_CHOICE_ID ? note : null;
+  const noteOrNone = needsNote ? note : null;
 
   // Read before the write, so a record that can't be read never leaves a decision half carried.
   const nowMs = now.getTime();

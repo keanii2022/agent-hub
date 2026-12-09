@@ -6,11 +6,12 @@ import {
   NO_DOOR_NOTE,
   answerOnRecordWords,
   labelOfChoice,
+  noteFieldLabel,
   noteNeededWords,
   type DeskAnswer,
 } from "../../lib/decisions";
 import type { DeskItem } from "../../lib/desk";
-import { REJECT_CHOICE_ID, type FeedChoice } from "../../lib/feed/format";
+import { choiceNeedsNote, type FeedChoice } from "../../lib/feed/format";
 
 type ActionButtonProps = {
   label: string;
@@ -81,7 +82,7 @@ function NoteForm({ choice, describedBy, isBusy, onSend, onCancel, onSay }: Note
 
   return (
     <form className="desk-note-form" noValidate onSubmit={send} onKeyDown={onKey}>
-      <label htmlFor={noteId}>Your note saying why (needed)</label>
+      <label htmlFor={noteId}>{noteFieldLabel(choice.id)}</label>
       <textarea
         id={noteId}
         ref={fieldRef}
@@ -125,7 +126,7 @@ export type DecisionActionsProps = {
   onSay(words: string): void;
 };
 
-/** One button for each choice the request itself lists. A reject asks for its note first. */
+/** One button for each choice the request itself lists. A choice that needs a note asks for it first. */
 export function DecisionActions({ item, describedBy, answer, canAnswer, isBusy, onAnswer, onSay }: DecisionActionsProps) {
   const [noteFor, setNoteFor] = useState<FeedChoice | null>(null);
   const buttonsRef = useRef<HTMLSpanElement>(null);
@@ -145,10 +146,13 @@ export function DecisionActions({ item, describedBy, answer, canAnswer, isBusy, 
         isBusy={isBusy}
         onSend={(note) => onAnswer(noteFor, note)}
         onCancel={() => {
+          const openedBy = noteFor.id;
           setNoteFor(null);
           // The buttons come back on the next paint; the keyboard returns to where it was.
           requestAnimationFrame(() =>
-            buttonsRef.current?.querySelector<HTMLButtonElement>("[data-opens-note] button")?.focus(),
+            buttonsRef.current
+              ?.querySelector<HTMLButtonElement>(`[data-opens-note="${CSS.escape(openedBy)}"] button`)
+              ?.focus(),
           );
         }}
         onSay={onSay}
@@ -159,8 +163,8 @@ export function DecisionActions({ item, describedBy, answer, canAnswer, isBusy, 
   return (
     <span className="desk-buttons" ref={buttonsRef}>
       {choices.map((choice) =>
-        choice.id === REJECT_CHOICE_ID ? (
-          <span key={choice.id} data-opens-note>
+        choiceNeedsNote(item.line, choice.id) ? (
+          <span key={choice.id} data-opens-note={choice.id}>
             <ActionButton label={choice.label} describedBy={describedBy} isBusy={isBusy} onPress={() => setNoteFor(choice)} />
           </span>
         ) : (

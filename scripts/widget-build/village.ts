@@ -16,4 +16,4 @@ export { clipboardBounds, clipboardOnTheDesk, drawClipboard } from "../../lib/vi
 // The desk inside the widget (step 22) reads the web desk's own order and words.
 export * as desk from "../../lib/desk/waiting";
 export * as decisions from "../../lib/decisions/words";
-export { REJECT_CHOICE_ID } from "../../lib/feed/format";
+export { choiceNeedsNote } from "../../lib/feed/format";

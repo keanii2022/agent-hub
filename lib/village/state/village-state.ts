@@ -82,7 +82,8 @@ export type VillageState = {
    * Projects without a house that the lines speak of, in the order first
    * heard: work that isn't coding, done on Main Street. Left out when there
    * are none. Never dark for silence: a crew job there sends one line when it
-   * starts and one when it ends. Not counted in `waitingCount`.
+   * starts and one when it ends. A back room's asks wait here too, and go to
+   * the desk. Not counted in `waitingCount`.
    */
   withoutHouse?: ProjectState[];
   /** What each house's whiteboard shows, read from its plan by the hub. Left out by a hub that reads no plans. */

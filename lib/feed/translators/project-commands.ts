@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { dirname, delimiter } from "node:path";
 import type { HouseCommands } from "../../../config/houses";
 import { checkFeedLine, type FeedProblem } from "../checker";
-import { SYSTEM_AGENT, WAITING_STATUS, type FeedLine } from "../format";
+import { NOTES_NEEDED_FOR, SYSTEM_AGENT, WAITING_STATUS, type FeedLine } from "../format";
 import { openRequestsFrom } from "../requests";
 import { fullFolder } from "./house-folders";
 
@@ -215,7 +215,7 @@ export function asksAsLines(
         title: ask.title,
         what: ask.what,
         ...(ask.link !== null && { link: ask.link }),
-        notesNeededFor: ask.choices.filter((choice) => choice.needsNote).map((choice) => choice.id),
+        [NOTES_NEEDED_FOR]: ask.choices.filter((choice) => choice.needsNote).map((choice) => choice.id),
       },
       demo: false,
     });

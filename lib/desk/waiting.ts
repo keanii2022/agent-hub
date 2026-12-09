@@ -49,7 +49,7 @@ export const DESK_ORDER_IN_WORDS =
 
 /** Everything waiting for the owner from every project, in the order the desk shows it. */
 export function deskItemsFrom(village: VillageState): DeskItem[] {
-  return village.projects
+  return [...village.projects, ...(village.withoutHouse ?? [])]
     .flatMap((project) => [...project.waiting, ...project.ready].map((item) => deskItemOf(project, item)))
     .sort(inDeskOrder);
 }

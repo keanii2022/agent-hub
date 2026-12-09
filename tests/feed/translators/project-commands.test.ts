@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { houses, type WakeableHouseEntry } from "../../../config/houses";
+import { houses, mainStreet, type MainStreetEntry, type WakeableHouseEntry } from "../../../config/houses";
 import { decideAtTheDesk, type DecisionDesk } from "../../../lib/decisions/decide";
 import { deskDoors } from "../../../lib/decisions/desk-doors";
 import { readDeskDecisions } from "../../../lib/decisions/read";
@@ -8,13 +8,17 @@ import {
   configuredRealFeeds,
   housesWithCommands,
   projectCommandsFeed,
+  projectsWithCommands,
   readVillageOfHub,
   type RealFeedReport,
 } from "../../../lib/demo/real-feeds";
+import { deskItemsFrom } from "../../../lib/desk/waiting";
+import { choiceNeedsNote } from "../../../lib/feed/format";
 import { openRequestsFrom } from "../../../lib/feed/requests";
 import type { ProjectCommandRunner } from "../../../lib/feed/translators/project-commands";
 import { catchUpHub, lookAtRealFeeds } from "../../../lib/hub";
 import { IN_MEMORY_DATABASE, openHubStore, type HubStore } from "../../../lib/store";
+import { pagerHasNews } from "../../../lib/village/street/places";
 
 // Step 38: a house that names its own commands brings its asks to the desk.
 // The commands here are tiny stand-in scripts in tests/fixtures; no real
@@ -249,8 +253,117 @@ describe("a project's decide command", () => {
   });
 });
 
+describe("a choice that needs a note (step 39)", () => {
+  it("H7: is refused without one, like a reject", () => {
+    const store = emptyStore();
+    const list = [house("pager", "two", "no")];
+    catchUp(store, list);
+
+    expect(pick(store, list, "lead-1", "changes")).toMatchObject({ outcome: "note_needed" });
+    expect(pick(store, list, "lead-1", "changes", "   ")).toMatchObject({ outcome: "note_needed" });
+    expect(openOf(store, "pager").map((open) => open.request)).toEqual(["lead-1", "lead-2"]);
+  });
+
+  it("H2: carries the owner's note to the door", () => {
+    const store = emptyStore();
+    const list = [house("pager", "two", "no")];
+    catchUp(store, list);
+
+    const outcome = pick(store, list, "lead-1", "changes", "  Shorter, please.  ");
+
+    expect(outcome.words).toContain(`Can't take changes on lead-1 with note "Shorter, please."`);
+  });
+
+  it("refuses a note on a choice that doesn't take one, since no button sends it", () => {
+    const store = emptyStore();
+    const list = [house("pager", "two", "yes")];
+    catchUp(store, list);
+
+    expect(pick(store, list, "lead-1", "approve", "Nice.")).toMatchObject({ outcome: "not_understood" });
+  });
+
+  it("is told from the line's own details, and a reject always needs one", () => {
+    const line = { details: { notesNeededFor: ["changes"] } };
+    expect(choiceNeedsNote(line, "changes")).toBe(true);
+    expect(choiceNeedsNote(line, "approve")).toBe(false);
+    expect(choiceNeedsNote({}, "reject")).toBe(true);
+    expect(choiceNeedsNote({ details: { notesNeededFor: "changes" } }, "changes")).toBe(false);
+    expect(choiceNeedsNote({ details: ["changes"] }, "changes")).toBe(false);
+  });
+});
+
+describe("a Main Street place that names commands (step 39)", () => {
+  const BACK_ROOM = "big-bro-pager";
+
+  function postOffice(asks: string, decide = "yes"): MainStreetEntry {
+    return {
+      place: "post office",
+      sign: "Post office",
+      crew: ["big-bro"],
+      // The post office of the real layout, so its pager is the one that lights.
+      backRoom: BACK_ROOM,
+      commands: { folder: FIXTURES, asks: `node asks.mjs ${asks}`, decide: `node decide.mjs ${decide} --` },
+    };
+  }
+
+  function catchUpPlaces(store: HubStore, places: readonly MainStreetEntry[]) {
+    const feeds = configuredRealFeeds(NO_SETTINGS, { houses: [], places, now: () => NOW });
+    catchUpHub({ store, now: () => NOW, scripts: [], realFeeds: feeds });
+    return feeds;
+  }
+
+  it("H10: brings its back room's asks to the desk and lights the pager, real, with no house", () => {
+    const store = emptyStore();
+    const places = [postOffice("two")];
+    const feeds = catchUpPlaces(store, places);
+    const village = readVillageOfHub({ store, projects: [], now: NOW, realFeeds: lookAtRealFeeds(feeds) });
+
+    expect(village.projects).toEqual([]);
+    expect(village.withoutHouse?.map((state) => [state.project, state.waiting.length])).toEqual([[BACK_ROOM, 2]]);
+    expect(pagerHasNews(village)).toBe(true);
+    const items = deskItemsFrom(village);
+    expect(items.map((item) => [item.line.request, item.isDemo])).toEqual([
+      ["lead-1", false],
+      ["lead-2", false],
+    ]);
+  });
+
+  it("H2: carries a pick, with its note, through the place's own door", () => {
+    const store = emptyStore();
+    const places = [postOffice("two", "yes")];
+    catchUpPlaces(store, places);
+    const [ask] = openOf(store, BACK_ROOM);
+    const desk: DecisionDesk = { store, doors: deskDoors({}, [], places), realProjects: [BACK_ROOM], now: NOW };
+
+    expect(readDeskDecisions({ ...desk, store }).canAnswerReal).toEqual([BACK_ROOM]);
+    const outcome = decideAtTheDesk(desk, { project: BACK_ROOM, lineId: ask.id, choice: "changes", note: "Shorter." });
+    expect(outcome).toMatchObject({ outcome: "accepted", answer: { choice: "changes", note: "Shorter." } });
+    expect(openOf(store, BACK_ROOM).map((open) => open.request)).toEqual(["lead-2"]);
+  });
+
+  it("H9: a place whose command fails shows nothing of it, and the rest stays", () => {
+    const store = emptyStore();
+    const places = [postOffice("only-junk")];
+    const feeds = catchUpPlaces(store, places);
+    const village = readVillageOfHub({ store, projects: [], now: NOW, realFeeds: lookAtRealFeeds(feeds) });
+
+    expect(deskItemsFrom(village)).toEqual([]);
+    expect(pagerHasNews(village)).toBe(false);
+  });
+
+  it("a place without a back room never names commands", () => {
+    // @ts-expect-error commands belong to a back room's project
+    const noBackRoom: MainStreetEntry = { place: "bank", sign: "Bank", crew: [], commands: postOffice("two").commands };
+    expect(projectsWithCommands([], [noBackRoom])).toEqual([]);
+  });
+});
+
 describe("the house list", () => {
   it("H10: every house that names its own commands says it is real", () => {
     for (const entry of housesWithCommands(houses)) expect(entry, entry.project).toMatchObject({ data: "real" });
+  });
+
+  it("no Main Street place names commands of its own yet", () => {
+    expect(projectsWithCommands([], mainStreet)).toEqual([]);
   });
 });

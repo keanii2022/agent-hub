@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { DESK_DECISIONS_ROUTE, type DecisionOutcome, type DeskDecisions } from "../lib/decisions";
 import {
   DESK_LOG_ROUTE,
   DESK_ORDER_IN_WORDS,
@@ -617,6 +618,59 @@ test("the scripted log is put in order, and its filters work together down to a 
 
   await page.getByRole("button", { name: "Show everything" }).click();
   await expect(rows).toHaveCount(7);
+});
+
+test("a choice that needs a note opens the note box, and its note is what is sent", async ({ page }) => {
+  // Invented for this test only: a back room ask with the project's own "Make changes" (step 39).
+  const draftAsk: FeedLine = {
+    ...scriptedLine(GARDEN_CLUB, "system", "draft", "needs_human", "Cover letter: the draft is ready", {
+      demo: false,
+      choices: [
+        { id: "approve", label: "Approve" },
+        { id: "changes", label: "Make changes" },
+        { id: "reject", label: "Reject" },
+      ],
+    }),
+    details: { notesNeededFor: ["changes"] },
+  };
+  const village: VillageState = {
+    ...fourHouses,
+    projects: [scriptedProject(GARDEN_CLUB, { isDemo: false, waiting: [waiting(draftAsk, 60_000)] })],
+    waitingCount: 1,
+  };
+  const sent: unknown[] = [];
+  const decisions: DeskDecisions = { answers: [], canAnswer: [], canAnswerReal: [GARDEN_CLUB] };
+  await page.route(`**${DESK_DECISIONS_ROUTE}`, (route) => {
+    if (route.request().method() !== "POST") return route.fulfill({ json: decisions });
+    sent.push(route.request().postDataJSON());
+    const outcome: DecisionOutcome = { outcome: "not_understood", words: "Stopped here by the test." };
+    return route.fulfill({ status: 400, json: outcome });
+  });
+  await openScriptedDesk(page, village);
+  const card = waitingCards(page).first();
+
+  await card.getByRole("button", { name: "Make changes", exact: true }).click();
+  const note = card.getByRole("textbox", { name: "Your note (needed)" });
+  await expect(note).toBeFocused();
+  await card.getByRole("button", { name: "Make changes with this note" }).click();
+  await expect(card).toContainText("Make changes needs a note saying why. Nothing was sent.");
+  expect(sent).toEqual([]);
+
+  // Cancel goes back to the button that opened it.
+  await card.getByRole("button", { name: "Cancel" }).click();
+  await expect(card.getByRole("button", { name: "Make changes", exact: true })).toBeFocused();
+
+  // A reject still asks why, as before.
+  await card.getByRole("button", { name: "Reject", exact: true }).click();
+  await expect(card.getByRole("textbox", { name: "Your note saying why (needed)" })).toBeFocused();
+  await card.getByRole("button", { name: "Cancel" }).click();
+
+  await card.getByRole("button", { name: "Make changes", exact: true }).click();
+  await note.fill("Shorter, and mention the night shifts.");
+  await card.getByRole("button", { name: "Make changes with this note" }).click();
+  await expect.poll(() => sent).toEqual([
+    { project: GARDEN_CLUB, lineId: draftAsk.id, choice: "changes", note: "Shorter, and mention the night shifts." },
+  ]);
 });
 
 test("an empty desk says so in plain words", async ({ page }) => {
