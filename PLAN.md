@@ -360,7 +360,7 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Out of scope:** the projects' own commands (steps 39 and 40); Gmail drafts (Big Bro's mail stays in Gmail, Keani sends it there).
 
 - [ ] **Step 39: Big Bro's job drafts at the desk** (lands in `~/Projects/big-bro-pager`)
-  - **Status:** current
+  - **Status:** hub side done (step 39a, 2026-12-09); the big-bro-pager and Notion part waits on the owner's Notion connection
   - **Goal:** big-bro-pager gets `hub:asks` and `hub:decide`. Asks are Job Leads rows at Draft ready. Choices match the Notion flow: Approve (To apply), Make changes (Needs changes, the owner's note goes in My notes), Reject (Passed). The Notion token is read from the macOS Keychain, never from a file.
   - **Done when:** the post office's pinboard and the desk show real Draft ready jobs; a pick changes the row's Status in Notion; tests mock Notion.
   - **Needs the owner:** a Notion connection with access to Job Leads only, and one Keychain command they run themselves.
@@ -382,8 +382,8 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Needs the owner:** moving build-board's folder out of Übersicht's widgets folder (proposed `~/Projects/build-board`) means changing the two hook paths in `~/.claude/settings.json`; that edit waits for the owner's yes in the main chat. The repo is never deleted. build-board's uncommitted lock fix and the owner's Nov 21 changes are kept.
   - **Gotcha:** if the lock screen comes over, never use `input type="password"`: a focused password field turns on macOS Secure Event Input, which mutes the owner's Thock key sounds. Use `type="text"` with `-webkit-text-security: disc` (as build-board's index.jsx does), with a one-line why comment.
 
-- [ ] **Step 43: Zoom out the widget's village**
-  - **Status:** current
+- [x] **Step 43: Zoom out the widget's village**
+  - **Status:** done
   - **Goal:** Every house and the bottom signs fit when zoomed in; right now boxcutter and the signs get cut off. Owner: "agent hub is too zoomed in".
 
 - [ ] **Step 44: A pixel ledger under the village**
@@ -395,7 +395,7 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** step 42.
 
 - [ ] **Step 46: Asks become a game moment in the village**
-  - **Status:** not started (owner picked the direction on 2026-12-09)
+  - **Status:** current
   - **Goal:** No separate desk screen. An agent with an ask gets a yellow "!" over their head in the village; click them and they walk up. Quick ask: an RPG dialog box at the bottom over the dimmed village with the agent's pixel portrait, a type icon (envelope = email reply, briefcase = client outreach, coin = money, megaphone = public post), a preview of at most 2 lines in big text, and chunky rubber-stamp buttons about twice the mockup's size: green go, orange edit, red no. Stamp words match the type: SEND/EDIT/HOLD, SEND/EDIT/SKIP, CANCEL IT/KEEP BOTH, POST/EDIT/NOT YET. Clicking the preview unrolls a parchment letter (FROM, SUBJ, the full draft) with the same stamps. Our own village art, palette and sign font; no dashboards, diffs, risk meters or explainer paragraphs; a tiny DEMO tag; demo asks hidden once real ones exist. Owner: "this styling is shit" (old desk).
   - **References:** `docs/references/desk/dialog-quick-ask.png` and `letter-full-read.png` (mockups, style only). They and `docs/screenshots/before-merge/` stay untracked, never committed.
   - **Dependencies:** step 39 (note box for "Make changes" lands there first).
@@ -525,3 +525,7 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 41: who is in the post office.** Only crew whose life work brings them there (work in a project without a house that walks them to the post office), one station each. With nobody there it is lit and says "Nobody is at work here right now." The pager on the counter lights when the pager has news.
 - **Step 41: whiteboard on the wall.** It hangs from a nail on the back wall; lines longer than the board are cut with "...".
 - **Step 41: no new colours.** The references' softer tones are made by dithering the 28 palette colours, not by adding any.
+- **Step 39a: note box words.** Any choice that needs a note says "Your note (needed)"; reject keeps "Your note saying why (needed)". A note choice gets the plain button style, like Reject.
+- **Step 39a: Cancel on a note box** puts focus back on the button that opened it.
+- **Step 39a: back rooms.** A place's `commands` only work when it has a `backRoom`; its asks light the pager but don't walk across the plaza, since no house carries them.
+- **Step 43: no close camera on the plaza.** Zoomed in now means the whole village as big as fits in 86% of the screen; any zoom past that cut off edges.
