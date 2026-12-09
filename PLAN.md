@@ -390,7 +390,8 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Goal:** Docked under the village, in its font and colours: every project with its step bar (done/total) and commits today. Projects without a house (demo-day, year-2029, phone-setup) still get a row. No crew list: the village characters are the crew, and hovering one shows its name.
   - **Dependencies:** step 42.
 
-- [ ] **Step 45: build-board's tools move into agent-hub's MCP server**
+- [x] **Step 45: build-board's tools move into agent-hub's MCP server**
+  - **Status:** done
   - **Goal:** `board`, `steps` and `tick` move into agent-hub's MCP server, so the owner can still track and tick from chat.
   - **Dependencies:** step 42.
 
@@ -400,8 +401,8 @@ in through an MCP server and wake up only when the owner presses a button.
   - **References:** `docs/references/desk/dialog-quick-ask.png` and `letter-full-read.png` (mockups, style only). They and `docs/screenshots/before-merge/` stay untracked, never committed.
   - **Dependencies:** step 39 (note box for "Make changes" lands there first).
 
-- [ ] **Step 47: Close-up rooms**
-  - **Status:** current
+- [x] **Step 47: Close-up rooms**
+  - **Status:** done
   - **Goal:** Going inside should feel up close and personal, not the same viewing distance as the plaza. Owner on step 41: "the rooms look humongous and the agents look so little". The camera moves in: a smaller, cozier room filling the view, agents and desks several times bigger, clutter packed around them like the references.
   - **Dependencies:** step 41.
 
@@ -529,3 +530,7 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 39a: Cancel on a note box** puts focus back on the button that opened it.
 - **Step 39a: back rooms.** A place's `commands` only work when it has a `backRoom`; its asks light the pager but don't walk across the plaza, since no house carries them.
 - **Step 43: no close camera on the plaza.** Zoomed in now means the whole village as big as fits in 86% of the screen; any zoom past that cut off edges.
+- **Step 45: no commit counts or streak in `board`.** That would mean the hub reading other repos' git, which is new access. No "tools" track either: ticking it would write inside build-board's folder.
+- **Step 45: `tick` writes "not-started"** with build-board's hyphen, fixes build-board's "current started" bug, skips "## Later"/"## Parked", lists projects by name, and flags failed requests as errors.
+- **Step 47: 2x, not 3x.** At 3x, three cards plus a readable whiteboard don't fit beside boxcutter's 3 agents. Words stay at screen size over the 2x art.
+- **Step 47: stations moved forward**, clutter behind the desks and in the front corners; approval-desk's bed got a headboard; the whiteboard is about 22 letters wide.
