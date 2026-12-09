@@ -1,5 +1,7 @@
 import { LINE_HEIGHT, SCREEN_HEIGHT, SCREEN_WIDTH } from "../engine";
 import type { Point, Rect } from "../plaza/layout";
+import type { FurnitureName } from "./looks";
+import { WORKBENCH } from "./props";
 import { stepInPlainWords, type InsideAgent } from "./state";
 import { cutToFit, lettersThatFit, wrapWords, writable } from "./text";
 
@@ -43,7 +45,7 @@ const STEP_LINES_AT_MOST = 2;
 
 const GAP_STATION_TO_CARD = 3;
 const BED_GAP = 4;
-/** Where along the wall a lamp can hang, nearest the window first. A lamp gives way to a bed. */
+/** Where along the wall a lamp can hang, nearest the window first. A lamp gives way to a bed or the workbench. */
 const WALL_LAMP_XS = [144, 222] as const;
 const WALL_LAMP_KEEPS_CLEAR = 14;
 const BED_RIGHT_MARGIN = 6;
@@ -115,7 +117,7 @@ export type InsideLayout = {
   readonly rows: number;
   /** One per agent with a station, in list order. */
   readonly stations: readonly StationPlace[];
-  /** A bed of its own for a lone agent; bunk beds, one per two agents, when the house is shared. */
+  /** A bed of its own for a lone agent; bunk beds, one per two agents, when the house is shared. None in a room without beds. */
   readonly beds: readonly BedPlace[];
   /** Agents the room had no station left for. */
   readonly agentsWithoutStation: number;
@@ -137,7 +139,7 @@ function bedsFor(agentCount: number, floorTop: number): BedPlace[] {
 }
 
 /** Where the stations, their cards and the beds of a room go, for any list of agents. */
-export function layoutInside(agents: readonly InsideAgent[]): InsideLayout {
+export function layoutInside(agents: readonly InsideAgent[], furniture: FurnitureName = "beds"): InsideLayout {
   const seated = Math.min(agents.length, STATIONS_AT_MOST);
   const rows = seated > STATIONS_PER_ROW_AT_MOST ? 2 : 1;
   const shape = rows === 2 ? twoRowRoom : oneRowRoom;
@@ -183,8 +185,9 @@ export function layoutInside(agents: readonly InsideAgent[]): InsideLayout {
     };
   });
 
-  const beds = bedsFor(seated, shape.floorTop);
-  const bedsStartAt = Math.min(SCREEN_WIDTH, ...beds.map((bed) => bed.bounds.x));
+  const beds = furniture === "beds" ? bedsFor(seated, shape.floorTop) : [];
+  const furnitureStartsAt =
+    furniture === "long workbench" ? WORKBENCH.x : Math.min(SCREEN_WIDTH, ...beds.map((bed) => bed.bounds.x));
 
   return {
     header: { x: 0, y: 0, width: SCREEN_WIDTH, height: HEADER_HEIGHT },
@@ -192,7 +195,7 @@ export function layoutInside(agents: readonly InsideAgent[]): InsideLayout {
     floor: { x: 0, y: shape.floorTop, width: SCREEN_WIDTH, height: SCREEN_HEIGHT - shape.floorTop },
     window: shape.window,
     pinboard: shape.pinboard,
-    wallLamps: WALL_LAMP_XS.filter((x) => x + WALL_LAMP_KEEPS_CLEAR <= bedsStartAt).map((x) => ({
+    wallLamps: WALL_LAMP_XS.filter((x) => x + WALL_LAMP_KEEPS_CLEAR <= furnitureStartsAt).map((x) => ({
       x,
       y: shape.wallLampY,
     })),

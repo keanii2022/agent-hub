@@ -6,6 +6,7 @@
 // Clicking the computer or the paperwork opens the desk over the island (desk.js).
 // A house that can be woken gets a run button under its door (run.js).
 // Moving, sizing and the close look at the plaza live in place.js.
+// In the close look, clicking a house opens its inside; its back plate or Esc returns.
 
 import { startDesk } from "./desk.js";
 import { startPlacement } from "./place.js";
@@ -48,6 +49,7 @@ const LOOK = `
   display: block;
   border-radius: 6px;
 }
+.agent-hub-lens[data-inside="yes"] > :not(canvas):not(.agent-hub-back) { visibility: hidden; }
 `;
 
 function looksLikeVillageState(body) {
@@ -117,14 +119,26 @@ function startIsland(host, village) {
   placeSpot(paperworkSpot, paperworkArea(village.plaza.plazaLayout.desk), village);
   paperworkSpot.setAttribute("aria-label", "The paperwork on the desk");
   paperworkSpot.hidden = true;
-  lens.append(canvas, computerSpot, paperworkSpot);
+  const houseSpots = village.houses.villageHouses.map((house) => {
+    const spot = page.createElement("button");
+    placeSpot(spot, house.clickBounds, village);
+    spot.setAttribute("aria-label", village.interiors.openHouseWords(house));
+    spot.hidden = true;
+    return { house, spot };
+  });
+  const backSpot = page.createElement("button");
+  placeSpot(backSpot, village.interiors.backButtonBounds, village);
+  backSpot.classList.add("agent-hub-back");
+  backSpot.setAttribute("aria-label", village.interiors.BACK_TO_PLAZA_WORDS);
+  backSpot.hidden = true;
+  lens.append(canvas, computerSpot, paperworkSpot, ...houseSpots.map(({ spot }) => spot), backSpot);
   stage.append(lens);
   island.append(stage);
   float.append(island);
   place.append(float);
   host.replaceChildren(place);
 
-  const shown = { host, canvas, island, float, paperworkSpot, news: "loading", lastOutput: undefined, screen: null, desk: null, placement: null, runButtons: startRunButtons(lens, village) };
+  const shown = { host, canvas, island, float, lens, paperworkSpot, houseSpots, backSpot, openHouse: null, news: "loading", lastOutput: undefined, screen: null, desk: null, placement: null, runButtons: startRunButtons(lens, village) };
   let delivery = null;
   shown.desk = startDesk(stage, village, {
     onOpen: () => {
@@ -152,6 +166,11 @@ function startIsland(host, village) {
         [...village.delivery.deliveryDrawables(scene), village.clipboardOnTheDesk],
       );
       village.delivery.drawDeliveryAir(surface, scene);
+      if (shown.openHouse !== null) {
+        const { project } = shown.openHouse;
+        const awayAgents = project === null ? [] : village.delivery.agentsAwayFrom(delivery, project);
+        village.interiors.drawInside(surface, village.interiors.insideOf(shown.openHouse, shown.news, { awayAgents }), timeMs);
+      }
       // A still village costs nothing: stop drawing until news or the desk wakes it.
       // The close look keeps it going, so the plaza stays alive while the owner watches.
       if (shown.screen !== null && !shown.placement?.isZoomed() && !village.delivery.anythingIsMoving(delivery)) {
@@ -160,11 +179,25 @@ function startIsland(host, village) {
       }
     },
   });
+  for (const { house, spot } of houseSpots) spot.addEventListener("click", () => openInside(shown, village, house));
+  backSpot.addEventListener("click", () => closeInside(shown, village));
+  // Heard before the close look's own Esc, so Esc leaves the house first and the close look second.
+  const leaveOnEscape = (event) => {
+    if (event.key !== "Escape" || shown.openHouse === null) return;
+    event.stopImmediatePropagation();
+    closeInside(shown, village);
+  };
+  page.addEventListener("keydown", leaveOnEscape);
+  shown.stopInsides = () => page.removeEventListener("keydown", leaveOnEscape);
   shown.placement = startPlacement({
     place,
     lens,
     focus: plazaMiddle(village),
-    onZoom: () => wake(shown),
+    onZoom: (zoomed) => {
+      if (!zoomed) closeInside(shown, village);
+      showHouseSpots(shown, zoomed);
+      wake(shown);
+    },
   });
   return shown;
 }
@@ -174,6 +207,43 @@ function plazaMiddle(village) {
   const { SCREEN_WIDTH, SCREEN_HEIGHT } = village.engine;
   const computer = village.plaza.plazaLayout.desk.computerBounds;
   return { x: (computer.x + computer.width / 2) / SCREEN_WIDTH, y: (computer.y + computer.height / 2) / SCREEN_HEIGHT };
+}
+
+function showHouseSpots(island, show) {
+  for (const { spot } of island.houseSpots) spot.hidden = !show;
+}
+
+function labelCanvas(island, village) {
+  const words =
+    island.openHouse === null
+      ? village.villageState.describeVillageNews(island.news) || WAITING_LABEL
+      : village.interiors.describeInside(village.interiors.insideOf(island.openHouse, island.news));
+  island.canvas.setAttribute("aria-label", words);
+}
+
+function openInside(island, village, house) {
+  island.openHouse = house;
+  island.lens.dataset.inside = "yes";
+  island.backSpot.hidden = false;
+  showHouseSpots(island, false);
+  island.placement.showWholePicture(true);
+  labelCanvas(island, village);
+  island.backSpot.focus({ preventScroll: true });
+  wake(island);
+}
+
+function closeInside(island, village) {
+  if (island.openHouse === null) return;
+  const house = island.openHouse;
+  island.openHouse = null;
+  delete island.lens.dataset.inside;
+  island.backSpot.hidden = true;
+  island.placement.showWholePicture(false);
+  const zoomed = island.placement.isZoomed();
+  showHouseSpots(island, zoomed);
+  labelCanvas(island, village);
+  if (zoomed) island.houseSpots.find((door) => door.house === house)?.spot.focus({ preventScroll: true });
+  wake(island);
 }
 
 function wake(island) {
@@ -195,6 +265,7 @@ export function showFloatingVillage(host, village, commandResult, deskDoor) {
   if (shown === null || shown.host !== host || !host.contains(shown.canvas)) {
     shown?.screen.stop();
     shown?.placement?.stop();
+    shown?.stopInsides?.();
     shown = startIsland(host, village);
   }
   const news = newsFromCommand(commandResult);
@@ -203,7 +274,7 @@ export function showFloatingVillage(host, village, commandResult, deskDoor) {
     wake(shown);
   }
   shown.news = news;
-  shown.canvas.setAttribute("aria-label", village.villageState.describeVillageNews(news) || WAITING_LABEL);
+  labelCanvas(shown, village);
   shown.island.dataset.news = typeof news === "string" ? news : "fresh";
   shown.paperworkSpot.hidden = typeof news === "string" || village.desk.deskItemsFrom(news).length === 0;
   shown.desk.show(news, deskDoor);

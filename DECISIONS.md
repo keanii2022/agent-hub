@@ -499,3 +499,19 @@ Template:
 - New houses: plaster cottage, no props, listed real; folders under home written with "~".
 **Left for later:**
 - A session only counts by folder if it sends `folder` with its report.
+
+## Step 26: Every house gets its own inside (2026-12-08)
+
+**Built:** Each house can carry a `look` in `config/houses.ts`: a vibe (wall and floor), furniture (beds, a long workbench, or nothing) and a list of props. approval-desk's inside is now its own village look read as a flow: inbox, the refund agent at its station, the gate, then the trays Paid, Your desk and Refused, and a scoreboard. boxcutter's is a warm workshop with a long workbench. A house without a look keeps the plain room. The pictures are in `lib/village/interiors/props.ts`; the stations, cards and who is working are unchanged. In the widget, a click on a house in the close look opens its inside.
+**Decided:**
+- A look is looked up by project from the house list, so the placed houses didn't change. A new look is one entry using the vibes, furniture and props that exist; a new kind of prop needs its picture first.
+- The refund agent is the feed's own resident at its station, not a robot drawn on the wall, so it is never shown twice. It stays out of the crew list and has no cottage.
+- approval-desk has no beds (the flow needs the wall); boxcutter's workbench takes the beds' place. The stations stay exactly where they were.
+- With the lights out (no news), a look's props keep their shape in dark tones, so the room still reads as that house.
+- The screen-reader words name what is in the room, and say "One agent works here." in a room without beds.
+- The widget's camera steps back to the whole picture while a house is open, so the room isn't cut off. Esc leaves the house before the close look.
+- The look sheets were picked for the owner; see "Calls to review" in `PLAN.md`.
+**Left for later:**
+- The owner hasn't seen the two insides yet.
+- The scoreboard has no counts.
+- Fixed: the widget's browser tests weren't serving `place.js` (from step 35), so every widget harness test failed; they pass again.

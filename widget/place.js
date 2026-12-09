@@ -229,6 +229,8 @@ export function startPlacement({ place, lens, focus, onZoom }) {
 
   let { scale, spot } = loadPlace(storage);
   let zoomed = false;
+  // While a house's inside shows, the camera steps back so the whole room is in view.
+  let wholePicture = false;
   let easeTimer = null;
 
   const screenSize = () => ({ width: view.innerWidth, height: view.innerHeight });
@@ -250,7 +252,7 @@ export function startPlacement({ place, lens, focus, onZoom }) {
       shown = bigScale(island, screen, shown);
       at = centredSpot(scaled(island, shown), screen);
       const camera = cameraOn(focus, { width: lens.offsetWidth, height: lens.offsetHeight }, CAMERA_ZOOM);
-      lens.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
+      lens.style.transform = wholePicture ? "" : `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
     } else {
       lens.style.transform = "";
     }
@@ -340,6 +342,14 @@ export function startPlacement({ place, lens, focus, onZoom }) {
   layOut();
   return {
     isZoomed: () => zoomed,
+    /** In the big view, shows the whole picture (true) or the close look at the plaza (false). */
+    showWholePicture(whole) {
+      if (wholePicture === whole) return;
+      easeInto(() => {
+        wholePicture = whole;
+        layOut();
+      });
+    },
     stop() {
       page.removeEventListener("pointermove", followPress);
       page.removeEventListener("pointerup", endPress);

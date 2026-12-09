@@ -14,6 +14,14 @@ export {
   type StationPlace,
 } from "./layout";
 export {
+  lookInWords,
+  lookOf,
+  type FurnitureName,
+  type HouseLook,
+  type LookPropName,
+  type VibeName,
+} from "./looks";
+export {
   AGENTS_SHARING_BUNKS_FROM,
   BACK_TO_PLAZA_WORDS,
   describeInside,

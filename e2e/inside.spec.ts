@@ -99,14 +99,14 @@ async function villageStateFrom(request: Page["request"]): Promise<VillageState>
   return response.json();
 }
 
-test("clicking the approval-desk house opens its inside: one agent at its station", async ({ page }) => {
+test("clicking the approval-desk house opens its own inside: the inbox, the gate, three trays, one agent at its station", async ({ page }) => {
   const canvas = await openPlaza(page);
   await door(page, approvalDeskHouse).click();
 
   await expectInside(canvas, approvalDeskHouse);
-  await expect(canvas).toHaveAccessibleDescription(/One agent lives here, with a bed of its own\./);
+  await expect(canvas).toHaveAccessibleDescription(/One agent works here\..*In the room: an inbox where customer emails land/);
   await expect(backButton(page)).toBeVisible();
-  await expect(canvas).toHaveScreenshot("inside-1-agent-2x.png", { maxDiffPixels: 0, threshold: 0 });
+  await expect(canvas).toHaveScreenshot("inside-approval-desk-2x.png", { maxDiffPixels: 0, threshold: 0 });
 });
 
 test("the inside works by keyboard: Tab to a house, Enter opens it, Esc returns to that house", async ({ page }) => {
@@ -125,10 +125,10 @@ test("the inside works by keyboard: Tab to a house, Enter opens it, Esc returns 
 
   await page.keyboard.press("Enter");
   await expectInside(canvas, teamHouse);
-  await expect(canvas).toHaveAccessibleDescription(/3 agents share the room and its bunk beds/);
+  await expect(canvas).toHaveAccessibleDescription(/3 agents share the room,.*In the room: a long workbench/);
   await expect(backButton(page)).toBeFocused();
   await expect.poll(() => hasFocusMark(canvas, backButtonBounds)).toBe(true);
-  await expect(canvas).toHaveScreenshot("inside-3-agents-2x.png", { maxDiffPixels: 0, threshold: 0 });
+  await expect(canvas).toHaveScreenshot("inside-boxcutter-2x.png", { maxDiffPixels: 0, threshold: 0 });
 
   await page.keyboard.press("Escape");
   await expectThePlaza(canvas);

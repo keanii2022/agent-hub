@@ -53,6 +53,8 @@ import {
   wallLamp,
   type PlacedSprite,
 } from "./sprites";
+import type { HouseLook, VibeName } from "./looks";
+import { WORKBENCH, darkenArea, drawPictureProp, drawWorkbench, type PictureProp, type PropRoom } from "./props";
 import type { InsideAgent, InsideState } from "./state";
 import { stationStateAt, type StationArm, type StationState } from "./stations";
 import { cutToFit, lettersThatFit, wrapWords, writable } from "./text";
@@ -83,6 +85,36 @@ const litTones: Record<BuildName, RoomTones> = {
   "brick office": { wall: "slate", wallSeam: "night", wallFleck: "stone", ...lampLitFloor },
   "timber workshop": { wall: "wood", wallSeam: "bark", wallFleck: "clay", ...lampLitFloor },
   "plaster cottage": { wall: "plum", wallSeam: "dusk", wallFleck: "mauve", ...lampLitFloor },
+};
+
+/** A look's vibe: its own colours, and which build's way of laying a wall it borrows. */
+const vibes: Record<VibeName, { readonly tones: RoomTones; readonly laidAs: BuildName }> = {
+  "village office": {
+    laidAs: "plaster cottage",
+    tones: {
+      wall: "moss",
+      wallSeam: "pine",
+      wallFleck: "leaf",
+      skirting: "wood",
+      floor: "sand",
+      floorSeam: "clay",
+      floorFleck: "peach",
+      windowFrame: "wood",
+    },
+  },
+  "warm workshop": {
+    laidAs: "timber workshop",
+    tones: {
+      wall: "clay",
+      wallSeam: "wood",
+      wallFleck: "sand",
+      skirting: "bark",
+      floor: "wood",
+      floorSeam: "bark",
+      floorFleck: "clay",
+      windowFrame: "bark",
+    },
+  },
 };
 
 const lightsOutTones: RoomTones = {
@@ -450,6 +482,7 @@ const SENTENCE_BELOW_FLOOR_TOP = 62;
 const NOTE_BELOW_FLOOR_TOP = 42;
 
 function drawRoomWithoutStations(surface: Surface, layout: InsideLayout, inside: InsideState): void {
+  const hasPlainWall = inside.look === undefined;
   const { floor, wall } = layout;
   const sentenceTop = floor.y + SENTENCE_BELOW_FLOOR_TOP;
 
@@ -461,7 +494,7 @@ function drawRoomWithoutStations(surface: Surface, layout: InsideLayout, inside:
     return;
   }
   if (inside.kind === "nobody home") {
-    drawPinboard(surface, layout.pinboard, false);
+    if (hasPlainWall) drawPinboard(surface, layout.pinboard, false);
     drawEmptyLitStation(surface, spareStation(layout));
     drawSentence(surface, inside.sentence, sentenceTop, "cream");
     return;
@@ -481,8 +514,7 @@ function drawRoomWithoutStations(surface: Surface, layout: InsideLayout, inside:
   }
 }
 
-function drawRoomWithStations(surface: Surface, layout: InsideLayout, inside: InsideState, timeMs: number): void {
-  drawPinboard(surface, layout.pinboard, inside.isWornOut);
+function drawBeds(surface: Surface, layout: InsideLayout): void {
   for (const place of layout.beds) drawBed(surface, place);
   const ownBed = layout.beds.find((place) => place.kind === "bed");
   if (ownBed) {
@@ -493,7 +525,9 @@ function drawRoomWithStations(surface: Surface, layout: InsideLayout, inside: In
       ownBed.bounds.y + ownBed.bounds.height - pottedFern.height,
     );
   }
+}
 
+function drawStations(surface: Surface, layout: InsideLayout, inside: InsideState, timeMs: number): void {
   for (const place of layout.stations) {
     const agent = inside.agents[place.agentIndex];
     const state = stationStateAt(timeMs, place.agentIndex, agent, inside.isWornOut);
@@ -504,6 +538,29 @@ function drawRoomWithStations(surface: Surface, layout: InsideLayout, inside: In
   }
 }
 
+/** The room round the stations as the house's look sheet has it: its furniture, then its props in order. */
+function drawLook(surface: Surface, layout: InsideLayout, inside: InsideState, look: HouseLook, tones: RoomTones, lampsAreOn: boolean): void {
+  const hasBench = look.furniture === "long workbench";
+  const room: PropRoom = {
+    floorTop: layout.floor.y,
+    wall: layout.wall,
+    pinboard: layout.pinboard,
+    benchTop: hasBench ? layout.floor.y - WORKBENCH.topAboveFloor : null,
+  };
+  const inTheLight = (area: Rect): void => {
+    if (!lampsAreOn) darkenArea(surface, area);
+  };
+  if (!lampsAreOn && look.props.includes("window")) drawDuskLightOnFloor(surface, layout);
+  if (hasBench) inTheLight(drawWorkbench(surface, room.floorTop));
+  if (inside.kind === "agents home") drawBeds(surface, layout);
+  for (const prop of look.props) {
+    if (prop === "window") drawWindow(surface, layout.window, tones);
+    else if (prop === "wall lamps") {
+      if (lampsAreOn) for (const lamp of layout.wallLamps) drawWallLamp(surface, lamp);
+    } else inTheLight(drawPictureProp(surface, prop satisfies PictureProp, room));
+  }
+}
+
 /** The whole picture of the inside of one house. It covers the screen. */
 export function drawInside(
   surface: Surface,
@@ -511,17 +568,27 @@ export function drawInside(
   timeMs: number,
   input: InsideInput = {},
 ): void {
-  const layout = layoutInside(inside.agents);
+  const look = inside.look;
+  const layout = layoutInside(inside.agents, look?.furniture);
   const lampsAreOn = inside.kind === "agents home" || inside.kind === "nobody home";
-  const tones = lampsAreOn ? litTones[inside.build] : lightsOutTones;
+  const vibe = look ? vibes[look.vibe] : null;
+  const tones = lampsAreOn ? (vibe?.tones ?? litTones[inside.build]) : lightsOutTones;
 
-  drawWall(surface, layout.wall, inside.build, tones);
+  drawWall(surface, layout.wall, vibe?.laidAs ?? inside.build, tones);
   drawFloor(surface, layout.floor, tones);
-  drawWindow(surface, layout.window, tones);
-  if (lampsAreOn) for (const lamp of layout.wallLamps) drawWallLamp(surface, lamp);
-  else drawDuskLightOnFloor(surface, layout);
+  if (look) {
+    drawLook(surface, layout, inside, look, tones, lampsAreOn);
+  } else {
+    drawWindow(surface, layout.window, tones);
+    if (lampsAreOn) for (const lamp of layout.wallLamps) drawWallLamp(surface, lamp);
+    else drawDuskLightOnFloor(surface, layout);
+    if (inside.kind === "agents home") {
+      drawPinboard(surface, layout.pinboard, inside.isWornOut);
+      drawBeds(surface, layout);
+    }
+  }
 
-  if (inside.kind === "agents home") drawRoomWithStations(surface, layout, inside, timeMs);
+  if (inside.kind === "agents home") drawStations(surface, layout, inside, timeMs);
   else drawRoomWithoutStations(surface, layout, inside);
 
   drawHeader(surface, layout, inside);

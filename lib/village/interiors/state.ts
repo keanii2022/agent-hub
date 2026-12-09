@@ -3,6 +3,7 @@ import type { PlacedHouse } from "../houses/place";
 import type { SignStyleName } from "../houses/signs";
 import { NO_NEWS_NOTE, type VillageNews } from "../state/house-status";
 import type { ProjectState } from "../state/village-state";
+import { lookInWords, lookOf, type HouseLook } from "./looks";
 
 // What the inside of one house shows at one moment, worked out from the house
 // and the village's news and nothing else. Drawing and the words for a screen
@@ -46,6 +47,8 @@ export type InsideState = {
   readonly isWornOut: boolean;
   /** One plain sentence shown in a room with no stations; empty when there is nothing to say. */
   readonly sentence: string;
+  /** The house's own look sheet. Left out, the room is the plain one. */
+  readonly look?: HouseLook;
 };
 
 export type InsideOptions = {
@@ -68,7 +71,9 @@ function sentenceForDark(project: ProjectState | null): string {
 }
 
 export function insideOf(house: PlacedHouse, news: VillageNews, options: InsideOptions = {}): InsideState {
+  const look = lookOf(house.project);
   const empty = {
+    ...(look ? { look } : {}),
     houseName: house.name,
     project: house.project,
     build: house.build,
@@ -146,17 +151,20 @@ export function describeInside(inside: InsideState): string {
   if (inside.kind === "for sale") return `Inside a house for sale. The room is empty. ${inside.sentence}`;
 
   const parts = [`Inside the ${inside.houseName} house${inside.isDemo ? " (demo)" : ""}.`];
+  const hasBeds = (inside.look?.furniture ?? "beds") === "beds";
   if (inside.kind === "not known yet") parts.push("Its news has not arrived yet.");
   else if (inside.kind === "no news") parts.push(`The room is dark: ${NO_NEWS_NOTE}.`, inside.sentence);
   else if (inside.kind === "nobody home") parts.push(inside.sentence);
   else {
     const count = inside.agents.length;
+    const together = hasBeds
+      ? `${count} agents share the room and its bunk beds, and look worn out from hard work.`
+      : `${count} agents share the room, and look worn out from hard work.`;
     parts.push(
-      count === 1
-        ? "One agent lives here, with a bed of its own."
-        : `${count} agents share the room and its bunk beds, and look worn out from hard work.`,
+      count === 1 ? (hasBeds ? "One agent lives here, with a bed of its own." : "One agent works here.") : together,
       ...inside.agents.map(describeAgent),
     );
   }
+  if (inside.look) parts.push(lookInWords(inside.look));
   return parts.join(" ");
 }

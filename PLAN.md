@@ -253,8 +253,8 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** steps 23 and 29.
   - **Out of scope:** any change inside boxcutter, boxcutter-business or any other project.
 
-- [ ] **Step 26: Every house gets its own inside**
-  - **Status:** not-started
+- [x] **Step 26: Every house gets its own inside**
+  - **Status:** done (built and tested; still pending: the owner has seen them and likes them)
   - **Owner decision (2026-12-08):** one village. approval-desk's own village look becomes the inside of its building here; its refund agent works inside as staff, never crew, and gets no cottage. Nothing changes in approval-desk's repo.
   - **Goal:** Each house's inside comes from its own look sheet in the list: the vibe, single bed or bunks, what is lying around, its props. approval-desk goes first, rebuilt from its village prototype. The stations, cards and who-is-working logic stay shared. The owner is asked for each house's sheet; none is guessed.
   - **Done when:** the two real houses each show their own inside, on the web and in the widget; a new look is one entry in the list; screenshot tests cover each inside; the owner has seen them and likes them.
@@ -433,6 +433,11 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 31: the pause.** The manager's endless round doesn't count as moving, so in the widget he freezes mid-step until news comes; paperwork already on the desk doesn't count either.
 - **Step 35: moving.** Press anywhere on the island and drag past 4 pixels; a shorter press is a click. It can't leave the screen, and stays put while the village is big.
 - **Step 35: sizes.** Small, medium and large are 0.75, 1 and 1.4 times today's island. The corner button steps through them, growing from the island's top-left corner.
+- **Step 26: the look sheets were picked for the owner** (see the entry in `DECISIONS.md`). approval-desk: a green office wall and a light wooden floor; along the wall, left to right, the inbox (striped awning, emails piled on the counter), the gate (two stone posts, a lifted striped arm, green light), the three trays Paid, Your desk and Refused, and a scoreboard. No beds: the flow needs the wall.
+- **Step 26: the refund agent is the feed's own `refund-agent` at its station**, with its card, not a second robot drawn on the wall, so it never shows twice. It is not in the crew list and has no cottage.
+- **Step 26: the scoreboard shows no counts**, only a row each for paid, your desk and refused with blank slots. Real counts would need decision numbers inside the house, which the inside doesn't get yet.
+- **Step 26: boxcutter's workshop.** Warm clay planks, the window, a cork board of lead cards, two wall lamps, a pink "Open" neon sign on wires, kraft boxes stacked by the wall, and one long workbench (no beds) with Jack's red desk phone, two tape rolls and a box cutter on it.
+- **Step 26: in the widget,** a house can be opened only in the close look (the first click still zooms). The camera steps back so the whole room shows; Esc or "< Plaza" leaves the house, a second Esc leaves the close look.
 - **Step 35: the close look.** The island grows to fill up to 86% of the screen, centred, and the camera moves 1.5 times closer, aimed at the desk and stopping at the picture's edge. It takes 0.6 seconds each way. The village keeps moving while big. The shrink button is in the top-left corner, because the build-board widget can cover the top-right.
 - **Step 36: resizing.** An invisible 8 pixel band along each side, 16 pixels at the corners. The opposite side stays put; a plain side keeps the island centred along it, and on a corner the direction the pointer moved most leads. It stops at 160 pixels wide and at the screen's edge past the side being dragged. A size saved by step 35 comes back as its scale.
 

@@ -1,6 +1,7 @@
 import { TEAM_HOUSE_PROJECT } from "../lib/demo/scripts/team-house";
 import type { ColourName } from "../lib/village/engine/palette";
 import type { HouseEntry } from "../lib/village/houses/list";
+import type { HouseLook } from "../lib/village/interiors/looks";
 
 export type HouseWake =
   | { readonly kind: "project command"; readonly folder: string; readonly command: readonly string[] }
@@ -10,6 +11,19 @@ export type WakeableHouseEntry = HouseEntry & {
   readonly wake?: HouseWake;
   readonly folders?: readonly string[];
 };
+
+// look: optional, the house's own inside. Without it, the room inside is the
+// plain one every house had at first. With it:
+//   vibe       "village office" or "warm workshop": the walls, floor and light
+//   furniture  "beds" (one bed, or bunks when shared), "long workbench" (a
+//              workplace: the crew sleep in their cottages) or "nothing"
+//   props      what is on the wall and lying around, drawn in order. Each has
+//              its own spot: "window", "wall lamps", "inbox", "gate", "trays",
+//              "scoreboard", "lead cards", "neon sign", "kraft boxes",
+//              "box cutter", "tape rolls", "desk phone". A new kind of prop
+//              needs a picture first, in lib/village/interiors/props.ts.
+// A new look is one look entry; the stations and cards stay the same in every house.
+export type LookedHouseEntry = WakeableHouseEntry & { readonly look?: HouseLook };
 
 // Every house in the village, and so every project the hub knows.
 //
@@ -55,13 +69,14 @@ export type WakeableHouseEntry = HouseEntry & {
 // replace that entry with the project's own.
 //
 // The order of the list is the order the houses are visited in.
-export const houses: readonly WakeableHouseEntry[] = [
+export const houses: readonly LookedHouseEntry[] = [
   {
     project: "approval-desk",
     lot: "left of the upper street",
     build: "brick office",
     sign: "green tick marquee",
     props: ["rubber stamp", "stamped papers"],
+    look: { vibe: "village office", furniture: "nothing", props: ["inbox", "gate", "trays", "scoreboard"] },
     // Set in next.config.ts. Spelled out in full so the page, which can't
     // read the server's settings, gets the same word built in.
     data: process.env.HUB_APPROVAL_DESK_DATA === "real" ? "real" : "demo",
@@ -73,6 +88,11 @@ export const houses: readonly WakeableHouseEntry[] = [
     build: "timber workshop",
     sign: "blue arrow",
     props: ["cardboard box", "box cutter"],
+    look: {
+      vibe: "warm workshop",
+      furniture: "long workbench",
+      props: ["window", "lead cards", "wall lamps", "neon sign", "kraft boxes", "desk phone", "tape rolls", "box cutter"],
+    },
     // Real: the crew's work in these folders is its own activity. See `data` above.
     data: "real",
     folders: [`~/Projects/${TEAM_HOUSE_PROJECT}`, `~/Ventures/${TEAM_HOUSE_PROJECT}-business`],

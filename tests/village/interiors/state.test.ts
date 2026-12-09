@@ -5,6 +5,8 @@ import {
   describeInside,
   insideOf,
   insideSentences,
+  lookInWords,
+  lookOf,
   openHouseWords,
   stepInPlainWords,
 } from "../../../lib/village/interiors";
@@ -130,7 +132,8 @@ describe("the inside in plain sentences", () => {
       expect(words).toContain(agent.latest.what);
     }
     expect(words).toContain(`Inside the ${teamHouse.name} house (demo).`);
-    expect(words).toContain("3 agents share the room and its bunk beds, and look worn out from hard work.");
+    expect(words).toContain("3 agents share the room, and look worn out from hard work.");
+    expect(words).toContain("In the room: a long workbench, a window, a pinboard of lead cards,");
     expect(words).toContain("builder is working at its station.");
     expect(words).toContain("checker is at its station, not working right now.");
   });
@@ -147,8 +150,13 @@ describe("the inside in plain sentences", () => {
   });
 
   it("tells a lone agent, an away agent, and each kind of empty room apart", () => {
+    const teamHouseLook = lookInWords(lookOf(teamHouse.project)!);
+    const approvalDeskLook = lookInWords(lookOf(approvalDeskHouse.project)!);
     expect(describeInside(insideOf(approvalDeskHouse, frozenVillage))).toContain(
-      "One agent lives here, with a bed of its own. refund-agent is working at its station. Step: summary.",
+      "One agent works here. refund-agent is working at its station. Step: summary.",
+    );
+    expect(describeInside(insideOf(approvalDeskHouse, frozenVillage))).toContain(
+      "In the room: an inbox where customer emails land, the gate that checks every refund, three trays (paid, your desk, refused) and a small scoreboard.",
     );
     expect(describeInside(insideOf(teamHouse, frozenVillage, { awayAgents: ["builder"] }))).toContain(
       "builder is away from its station. Last step:",
@@ -157,10 +165,10 @@ describe("the inside in plain sentences", () => {
       "Inside a house for sale. The room is empty. Nobody lives here yet.",
     );
     expect(describeInside(insideOf(approvalDeskHouse, "unreachable"))).toBe(
-      `Inside the ${approvalDeskHouse.name} house (demo). The room is dark: no news. ${insideSentences.hubSilent}`,
+      `Inside the ${approvalDeskHouse.name} house (demo). The room is dark: no news. ${insideSentences.hubSilent} ${approvalDeskLook}`,
     );
     expect(describeInside(insideOf(approvalDeskHouse, "loading"))).toBe(
-      `Inside the ${approvalDeskHouse.name} house (demo). Its news has not arrived yet.`,
+      `Inside the ${approvalDeskHouse.name} house (demo). Its news has not arrived yet. ${approvalDeskLook}`,
     );
   });
 

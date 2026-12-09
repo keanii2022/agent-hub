@@ -171,7 +171,7 @@ async function openHarness(page: Page, { wallpaper, record, onRun }: HarnessOpti
   await page.route(`${HARNESS}**`, (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/") return route.fulfill({ body: harnessPage(wallpaper), contentType: "text/html" });
-    if (path === `${LIB}float.js` || path === `${LIB}desk.js` || path === `${LIB}run.js`) {
+    if ([`${LIB}float.js`, `${LIB}desk.js`, `${LIB}run.js`, `${LIB}place.js`].includes(path)) {
       return route.fulfill({ path: join(REPO, "widget", path.slice(LIB.length)), contentType: "text/javascript" });
     }
     if (path.startsWith(`${LIB}village/`)) {
@@ -189,6 +189,19 @@ async function showRefresh(page: Page, result: CommandResult): Promise<void> {
 
 function village(page: Page) {
   return page.locator(".agent-hub-island canvas");
+}
+
+/** The colour of one village pixel of the widget's canvas, as #rrggbb. */
+function widgetColourAt(page: Page, x: number, y: number): Promise<string> {
+  return village(page).evaluate(
+    (canvas: HTMLCanvasElement, { x, y, scale }) => {
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Could not read the canvas");
+      const [red, green, blue] = context.getImageData(x * scale, y * scale, 1, 1).data;
+      return "#" + [red, green, blue].map((part) => part.toString(16).padStart(2, "0")).join("");
+    },
+    { x, y, scale: PIXEL_SCALE },
+  );
 }
 
 /** How many different colours the village canvas holds, and whether its middle is solid. */
@@ -587,5 +600,41 @@ test.describe("the run button in the widget", () => {
     const standIn = village.projects.find((house) => house.project === HOUSE)?.agents.find((agent) => agent.name === "stand-in");
     expect(standIn?.latest.what).toMatch(/The stand-in woke up in .* and reported in\./);
     expect(presses).toHaveLength(1);
+  });
+});
+
+// Step 26: clicking a house in the close look opens its own inside, as on the web plaza.
+test.describe("inside a house in the widget", () => {
+  test.use({ deviceScaleFactor: 2, reducedMotion: "reduce", viewport: { width: 760, height: 470 } });
+
+  test("in the close look a house opens its own inside; Esc or its back plate leave the house, a second Esc the close look", async ({ page }, testInfo) => {
+    await openHarness(page, { wallpaper: true });
+    await showRefresh(page, await widgetRefresh(recordIn(testInfo.outputPath("record"))));
+    const place = page.locator(".agent-hub-place");
+    const approvalDeskDoor = page.getByRole("button", { name: "Open the approval-desk house", exact: true });
+    await expect(approvalDeskDoor).toBeHidden();
+
+    await village(page).click();
+    await expect(place).toHaveAttribute("data-zoomed", "yes");
+    await approvalDeskDoor.click();
+    await expect(village(page)).toHaveAttribute("aria-label", /^Inside the approval-desk house \(demo\)\..*an inbox where customer emails land/);
+    // A pixel of the inbox's striped awning, in the widget's own picture.
+    await expect.poll(() => widgetColourAt(page, 5, 46)).toBe("#e2453c");
+    await expect(page.getByRole("button", { name: "The computer on the desk" })).toBeHidden();
+
+    await page.keyboard.press("Escape");
+    await expect(village(page)).not.toHaveAttribute("aria-label", /^Inside/);
+    await expect(place).toHaveAttribute("data-zoomed", "yes");
+
+    await page.getByRole("button", { name: "Open the boxcutter house", exact: true }).click();
+    await expect(village(page)).toHaveAttribute("aria-label", /^Inside the boxcutter house \(demo\)\..*a long workbench/);
+    // The sand edge along the workbench's top.
+    await expect.poll(() => widgetColourAt(page, 280, 67)).toBe("#cba57c");
+    await page.getByRole("button", { name: "Back to the plaza", exact: true }).click();
+    await expect(village(page)).not.toHaveAttribute("aria-label", /^Inside/);
+
+    await page.keyboard.press("Escape");
+    await expect(place).toHaveAttribute("data-zoomed", "no");
+    await expect(approvalDeskDoor).toBeHidden();
   });
 });
