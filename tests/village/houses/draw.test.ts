@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { houses } from "../../../config/houses";
+import type { VillageState } from "../../../lib/village/state";
 import { colourAt, createSurface, type ColourName, type Surface } from "../../../lib/village/engine";
 import {
   DEMO_TAG,
@@ -362,5 +363,13 @@ describe("the words the houses put on the screen", () => {
     );
     expect(describeHouses([])).toBe("No houses stand around the plaza yet.");
     expect(describeHouses([forSale[0]])).toBe("Around the plaza stands one house for sale.");
+  });
+
+  it("H10: a house listed real that shows scripted lines is described as demo", () => {
+    const scripted = { project: teamHouse.project!, isDemo: true } as VillageState["projects"][number];
+    const news = { asOf: "2026-10-05T14:07:30Z", projects: [scripted], waitingCount: 0 } as VillageState;
+    expect(teamHouse.data).toBe("real");
+    expect(describeHouses(villageHouses, news)).toContain(`${teamHouse.project} (demo)`);
+    expect(describeHouses(villageHouses, "loading")).not.toContain(`${teamHouse.project} (demo)`);
   });
 });

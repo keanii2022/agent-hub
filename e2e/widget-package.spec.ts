@@ -8,7 +8,7 @@ import { APPROVAL_DESK_DATABASE_VARIABLE, HUB_DATABASE_PATH_VARIABLE, HUB_FROZEN
 import { notRecordedWords } from "../lib/decisions/words";
 import { openHubStore } from "../lib/store";
 import { WIDGET_PACKAGE_FOLDER, buildWidgetPackage } from "../scripts/widget-build/package";
-import { houses, type WakeableHouseEntry } from "../config/houses";
+import { CREW_FILE_VARIABLE, houses, type WakeableHouseEntry } from "../config/houses";
 import { carryingLauncher, runStatus, startRun } from "../scripts/hub/run-house";
 import { runCommandFor } from "../widget/run.js";
 import { WIDGET_FOLDER_NAME, widgetCommand, widgetDecideCommand, widgetRunCommand } from "../widget/install";
@@ -110,6 +110,8 @@ function environmentFor(databasePath: string): NodeJS.ProcessEnv {
     ...process.env,
     [HUB_DATABASE_PATH_VARIABLE]: databasePath,
     [HUB_FROZEN_AT_VARIABLE]: FROZEN_HUB_MOMENT,
+    // Never the owner's own crew file: its runs would make a house real and land in the pictures.
+    [CREW_FILE_VARIABLE]: "",
   };
   delete environment[APPROVAL_DESK_DATABASE_VARIABLE];
   return environment;

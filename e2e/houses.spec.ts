@@ -96,8 +96,9 @@ test("the picture's description names every house, for whoever cannot see it", a
 test("H10: a house on demo data is marked DEMO, on its sign and in the picture's description", async ({ page }) => {
   const canvas = await openVillage(page, `?time=${FIXED_TIME_MS}&scale=2`);
   const description = await sceneWords(canvas);
+  // The tests' hub has only scripted lines, so every house is on demo data,
+  // even one listed as real: with no real lines of its own it is read as demo.
   for (const house of projectHouses) {
-    expect(house.data).toBe("demo");
     expect(description).toContain(`${house.project} (demo)`);
     const whereTheTagRides: Rect = { x: house.tagSpot.x - 26, y: house.tagSpot.y - 10, width: 27, height: 10 };
     const tag = await coloursIn(canvas, whereTheTagRides);

@@ -89,7 +89,7 @@ describe("the scene in plain words", () => {
 
   it("tells who lives where, who is home and working, the manager's round and what he is doing now", () => {
     const words = describeScene(onThePlaza).sentences.join(" ");
-    expect(words).toContain(describeHouses(villageHouses));
+    expect(words).toContain(describeHouses(villageHouses, news));
     expect(words).toContain(describeVillageNews(news));
     expect(words).toContain(`${APPROVAL_DESK}: 1 agent home`);
     expect(words).toContain(describeDelivery(heard));
