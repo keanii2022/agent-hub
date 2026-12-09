@@ -212,3 +212,34 @@ export function readCrewFeed(path: string, claims: FolderClaims = { houses }): C
   }
   return translateCrewFile(file, claims);
 }
+
+/**
+ * The projects in the crew file that no house claims, each with the folder a
+ * run of it worked in (open runs first, then the latest in each history).
+ * Only ever reads (H3); a missing
+ * or odd file names none.
+ */
+export function crewProjectFolders(path: string | null, claims: FolderClaims = { houses }): { project: string; folder: string }[] {
+  if (path === null) return [];
+  let top: Fields | null;
+  try {
+    top = asFields(JSON.parse(readFileSync(path, "utf8")));
+  } catch {
+    return [];
+  }
+  const runs = [
+    ...Object.values(asFields(top?.open) ?? {}),
+    ...Object.values(asFields(top?.agents) ?? {}).flatMap((agent) => {
+      const history = asFields(agent)?.history;
+      return Array.isArray(history) ? [...history].reverse() : [];
+    }),
+  ];
+  const folders = new Map<string, string>();
+  for (const value of runs) {
+    const run = asFields(value);
+    if (run === null || !isName(run.project) || !isName(run.cwd)) continue;
+    if (folders.has(run.project) || houseOfFolder(run.cwd, claims.houses, claims.home) !== null) continue;
+    folders.set(run.project, run.cwd);
+  }
+  return [...folders].map(([project, folder]) => ({ project, folder }));
+}

@@ -1,11 +1,8 @@
-import { join } from "node:path";
-import { PLAN_FILE, planAt, projectFoldersOf, type PlansOnDisk } from "../app/api/clipboard/plans-on-disk";
+import { projectFoldersOf, projectPlanOf, type PlansOnDisk, type ProjectPlan } from "../app/api/clipboard/plans-on-disk";
 import {
   CANNOT_OPEN_FOLDER_WORDS,
   NO_PROJECTS_WORDS,
   THIS_HUB_ONLY_WORDS,
-  stepsOfPlan,
-  type PlanStep,
 } from "../lib/village/clipboard";
 import { tickedPlan, writePlan, type TickTo } from "./tick-plan";
 
@@ -17,35 +14,7 @@ export type PlanToolHub = { plans: () => PlansOnDisk };
 
 type PlanToolAnswer = { text: string; refused: boolean };
 
-type ProjectPlan = {
-  project: string;
-  plan: { path: string; text: string; steps: PlanStep[] } | "missing" | "unreadable";
-};
-
 type PlanShelf = { notes: string[]; projects: ProjectPlan[] };
-
-const PLAN_PLACES = [PLAN_FILE, join("docs", PLAN_FILE)];
-
-// Like build-board, a "Later" or "Parked" list is future ideas, not steps, so tick can't reach it either.
-const LATER = /^## (?:Later|Parked)\b/m;
-
-function stepsBeforeLater(text: string): PlanStep[] {
-  const later = LATER.exec(text);
-  return stepsOfPlan(later === null ? text : text.slice(0, later.index));
-}
-
-function planOf(project: string, folder: string): ProjectPlan {
-  let fallback: ProjectPlan["plan"] = "missing";
-  for (const path of PLAN_PLACES.map((place) => join(folder, place))) {
-    const found = planAt(path);
-    if (found.found === "unreadable" && fallback === "missing") fallback = "unreadable";
-    if (found.found !== "text") continue;
-    const plan = { path, text: found.text, steps: stepsBeforeLater(found.text) };
-    if (plan.steps.length > 0) return { project, plan };
-    if (typeof fallback === "string") fallback = plan;
-  }
-  return { project, plan: fallback };
-}
 
 function readShelf(hub: PlanToolHub): PlanShelf {
   const { from, cannotOpenFolder, projects } = projectFoldersOf(hub.plans());
@@ -53,7 +22,7 @@ function readShelf(hub: PlanToolHub): PlanShelf {
   if (from === "this hub only") notes.push(THIS_HUB_ONLY_WORDS);
   if (cannotOpenFolder) notes.push(CANNOT_OPEN_FOLDER_WORDS);
   else if (projects.length === 0) notes.push(NO_PROJECTS_WORDS);
-  return { notes, projects: projects.map(({ project, folder }) => planOf(project, folder)) };
+  return { notes, projects: projects.map(({ project, folder }) => projectPlanOf(project, folder)) };
 }
 
 /** Matches a project by name, loosely ("approval" finds approval-desk), like build-board. */

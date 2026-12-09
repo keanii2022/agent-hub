@@ -12,6 +12,7 @@ export * as manager from "../../lib/village/characters/manager";
 export * as delivery from "../../lib/village/delivery";
 // Step 46: the agents with an ask, each with a yellow "!" over its head.
 export * as asks from "../../lib/village/asks";
+export * as ledger from "../../lib/village/ledger";
 export * as villageState from "../../lib/village/state/house-status";
 export { askForVillageState, watchVillageState } from "../../lib/village/state/watch";
 export { clipboardBounds, clipboardOnTheDesk, drawClipboard } from "../../lib/village/clipboard";

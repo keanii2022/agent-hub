@@ -6,10 +6,12 @@ import { fullFolder } from "../../../lib/feed/translators/house-folders";
 import {
   THIS_HUB,
   boardRowFor,
+  stepsOfPlan,
   whiteboardLinesOf,
   type BoardRow,
   type BuildBoard,
   type HouseWhiteboard,
+  type PlanStep,
 } from "../../../lib/village/clipboard";
 
 // The only place the hub opens a project's plan. It opens `<folder>/<project>/PLAN.md`,
@@ -47,6 +49,35 @@ export function planAt(path: string): PlanOnDisk {
   } finally {
     closeSync(file);
   }
+}
+
+export type ProjectPlan = {
+  project: string;
+  plan: { path: string; text: string; steps: PlanStep[] } | "missing" | "unreadable";
+};
+
+const PLAN_PLACES = [PLAN_FILE, join("docs", PLAN_FILE)];
+
+// Like build-board, a "Later" or "Parked" list is future ideas, not steps, so nothing counts or ticks it.
+const LATER = /^## (?:Later|Parked)\b/m;
+
+function stepsBeforeLater(text: string): PlanStep[] {
+  const later = LATER.exec(text);
+  return stepsOfPlan(later === null ? text : text.slice(0, later.index));
+}
+
+/** A project's plan with its steps: its PLAN.md, then docs/PLAN.md, the first with steps in it. */
+export function projectPlanOf(project: string, folder: string): ProjectPlan {
+  let fallback: ProjectPlan["plan"] = "missing";
+  for (const path of PLAN_PLACES.map((place) => join(folder, place))) {
+    const found = planAt(path);
+    if (found.found === "unreadable" && fallback === "missing") fallback = "unreadable";
+    if (found.found !== "text") continue;
+    const plan = { path, text: found.text, steps: stepsBeforeLater(found.text) };
+    if (plan.steps.length > 0) return { project, plan };
+    if (typeof fallback === "string") fallback = plan;
+  }
+  return { project, plan: fallback };
 }
 
 function rowFor(project: string, planPath: string): BoardRow {
@@ -134,7 +165,7 @@ export type HousePlans = {
  * folder (where the build board finds it), the folder its run button wakes it
  * in, then each folder the house lists.
  */
-function planFoldersOf(house: Exclude<WakeableHouseEntry, { forSale: true }>, places: HousePlans): string[] {
+export function planFoldersOf(house: Exclude<WakeableHouseEntry, { forSale: true }>, places: HousePlans): string[] {
   const home = places.home ?? homedir();
   const folders: string[] = [];
   if (places.plansFolder !== null) folders.push(join(resolve(places.hubFolder, places.plansFolder), house.project));

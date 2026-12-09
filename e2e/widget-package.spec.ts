@@ -189,7 +189,7 @@ async function openHarness(page: Page, { wallpaper, record, onRun }: HarnessOpti
   await page.route(`${HARNESS}**`, (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/") return route.fulfill({ body: harnessPage(wallpaper), contentType: "text/html" });
-    if ([`${LIB}float.js`, `${LIB}desk.js`, `${LIB}run.js`, `${LIB}place.js`].includes(path)) {
+    if ([`${LIB}float.js`, `${LIB}desk.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`].includes(path)) {
       return route.fulfill({ path: join(REPO, "widget", path.slice(LIB.length)), contentType: "text/javascript" });
     }
     if (path.startsWith(`${LIB}village/`)) {
@@ -206,7 +206,7 @@ async function showRefresh(page: Page, result: CommandResult): Promise<void> {
 }
 
 function village(page: Page) {
-  return page.locator(".agent-hub-island canvas");
+  return page.locator(".agent-hub-lens canvas");
 }
 
 /** The colour of one village pixel of the widget's canvas, as #rrggbb. */
@@ -293,6 +293,21 @@ test.describe("the floating widget", () => {
     expect(alphaAt[2]).toBe(255);
     expect(alphaAt[3]).toBeGreaterThan(0);
     expect(alphaAt[3]).toBeLessThan(255);
+  });
+
+  test("the ledger docks under the village: one row per project, in the village's pixels", async ({ page }, testInfo) => {
+    await openHarness(page, { wallpaper: true });
+    const ledger = page.locator(".agent-hub-ledger");
+    await expect(ledger).toBeHidden();
+    await showRefresh(page, await widgetRefresh(recordIn(testInfo.outputPath("record"))));
+
+    await expect(ledger).toBeVisible();
+    await expect(ledger).toHaveAttribute("aria-label", /kite-shop: \d+ of \d+ steps/);
+    await expect(ledger).toHaveAttribute("aria-label", /scrambled-notes: no plan/);
+    const [picture, rows] = [await village(page).boundingBox(), await ledger.boundingBox()];
+    if (!picture || !rows) throw new Error("The village or its ledger isn't on the page");
+    expect(rows.width).toBeCloseTo(picture.width, 0);
+    expect(rows.y).toBeGreaterThanOrEqual(picture.y + picture.height);
   });
 
   test("a new line in the record shows on the next refresh, without a reload", async ({ page }, testInfo) => {

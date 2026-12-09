@@ -114,6 +114,7 @@ export function installWidget({ widgetsFolder, repo = REPO, nodeFolder = dirname
   linkFresh(join(lib, "desk.js"), join(repo, "widget", "desk.js"));
   linkFresh(join(lib, "run.js"), join(repo, "widget", "run.js"));
   linkFresh(join(lib, "place.js"), join(repo, "widget", "place.js"));
+  linkFresh(join(lib, "ledger.js"), join(repo, "widget", "ledger.js"));
   linkFresh(join(lib, "village"), drawingCode);
   return widgetFolder;
 }

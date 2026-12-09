@@ -315,6 +315,9 @@ export function startPlacement({ place, onZoom }) {
   };
   page.addEventListener("keydown", escape);
   view.addEventListener("resize", layOut);
+  // The island grows when the ledger under the village docks or gains rows: it is placed again so it stays on screen.
+  const sizeWatcher = new view.ResizeObserver(layOut);
+  sizeWatcher.observe(place);
 
   layOut();
   return {
@@ -325,6 +328,7 @@ export function startPlacement({ place, onZoom }) {
       page.removeEventListener("pointercancel", endPress);
       page.removeEventListener("keydown", escape);
       view.removeEventListener("resize", layOut);
+      sizeWatcher.disconnect();
       view.clearTimeout(easeTimer);
     },
   };

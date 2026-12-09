@@ -21,6 +21,7 @@ export {
   type SpeechBubble,
 } from "./scene";
 export { DOOR_AGENT_HEIGHT, DOOR_AGENT_WIDTH, deskMark, doorAgentFeet, doorAgentPictures } from "./sprites";
+export { characterAt, drawNameOver } from "./names";
 export {
   MANAGER,
   agentTripsOf,

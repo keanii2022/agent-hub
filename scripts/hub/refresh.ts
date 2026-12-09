@@ -16,7 +16,7 @@ try {
   const { realFeeds } = catchUpHub({ store, now, realFeeds: feeds });
   // A project's asks command takes a moment to run, so the catch-up's reading is the one the village goes by.
   const unreadable = realFeeds.filter((report) => report.problem !== null).map((report) => report.project);
-  console.log(villageAnswer(store, { projects: feeds.map((feed) => feed.project), unreadable: () => unreadable }));
+  console.log(villageAnswer(store, { projects: feeds.map((feed) => feed.project), unreadable: () => unreadable }, { withLedger: true }));
 } catch (problem) {
   console.error(problem instanceof Error ? problem.message : String(problem));
   process.exitCode = 1;

@@ -8,8 +8,10 @@
 // A house that can be woken gets a run button under its door (run.js).
 // Moving, sizing and the close look at the village live in place.js.
 // In the close look, clicking a house opens its inside; its back plate or Esc returns.
+// The ledger is docked under the plaza (ledger.js). Hovering a character shows its name.
 
 import { startDesk } from "./desk.js";
+import { startLedger } from "./ledger.js";
 import { startPlacement } from "./place.js";
 import { startRunButtons } from "./run.js";
 
@@ -135,11 +137,12 @@ function startIsland(host, village) {
   lens.append(canvas, computerSpot, paperworkSpot, ...houseSpots.map(({ spot }) => spot), backSpot);
   stage.append(lens);
   island.append(stage);
+  const ledger = startLedger(island, village);
   float.append(island);
   place.append(float);
   host.replaceChildren(place);
 
-  const shown = { host, canvas, island, float, lens, paperworkSpot, houseSpots, backSpot, openHouse: null, news: "loading", lastOutput: undefined, screen: null, desk: null, placement: null, runButtons: startRunButtons(lens, village), askerSpots: [] };
+  const shown = { host, canvas, island, float, lens, paperworkSpot, houseSpots, backSpot, openHouse: null, news: "loading", lastOutput: undefined, screen: null, desk: null, placement: null, runButtons: startRunButtons(lens, village), askerSpots: [], ledger, pointer: null };
   let delivery = null;
   shown.desk = startDesk(stage, village, {
     onOpen: () => {
@@ -167,6 +170,7 @@ function startIsland(host, village) {
         [...village.delivery.deliveryDrawables(scene), village.clipboardOnTheDesk, ...askerDrawablesOf(shown, village, delivery, timeMs)],
       );
       village.delivery.drawDeliveryAir(surface, scene);
+      village.delivery.drawNameOver(surface, scene, shown.openHouse === null ? shown.pointer : null);
       if (shown.openHouse !== null) {
         const { project } = shown.openHouse;
         const awayAgents = project === null ? [] : village.delivery.agentsAwayFrom(delivery, project);
@@ -181,6 +185,18 @@ function startIsland(host, village) {
     },
   });
   for (const { house, spot } of houseSpots) spot.addEventListener("click", () => openInside(shown, village, house));
+  canvas.addEventListener("pointermove", (event) => {
+    const box = canvas.getBoundingClientRect();
+    shown.pointer = {
+      x: Math.floor(((event.clientX - box.left) / box.width) * village.engine.SCREEN_WIDTH),
+      y: Math.floor(((event.clientY - box.top) / box.height) * village.engine.SCREEN_HEIGHT),
+    };
+    wake(shown);
+  });
+  canvas.addEventListener("pointerleave", () => {
+    shown.pointer = null;
+    wake(shown);
+  });
   backSpot.addEventListener("click", () => closeInside(shown, village));
   // Heard before the close look's own Esc, so Esc leaves the house first and the close look second.
   const leaveOnEscape = (event) => {
@@ -300,4 +316,5 @@ export function showFloatingVillage(host, village, commandResult, deskDoor) {
   shown.paperworkSpot.hidden = typeof news === "string" || village.desk.deskItemsFrom(news).length === 0;
   shown.desk.show(news, deskDoor);
   shown.runButtons.show(news, deskDoor);
+  shown.ledger.show(news, FLOAT_PIXEL_SCALE);
 }
