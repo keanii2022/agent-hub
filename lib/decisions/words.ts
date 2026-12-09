@@ -122,7 +122,7 @@ export const NOT_OFFERED_WORDS = "That isn't one of the answers this request off
 export const NOT_FROM_THE_DESK_WORDS = "Only the hub's own desk can send an answer, so nothing was sent.";
 export const DESK_COULD_NOT_REACH_THE_HUB =
   "The desk couldn't reach the hub. If your answer did arrive, the desk will show it in a moment.";
-export const NO_DOOR_NOTE = "This house can't take answers from the hub yet.";
+export const NO_DOOR_NOTE = "This project can't take answers from the hub yet, so you can't answer it here.";
 
 export const SEEN_WORDS = "Marked as seen. It is off your desk.";
 export const ALREADY_SEEN_WORDS = "That one was already marked as seen.";

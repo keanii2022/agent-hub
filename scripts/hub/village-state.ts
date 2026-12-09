@@ -3,18 +3,26 @@
 // `npm run hub:village-state`.
 // When a house can be woken (step 24), the answer also carries `runs`: when
 // each such house last ran and whether a run is going, for the widget's run
-// buttons. With no such house it is exactly the web hub's answer.
+// buttons. It also says which projects the widget's desk can answer.
+// Each project's asks command is run to the end first, so its state is fresh.
 
-import { hubDatabasePath } from "../../lib/demo";
+import { configuredRealFeeds, hubDatabasePath, refreshRealFeeds } from "../../lib/demo";
+import { lookAtRealFeeds } from "../../lib/hub";
 import { openHubStore } from "../../lib/store";
 import { villageAnswer } from "./village-answer";
 
-const store = openHubStore(hubDatabasePath());
-try {
-  console.log(villageAnswer(store));
-} catch (problem) {
+async function villageState(): Promise<void> {
+  const feeds = configuredRealFeeds();
+  await refreshRealFeeds(feeds);
+  const store = openHubStore(hubDatabasePath());
+  try {
+    console.log(villageAnswer(store, lookAtRealFeeds(feeds)));
+  } finally {
+    store.close();
+  }
+}
+
+villageState().catch((problem: unknown) => {
   console.error(problem instanceof Error ? problem.message : String(problem));
   process.exitCode = 1;
-} finally {
-  store.close();
-}
+});

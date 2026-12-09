@@ -21,6 +21,13 @@ const printed = {
   "only-junk": ["npm WARN something", "hello"],
 }[process.argv[2]];
 
+// Starts a helper that would outlive it, says where, and hangs: what npm does with a hung script.
+if (process.argv[2] === "orphan") {
+  const { spawn } = await import("node:child_process");
+  const helper = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30_000)"], { stdio: "ignore" });
+  (await import("node:fs")).writeFileSync(process.argv[3], String(helper.pid));
+  setTimeout(() => {}, 30_000);
+}
 if (process.argv[2] === "fail") process.exit(1);
 if (process.argv[2] === "sleep") setTimeout(() => {}, 10_000);
-else for (const line of printed) console.log(typeof line === "string" ? line : JSON.stringify(line));
+else if (process.argv[2] !== "orphan") for (const line of printed) console.log(typeof line === "string" ? line : JSON.stringify(line));

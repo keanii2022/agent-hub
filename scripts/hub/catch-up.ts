@@ -2,15 +2,18 @@
 // scripted days, the real feeds read again) and stops. Run it with
 // `npm run hub:catch-up`.
 
-import { configuredRealFeeds, hubDatabasePath, hubFrozenAt } from "../../lib/demo";
+import { configuredRealFeeds, hubDatabasePath, hubFrozenAt, refreshRealFeeds } from "../../lib/demo";
 import { catchUpHub } from "../../lib/hub";
 import { openHubStore } from "../../lib/store";
 
 const frozenAt = hubFrozenAt();
 const now = () => frozenAt ?? new Date();
+const feeds = configuredRealFeeds(process.env, { now });
+// Each project's asks command is run to the end first, so this catch-up reads its fresh answer.
+await refreshRealFeeds(feeds);
 const store = openHubStore(hubDatabasePath());
 try {
-  const { play, realFeeds } = catchUpHub({ store, now, realFeeds: configuredRealFeeds(process.env, { now }) });
+  const { play, realFeeds } = catchUpHub({ store, now, realFeeds: feeds });
   const added = play.added + realFeeds.reduce((sum, feed) => sum + feed.added, 0);
   const alreadyStored = play.alreadyStored + realFeeds.reduce((sum, feed) => sum + feed.alreadyStored, 0);
   console.log(`Caught up to ${play.upTo}: ${added} new lines, ${alreadyStored} already in the record.`);

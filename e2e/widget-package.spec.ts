@@ -5,7 +5,8 @@ import { DatabaseSync } from "node:sqlite";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { APPROVAL_DESK_DATABASE_VARIABLE, HUB_DATABASE_PATH_VARIABLE, HUB_FROZEN_AT_VARIABLE } from "../lib/demo";
-import { notRecordedWords } from "../lib/decisions/words";
+import { NO_DOOR_NOTE, notRecordedWords } from "../lib/decisions/words";
+import { CREW_FEED_NAME } from "../lib/feed/translators/build-board-crew";
 import { openHubStore } from "../lib/store";
 import { WIDGET_PACKAGE_FOLDER, buildWidgetPackage } from "../scripts/widget-build/package";
 import { CREW_FILE_VARIABLE, houses, type WakeableHouseEntry } from "../config/houses";
@@ -498,6 +499,36 @@ test.describe("the desk in the widget", () => {
     await expect(desk(page)).toBeVisible();
     await desk(page).getByRole("button", { name: "Back to the village" }).click();
     await expect(desk(page)).toBeHidden();
+  });
+
+  test("a Main Street project with no door shows that it can't be answered here, with no buttons", async ({ page }, testInfo) => {
+    const record = recordIn(testInfo.outputPath("record"));
+    const store = openHubStore(record);
+    try {
+      const added = store.addLine({
+        project: "notes-app",
+        agent: "big-bro",
+        request: "NOTES-1",
+        step: "ask",
+        what: "Which notebook should the new notes go in",
+        id: "widget-no-door",
+        demo: false,
+        status: "needs_human",
+        choices: [{ id: "approve", label: "Approve" }],
+        details: { from: CREW_FEED_NAME },
+        when: new Date(Date.parse(FROZEN_HUB_MOMENT) - 60_000).toISOString().replace(/\.000Z$/, "Z"),
+      });
+      expect(added.ok).toBe(true);
+    } finally {
+      store.close();
+    }
+    await openWidgetOn(page, record);
+
+    await page.getByRole("button", { name: "The paperwork on the desk" }).click();
+    const noDoor = card(page, /Which notebook/);
+    await expect(noDoor).toContainText(NO_DOOR_NOTE);
+    await expect(noDoor.getByRole("button")).toHaveCount(0);
+    await expect(card(page, TOBIAS).getByRole("button")).toHaveText(["Approve", "Reject"]);
   });
 
   test("approving in the widget sends the house back to work within one refresh", async ({ page }, testInfo) => {

@@ -1,7 +1,7 @@
 import { RESULT_STATUS } from "../feed/requests";
 import type { SeenResult } from "../store/desk-record";
 import type { HubStore } from "../store/hub-store";
-import type { ProjectState, VillageState } from "../village/state/village-state";
+import { waitingCountOf, type ProjectState, type VillageState } from "../village/state/village-state";
 import {
   ALREADY_SEEN_WORDS,
   NOT_A_RESULT_WORDS,
@@ -69,10 +69,11 @@ export function withoutSeenResults(
     return ready.length === project.ready.length ? project : { ...project, ready };
   };
   const projects = village.projects.map(withoutTheSeen);
+  const withoutHouse = village.withoutHouse?.map(withoutTheSeen);
   return {
     ...village,
     projects,
-    ...(village.withoutHouse ? { withoutHouse: village.withoutHouse.map(withoutTheSeen) } : {}),
-    waitingCount: projects.reduce((total, project) => total + project.waiting.length + project.ready.length, 0),
+    ...(withoutHouse ? { withoutHouse } : {}),
+    waitingCount: waitingCountOf(projects, withoutHouse),
   };
 }

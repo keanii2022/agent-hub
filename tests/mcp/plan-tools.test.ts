@@ -1,4 +1,14 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -146,7 +156,72 @@ describe("tick", () => {
   });
 });
 
+describe("tick, refusing what it can't do exactly", () => {
+  it("takes only a project's exact name, so a loose one never ticks the wrong plan", () => {
+    const folder = plansFolder();
+    mkdirSync(join(folder, "bakehouse"));
+    writeFileSync(join(folder, "bakehouse", "PLAN.md"), BAKERY_PLAN);
+    const loose = tickTool.call(hubOn(folder), { project: "bak", step: "2" });
+    const oneLooseMatch = tickTool.call(hubOn(folder), { project: "kit", step: "2" });
+    expect(loose.refused).toBe(true);
+    expect(oneLooseMatch.refused).toBe(true);
+    expect(tickTool.call(hubOn(folder), { project: "BAKERY", step: "2" }).refused).toBe(false);
+    expect(readFileSync(join(folder, "bakehouse", "PLAN.md"), "utf8")).toBe(BAKERY_PLAN);
+    expect(readFileSync(join(folder, "kites", "docs", "PLAN.md"), "utf8")).toBe(KITE_PLAN);
+  });
+
+  it("refuses a tick that would change nothing, and never says it was marked", () => {
+    const folder = plansFolder();
+    // Its status says done in words the tick can't rewrite, so undo would leave the file as it is.
+    const plan = "# Notes\n\n### 1. Frame\n\nStatus: done\n";
+    mkdirSync(join(folder, "notes"));
+    writeFileSync(join(folder, "notes", "PLAN.md"), plan);
+    const answer = tickTool.call(hubOn(folder), { project: "notes", step: "1", undo: true });
+    expect(answer).toEqual({ text: "Step 1 of notes couldn't be marked in its plan, so nothing was changed.", refused: true });
+    expect(readFileSync(join(folder, "notes", "PLAN.md"), "utf8")).toBe(plan);
+  });
+
+  it("keeps the plan's own permissions", () => {
+    const folder = plansFolder();
+    const path = join(folder, "bakery", "PLAN.md");
+    chmodSync(path, 0o640);
+    tickTool.call(hubOn(folder), { project: "bakery", step: "2" });
+    expect(statSync(path).mode & 0o777).toBe(0o640);
+  });
+
+  it("never writes through a project folder that leads outside the plans folder", () => {
+    const folder = plansFolder();
+    const outside = mkdtempSync(join(tmpdir(), "agent-hub-outside-"));
+    temporaryFolders.push(outside);
+    writeFileSync(join(outside, "PLAN.md"), BAKERY_PLAN);
+    symlinkSync(outside, join(folder, "bakery", "docs"));
+    rmSync(join(folder, "bakery", "PLAN.md"));
+    const answer = tickTool.call(hubOn(folder), { project: "bakery", step: "2" });
+    expect(answer.refused).toBe(true);
+    expect(readFileSync(join(outside, "PLAN.md"), "utf8")).toBe(BAKERY_PLAN);
+  });
+});
+
 describe("tickedPlan", () => {
+  it("only takes a step's own status line, right under its head, never a note further down", () => {
+    const plan = [
+      "### 1. Login",
+      "**Status:** current",
+      "",
+      "- Status code: 404 when signed out",
+      "### 2. Logout",
+      "- Status code: 500",
+      "**Status:** not started",
+      "",
+      "#### Notes",
+      "Status: blocked",
+      "",
+    ].join("\n");
+    expect(tickedPlan(plan, "1", "done")).toBe(
+      plan.replace("**Status:** current", "**Status:** done").replace("**Status:** not started", "**Status:** current"),
+    );
+  });
+
   it("leaves a ticked box alone when it moves current on, as build-board does", () => {
     const plan = "- [x] **Step 1: A**\n- [ ] **Step 2: B**\n- [ ] **Step 3: C**\n";
     expect(tickedPlan(plan, "2", "done")).toBe("- [x] **Step 1: A**\n- [x] **Step 2: B**\n- [ ] **Step 3: C**\n");

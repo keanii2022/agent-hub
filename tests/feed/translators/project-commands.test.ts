@@ -1,4 +1,6 @@
-import { resolve } from "node:path";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { houses, mainStreet, type MainStreetEntry, type WakeableHouseEntry } from "../../../config/houses";
 import { decideAtTheDesk, type DecisionDesk } from "../../../lib/decisions/decide";
@@ -10,12 +12,14 @@ import {
   projectCommandsFeed,
   projectsWithCommands,
   readVillageOfHub,
+  refreshRealFeeds,
+  type RealFeed,
   type RealFeedReport,
 } from "../../../lib/demo/real-feeds";
 import { deskItemsFrom } from "../../../lib/desk/waiting";
 import { choiceNeedsNote } from "../../../lib/feed/format";
 import { openRequestsFrom } from "../../../lib/feed/requests";
-import type { ProjectCommandRunner } from "../../../lib/feed/translators/project-commands";
+import { runProjectCommand, type ProjectCommandRunner } from "../../../lib/feed/translators/project-commands";
 import { catchUpHub, lookAtRealFeeds } from "../../../lib/hub";
 import { IN_MEMORY_DATABASE, openHubStore, type HubStore } from "../../../lib/store";
 import { pagerHasNews } from "../../../lib/village/street/places";
@@ -36,8 +40,39 @@ function house(project: string, asks: string, decide = "yes"): WakeableHouseEntr
     sign: "pink star",
     props: [],
     data: "real",
-    commands: { folder: FIXTURES, asks: `node asks.mjs ${asks}`, decide: `node decide.mjs ${decide} --` },
+    commands: { folder: FIXTURES, asks: ["node", "asks.mjs", asks], decide: ["node", "decide.mjs", decide] },
   };
+}
+
+const DRAFT = {
+  id: "lead-1",
+  title: "Cover letter for a bakery job",
+  what: "The draft is ready for your eyes",
+  choices: [{ id: "approve", label: "Approve" }],
+};
+const REDRAFTED = { ...DRAFT, what: "The draft was rewritten" };
+const SECOND = { id: "lead-2", title: "Thank-you note", what: "Ready to send", choices: [{ id: "approve", label: "Approve" }] };
+
+/** One feed that lives across catch-ups, like the running hub's, with a stand-in command whose answer the test sets. */
+function projectPrinting(...asks: object[]) {
+  let answer: { stdout: string } | "failed" = { stdout: "" };
+  const project: { clock: Date; prints(...printed: object[]): void; fails(): void; feed: RealFeed } = {
+    clock: NOW,
+    prints(...printed: object[]) {
+      answer = { stdout: printed.map((ask) => `${JSON.stringify(ask)}\n`).join("") };
+    },
+    fails() {
+      answer = "failed";
+    },
+    feed: projectCommandsFeed({
+      project: "pager",
+      commands: { folder: FIXTURES, asks: ["stand-in"], decide: ["stand-in"] },
+      now: () => project.clock,
+      run: async () => answer,
+    }),
+  };
+  project.prints(...asks);
+  return project;
 }
 
 const stores: HubStore[] = [];
@@ -51,9 +86,19 @@ function emptyStore(): HubStore {
   return store;
 }
 
-function catchUp(store: HubStore, list: readonly WakeableHouseEntry[], at: Date = NOW): RealFeedReport[] {
-  const feeds = configuredRealFeeds(NO_SETTINGS, { houses: list, now: () => at });
+/** One catch-up with fresh feeds, as the widget's refresh does it: every asks command is run to the end first. */
+async function catchUp(store: HubStore, list: readonly WakeableHouseEntry[], at: Date = NOW): Promise<RealFeedReport[]> {
+  return catchUpWith(store, configuredRealFeeds(NO_SETTINGS, { houses: list, now: () => at }), at);
+}
+
+async function catchUpWith(store: HubStore, feeds: readonly RealFeed[], at: Date = NOW): Promise<RealFeedReport[]> {
+  await refreshRealFeeds(feeds);
   return catchUpHub({ store, now: () => at, scripts: [], realFeeds: feeds }).realFeeds;
+}
+
+async function freshLook(feeds: readonly RealFeed[]) {
+  await refreshRealFeeds(feeds);
+  return lookAtRealFeeds(feeds);
 }
 
 const linesOf = (store: HubStore, project: string) => store.readLines({ project }).map((stored) => stored.line);
@@ -74,9 +119,9 @@ function pick(store: HubStore, list: readonly WakeableHouseEntry[], request: str
 }
 
 describe("a project's asks command", () => {
-  it("brings each ask in as a real waiting line with the project's own choices", () => {
+  it("brings each ask in as a real waiting line with the project's own choices", async () => {
     const store = emptyStore();
-    const [report] = catchUp(store, [house("pager", "two")]);
+    const [report] = await catchUp(store, [house("pager", "two")]);
 
     expect(report).toMatchObject({ project: "pager", added: 2, refused: [], problem: null });
     const [first, second] = openOf(store, "pager");
@@ -96,30 +141,78 @@ describe("a project's asks command", () => {
     expect(second.request).toBe("lead-2");
   });
 
-  it("adds nothing twice, and the ask keeps the time it was first seen", () => {
+  it("adds nothing twice, and the ask keeps the time it was first seen", async () => {
     const store = emptyStore();
-    catchUp(store, [house("pager", "two")]);
-    const [again] = catchUp(store, [house("pager", "two")], new Date("2026-12-09T10:05:00Z"));
+    await catchUp(store, [house("pager", "two")]);
+    const [again] = await catchUp(store, [house("pager", "two")], new Date("2026-12-09T10:05:00Z"));
 
     expect(again).toMatchObject({ added: 0, refused: [] });
     expect(openOf(store, "pager").map((open) => open.when)).toEqual(["2026-12-09T10:00:00Z", "2026-12-09T10:00:00Z"]);
   });
 
-  it("closes an ask the project no longer prints, and asks again when the project changes it", () => {
+  it("closes an ask only once two answers in a row leave it out, and asks again when the project changes it", async () => {
     const store = emptyStore();
-    catchUp(store, [house("pager", "two")]);
-    catchUp(store, [house("pager", "redrafted")], new Date("2026-12-09T10:01:00Z"));
+    const project = projectPrinting(DRAFT, SECOND);
+    await catchUpWith(store, [project.feed]);
+    project.prints(REDRAFTED, SECOND);
+    await catchUpWith(store, [project.feed]);
     expect(openOf(store, "pager").find((open) => open.request === "lead-1")?.what).toContain("rewritten");
 
-    catchUp(store, [house("pager", "one")], new Date("2026-12-09T10:02:00Z"));
+    project.prints(SECOND);
+    await catchUpWith(store, [project.feed]);
+    expect(openOf(store, "pager").map((open) => open.request)).toEqual(["lead-2", "lead-1"]);
+    await catchUpWith(store, [project.feed]);
     expect(openOf(store, "pager").map((open) => open.request)).toEqual(["lead-2"]);
     expect(linesOf(store, "pager").at(-1)).toMatchObject({ what: "No longer waiting in pager", status: "done" });
   });
 
-  it("H8: refuses junk lines with a reason, keeps the good ones, and closes nothing that round", () => {
+  it("one blank answer closes nothing, and neither does a failed run in between", async () => {
     const store = emptyStore();
-    catchUp(store, [house("pager", "two")]);
-    const [report] = catchUp(store, [house("pager", "some-junk")]);
+    const project = projectPrinting(DRAFT, SECOND);
+    await catchUpWith(store, [project.feed]);
+    project.prints();
+    await catchUpWith(store, [project.feed]);
+    project.fails();
+    await catchUpWith(store, [project.feed]);
+    project.prints();
+    await catchUpWith(store, [project.feed]);
+    expect(openOf(store, "pager").map((open) => open.request)).toEqual(["lead-1", "lead-2"]);
+  });
+
+  it("an ask the hub took off the desk comes back when the project prints it again", async () => {
+    const store = emptyStore();
+    const project = projectPrinting(DRAFT, SECOND);
+    await catchUpWith(store, [project.feed]);
+    project.prints(SECOND);
+    await catchUpWith(store, [project.feed]);
+    await catchUpWith(store, [project.feed]);
+    expect(openOf(store, "pager").map((open) => open.request)).toEqual(["lead-2"]);
+
+    project.prints(DRAFT, SECOND);
+    project.clock = new Date("2026-12-09T10:09:00Z");
+    await catchUpWith(store, [project.feed]);
+    const back = openOf(store, "pager").find((open) => open.request === "lead-1");
+    expect(back).toMatchObject({ status: "needs_human", when: "2026-12-09T10:09:00Z", demo: false });
+    expect(back?.id).toMatch(/-again-2026-12-09T10:09:00Z$/);
+  });
+
+  it("H6: an ask answered at the desk never comes back, even when the project prints it again", async () => {
+    const store = emptyStore();
+    const list = [house("pager", "two", "yes")];
+    const project = projectPrinting(DRAFT, SECOND);
+    await catchUpWith(store, [project.feed]);
+    await pick(store, list, "lead-1", "approve");
+    project.prints(SECOND);
+    await catchUpWith(store, [project.feed]);
+    project.prints(DRAFT, SECOND);
+    await catchUpWith(store, [project.feed]);
+    expect(openOf(store, "pager").map((open) => open.request)).toEqual(["lead-2"]);
+  });
+
+  it("H8: refuses junk lines with a reason, keeps the good ones, and closes nothing that round", async () => {
+    const store = emptyStore();
+    await catchUp(store, [house("pager", "two")]);
+    const [report] = await catchUp(store, [house("pager", "some-junk")]);
 
     expect(report.problem).toBeNull();
     expect(report.refused.flat().map((problem) => problem.reason)).toEqual([
@@ -132,10 +225,10 @@ describe("a project's asks command", () => {
   it.each([
     ["fails", "fail"],
     ["prints only junk", "only-junk"],
-  ])("H9: a command that %s is that house's problem only", (_, asks) => {
+  ])("H9: a command that %s is that house's problem only", async (_, asks) => {
     const store = emptyStore();
     const list = [house("pager", asks), house("post", "two")];
-    const reports = catchUp(store, list);
+    const reports = await catchUp(store, list);
 
     expect(reports.map((report) => [report.project, report.problem === null])).toEqual([
       ["pager", false],
@@ -148,7 +241,7 @@ describe("a project's asks command", () => {
         { project: "post", data: "real" },
       ],
       now: NOW,
-      realFeeds: lookAtRealFeeds(configuredRealFeeds(NO_SETTINGS, { houses: list })),
+      realFeeds: await freshLook(configuredRealFeeds(NO_SETTINGS, { houses: list })),
     });
     expect(village.projects.map((state) => [state.project, state.whyDark])).toEqual([
       ["pager", "feed_failed"],
@@ -156,26 +249,27 @@ describe("a project's asks command", () => {
     ]);
   });
 
-  it("H9: a command that runs too long is stopped and counts as down", () => {
+  it("H9: a command that runs too long is stopped and counts as down", async () => {
     const feed = projectCommandsFeed({
       project: "pager",
       commands: house("pager", "sleep").commands!,
       now: () => NOW,
       timeoutMs: 300,
     });
+    await feed.refresh?.();
     expect(() => feed.read(null)).toThrow("pager's asks command didn't finish.");
   });
 
-  it("H10: a house with commands is real, with its asks waiting in its room and on the desk", () => {
+  it("H10: a house with commands is real, with its asks waiting in its room and on the desk", async () => {
     const store = emptyStore();
     const list = [house("pager", "two")];
-    catchUp(store, list);
+    await catchUp(store, list);
     const village = readVillageOfHub({
       store,
       // Listed demo on purpose: having its own commands is what makes it real.
       projects: [{ project: "pager", data: "demo" }],
       now: NOW,
-      realFeeds: lookAtRealFeeds(configuredRealFeeds(NO_SETTINGS, { houses: list })),
+      realFeeds: await freshLook(configuredRealFeeds(NO_SETTINGS, { houses: list })),
     });
 
     expect(village.projects[0]).toMatchObject({ isDemo: false, isDark: false });
@@ -183,10 +277,33 @@ describe("a project's asks command", () => {
     expect(readDeskDecisions({ ...deskOf(store, list), store }).canAnswerReal).toEqual(["pager"]);
   });
 
-  it("runs the command at most every so often, and reads its last answer in between", () => {
+  it("H9: a command that runs too long is stopped with everything it started", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "agent-hub-orphan-"));
+    const pidFile = join(folder, "helper.pid");
+    try {
+      const ran = await runProjectCommand({ folder: FIXTURES, args: ["node", "asks.mjs", "orphan", pidFile], timeoutMs: 1500 });
+      expect(ran).toBe("failed");
+      const helper = Number(readFileSync(pidFile, "utf8"));
+      await new Promise((done) => setTimeout(done, 200));
+      expect(() => process.kill(helper, 0)).toThrow();
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("never holds up the hub: reading while the command runs gives the last answer at once", async () => {
+    const store = emptyStore();
+    const feed = projectCommandsFeed({ project: "pager", commands: house("pager", "sleep").commands!, now: () => NOW, timeoutMs: 2000 });
+    const started = Date.now();
+    expect(feed.read(null, store)).toEqual({ lines: [], refused: [], newestRow: null });
+    expect(Date.now() - started).toBeLessThan(500);
+    await feed.refresh?.();
+  });
+
+  it("runs the command at most every so often, in the background, and reads its last answer in between", async () => {
     let runs = 0;
     let clock = 0;
-    const run: ProjectCommandRunner = () => {
+    const run: ProjectCommandRunner = async () => {
       runs += 1;
       return { stdout: "" };
     };
@@ -199,6 +316,9 @@ describe("a project's asks command", () => {
       clockMs: () => clock,
     });
     feed.read(null);
+    feed.read(null);
+    expect(runs).toBe(1);
+    await feed.refresh?.();
     clock = 999;
     feed.read(null);
     expect(runs).toBe(1);
@@ -209,77 +329,99 @@ describe("a project's asks command", () => {
 });
 
 describe("a project's decide command", () => {
-  it("H2: carries the pick, and the project's yes closes the ask", () => {
+  it("H2: carries the pick, and the project's yes closes the ask", async () => {
     const store = emptyStore();
     const list = [house("pager", "two", "yes")];
-    catchUp(store, list);
+    await catchUp(store, list);
 
-    const outcome = pick(store, list, "lead-1", "approve");
+    const outcome = await pick(store, list, "lead-1", "approve");
 
     expect(outcome).toMatchObject({ outcome: "accepted", words: "pager took your answer: Approve." });
     expect(openOf(store, "pager").map((open) => open.request)).toEqual(["lead-2"]);
   });
 
-  it("H6: an ask the hub answered stays answered even while the project still prints it", () => {
+  it("H6: an ask the hub answered stays answered even while the project still prints it", async () => {
     const store = emptyStore();
     const list = [house("pager", "two", "yes")];
-    catchUp(store, list);
-    pick(store, list, "lead-1", "approve");
+    await catchUp(store, list);
+    await pick(store, list, "lead-1", "approve");
 
-    catchUp(store, list, new Date("2026-12-09T10:03:00Z"));
+    await catchUp(store, list, new Date("2026-12-09T10:03:00Z"));
     expect(openOf(store, "pager").map((open) => open.request)).toEqual(["lead-2"]);
   });
 
-  it("H2: shows the project's no in its own words, with the pick handed over as one JSON argument and no shell", () => {
+  it("H2: shows the project's no in its own words, with the pick handed over on its input and no shell", async () => {
     const store = emptyStore();
     const list = [house("pager", "two", "no")];
-    catchUp(store, list);
+    await catchUp(store, list);
     const note = `Too "late" $(touch nope) \`ls\``;
 
-    const outcome = pick(store, list, "lead-1", "reject", note);
+    const outcome = await pick(store, list, "lead-1", "reject", note);
 
     expect(outcome.outcome).toBe("refused_by_project");
     expect(outcome.words).toContain(`Can't take reject on lead-1 with note ${JSON.stringify(note)}`);
     expect(openOf(store, "pager").map((open) => open.request)).toEqual(["lead-1", "lead-2"]);
   });
 
-  it.each(["fail", "junk"])("H6: a decide command that answers %s leaves the door down, and the pick is not sent again", (decide) => {
+  it("passes the pick on its input only, never as an argument", async () => {
+    const store = emptyStore();
+    const list = [house("pager", "two", "args")];
+    await catchUp(store, list);
+    expect((await pick(store, list, "lead-1", "approve")).words).toContain("Arguments: []");
+  });
+
+  it("H13: a project command sees only the few settings it needs, never the hub's own", async () => {
+    const store = emptyStore();
+    const list = [house("pager", "two", "env")];
+    await catchUp(store, list);
+    process.env.HUB_TEST_SECRET = "not for projects";
+    try {
+      const { words } = await pick(store, list, "lead-1", "approve");
+      const seen = /Settings: ([\w,]*)/.exec(words)?.[1].split(",") ?? [];
+      expect(seen).toContain("PATH");
+      for (const name of seen) expect(["PATH", "HOME", "USER", "LANG", "TMPDIR", "__CF_USER_TEXT_ENCODING"]).toContain(name);
+    } finally {
+      delete process.env.HUB_TEST_SECRET;
+    }
+  });
+
+  it.each(["fail", "junk"])("H6: a decide command that answers %s leaves the door down, and the pick is not sent again", async (decide) => {
     const store = emptyStore();
     const list = [house("pager", "two", decide)];
-    catchUp(store, list);
+    await catchUp(store, list);
 
-    expect(pick(store, list, "lead-1", "approve").outcome).toBe("door_down");
-    expect(pick(store, list, "lead-1", "approve").outcome).toBe("already_decided");
+    expect((await pick(store, list, "lead-1", "approve")).outcome).toBe("door_down");
+    expect((await pick(store, list, "lead-1", "approve")).outcome).toBe("already_decided");
   });
 });
 
 describe("a choice that needs a note (step 39)", () => {
-  it("H7: is refused without one, like a reject", () => {
+  it("H7: is refused without one, like a reject", async () => {
     const store = emptyStore();
     const list = [house("pager", "two", "no")];
-    catchUp(store, list);
+    await catchUp(store, list);
 
-    expect(pick(store, list, "lead-1", "changes")).toMatchObject({ outcome: "note_needed" });
-    expect(pick(store, list, "lead-1", "changes", "   ")).toMatchObject({ outcome: "note_needed" });
+    expect(await pick(store, list, "lead-1", "changes")).toMatchObject({ outcome: "note_needed" });
+    expect(await pick(store, list, "lead-1", "changes", "   ")).toMatchObject({ outcome: "note_needed" });
     expect(openOf(store, "pager").map((open) => open.request)).toEqual(["lead-1", "lead-2"]);
   });
 
-  it("H2: carries the owner's note to the door", () => {
+  it("H2: carries the owner's note to the door", async () => {
     const store = emptyStore();
     const list = [house("pager", "two", "no")];
-    catchUp(store, list);
+    await catchUp(store, list);
 
-    const outcome = pick(store, list, "lead-1", "changes", "  Shorter, please.  ");
+    const outcome = await pick(store, list, "lead-1", "changes", "  Shorter, please.  ");
 
     expect(outcome.words).toContain(`Can't take changes on lead-1 with note "Shorter, please."`);
   });
 
-  it("refuses a note on a choice that doesn't take one, since no button sends it", () => {
+  it("refuses a note on a choice that doesn't take one, since no button sends it", async () => {
     const store = emptyStore();
     const list = [house("pager", "two", "yes")];
-    catchUp(store, list);
+    await catchUp(store, list);
 
-    expect(pick(store, list, "lead-1", "approve", "Nice.")).toMatchObject({ outcome: "not_understood" });
+    expect(await pick(store, list, "lead-1", "approve", "Nice.")).toMatchObject({ outcome: "not_understood" });
   });
 
   it("is told from the line's own details, and a reject always needs one", () => {
@@ -302,20 +444,20 @@ describe("a Main Street place that names commands (step 39)", () => {
       crew: ["big-bro"],
       // The post office of the real layout, so its pager is the one that lights.
       backRoom: BACK_ROOM,
-      commands: { folder: FIXTURES, asks: `node asks.mjs ${asks}`, decide: `node decide.mjs ${decide} --` },
+      commands: { folder: FIXTURES, asks: ["node", "asks.mjs", asks], decide: ["node", "decide.mjs", decide] },
     };
   }
 
-  function catchUpPlaces(store: HubStore, places: readonly MainStreetEntry[]) {
+  async function catchUpPlaces(store: HubStore, places: readonly MainStreetEntry[]) {
     const feeds = configuredRealFeeds(NO_SETTINGS, { houses: [], places, now: () => NOW });
-    catchUpHub({ store, now: () => NOW, scripts: [], realFeeds: feeds });
+    await catchUpWith(store, feeds);
     return feeds;
   }
 
-  it("H10: brings its back room's asks to the desk and lights the pager, real, with no house", () => {
+  it("H10: brings its back room's asks to the desk and lights the pager, real, with no house", async () => {
     const store = emptyStore();
     const places = [postOffice("two")];
-    const feeds = catchUpPlaces(store, places);
+    const feeds = await catchUpPlaces(store, places);
     const village = readVillageOfHub({ store, projects: [], now: NOW, realFeeds: lookAtRealFeeds(feeds) });
 
     expect(village.projects).toEqual([]);
@@ -328,23 +470,23 @@ describe("a Main Street place that names commands (step 39)", () => {
     ]);
   });
 
-  it("H2: carries a pick, with its note, through the place's own door", () => {
+  it("H2: carries a pick, with its note, through the place's own door", async () => {
     const store = emptyStore();
     const places = [postOffice("two", "yes")];
-    catchUpPlaces(store, places);
+    await catchUpPlaces(store, places);
     const [ask] = openOf(store, BACK_ROOM);
     const desk: DecisionDesk = { store, doors: deskDoors({}, [], places), realProjects: [BACK_ROOM], now: NOW };
 
     expect(readDeskDecisions({ ...desk, store }).canAnswerReal).toEqual([BACK_ROOM]);
-    const outcome = decideAtTheDesk(desk, { project: BACK_ROOM, lineId: ask.id, choice: "changes", note: "Shorter." });
+    const outcome = await decideAtTheDesk(desk, { project: BACK_ROOM, lineId: ask.id, choice: "changes", note: "Shorter." });
     expect(outcome).toMatchObject({ outcome: "accepted", answer: { choice: "changes", note: "Shorter." } });
     expect(openOf(store, BACK_ROOM).map((open) => open.request)).toEqual(["lead-2"]);
   });
 
-  it("H9: a place whose command fails shows nothing of it, and the rest stays", () => {
+  it("H9: a place whose command fails shows nothing of it, and the rest stays", async () => {
     const store = emptyStore();
     const places = [postOffice("only-junk")];
-    const feeds = catchUpPlaces(store, places);
+    const feeds = await catchUpPlaces(store, places);
     const village = readVillageOfHub({ store, projects: [], now: NOW, realFeeds: lookAtRealFeeds(feeds) });
 
     expect(deskItemsFrom(village)).toEqual([]);

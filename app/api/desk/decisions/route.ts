@@ -33,7 +33,7 @@ export async function POST(request: Request): Promise<Response> {
   }
   try {
     const { store, now, realFeeds } = demoHub();
-    const outcome = decideAtTheDesk(
+    const outcome = await decideAtTheDesk(
       { store, doors: deskDoors(), realProjects: realFeeds.projects, now: now() },
       reading.sent,
     );

@@ -4,7 +4,6 @@ import { projectsWithCommands } from "../demo/real-feeds";
 import {
   ASKS_STEP,
   PROJECT_COMMAND_TIMEOUT_MS,
-  commandWords,
   runProjectCommand,
   type ProjectCommandRunner,
 } from "../feed/translators/project-commands";
@@ -12,9 +11,10 @@ import { readPrintedAnswer } from "./approval-desk-door";
 import { DOOR_DOWN, type DecisionDoor } from "./doors";
 
 // The door of a project whose house names its own commands (step 38, Q6): its
-// `decide` command, run in its folder with the owner's pick as one JSON
-// argument, {"id", "choice", "note"}. The project checks the pick with its own
-// rules and prints {"accepted", "reason"}; the hub only reads that (H2, H3).
+// `decide` command, run in its folder with the owner's pick as one JSON line
+// on its standard input, {"id", "choice", "note"}. Never as an argument: npm
+// hands a script's arguments to a shell. The project checks the pick with its
+// own rules and prints {"accepted", "reason"}; the hub only reads that (H2, H3).
 
 export type CommandDoorSetup = {
   project: string;
@@ -32,9 +32,9 @@ export function projectCommandDoor({
   return {
     project,
     takesRealLines: true,
-    knock({ ask, choice, note, at }) {
+    async knock({ ask, choice, note, at }) {
       const pick = JSON.stringify({ id: ask.request, choice: choice.id, note });
-      const ran = run({ folder: commands.folder, args: [...commandWords(commands.decide), pick], timeoutMs });
+      const ran = await run({ folder: commands.folder, args: commands.decide, timeoutMs, input: `${pick}\n` });
       if (ran === "failed") return DOOR_DOWN;
       const answer = readPrintedAnswer(ran.stdout);
       if (answer === null) return DOOR_DOWN;

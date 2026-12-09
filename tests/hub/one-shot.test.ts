@@ -93,8 +93,12 @@ describe("the hub without a server", () => {
     await command("catch-up", databasePath);
     const printed = JSON.parse(await command("village-state", databasePath));
 
+    // Besides the web hub's answer, the widget is told which projects its desk can answer.
+    const { canAnswer, canAnswerReal, ...village } = printed;
     expect(printed.asOf).toBe(FROZEN_AT);
-    expect(printed).toEqual(served);
+    expect(village).toEqual(served);
+    expect(canAnswer).toEqual(expect.arrayContaining(["approval-desk"]));
+    expect(canAnswerReal).toEqual([]);
   });
 
   it("catching up twice adds nothing twice", async () => {

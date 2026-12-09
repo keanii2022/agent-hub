@@ -1,4 +1,5 @@
-import { projectFoldersOf, projectPlanOf, type PlansOnDisk, type ProjectPlan } from "../app/api/clipboard/plans-on-disk";
+import { join, resolve } from "node:path";
+import { projectFoldersOf, projectPlanOf, stepsBeforeLater, type PlansOnDisk, type ProjectPlan } from "../app/api/clipboard/plans-on-disk";
 import {
   CANNOT_OPEN_FOLDER_WORDS,
   NO_PROJECTS_WORDS,
@@ -34,6 +35,24 @@ function findProject(shelf: PlanShelf, asked: unknown): ProjectPlan | null {
     shelf.projects.find(({ project }) => project.toLowerCase().includes(wanted)) ??
     null
   );
+}
+
+/**
+ * Only the project with exactly this name, case aside: a tick writes, so it
+ * never guesses. Null when none has it, "more than one" when the name is
+ * shared.
+ */
+function findProjectExactly(shelf: PlanShelf, asked: unknown): ProjectPlan | "more than one" | null {
+  const wanted = (typeof asked === "string" ? asked : "").trim().toLowerCase();
+  const named = shelf.projects.filter(({ project }) => project.toLowerCase() === wanted);
+  if (named.length > 1) return "more than one";
+  return named[0] ?? null;
+}
+
+/** The folder the projects are in: the plans folder, or the hub's own when it was told about none. */
+function plansFolderOf(hub: PlanToolHub): string {
+  const { plansFolder, hubFolder } = hub.plans();
+  return plansFolder === null ? hubFolder : resolve(hubFolder, plansFolder);
 }
 
 function noSuchProject(shelf: PlanShelf, asked: unknown): PlanToolAnswer {
@@ -99,7 +118,10 @@ export const tickTool = {
   },
   call(hub: PlanToolHub, input: Record<string, unknown>): PlanToolAnswer {
     const shelf = readShelf(hub);
-    const found = findProject(shelf, input.project);
+    const found = findProjectExactly(shelf, input.project);
+    if (found === "more than one") {
+      return { text: `More than one project is called ${JSON.stringify(input.project)}, so nothing was changed.`, refused: true };
+    }
     if (found === null) return noSuchProject(shelf, input.project);
     const { project, plan } = found;
     if (typeof plan === "string") return { text: `${project} has no plan to tick, so nothing was changed.`, refused: true };
@@ -113,9 +135,13 @@ export const tickTool = {
 
     const to: TickTo = input.undo === true ? "pending" : "done";
     const ticked = tickedPlan(plan.text, number, to);
-    if (ticked === null) return { text: `Step ${number} couldn't be found in ${plan.path}, so nothing was changed.`, refused: true };
+    const after = ticked === null ? undefined : stepsBeforeLater(ticked).find((known) => known.number === number);
+    // A step the tick can't mark (no status line it can find, say) is refused, never reported as changed.
+    if (ticked === null || after === undefined || (to === "done") !== (after.state === "done")) {
+      return { text: `Step ${number} of ${project} couldn't be marked in its plan, so nothing was changed.`, refused: true };
+    }
     try {
-      writePlan(plan.path, ticked);
+      writePlan(plan.path, ticked, plansFolderOf(hub));
     } catch {
       return { text: `${project}'s plan couldn't be written, so nothing was changed.`, refused: true };
     }

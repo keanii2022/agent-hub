@@ -41,7 +41,8 @@ export type DecisionDoor = {
   project: string;
   /** True for a project's own door, which answers its real lines. A stand-in answers scripted lines only. */
   takesRealLines?: boolean;
-  knock(delivery: DoorDelivery): DoorAnswer | typeof DOOR_DOWN;
+  /** A project's own command answers in its own time; the desk waits for it. */
+  knock(delivery: DoorDelivery): DoorAnswer | typeof DOOR_DOWN | Promise<DoorAnswer | typeof DOOR_DOWN>;
 };
 
 export const NO_LONGER_WAITING_REASON = "This request is no longer waiting for an answer.";

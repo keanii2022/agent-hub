@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { dirname, delimiter } from "node:path";
 import type { HouseCommands } from "../../../config/houses";
@@ -18,40 +18,93 @@ import { fullFolder } from "./house-folders";
 /** Long enough for npm and Node to start on a busy Mac. */
 export const PROJECT_COMMAND_TIMEOUT_MS = 15_000;
 
+/** More than any list of asks or one answer needs; a command printing past it counts as failed. */
+const MOST_PRINTED_BYTES = 1024 * 1024;
+
 /** The step every line from a project's asks uses. */
 export const ASKS_STEP = "asks";
 
 export type ProjectCommandCall = {
   folder: string;
-  /** The command's words, as the house names it, then any arguments the hub adds. */
+  /** The command's words, exactly as the house names them. */
   args: readonly string[];
   timeoutMs: number;
+  /** What the command reads on its standard input; nothing when left out. */
+  input?: string;
 };
 
 /** What the command printed, or "failed" when it couldn't start, timed out or exited with an error. */
-export type ProjectCommandRunner = (call: ProjectCommandCall) => { stdout: string } | "failed";
+export type ProjectCommandRunner = (call: ProjectCommandCall) => Promise<{ stdout: string } | "failed">;
+
+const PASSED_ON_VARIABLES = ["HOME", "USER", "LANG", "TMPDIR"];
 
 /**
- * A house's command split into words. The command runs with no shell, so
- * nothing in it, or in what the hub adds, is ever read as shell code.
+ * The only settings a project command sees: the hub's own (keys, its record's
+ * whereabouts) stay with the hub. The widget starts Node without the owner's
+ * shell setup, so npm and node are found next to the Node that runs the hub.
  */
-export function commandWords(command: string): string[] {
-  return command.trim().split(/\s+/).filter((word) => word !== "");
+export function commandEnvironment(environment: Record<string, string | undefined> = process.env): NodeJS.ProcessEnv {
+  // Next's types make NODE_ENV required on every environment; a project command is not a Next app and gets none.
+  const kept = {} as NodeJS.ProcessEnv;
+  for (const name of PASSED_ON_VARIABLES) {
+    const value = environment[name];
+    if (value !== undefined) kept[name] = value;
+  }
+  kept.PATH = [dirname(process.execPath), environment.PATH ?? ""].join(delimiter);
+  return kept;
 }
 
-export const runProjectCommand: ProjectCommandRunner = ({ folder, args, timeoutMs }) => {
-  const [program, ...rest] = args;
-  if (program === undefined) return "failed";
-  const ran = spawnSync(program, rest, {
-    cwd: fullFolder(folder),
-    // The widget starts Node without the owner's shell setup, so npm and node
-    // are found next to the Node that runs the hub.
-    env: { ...process.env, PATH: [dirname(process.execPath), process.env.PATH ?? ""].join(delimiter) },
-    timeout: timeoutMs,
-    encoding: "utf8",
+/**
+ * Runs the command with no shell and without holding up the hub. It starts
+ * its own process group, so on a timeout everything it started is stopped
+ * with it: npm alone would leave the real script running.
+ */
+export const runProjectCommand: ProjectCommandRunner = ({ folder, args, timeoutMs, input }) =>
+  new Promise((settle) => {
+    const [program, ...rest] = args;
+    if (program === undefined) return settle("failed");
+    let settled = false;
+    const finish = (result: { stdout: string } | "failed") => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      settle(result);
+    };
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(program, rest, {
+        cwd: fullFolder(folder),
+        env: commandEnvironment(),
+        detached: true,
+        stdio: ["pipe", "pipe", "ignore"],
+      });
+    } catch {
+      return settle("failed");
+    }
+    const stopAll = () => {
+      try {
+        if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
+      } catch {
+        // Already gone.
+      }
+      child.stdout?.destroy();
+      finish("failed");
+    };
+    // Settled here rather than on "close": a process that left the group could hold the output open for good.
+    const timer = setTimeout(stopAll, timeoutMs);
+    const printed: Buffer[] = [];
+    let printedBytes = 0;
+    child.stdout?.on("data", (chunk: Buffer) => {
+      printedBytes += chunk.length;
+      if (printedBytes > MOST_PRINTED_BYTES) stopAll();
+      else printed.push(chunk);
+    });
+    child.on("error", () => finish("failed"));
+    child.on("close", (code) => finish(code === 0 ? { stdout: Buffer.concat(printed).toString("utf8") } : "failed"));
+    // A command that never reads its input closes it early; that is its business.
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(input ?? "");
   });
-  return ran.error !== undefined || ran.status !== 0 ? "failed" : { stdout: ran.stdout };
-};
 
 export class ProjectAsksError extends Error {}
 
@@ -149,14 +202,16 @@ export type ProjectAsksSetup = {
   timeoutMs?: number;
 };
 
+export type AsksReading = { asks: Ask[]; refused: RefusedAsk[]; printedIds: Set<string> };
+
 /**
  * Runs the project's `asks` command once and reads what it printed. Throws
  * `ProjectAsksError` when the command fails, times out, or prints only junk:
  * then the project's records can't be read, and nothing else is touched.
  */
-export function askProject(setup: ProjectAsksSetup): { asks: Ask[]; refused: RefusedAsk[]; printedIds: Set<string> } {
+export async function askProject(setup: ProjectAsksSetup): Promise<AsksReading> {
   const { commands, run = runProjectCommand, timeoutMs = PROJECT_COMMAND_TIMEOUT_MS } = setup;
-  const ran = run({ folder: commands.folder, args: commandWords(commands.asks), timeoutMs });
+  const ran = await run({ folder: commands.folder, args: commands.asks, timeoutMs });
   if (ran === "failed") throw new ProjectAsksError(`${setup.project}'s asks command didn't finish.`);
 
   const printed = ran.stdout.split("\n").filter((text) => text.trim() !== "");
@@ -180,18 +235,23 @@ export function askProject(setup: ProjectAsksSetup): { asks: Ask[]; refused: Ref
 
 /**
  * The project's asks as feed lines, given what the hub already keeps for it:
- * a waiting line for each ask it hasn't seen yet, and a closing line for each
- * waiting request the project no longer prints. When any printed line was
- * junk, nothing is closed: the hub can't tell what is still waiting.
+ * a waiting line for each ask it hasn't seen yet, or that comes back after
+ * the hub took it off the desk, and a closing line for each waiting request
+ * the project left out of this reading and the one before it
+ * (`printedBefore`, null when there was no clean one). One blank answer is
+ * not enough to close anything. When any printed line was junk, nothing is
+ * closed: the hub can't tell what is still waiting.
  */
 export function asksAsLines(
   setup: Pick<ProjectAsksSetup, "project" | "now">,
-  reading: ReturnType<typeof askProject>,
+  reading: AsksReading & { printedBefore: ReadonlySet<string> | null },
   kept: readonly FeedLine[],
 ): ProjectAsksReading {
   const { project } = setup;
   const when = setup.now().toISOString().replace(/\.000Z$/, "Z");
   const keptIds = new Set(kept.map((line) => line.id));
+  const ownLines = kept.filter((line) => line.project === project && !line.demo);
+  const open = openRequestsFrom(ownLines);
   const result: ProjectAsksReading = { lines: [], refused: [...reading.refused], newestRow: null };
 
   const take = (candidate: unknown) => {
@@ -200,7 +260,15 @@ export function asksAsLines(
     else if (!keptIds.has(checked.line.id)) result.lines.push(checked.line);
   };
 
+  // Only the hub's own "no longer waiting" brings an ask back: one answered at the desk stays answered (H6).
+  const wasTakenOffAsGone = (request: string) => {
+    const newest = ownLines.findLast((line) => line.request === request);
+    return newest !== undefined && newest.id === `${newest.refers_to}-gone`;
+  };
+
   for (const ask of reading.asks) {
+    const lineId = lineIdOf(ask);
+    const isBack = keptIds.has(lineId) && !open.some((waiting) => waiting.request === ask.id) && wasTakenOffAsGone(ask.id);
     take({
       project,
       agent: SYSTEM_AGENT,
@@ -209,7 +277,7 @@ export function asksAsLines(
       what: `${ask.title}: ${ask.what}`,
       status: WAITING_STATUS,
       when,
-      id: lineIdOf(ask),
+      id: isBack ? `${lineId}-again-${when}` : lineId,
       choices: ask.choices.map(({ id, label }) => ({ id, label })),
       details: {
         title: ask.title,
@@ -221,19 +289,20 @@ export function asksAsLines(
     });
   }
 
-  if (reading.refused.length === 0) {
-    for (const open of openRequestsFrom(kept.filter((line) => line.project === project && !line.demo))) {
-      if (reading.printedIds.has(open.request)) continue;
+  const { printedBefore } = reading;
+  if (reading.refused.length === 0 && printedBefore !== null) {
+    for (const waiting of open) {
+      if (reading.printedIds.has(waiting.request) || printedBefore.has(waiting.request)) continue;
       take({
         project,
-        agent: open.agent,
-        request: open.request,
+        agent: waiting.agent,
+        request: waiting.request,
         step: ASKS_STEP,
         what: `No longer waiting in ${project}`,
         status: "done",
         when,
-        id: `${open.id}-gone`,
-        refers_to: open.id,
+        id: `${waiting.id}-gone`,
+        refers_to: waiting.id,
         demo: false,
       });
     }

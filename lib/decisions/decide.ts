@@ -80,9 +80,9 @@ export function doorFor(
   return desk.doors.find((door) => door.project === ask.project && (door.takesRealLines === true) === isReal) ?? null;
 }
 
-function knockOnce(door: DecisionDoor, delivery: DoorDelivery): DoorAnswer | typeof DOOR_DOWN | "no_answer" {
+async function knockOnce(door: DecisionDoor, delivery: DoorDelivery): Promise<DoorAnswer | typeof DOOR_DOWN | "no_answer"> {
   try {
-    return door.knock(delivery);
+    return await door.knock(delivery);
   } catch {
     return "no_answer";
   }
@@ -92,10 +92,10 @@ function knockOnce(door: DecisionDoor, delivery: DoorDelivery): DoorAnswer | typ
  * Carries one answer from the desk: `sent` is what a choice's button sent,
  * untrusted. Everything it names is looked up again in the hub's own record.
  *
- * Throws only when the hub's record can't be read, before anything is written
- * or sent.
+ * Rejects only when the hub's record can't be read, before anything is
+ * written or sent.
  */
-export function decideAtTheDesk(desk: DecisionDesk, sent: unknown): DecisionOutcome {
+export async function decideAtTheDesk(desk: DecisionDesk, sent: unknown): Promise<DecisionOutcome> {
   const { store, now } = desk;
   const request = readDecisionRequest(sent);
   if (request === null) return { outcome: "not_understood", words: NOT_UNDERSTOOD_WORDS };
@@ -158,7 +158,7 @@ export function decideAtTheDesk(desk: DecisionDesk, sent: unknown): DecisionOutc
   }
 
   // H2, H6: handed over once. Whatever comes back is the answer; there is no second try and no other way in.
-  const said = knockOnce(door, { ask, choice, note: noteOrNone, at: now, linesOfRequest });
+  const said = await knockOnce(door, { ask, choice, note: noteOrNone, at: now, linesOfRequest });
   // No door answer is written, so the record never says this was sent.
   if (said === DOOR_DOWN) return { outcome: "door_down", words: doorDownWords(ask.project), answer: deskAnswerOf(decision) };
 

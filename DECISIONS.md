@@ -567,3 +567,17 @@ Template:
 **Left for later:**
 - No commit counts or streak in `board`, and no hand-kept "tools" track: those come from git and build-board's own `tools.json`, which the hub doesn't read.
 - build-board's `crew` tool didn't move; it wasn't part of this step.
+
+## Review fixes: async project commands, safer tick (2026-12-09)
+
+**Built:** A project's `asks` and `decide` commands now run in the background with their own process group, so a slow or hung project never holds up the hub, and a timeout stops everything the command started. The running hub reads each project's last answer while a new one is on its way; the widget's refresh, `hub:catch-up` and `hub:village-state` wait for a fresh answer first. The MCP server keeps one feed list, so `house_status` no longer runs every project's asks on each call. `tick` only takes a project's exact name, refuses a step it can't mark, keeps the plan's permissions and never writes outside the plans folder.
+**Decided:**
+- `commands.asks` and `commands.decide` are lists of words, like a wake command's (`["npm", "run", "-s", "hub:asks"]`).
+- `decide` reads the owner's pick, `{id, choice, note}`, as one JSON line on its standard input, not as an argument: npm hands a script's arguments to a shell. approval-desk's own door is unchanged.
+- A project command sees only PATH (with the hub's Node folder first), HOME, USER, LANG and TMPDIR.
+- An ask is closed only when two clean answers in a row leave it out. One the hub closed that way comes back as a fresh waiting line when the project prints it again; one answered at the desk never does (H6).
+- `waitingCount` counts Main Street's asks and results too, so it agrees with the desk.
+- The widget's desk shows no buttons for a project that can't take answers from the hub, only the desk's plain note, which now says "project" instead of "house".
+- A `tick` status line is only the one right under the step's head, before its first blank line or sub-heading, and needs its colon.
+**Left for later:**
+- A one-shot run (the widget's refresh) starts fresh each time, so it never sees two answers in a row: an ask the project drops is closed by the running web hub, or stays until it is answered at the desk.

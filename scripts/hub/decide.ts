@@ -9,25 +9,29 @@ import type { DecisionOutcome } from "../../lib/decisions/words";
 import { openHubStore, type HubStore } from "../../lib/store";
 import { RECORD_UNREADABLE_WORDS, decideByCommand } from "./decide-by-command";
 
-let store: HubStore | null = null;
-try {
-  store = openHubStore(hubDatabasePath());
-  const outcome = decideByCommand(
-    {
-      store,
-      doors: deskDoors(),
-      realProjects: configuredRealFeeds().map((feed) => feed.project),
-      now: hubFrozenAt() ?? new Date(),
-    },
-    process.argv.slice(2),
-  );
-  // Every outcome, refusals included, is an answer: it is in the JSON, and the command itself worked.
-  console.log(JSON.stringify(outcome));
-} catch (problem) {
-  console.error(problem instanceof Error ? problem.message : String(problem));
-  const outcome: DecisionOutcome = { outcome: "not_recorded", words: RECORD_UNREADABLE_WORDS };
-  console.log(JSON.stringify(outcome));
-  process.exitCode = 1;
-} finally {
-  store?.close();
+async function decide(): Promise<void> {
+  let store: HubStore | null = null;
+  try {
+    store = openHubStore(hubDatabasePath());
+    const outcome = await decideByCommand(
+      {
+        store,
+        doors: deskDoors(),
+        realProjects: configuredRealFeeds().map((feed) => feed.project),
+        now: hubFrozenAt() ?? new Date(),
+      },
+      process.argv.slice(2),
+    );
+    // Every outcome, refusals included, is an answer: it is in the JSON, and the command itself worked.
+    console.log(JSON.stringify(outcome));
+  } catch (problem) {
+    console.error(problem instanceof Error ? problem.message : String(problem));
+    const outcome: DecisionOutcome = { outcome: "not_recorded", words: RECORD_UNREADABLE_WORDS };
+    console.log(JSON.stringify(outcome));
+    process.exitCode = 1;
+  } finally {
+    store?.close();
+  }
 }
+
+void decide();

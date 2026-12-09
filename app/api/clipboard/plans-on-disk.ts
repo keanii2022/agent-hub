@@ -61,7 +61,7 @@ const PLAN_PLACES = [PLAN_FILE, join("docs", PLAN_FILE)];
 // Like build-board, a "Later" or "Parked" list is future ideas, not steps, so nothing counts or ticks it.
 const LATER = /^## (?:Later|Parked)\b/m;
 
-function stepsBeforeLater(text: string): PlanStep[] {
+export function stepsBeforeLater(text: string): PlanStep[] {
   const later = LATER.exec(text);
   return stepsOfPlan(later === null ? text : text.slice(0, later.index));
 }

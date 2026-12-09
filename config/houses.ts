@@ -7,13 +7,13 @@ export type HouseWake =
   | { readonly kind: "project command"; readonly folder: string; readonly command: readonly string[] }
   | { readonly kind: "claude session"; readonly folder: string; readonly prompt: string };
 
-/** A project's two one-shot commands for the desk, each run in `folder` with no shell. */
+/** A project's two one-shot commands for the desk, each its words, run in `folder` with no shell. */
 export type HouseCommands = {
   readonly folder: string;
   /** Prints what is waiting on the owner, one JSON line per ask. */
-  readonly asks: string;
-  /** Takes the owner's pick as one JSON argument, added at the end, and prints {accepted, reason}. */
-  readonly decide: string;
+  readonly asks: readonly string[];
+  /** Reads the owner's pick as one JSON line on its standard input and prints {accepted, reason}. */
+  readonly decide: readonly string[];
 };
 
 export type WakeableHouseEntry = HouseEntry & {
@@ -75,12 +75,16 @@ export type LookedHouseEntry = WakeableHouseEntry & { readonly look?: HouseLook 
 //   commands optional: the project's own asks at the desk, through two
 //            one-shot commands the project provides, run in its folder with
 //            no shell, each given 15 seconds:
-//              { folder: "~/Projects/x", asks: "npm run -s hub:asks", decide: "npm run -s hub:decide --" }
+//              { folder: "~/Projects/x", asks: ["npm", "run", "-s", "hub:asks"], decide: ["npm", "run", "-s", "hub:decide"] }
 //            asks prints one JSON line per thing waiting on the owner:
 //              {"id", "title", "what", "choices": [{"id", "label", "needsNote"?}], "link"?}
-//            decide gets the owner's pick as one JSON argument,
+//            decide reads the owner's pick as one JSON line on its standard
+//            input (never an argument, which npm would hand to a shell),
 //              {"id", "choice", "note"} (note is null without one),
 //            and prints {"accepted": true|false, "reason": "..."}.
+//            Each command sees only PATH, HOME, USER, LANG and TMPDIR from
+//            the hub's settings. An ask stays on the desk until two answers
+//            in a row leave it out.
 //            A house with commands is the project's own: give it data "real".
 //            A command that fails, times out or prints junk darkens only its
 //            own house.

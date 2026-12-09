@@ -12,7 +12,7 @@ export const RECORD_UNREADABLE_WORDS = "The hub couldn't read its own record, so
  * after that is the web desk's own decision writer, so the command refuses
  * whatever the web desk refuses.
  */
-export function decideByCommand(desk: DecisionDesk, args: readonly string[]): DecisionOutcome {
+export async function decideByCommand(desk: DecisionDesk, args: readonly string[]): Promise<DecisionOutcome> {
   if (args.length !== 1 || args[0].length > LONGEST_DESK_REQUEST) {
     return { outcome: "not_understood", words: NOT_UNDERSTOOD_WORDS };
   }
@@ -23,7 +23,7 @@ export function decideByCommand(desk: DecisionDesk, args: readonly string[]): De
     return { outcome: "not_understood", words: NOT_UNDERSTOOD_WORDS };
   }
   try {
-    return decideAtTheDesk(desk, sent);
+    return await decideAtTheDesk(desk, sent);
   } catch {
     // The writer throws only while it is still reading: nothing was written, and nothing was sent.
     return { outcome: "not_recorded", words: RECORD_UNREADABLE_WORDS };

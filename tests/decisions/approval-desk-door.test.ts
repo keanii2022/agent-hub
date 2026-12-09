@@ -92,12 +92,12 @@ describe("the APPROVAL_DESK_FOLDER setting", () => {
 });
 
 describe("approval-desk's real door", () => {
-  it("H3: an approve runs approval-desk's own command in its folder, on the database the hub reads", () => {
+  it("H3: an approve runs approval-desk's own command in its folder, on the database the hub reads", async () => {
     const { run, calls } = scriptedRunner(printed({ accepted: true, reason: "Approved and paid $150.00 (refund RF016)." }));
     const door = approvalDeskRealDoor({ folder: "/x/approval-desk", databasePath: "data/approval-desk.db", run, timeoutMs: 1234 });
     const { store, desk } = hub(door);
 
-    const outcome = decideAtTheDesk(desk, { project: "approval-desk", lineId: "7", choice: "approve" });
+    const outcome = await decideAtTheDesk(desk, { project: "approval-desk", lineId: "7", choice: "approve" });
 
     expect(outcome).toMatchObject({ outcome: "accepted", answer: { projectSaid: "accepted" } });
     expect(calls).toEqual([
@@ -112,21 +112,21 @@ describe("approval-desk's real door", () => {
     expect(store.readLines({ project: "approval-desk" })).toHaveLength(1);
   });
 
-  it("H7: a reject carries its note to the command", () => {
+  it("H7: a reject carries its note to the command", async () => {
     const { run, calls } = scriptedRunner(printed({ accepted: true, reason: "Rejected. Nothing was paid." }));
     const { desk } = hub(approvalDeskRealDoor({ folder: "/x", databasePath: null, run }));
 
-    decideAtTheDesk(desk, { project: "approval-desk", lineId: "7", choice: "reject", note: "Too late." });
+    await decideAtTheDesk(desk, { project: "approval-desk", lineId: "7", choice: "reject", note: "Too late." });
 
     expect(calls[0].args[2]).toBe('{"requestId":"REQ-002","choice":"reject","note":"Too late."}');
     expect(calls[0].environment).toEqual({});
   });
 
-  it("H2: a no from approval-desk shows as the desk's plain no, with its reason", () => {
+  it("H2: a no from approval-desk shows as the desk's plain no, with its reason", async () => {
     const { run } = scriptedRunner(printed({ accepted: false, reason: "Request REQ-002 was already decided" }));
     const { store, desk } = hub(approvalDeskRealDoor({ folder: "/x", databasePath: null, run }));
 
-    const outcome = decideAtTheDesk(desk, { project: "approval-desk", lineId: "7", choice: "approve" });
+    const outcome = await decideAtTheDesk(desk, { project: "approval-desk", lineId: "7", choice: "approve" });
 
     expect(outcome).toMatchObject({
       outcome: "refused_by_project",
@@ -141,11 +141,11 @@ describe("approval-desk's real door", () => {
     { why: "it printed nothing", answer: { stdout: "" } },
     { why: "it printed something that isn't its answer", answer: { stdout: "npm WARN something\n" } },
     { why: "its answer has no reason", answer: printed({ accepted: true, reason: " " }) },
-  ])("door down when $why: the decision is on record but not marked as sent, and never sent twice (H6)", ({ answer }) => {
+  ])("door down when $why: the decision is on record but not marked as sent, and never sent twice (H6)", async ({ answer }) => {
     const { run, calls } = scriptedRunner(answer);
     const { store, desk } = hub(approvalDeskRealDoor({ folder: "/x", databasePath: null, run }));
 
-    const outcome = decideAtTheDesk(desk, { project: "approval-desk", lineId: "7", choice: "approve" });
+    const outcome = await decideAtTheDesk(desk, { project: "approval-desk", lineId: "7", choice: "approve" });
 
     expect(outcome).toMatchObject({ outcome: "door_down", answer: { choice: "approve", projectSaid: null } });
     expect(outcome.words).toBe(
@@ -153,24 +153,24 @@ describe("approval-desk's real door", () => {
     );
     expect(store.findDecision("approval-desk", "7")?.doorAnswer).toBeNull();
 
-    const again = decideAtTheDesk(desk, { project: "approval-desk", lineId: "7", choice: "approve" });
+    const again = await decideAtTheDesk(desk, { project: "approval-desk", lineId: "7", choice: "approve" });
     expect(again.outcome).toBe("already_decided");
     expect(calls).toHaveLength(1);
   });
 
-  it("H3: the real door takes real lines only, and a stand-in never answers a real line", () => {
+  it("H3: the real door takes real lines only, and a stand-in never answers a real line", async () => {
     const { run, calls } = scriptedRunner(printed({ accepted: true, reason: "ok" }));
     const door = approvalDeskRealDoor({ folder: "/x", databasePath: null, run });
 
     // approval-desk on its scripted day: its scripted line goes to the stand-in, never to the command.
     const scripted = hub(door, { real: false, lines: [demoAsk] });
-    expect(decideAtTheDesk(scripted.desk, { project: "approval-desk", lineId: "41", choice: "approve" }).outcome).toBe("accepted");
+    expect((await decideAtTheDesk(scripted.desk, { project: "approval-desk", lineId: "41", choice: "approve" })).outcome).toBe("accepted");
     expect(calls).toHaveLength(0);
 
     // approval-desk on its own data, with no real door: no buttons work.
     const noRealDoor = hub(door, { lines: [realAsk] });
     noRealDoor.desk.doors = STAND_IN_DOORS;
-    expect(decideAtTheDesk(noRealDoor.desk, { project: "approval-desk", lineId: "7", choice: "approve" }).outcome).toBe("no_door");
+    expect((await decideAtTheDesk(noRealDoor.desk, { project: "approval-desk", lineId: "7", choice: "approve" })).outcome).toBe("no_door");
   });
 
   it("the desk is told approval-desk can take answers only while its real lines have a real door", () => {
@@ -218,13 +218,13 @@ describe("running the command for real (free: a tiny stand-in package, no approv
 const approvalDesk = approvalDeskFolder();
 
 describe.runIf(approvalDesk !== null)("approval-desk's own command, on a temp copy of its seeded queue", () => {
-  it("an approval made at the hub shows up in approval-desk's logbook; a second one is refused", () => {
+  it("an approval made at the hub shows up in approval-desk's logbook; a second one is refused", async () => {
     const folder = approvalDesk as string;
     const databasePath = join(tempDir(), "queue.db");
     execFileSync(process.execPath, ["scripts/prepare-queue.ts", databasePath], { cwd: folder, stdio: "ignore" });
     const { desk } = hub(approvalDeskRealDoor({ folder, databasePath }));
 
-    const outcome = decideAtTheDesk(desk, { project: "approval-desk", lineId: "7", choice: "approve" });
+    const outcome = await decideAtTheDesk(desk, { project: "approval-desk", lineId: "7", choice: "approve" });
     expect(outcome).toMatchObject({ outcome: "accepted" });
 
     const logbook = new DatabaseSync(databasePath, { readOnly: true });
@@ -233,7 +233,7 @@ describe.runIf(approvalDesk !== null)("approval-desk's own command, on a temp co
     expect(kinds.map((row) => row.kind)).toEqual(["gate_decision", "human_decision", "refund_done"]);
 
     const second = hub(approvalDeskRealDoor({ folder, databasePath }));
-    expect(decideAtTheDesk(second.desk, { project: "approval-desk", lineId: "7", choice: "approve" })).toMatchObject({
+    expect(await decideAtTheDesk(second.desk, { project: "approval-desk", lineId: "7", choice: "approve" })).toMatchObject({
       outcome: "refused_by_project",
       answer: { reason: "Request REQ-002 was already decided" },
     });

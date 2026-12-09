@@ -76,14 +76,14 @@ export type VillageState = {
   asOf: string;
   /** One per project of the house list, in list order. */
   projects: ProjectState[];
-  /** Everything waiting for the owner across the village: decisions and ready results. */
+  /** Everything waiting for the owner across the village, as the desk shows it: decisions and ready results, Main Street's too. */
   waitingCount: number;
   /**
    * Projects without a house that the lines speak of, in the order first
    * heard: work that isn't coding, done on Main Street. Left out when there
    * are none. Never dark for silence: a crew job there sends one line when it
    * starts and one when it ends. A back room's asks wait here too, and go to
-   * the desk. Not counted in `waitingCount`.
+   * the desk, and count in `waitingCount`.
    */
   withoutHouse?: ProjectState[];
   /** What each house's whiteboard shows, read from its plan by the hub. Left out by a hub that reads no plans. */
@@ -140,9 +140,16 @@ export function villageStateAt(input: VillageInput): VillageState {
   return {
     asOf: feedTimeOf(now),
     projects: states,
-    waitingCount: states.reduce((total, state) => total + state.waiting.length + state.ready.length, 0),
+    waitingCount: waitingCountOf(states, withoutHouse),
     ...(withoutHouse.length > 0 ? { withoutHouse } : {}),
   };
+}
+
+/** What the desk shows from these projects: every decision and ready result, houses and Main Street alike. */
+export function waitingCountOf(...groups: readonly (readonly ProjectState[] | undefined)[]): number {
+  return groups
+    .flatMap((group) => group ?? [])
+    .reduce((total, state) => total + state.waiting.length + state.ready.length, 0);
 }
 
 export function projectStateOf(village: VillageState, project: string): ProjectState | null {

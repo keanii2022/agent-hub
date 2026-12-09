@@ -9,10 +9,14 @@ import { plansFolderFrom } from "../lib/village/clipboard";
 import { answerLine } from "./json-rpc";
 import { HUB_TOOLS, type HubTools } from "./tools";
 
+// One feed list for the server's whole life: each project's asks command then
+// runs in the background at its own pace, not once per tool call.
+const realFeeds = configuredRealFeeds();
+
 const hub: HubTools = {
   openStore: () => openHubStore(hubDatabasePath()),
   now: () => hubFrozenAt() ?? new Date(),
-  realFeeds: () => configuredRealFeeds(),
+  realFeeds: () => realFeeds,
   // npm runs the server from the hub's own folder, so that is where its own plan is.
   plans: () => ({ plansFolder: plansFolderFrom(process.env), hubFolder: process.cwd() }),
 };

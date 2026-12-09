@@ -85,7 +85,7 @@ function hub(overrides: Partial<DecisionDesk> = {}) {
 
 const about = (line: { project: string; id: string }) => ({ project: line.project, lineId: line.id });
 
-type Decider = (desk: DecisionDesk, sent: unknown) => DecisionOutcome;
+type Decider = (desk: DecisionDesk, sent: unknown) => Promise<DecisionOutcome>;
 
 // The widget decides through `npm run hub:decide`, which is handed what a button
 // sent as one argument of JSON. Every rule below must hold for it exactly as for the web desk.
@@ -95,9 +95,9 @@ describe.each([
   { way: "at the web desk", decide: decideAtTheDesk as Decider },
   { way: "by the one-shot command", decide: byTheCommand },
 ])("deciding $way", ({ decide }) => {
-  it("an approval the stand-in takes is on record, and the project's own new line closes the request", () => {
+  it("an approval the stand-in takes is on record, and the project's own new line closes the request", async () => {
     const { store, desk, knocks, linesOf } = hub();
-    const outcome = decide(desk, { ...about(small), choice: "approve" });
+    const outcome = await decide(desk, { ...about(small), choice: "approve" });
 
     expect(outcome).toMatchObject({ outcome: "accepted", answer: { choice: "approve", projectSaid: "accepted" } });
     expect(knocks).toHaveLength(1);
@@ -111,7 +111,7 @@ describe.each([
     expect(doorLineIdFor("41")).not.toMatch(/^\d+(-\d+)?$/);
   });
 
-  it("H5: the decision is written to the hub's record before the door is knocked", () => {
+  it("H5: the decision is written to the hub's record before the door is knocked", async () => {
     const { store, desk } = hub();
     let onRecordWhenKnocked: unknown = "not knocked";
     const door: DecisionDoor = {
@@ -121,11 +121,11 @@ describe.each([
         return approvalDeskDoor.knock(delivery);
       },
     };
-    decide({ ...desk, doors: [door] }, { ...about(small), choice: "approve" });
+    await decide({ ...desk, doors: [door] }, { ...about(small), choice: "approve" });
     expect(onRecordWhenKnocked).toMatchObject({ askLineId: "41", choice: "approve" });
   });
 
-  it("H5: a decision that can't be written is not sent", () => {
+  it("H5: a decision that can't be written is not sent", async () => {
     const { store, desk, knocks, linesOf } = hub();
     const linesBefore = linesOf("approval-desk");
     const failingStore = {
@@ -134,7 +134,7 @@ describe.each([
         throw new Error("disk full");
       },
     };
-    const outcome = decide({ ...desk, store: failingStore }, { ...about(small), choice: "approve" });
+    const outcome = await decide({ ...desk, store: failingStore }, { ...about(small), choice: "approve" });
 
     expect(outcome.outcome).toBe("not_recorded");
     expect(outcome.words).toBe(
@@ -145,23 +145,23 @@ describe.each([
     expect(linesOf("approval-desk")).toEqual(linesBefore);
   });
 
-  it("H7: a reject needs a note; without one nothing is written and nothing is sent", () => {
+  it("H7: a reject needs a note; without one nothing is written and nothing is sent", async () => {
     const { store, desk, knocks } = hub();
     for (const note of [undefined, "", "   \n"]) {
-      const outcome = decide(desk, { ...about(small), choice: "reject", ...(note !== undefined && { note }) });
+      const outcome = await decide(desk, { ...about(small), choice: "reject", ...(note !== undefined && { note }) });
       expect(outcome).toEqual({ outcome: "note_needed", words: "Reject needs a note saying why. Nothing was sent." });
     }
     expect(knocks).toHaveLength(0);
     expect(store.findDecision("approval-desk", "41")).toBeNull();
 
-    const withNote = decide(desk, { ...about(small), choice: "reject", note: "  Too late.  " });
+    const withNote = await decide(desk, { ...about(small), choice: "reject", note: "  Too late.  " });
     expect(withNote).toMatchObject({ outcome: "accepted", answer: { choice: "reject", note: "Too late." } });
   });
 
-  it("H2: the stand-in refuses with its own reason, the refusal is on record, and nothing changes in its feed", () => {
+  it("H2: the stand-in refuses with its own reason, the refusal is on record, and nothing changes in its feed", async () => {
     const { store, desk, knocks, linesOf } = hub();
     const linesBefore = linesOf("approval-desk");
-    const outcome = decide(desk, { ...about(big), choice: "approve" });
+    const outcome = await decide(desk, { ...about(big), choice: "approve" });
 
     expect(outcome).toMatchObject({
       outcome: "refused_by_project",
@@ -184,26 +184,26 @@ describe.each([
     expect(teamHouseDoor.knock({ ...delivery(35, choices[1]), note: "No." })).toMatchObject({ accepted: true });
   });
 
-  it("H6: a second decision on the same request is refused, whatever the project said to the first, and is never sent", () => {
+  it("H6: a second decision on the same request is refused, whatever the project said to the first, and is never sent", async () => {
     const { store, desk, knocks } = hub();
-    decide(desk, { ...about(big), choice: "approve" });
-    const second = decide(desk, { ...about(big), choice: "reject", note: "Then no." });
+    await decide(desk, { ...about(big), choice: "approve" });
+    const second = await decide(desk, { ...about(big), choice: "reject", note: "Then no." });
 
     expect(second).toMatchObject({ outcome: "already_decided", answer: { choice: "approve", projectSaid: "refused" } });
     expect(knocks).toHaveLength(1);
     expect(store.readDecisions()).toHaveLength(1);
   });
 
-  it("H6: a request that asks again still has its one decision", () => {
+  it("H6: a request that asks again still has its one decision", async () => {
     const { store, desk, knocks } = hub();
-    decide(desk, { ...about(big), choice: "approve" });
+    await decide(desk, { ...about(big), choice: "approve" });
     store.addLines([{ ...big, id: "46", when: "2026-10-05T14:05:00Z" }]);
-    const again = decide(desk, { project: "approval-desk", lineId: "46", choice: "approve" });
+    const again = await decide(desk, { project: "approval-desk", lineId: "46", choice: "approve" });
     expect(again.outcome).toBe("already_decided");
     expect(knocks).toHaveLength(1);
   });
 
-  it("H1: the hub only carries what a button sent: anything else decides nothing", () => {
+  it("H1: the hub only carries what a button sent: anything else decides nothing", async () => {
     const { store, desk, knocks } = hub();
     const notFromAButton: unknown[] = [
       undefined,
@@ -218,24 +218,24 @@ describe.each([
       { project: "approval-desk", lineId: "no-such-line", choice: "approve" },
     ];
     for (const sent of notFromAButton) {
-      expect(["not_understood", "not_offered", "not_waiting"]).toContain(decide(desk, sent).outcome);
+      expect(["not_understood", "not_offered", "not_waiting"]).toContain((await decide(desk, sent)).outcome);
     }
     expect(readDecisionRequest({ ...about(small), choice: "approve" })).toEqual({ ...about(small), choice: "approve" });
     expect(knocks).toHaveLength(0);
     expect(store.readDecisions()).toHaveLength(0);
   });
 
-  it("H3: a house with no door, or one on its own data, gets nothing written and nothing sent", () => {
+  it("H3: a house with no door, or one on its own data, gets nothing written and nothing sent", async () => {
     const { store, desk, knocks } = hub();
-    expect(decide(desk, { ...about(realAsk), choice: "approve" }).outcome).toBe("no_door");
+    expect((await decide(desk, { ...about(realAsk), choice: "approve" })).outcome).toBe("no_door");
     const real = { ...desk, realProjects: ["approval-desk"] };
-    expect(decide(real, { ...about(small), choice: "approve" }).outcome).toBe("no_door");
-    expect(decide({ ...desk, doors: [] }, { ...about(teamAsk), choice: "approve" }).outcome).toBe("no_door");
+    expect((await decide(real, { ...about(small), choice: "approve" })).outcome).toBe("no_door");
+    expect((await decide({ ...desk, doors: [] }, { ...about(teamAsk), choice: "approve" })).outcome).toBe("no_door");
     expect(knocks).toHaveLength(0);
     expect(store.readDecisions()).toHaveLength(0);
   });
 
-  it("H2: a door that gives no answer is recorded as no answer, and the decision is not sent again", () => {
+  it("H2: a door that gives no answer is recorded as no answer, and the decision is not sent again", async () => {
     const { store, desk } = hub();
     let knocked = 0;
     const silent: DecisionDoor = {
@@ -245,20 +245,20 @@ describe.each([
         throw new Error("no one home");
       },
     };
-    const outcome = decide({ ...desk, doors: [silent] }, { ...about(small), choice: "approve" });
+    const outcome = await decide({ ...desk, doors: [silent] }, { ...about(small), choice: "approve" });
     expect(outcome).toMatchObject({ outcome: "no_answer", answer: { projectSaid: "no_answer" } });
-    decide({ ...desk, doors: [silent] }, { ...about(small), choice: "approve" });
+    await decide({ ...desk, doors: [silent] }, { ...about(small), choice: "approve" });
     expect(knocked).toBe(1);
     expect(store.findDecision("approval-desk", "41")?.doorAnswer?.answer).toBe("no_answer");
   });
 });
 
 describe("the one-shot decide command", () => {
-  it("H1: takes one argument of JSON and nothing else; anything else decides nothing", () => {
+  it("H1: takes one argument of JSON and nothing else; anything else decides nothing", async () => {
     const { store, desk, knocks } = hub();
     const approve = JSON.stringify({ ...about(small), choice: "approve" });
     for (const args of [[], [approve, approve], ["{not json"], [approve.padEnd(5000)]]) {
-      expect(decideByCommand(desk, args)).toEqual({
+      expect(await decideByCommand(desk, args)).toEqual({
         outcome: "not_understood",
         words: "The hub didn't understand that, so nothing was sent and nothing has changed.",
       });
@@ -267,7 +267,7 @@ describe("the one-shot decide command", () => {
     expect(store.readDecisions()).toHaveLength(0);
   });
 
-  it("H5: a record that can't be read sends nothing, and says so in plain words", () => {
+  it("H5: a record that can't be read sends nothing, and says so in plain words", async () => {
     const { store, desk, knocks } = hub();
     const unreadable = {
       ...store,
@@ -275,7 +275,7 @@ describe("the one-shot decide command", () => {
         throw new Error("database is locked");
       },
     };
-    const outcome = decideByCommand({ ...desk, store: unreadable }, [JSON.stringify({ ...about(small), choice: "approve" })]);
+    const outcome = await decideByCommand({ ...desk, store: unreadable }, [JSON.stringify({ ...about(small), choice: "approve" })]);
     expect(outcome).toEqual({
       outcome: "not_recorded",
       words: "The hub couldn't read its own record, so nothing was sent. Nothing has changed.",

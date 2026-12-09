@@ -8,6 +8,7 @@ import { CREW_FEED_NAME, crewFilePath, isCrewLine, readCrewFeed } from "../feed/
 import {
   askProject,
   asksAsLines,
+  type AsksReading,
   type ProjectAsksSetup,
   type RefusedAsk,
 } from "../feed/translators/project-commands";
@@ -20,7 +21,13 @@ import {
 } from "../../config/houses";
 import type { HubStore } from "../store";
 import { readVillageState, VILLAGE_LOOKS_BACK_MS } from "../village/state/read";
-import { projectStateOf, villageStateAt, type VillageProject, type VillageState } from "../village/state/village-state";
+import {
+  projectStateOf,
+  villageStateAt,
+  waitingCountOf,
+  type VillageProject,
+  type VillageState,
+} from "../village/state/village-state";
 import { everyInterval, type DemoTimer } from "./player";
 
 // The houses that show a project's own activity instead of a scripted day.
@@ -53,7 +60,17 @@ export type RealFeed = {
    * without it, a feed that needs it only checks it can be read and gives no lines.
    */
   read(afterRow: number | null, record?: Pick<HubStore, "readLines">): RealFeedReading;
+  /**
+   * For a feed that reads its project in the background: reads it now, and
+   * settles once the answer is in, so the next `read` has it. Never rejects.
+   */
+  refresh?(): Promise<void>;
 };
+
+/** Every feed's fresh answer, for a one-shot run that reads each feed once and stops. */
+export async function refreshRealFeeds(feeds: readonly RealFeed[]): Promise<void> {
+  await Promise.all(feeds.map((feed) => feed.refresh?.()));
+}
 
 export function approvalDeskFeed(databasePath: string): RealFeed {
   return {
@@ -74,28 +91,51 @@ export function crewFeed(path: string): RealFeed {
 /**
  * How often a project's asks command is run at most. The running hub asks
  * every feed every few seconds, and starting npm each time would keep the
- * server busy; in between, the last answer is read again.
+ * computer busy; in between, the last answer is read again.
  */
 export const PROJECT_ASKS_RUN_EVERY_MS = 20_000;
 
-/** A project's own asks, from the `asks` command its house names. */
+type AsksAnswer = (AsksReading & { printedBefore: ReadonlySet<string> | null }) | { problem: unknown };
+
+/**
+ * A project's own asks, from the `asks` command its house names. The command
+ * runs in the background and `read` serves its last answer, so a slow or hung
+ * project never holds up the hub. Before the first answer is in, it has no
+ * lines and closes nothing.
+ */
 export function projectCommandsFeed(
   setup: ProjectAsksSetup & { runEveryMs?: number; clockMs?: () => number },
 ): RealFeed {
   const { runEveryMs = PROJECT_ASKS_RUN_EVERY_MS, clockMs = Date.now } = setup;
-  let last: { atMs: number; answer: ReturnType<typeof askProject> | { problem: unknown } } | null = null;
+  let last: { atMs: number; answer: AsksAnswer } | null = null;
+  // What the last clean answer printed: an ask is closed only when two clean answers in a row leave it out.
+  let lastPrinted: ReadonlySet<string> | null = null;
+  let running: Promise<void> | null = null;
+
+  const refresh = (): Promise<void> => {
+    running ??= (async () => {
+      let answer: AsksAnswer;
+      try {
+        const reading = await askProject(setup);
+        answer = { ...reading, printedBefore: lastPrinted };
+        lastPrinted = reading.refused.length === 0 ? reading.printedIds : null;
+      } catch (problem) {
+        answer = { problem };
+        lastPrinted = null;
+      }
+      last = { atMs: clockMs(), answer };
+    })().finally(() => {
+      running = null;
+    });
+    return running;
+  };
+
   return {
     project: setup.project,
+    refresh,
     read(_afterRow, record) {
-      if (last === null || clockMs() - last.atMs >= runEveryMs) {
-        let answer: ReturnType<typeof askProject> | { problem: unknown };
-        try {
-          answer = askProject(setup);
-        } catch (problem) {
-          answer = { problem };
-        }
-        last = { atMs: clockMs(), answer };
-      }
+      if (running === null && (last === null || clockMs() - last.atMs >= runEveryMs)) void refresh();
+      if (last === null) return { lines: [], refused: [], newestRow: null };
       if ("problem" in last.answer) throw last.answer.problem;
       if (record === undefined) return { lines: [], refused: last.answer.refused, newestRow: null };
       const kept = record.readLines({ project: setup.project }).map((stored) => stored.line);
@@ -329,12 +369,13 @@ export function readVillageOfHub(reading: HubVillageReading): VillageState {
     });
   const { withoutHouse } = villageStateAt({ projects: [], lines: [...crewLinesWithoutHouse, ...backRoomLines], now });
 
+  const states = projects.flatMap(
+    (project) => projectStateOf(project.data === "real" ? realVillage : demoVillage, project.project) ?? [],
+  );
   return {
     asOf: demoVillage.asOf,
-    projects: projects.flatMap(
-      (project) => projectStateOf(project.data === "real" ? realVillage : demoVillage, project.project) ?? [],
-    ),
-    waitingCount: demoVillage.waitingCount + realVillage.waitingCount,
+    projects: states,
+    waitingCount: waitingCountOf(states, withoutHouse),
     ...(withoutHouse ? { withoutHouse } : {}),
   };
 }

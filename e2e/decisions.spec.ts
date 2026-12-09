@@ -660,7 +660,7 @@ test("a house that can't take answers gets no buttons, and the desk says so in p
 
   const card = cardOf(page, honey);
   await expect(card).toContainText(NO_DOOR_NOTE);
-  await expect(card).toContainText("This house can't take answers from the hub yet.");
+  await expect(card).toContainText("This project can't take answers from the hub yet, so you can't answer it here.");
   await expect(card).toContainText("You can answerApprove or Reject");
   await expect(waitingList(page).getByRole("button")).toHaveCount(0);
   await expect(waitingList(page).getByRole("textbox")).toHaveCount(0);

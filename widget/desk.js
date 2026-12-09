@@ -246,10 +246,17 @@ export function startDesk(stage, village, { onOpen }) {
     return { form, field };
   }
 
+  // An older hub's answer doesn't say which projects can be answered; then the hub's own refusal is the word.
+  function canAnswerHere(item) {
+    const answerable = item.line.demo ? state.news.canAnswer : state.news.canAnswerReal;
+    return !Array.isArray(answerable) || answerable.includes(item.project);
+  }
+
   function actionsFor(item, describedBy) {
     if (item.kind !== "decision") return [];
     const answered = state.answered.get(item.key);
     if (answered !== undefined) return [make(page, "p", { className: "agent-hub-desk-answered", text: answered })];
+    if (!canAnswerHere(item)) return [make(page, "p", { className: "agent-hub-desk-answered", text: decisions.NO_DOOR_NOTE })];
     const choices = item.line.choices ?? [];
     const noteChoice = state.noteFor?.key === item.key ? choices.find((choice) => choice.id === state.noteFor.choiceId) : undefined;
     if (noteChoice !== undefined) return [noteForm(item, noteChoice, describedBy).form];

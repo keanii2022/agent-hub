@@ -102,14 +102,16 @@ describe("the village's state, from feed lines and one moment", () => {
     expect(gardenAt("05:00", lines).waiting).toHaveLength(1);
   });
 
-  it("leaves out lines of a project that has no house", () => {
+  it("leaves out lines of a project that has no house, but counts what it has on the desk", () => {
     const village = villageStateAt({
       projects: [garden],
       lines: [feedLine({ at: "01:00" }), feedLine({ at: "01:30", project: "nowhere", status: "needs_human" })],
       now: momentAt("02:00"),
     });
     expect(village.projects.map((project) => project.project)).toEqual(["garden"]);
-    expect(village.waitingCount).toBe(0);
+    // The desk shows Main Street's waiting too, so the count agrees with it.
+    expect(village.withoutHouse?.map((project) => project.waiting.length)).toEqual([1]);
+    expect(village.waitingCount).toBe(1);
   });
 });
 

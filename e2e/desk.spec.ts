@@ -518,7 +518,7 @@ test("the desk lists waiting items from three projects at once, urgent first, th
   // A house with a stand-in door offers the request's own choices; one the hub can't answer offers none.
   await expect(cards.nth(0).getByRole("button")).toHaveText(["Approve", "Reject"]);
   await expect(cards.nth(1).getByRole("button")).toHaveCount(0);
-  await expect(cards.nth(1)).toContainText("This house can't take answers from the hub yet.");
+  await expect(cards.nth(1)).toContainText("This project can't take answers from the hub yet, so you can't answer it here.");
   await expect(cards.nth(3).getByRole("button")).toHaveText(["Mark as seen"]);
 });
 
