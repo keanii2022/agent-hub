@@ -23,6 +23,7 @@ const LOOK = `
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-4px); }
 }
+.agent-hub-float[data-moving="no"] { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
   .agent-hub-float { animation: none; }
 }
@@ -114,12 +115,13 @@ function startIsland(host, village) {
   float.append(island);
   host.replaceChildren(float);
 
-  const shown = { host, canvas, island, paperworkSpot, news: "loading", screen: null, desk: null, runButtons: startRunButtons(stage, village) };
+  const shown = { host, canvas, island, float, paperworkSpot, news: "loading", lastOutput: undefined, screen: null, desk: null, runButtons: startRunButtons(stage, village) };
   let delivery = null;
   shown.desk = startDesk(stage, village, {
     onOpen: () => {
       // As on the web plaza: opening the desk is news to whoever is on the way to it.
       if (delivery !== null) delivery = village.delivery.deliveryAfter(delivery, { type: "desk opened", atMs: delivery.atMs });
+      wake(shown);
     },
   });
   computerSpot.addEventListener("click", () => shown.desk.open(computerSpot));
@@ -141,9 +143,19 @@ function startIsland(host, village) {
         [...village.delivery.deliveryDrawables(scene), village.clipboardOnTheDesk],
       );
       village.delivery.drawDeliveryAir(surface, scene);
+      // A still village costs nothing: stop drawing until news or the desk wakes it.
+      if (shown.screen !== null && !village.delivery.anythingIsMoving(delivery)) {
+        shown.screen.pause();
+        shown.float.dataset.moving = "no";
+      }
     },
   });
   return shown;
+}
+
+function wake(island) {
+  island.float.dataset.moving = "yes";
+  island.screen?.resume();
 }
 
 let shown = null;
@@ -162,6 +174,10 @@ export function showFloatingVillage(host, village, commandResult, deskDoor) {
     shown = startIsland(host, village);
   }
   const news = newsFromCommand(commandResult);
+  if (commandResult.output !== shown.lastOutput || commandResult.error) {
+    shown.lastOutput = commandResult.output;
+    wake(shown);
+  }
   shown.news = news;
   shown.canvas.setAttribute("aria-label", village.villageState.describeVillageNews(news) || WAITING_LABEL);
   shown.island.dataset.news = typeof news === "string" ? news : "fresh";

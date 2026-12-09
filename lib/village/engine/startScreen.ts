@@ -16,6 +16,12 @@ export type ScreenOptions = {
 export type RunningScreen = {
   readonly clock: Clock;
   readonly surface: Surface;
+  /** True while the loop is held by `pause()`: no frames are drawn and the clock stands still. */
+  readonly isPaused: boolean;
+  /** Stops drawing frames until `resume()`. Safe to call from inside `draw`. */
+  pause(): void;
+  /** Starts drawing again. The clock picks up where it stood, with no jump for the time spent paused. */
+  resume(): void;
   stop(): void;
 };
 
@@ -57,16 +63,31 @@ export function startScreen(canvas: HTMLCanvasElement, options: ScreenOptions): 
 
   drawFrame();
 
-  const stopLoop = startLoop((realElapsedMs) => {
-    clock.advance(realElapsedMs);
-    drawFrame();
-  });
+  const runLoop = (): (() => void) =>
+    startLoop((realElapsedMs) => {
+      clock.advance(realElapsedMs);
+      drawFrame();
+    });
+  let stopLoop: (() => void) | null = runLoop();
+  let isStopped = false;
 
   return {
     clock,
     surface,
+    get isPaused() {
+      return stopLoop === null;
+    },
+    pause() {
+      stopLoop?.();
+      stopLoop = null;
+    },
+    resume() {
+      if (stopLoop === null && !isStopped) stopLoop = runLoop();
+    },
     stop() {
-      stopLoop();
+      isStopped = true;
+      stopLoop?.();
+      stopLoop = null;
       stopWatchingSize();
     },
   };

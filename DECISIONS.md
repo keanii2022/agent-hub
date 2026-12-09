@@ -413,6 +413,8 @@ Template:
 **Left for later:**
 - Pausing the animation when nothing in the village moves waits until step 30 lands. The frame loop and the "is anything moving" state live in `lib/village/`, which step 30 is changing.
 
+**Pause part:** The widget stops drawing once nothing moves (no trip to the desk, no paperwork at a door, no crew walk) and wakes on a changed refresh or when the desk opens; the CSS bob pauses with it. The manager's endless round doesn't count as moving: he freezes where he stands instead of being sent to rest at the desk, so his behaviour and every screenshot stay as they were. The web plaza still animates all the time.
+
 ## Step 30: Crew homes and the walk to work (2026-12-08)
 
 **Built:** Each of the ten crew members has a small cottage with a name board on its roof, in a row along a new crew lane at the bottom of the plaza. When the crew list says one is working in a project with a house, they leave their cottage and walk the paths to that house's door and go in; when the job ends they walk home and their cottage lamps come back on. A stuck one walks out and waits on the street beside the house. A job in a project with no house leaves them home. The crew list is `crew` in `config/houses.ts`; the walking lives in `lib/village/crew/` and is stepped with the rest of the handover, so the web plaza and the widget both show it without a change to the widget.

@@ -290,6 +290,53 @@ test.describe("the floating widget", () => {
     await page.screenshot({ path: PREVIEW });
   });
 
+  test("a still village stops drawing, and a new line wakes it", async ({ page }, testInfo) => {
+    await page.addInitScript(() => {
+      const counted = window as unknown as { framesAsked: number };
+      counted.framesAsked = 0;
+      const ask = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback) => {
+        counted.framesAsked += 1;
+        return ask(callback);
+      };
+    });
+    const framesAsked = () => page.evaluate(() => (window as unknown as { framesAsked: number }).framesAsked);
+    const float = page.locator(".agent-hub-float");
+    const record = recordIn(testInfo.outputPath("record"));
+    await openHarness(page, { wallpaper: true });
+    await showRefresh(page, await widgetRefresh(record));
+    await expect(float).toHaveAttribute("data-moving", "no", { timeout: 60_000 });
+
+    const whenStill = await framesAsked();
+    await page.waitForTimeout(400);
+    expect(await framesAsked()).toBe(whenStill);
+
+    // The same answer again is no news: the village stays still.
+    await showRefresh(page, await widgetRefresh(record));
+    await page.waitForTimeout(200);
+    expect(await framesAsked()).toBe(whenStill);
+
+    const store = openHubStore(record);
+    try {
+      const added = store.addLine({
+        project: "boxcutter",
+        agent: "night-owl",
+        request: "WIDGET-2",
+        step: "sort",
+        what: "Sorting the early parcels",
+        id: "widget-wake-line",
+        demo: true,
+        status: "working",
+        when: new Date(Date.parse(FROZEN_HUB_MOMENT) - 30_000).toISOString().replace(/\.000Z$/, "Z"),
+      });
+      expect(added.ok).toBe(true);
+    } finally {
+      store.close();
+    }
+    await showRefresh(page, await widgetRefresh(record));
+    await expect.poll(framesAsked).toBeGreaterThan(whenStill);
+  });
+
   test("a failing command shows the village with no news, not a blank", async ({ page }, testInfo) => {
     await openHarness(page, { wallpaper: true });
     await showRefresh(page, await widgetRefresh(recordIn(testInfo.outputPath("record"))));

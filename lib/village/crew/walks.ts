@@ -189,6 +189,11 @@ export function crewFiguresAt(
   });
 }
 
+/** True while any crew member is still on a walk. */
+export function crewIsWalking(crew: readonly CrewMember[], atMs: number): boolean {
+  return crew.some((member) => !walkIsOver(member, atMs));
+}
+
 /** Who is home right now: their cottage's lamps are on. */
 export function crewAtHome(crew: readonly CrewMember[], atMs: number): string[] {
   return crew.filter((member) => member.goal.kind === "home" && walkIsOver(member, atMs)).map((member) => member.name);

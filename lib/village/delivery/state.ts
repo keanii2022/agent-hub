@@ -4,7 +4,7 @@ import {
   managerStateAt,
   type ManagerRound,
 } from "../characters/manager";
-import { crewAfterNews, crewAwayFrom, crewStartingAtHome, describeCrew, type CrewMember } from "../crew/walks";
+import { crewAfterNews, crewAwayFrom, crewIsWalking, crewStartingAtHome, describeCrew, type CrewMember } from "../crew/walks";
 import { housesToVisit, type PlacedHouse } from "../houses/place";
 import { villageHouses } from "../houses/village";
 import { AGENTS_SHARING_BUNKS_FROM } from "../interiors/state";
@@ -579,6 +579,20 @@ export function agentsAwayFrom(state: DeliveryState, project: string): string[] 
     ...state.trips.flatMap((trip) => (trip.agent !== null && trip.project === project ? [trip.agent.name] : [])),
     ...crewAwayFrom(state.crew, project, state.atMs),
   ];
+}
+
+/**
+ * Whether the village has anything to show happening: someone on a trip to the
+ * desk, paperwork still at a door for the manager to fetch, or crew on a walk.
+ * The manager's round alone doesn't count: with nothing to fetch, a page may
+ * stop drawing and leave him where he stands until news comes.
+ */
+export function anythingIsMoving(state: DeliveryState): boolean {
+  return (
+    state.trips.length > 0 ||
+    state.paperwork.some((paper) => paper.place === "at the house") ||
+    crewIsWalking(state.crew, state.atMs)
+  );
 }
 
 /**
