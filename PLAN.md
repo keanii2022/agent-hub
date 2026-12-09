@@ -351,6 +351,25 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** steps 17, 25 and 26.
   - **Out of scope:** writing to any plan; restyling the rooms (the owner will send reference images).
 
+- [ ] **Step 38: Any project can bring its own asks to the desk**
+  - **Status:** not started
+  - **Goal:** The desk shows real asks from projects beyond approval-desk, the same way Q6 works: each project ships two one-shot commands. `hub:asks` prints what is waiting on the owner as JSON lines (id, title, what, choices, optional link). `hub:decide -- '<json>'` takes the owner's pick and prints `{accepted, reason}`. A house lists both commands and the folder to run them in. The hub runs them with a timeout and never touches the project's files or services (H3). The owner asked on 2026-12-09 ("make it real").
+  - **Done when:** a house with commands shows their asks on the desk and in its room's pinboard, marked real (no DEMO tag); a pick runs the project's decide command, and a no or a down door shows like approval-desk's; a command that fails, times out or prints junk counts as down and darkens nothing else; tests use fake commands only.
+  - **Scope:** `config/houses.ts`, `lib/decisions/` (a command door next to `approval-desk-door.ts`), `lib/demo/real-feeds.ts` and a command translator in `lib/feed/translators/`, `scripts/hub/`, tests.
+  - **Dependencies:** step 27.
+  - **Out of scope:** the projects' own commands (steps 39 and 40); Gmail drafts (Big Bro's mail stays in Gmail, Keani sends it there).
+
+- [ ] **Step 39: Big Bro's job drafts at the desk** (lands in `~/Projects/big-bro-pager`)
+  - **Status:** not started
+  - **Goal:** big-bro-pager gets `hub:asks` and `hub:decide`. Asks are Job Leads rows at Draft ready. Choices match the Notion flow: Approve (To apply), Make changes (Needs changes, the owner's note goes in My notes), Reject (Passed). The Notion token is read from the macOS Keychain, never from a file.
+  - **Done when:** the post office's pinboard and the desk show real Draft ready jobs; a pick changes the row's Status in Notion; tests mock Notion.
+  - **Needs the owner:** a Notion connection with access to Job Leads only, and one Keychain command they run themselves.
+
+- [ ] **Step 40: BoxCutter's drafts at the desk** (lands in `~/Projects/boxcutter`)
+  - **Status:** not started
+  - **Goal:** Same two commands for BoxCutter's Ready for Keani drafts in Notion, using the same Keychain token (the connection also gets that one board).
+  - **Done when:** BoxCutter's room and the desk show its real drafts; a pick moves the draft in Notion; tests mock Notion.
+
 ---
 
 ## Later (not now)
