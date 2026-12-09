@@ -291,8 +291,8 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** step 29.
   - **Out of scope:** each house's inside (step 26); build-board.
 
-- [ ] **Step 31: A lighter widget**
-  - **Status:** current
+- [x] **Step 31: A lighter widget**
+  - **Status:** done
   - **Goal:** The widget costs the Mac as little as possible. Measured on 2026-12-08: each refresh starts Node four times through npm, about 0.37 s of processor time every 5 s (around 7% of one core, all day).
   - **Done when:** a refresh starts Node once, without npm; it refreshes every 20 seconds; the animation pauses when nothing in the village is moving and resumes on news; a new line still shows within one refresh (test); the measured cost per refresh is written in DECISIONS.md next to the old one.
   - **Scope:** `widget/`, `scripts/hub/`, tests.
@@ -380,4 +380,6 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 24: the run button.** "Run" / "Running" under the door with "ran 5 min ago"; the Claude-session kind runs headless (`claude -p`). No real house has a wake yet, so no button shows and nothing can spend API money until the owner adds one.
 - **Step 29: crew in scripted houses.** A crew resident may stand in a DEMO house (the house keeps its tag); only crew lines may mix with scripted ones. Task text is never copied, only "Hexx is at work here".
 - **Step 30: the cottage row.** Along the bottom edge (top is sky); crew colours Hexx orange, C pink, Mello teal, Jig lime, Maya violet, Sora cyan, Mars red, Neo green, Big Bro peach, Benjamin yellow; tiny capitals on roof boards; a stuck one waits on the street left of the door; walk at the manager's pace.
+- **Step 31: the pause.** The manager's endless round doesn't count as moving, so in the widget he freezes mid-step until news comes; paperwork already on the desk doesn't count either.
+
 
