@@ -61,7 +61,9 @@ const DECIDE_COMMAND = ${JSON.stringify(widgetDecideCommand(repo, nodeFolder))};
 const RUN_COMMAND = ${JSON.stringify(widgetRunCommand(repo, nodeFolder))};
 export const refreshFrequency = ${REFRESH_EVERY_MS};
 // float.js places the island itself (place.js), so the widget only pins its corner.
-export const className = "left: 0; top: 0;";
+// The island is position: fixed, so this box stays empty; zero size keeps it from
+// ever catching clicks meant for the desktop or the build-board widget.
+export const className = "left: 0; top: 0; width: 0; height: 0;";
 
 // Übersicht bundles this file with browserify, which would turn a plain
 // import() into require(). Built this way, the browser loads the modules itself.

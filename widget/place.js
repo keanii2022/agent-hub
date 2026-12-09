@@ -1,15 +1,21 @@
 // Where the floating village sits on the desktop, how big it is, and the close
-// look at the plaza. Dragging the island moves it; the corner handle steps
-// through the sizes; a click on the village grows it big and moves the camera
-// in on the plaza, and the shrink button or Esc takes it back. Position and size
+// look at the plaza. Dragging the island moves it; dragging any of its edges or
+// corners resizes it, held to the picture's shape; a click on the village grows
+// it big and moves the camera in on the plaza, and the shrink button or Esc
+// takes it back. Position and size
 // are kept in the widget's localStorage, so they survive a refresh and an
 // Übersicht restart. The drawing is never changed: the size is a scale on the
 // whole island and the camera is a scale on the picture, both plain CSS.
 // Plain JavaScript, loaded by float.js next to it.
 
-export const SIZES = { small: 0.75, medium: 1, large: 1.4 };
-const SIZE_ORDER = ["small", "medium", "large"];
-export const DEFAULT_SIZE = "medium";
+export const DEFAULT_SCALE = 1;
+// Step 35 saved one of three named sizes; a saved name still comes back as its scale.
+const STEP_35_SIZES = { small: 0.75, medium: 1, large: 1.4 };
+/** The narrowest the island can be dragged, in screen pixels. */
+export const MIN_WIDTH = 160;
+/** How thick the invisible grab bands along the edges are, in screen pixels; corners are twice that. */
+export const EDGE_BAND_PX = 8;
+export const EDGES = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
 export const PLACE_KEY = "agent-hub-widget-place";
 /** Room kept between the island and the screen edge where it first appears. */
 export const EDGE_GAP = 24;
@@ -56,22 +62,31 @@ const LOOK = `
 }
 .agent-hub-handle:hover, .agent-hub-handle:focus-visible { opacity: 1; }
 .agent-hub-handle[hidden] { display: none; }
-.agent-hub-size { right: 4px; bottom: 4px; cursor: nwse-resize; }
+.agent-hub-edge { position: absolute; z-index: 2; touch-action: none; }
+.agent-hub-edge[hidden] { display: none; }
+.agent-hub-edge[data-edge="n"], .agent-hub-edge[data-edge="s"] { left: calc(var(--band) * 2); right: calc(var(--band) * 2); height: var(--band); cursor: ns-resize; }
+.agent-hub-edge[data-edge="e"], .agent-hub-edge[data-edge="w"] { top: calc(var(--band) * 2); bottom: calc(var(--band) * 2); width: var(--band); cursor: ew-resize; }
+.agent-hub-edge[data-edge="ne"], .agent-hub-edge[data-edge="nw"],
+.agent-hub-edge[data-edge="se"], .agent-hub-edge[data-edge="sw"] { width: calc(var(--band) * 2); height: calc(var(--band) * 2); }
+.agent-hub-edge[data-edge="nw"], .agent-hub-edge[data-edge="se"] { cursor: nwse-resize; }
+.agent-hub-edge[data-edge="ne"], .agent-hub-edge[data-edge="sw"] { cursor: nesw-resize; }
+.agent-hub-edge[data-edge="n"], .agent-hub-edge[data-edge="ne"], .agent-hub-edge[data-edge="nw"] { top: 0; }
+.agent-hub-edge[data-edge="s"], .agent-hub-edge[data-edge="se"], .agent-hub-edge[data-edge="sw"] { bottom: 0; }
+.agent-hub-edge[data-edge="e"], .agent-hub-edge[data-edge="ne"], .agent-hub-edge[data-edge="se"] { right: 0; }
+.agent-hub-edge[data-edge="w"], .agent-hub-edge[data-edge="nw"], .agent-hub-edge[data-edge="sw"] { left: 0; }
 .agent-hub-shrink { left: 4px; top: 4px; }
 `;
-
-export function nextSize(size) {
-  return SIZE_ORDER[(SIZE_ORDER.indexOf(size) + 1) % SIZE_ORDER.length];
-}
 
 /** The saved place, or null when nothing usable was saved. */
 export function placeFromSaved(text) {
   if (typeof text !== "string") return null;
   try {
     const saved = JSON.parse(text);
-    if (typeof saved !== "object" || saved === null || !Object.hasOwn(SIZES, saved.size)) return null;
+    if (typeof saved !== "object" || saved === null) return null;
+    const scale = Number.isFinite(saved.scale) && saved.scale > 0 ? saved.scale : Object.hasOwn(STEP_35_SIZES, saved.size) ? STEP_35_SIZES[saved.size] : null;
+    if (scale === null) return null;
     const hasSpot = Number.isFinite(saved.x) && Number.isFinite(saved.y);
-    return { size: saved.size, spot: hasSpot ? { x: saved.x, y: saved.y } : null };
+    return { scale, spot: hasSpot ? { x: saved.x, y: saved.y } : null };
   } catch {
     return null;
   }
@@ -80,15 +95,15 @@ export function placeFromSaved(text) {
 // Storage can refuse (private mode, full disk); the widget still works, it just forgets.
 export function loadPlace(storage) {
   try {
-    return placeFromSaved(storage.getItem(PLACE_KEY)) ?? { size: DEFAULT_SIZE, spot: null };
+    return placeFromSaved(storage.getItem(PLACE_KEY)) ?? { scale: DEFAULT_SCALE, spot: null };
   } catch {
-    return { size: DEFAULT_SIZE, spot: null };
+    return { scale: DEFAULT_SCALE, spot: null };
   }
 }
 
-export function savePlace(storage, { size, spot }) {
+export function savePlace(storage, { scale, spot }) {
   try {
-    storage.setItem(PLACE_KEY, JSON.stringify({ size, ...(spot !== null && { x: spot.x, y: spot.y }) }));
+    storage.setItem(PLACE_KEY, JSON.stringify({ scale, ...(spot !== null && { x: spot.x, y: spot.y }) }));
   } catch {
     // See loadPlace.
   }
@@ -103,6 +118,45 @@ export function clampedSpot(spot, box, screen) {
   return {
     x: Math.round(clampedTo(spot.x, 0, screen.width - box.width)),
     y: Math.round(clampedTo(spot.y, 0, screen.height - box.height)),
+  };
+}
+
+const scaled = (box, scale) => ({ width: box.width * scale, height: box.height * scale });
+
+/** The scale that makes the island MIN_WIDTH wide. */
+export function minScale(island) {
+  return MIN_WIDTH / island.width;
+}
+
+/** A saved scale made to fit this screen: no narrower than MIN_WIDTH, no bigger than the whole screen. */
+export function fittedScale(scale, island, screen) {
+  return clampedTo(scale, minScale(island), Math.min(screen.width / island.width, screen.height / island.height));
+}
+
+/**
+ * The island after its `edge` (a side "n", "s", "e", "w" or a corner like "se")
+ * is dragged by `delta` from `from` ({ spot, scale }, as shown). The picture
+ * keeps its shape, so one scale moves width and height together. The opposite
+ * side stays put; dragging a plain side keeps the island centred along it. It
+ * can't get narrower than MIN_WIDTH, nor bigger than the room the screen leaves
+ * from the side that stays put.
+ */
+export function resizedPlace(from, edge, delta, island, screen) {
+  const towardX = edge.includes("e") ? 1 : edge.includes("w") ? -1 : 0;
+  const towardY = edge.includes("s") ? 1 : edge.includes("n") ? -1 : 0;
+  const start = scaled(island, from.scale);
+  const byWidth = (start.width + towardX * delta.x) / island.width;
+  const byHeight = (start.height + towardY * delta.y) / island.height;
+  // On a corner the pointer usually moves one way more than the other; that one leads.
+  const wanted = towardX === 0 ? byHeight : towardY === 0 || Math.abs(byWidth - from.scale) >= Math.abs(byHeight - from.scale) ? byWidth : byHeight;
+  const room = (toward, at, length, screenLength) => (toward > 0 ? screenLength - at : toward < 0 ? at + length : screenLength);
+  const most = Math.min(room(towardX, from.spot.x, start.width, screen.width) / island.width, room(towardY, from.spot.y, start.height, screen.height) / island.height);
+  const scale = clampedTo(wanted, minScale(island), most);
+  const box = scaled(island, scale);
+  const anchored = (toward, at, startLength, length) => (toward > 0 ? at : toward < 0 ? at + startLength - length : at + (startLength - length) / 2);
+  return {
+    scale,
+    spot: clampedSpot({ x: anchored(towardX, from.spot.x, start.width, box.width), y: anchored(towardY, from.spot.y, start.height, box.height) }, box, screen),
   };
 }
 
@@ -152,7 +206,7 @@ function handle(page, className, label, text) {
 }
 
 /**
- * Wires the island in `place` up for moving, sizing and the close look.
+ * Wires the island in `place` up for moving, resizing and the close look.
  * `lens` holds the picture and what is pinned to it; `focus` is the plaza's
  * middle as fractions of the picture. `onZoom(zoomed)` is told when the close
  * look starts or ends.
@@ -163,33 +217,38 @@ export function startPlacement({ place, lens, focus, onZoom }) {
   const storage = view.localStorage;
   addLookOnce(page);
 
-  const sizeHandle = handle(page, "agent-hub-size", "Change the village's size", "⤡");
+  const edgeBands = EDGES.map((edge) => {
+    const band = page.createElement("div");
+    band.className = "agent-hub-edge";
+    band.dataset.edge = edge;
+    return band;
+  });
   const shrinkHandle = handle(page, "agent-hub-shrink", "Back to the small village", "×");
   shrinkHandle.hidden = true;
-  place.append(sizeHandle, shrinkHandle);
+  place.append(...edgeBands, shrinkHandle);
 
-  let { size, spot } = loadPlace(storage);
+  let { scale, spot } = loadPlace(storage);
   let zoomed = false;
   let easeTimer = null;
 
   const screenSize = () => ({ width: view.innerWidth, height: view.innerHeight });
   // The island's own size, before any scale: a transform never changes offsetWidth.
   const islandSize = () => ({ width: place.offsetWidth, height: place.offsetHeight });
-  const scaled = (box, scale) => ({ width: box.width * scale, height: box.height * scale });
+  const shownScale = () => fittedScale(scale, islandSize(), screenSize());
 
   function shownSpot() {
-    const box = scaled(islandSize(), SIZES[size]);
+    const box = scaled(islandSize(), shownScale());
     return spot === null ? cornerSpot(box, screenSize()) : clampedSpot(spot, box, screenSize());
   }
 
   function layOut() {
     const island = islandSize();
     const screen = screenSize();
-    let scale = SIZES[size];
+    let shown = shownScale();
     let at = shownSpot();
     if (zoomed) {
-      scale = bigScale(island, screen, scale);
-      at = centredSpot(scaled(island, scale), screen);
+      shown = bigScale(island, screen, shown);
+      at = centredSpot(scaled(island, shown), screen);
       const camera = cameraOn(focus, { width: lens.offsetWidth, height: lens.offsetHeight }, CAMERA_ZOOM);
       lens.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
     } else {
@@ -197,9 +256,11 @@ export function startPlacement({ place, lens, focus, onZoom }) {
     }
     place.style.left = `${at.x}px`;
     place.style.top = `${at.y}px`;
-    place.style.transform = `scale(${scale})`;
+    place.style.transform = `scale(${shown})`;
+    // The bands sit inside the scaled island, so their thickness is undone by the scale to stay EDGE_BAND_PX on screen.
+    place.style.setProperty("--band", `${EDGE_BAND_PX / shown}px`);
     place.dataset.zoomed = zoomed ? "yes" : "no";
-    sizeHandle.hidden = zoomed;
+    for (const band of edgeBands) band.hidden = zoomed;
     shrinkHandle.hidden = !zoomed;
   }
 
@@ -219,19 +280,9 @@ export function startPlacement({ place, lens, focus, onZoom }) {
       layOut();
     });
     onZoom(zoomed);
-    (zoomed ? shrinkHandle : sizeHandle).focus({ preventScroll: true });
+    if (zoomed) shrinkHandle.focus({ preventScroll: true });
   }
 
-  sizeHandle.addEventListener("click", () => {
-    easeInto(() => {
-      const before = shownSpot();
-      size = nextSize(size);
-      // Grow or shrink from the same top-left corner, then back on screen if it now hangs off.
-      spot = clampedSpot(before, scaled(islandSize(), SIZES[size]), screenSize());
-      savePlace(storage, { size, spot });
-      layOut();
-    });
-  });
   shrinkHandle.addEventListener("click", () => zoomTo(false));
 
   // A press on anything that does its own thing on click is left to it.
@@ -239,20 +290,29 @@ export function startPlacement({ place, lens, focus, onZoom }) {
   let press = null;
 
   place.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || ownsItsClicks(event.target)) return;
-    press = { id: event.pointerId, startX: event.clientX, startY: event.clientY, from: shownSpot(), dragging: false, target: event.target, onPicture: event.target.tagName === "CANVAS" };
+    if (event.button !== 0 || zoomed || ownsItsClicks(event.target)) return;
+    const edge = event.target.dataset.edge ?? null;
+    press = { id: event.pointerId, startX: event.clientX, startY: event.clientY, from: shownSpot(), fromScale: shownScale(), edge, dragging: false, target: event.target, onPicture: event.target.tagName === "CANVAS" };
+    // Keeps the resize cursor and the moves on the band even when the pointer runs ahead of the edge.
+    if (edge !== null) event.target.setPointerCapture?.(event.pointerId);
   });
   // Moves and releases are heard on the whole page: a quick drag leaves the island before it counts as a drag.
   const followPress = (event) => {
     if (press === null || event.pointerId !== press.id || zoomed) return;
     const dx = event.clientX - press.startX;
     const dy = event.clientY - press.startY;
+    if (press.edge !== null) {
+      press.dragging = true;
+      ({ scale, spot } = resizedPlace({ spot: press.from, scale: press.fromScale }, press.edge, { x: dx, y: dy }, islandSize(), screenSize()));
+      layOut();
+      return;
+    }
     if (!press.dragging) {
       if (Math.hypot(dx, dy) < DRAG_START_PX) return;
       press.dragging = true;
       place.dataset.dragging = "yes";
     }
-    spot = clampedSpot({ x: press.from.x + dx, y: press.from.y + dy }, scaled(islandSize(), SIZES[size]), screenSize());
+    spot = clampedSpot({ x: press.from.x + dx, y: press.from.y + dy }, scaled(islandSize(), shownScale()), screenSize());
     layOut();
   };
   const endPress = (event) => {
@@ -261,7 +321,7 @@ export function startPlacement({ place, lens, focus, onZoom }) {
     press = null;
     place.dataset.dragging = "no";
     if (ended.dragging) {
-      savePlace(storage, { size, spot });
+      savePlace(storage, { scale, spot });
     } else if (event.type === "pointerup" && ended.onPicture && event.target === ended.target) {
       zoomTo(true);
     }

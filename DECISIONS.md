@@ -467,6 +467,18 @@ Template:
 - Clicks only reach the widget when macOS lets them through to the desktop; with Stage Manager on they may not.
 
 
+## Step 36: Resize the widget from any edge (2026-12-08)
+
+**Built:** The small, medium and large button is gone. Every side and corner of the desktop widget can be dragged to resize it, with the right cursor, from 160 pixels wide up to the whole screen. The village keeps its shape, so width and height move together. The size is saved next to the position and restored the same way. Moving and the close look are unchanged. This lives in `widget/place.js`.
+**Decided:**
+- The size is now one free scale instead of three names. A step 35 save still loads, as 0.75, 1 or 1.4.
+- The grab bands sit inside the island's edge, where its mask already fades out, and stay 8 pixels on screen at any size.
+- A saved size too big for the screen it comes back on is shrunk to fit; too small is grown to 160 pixels wide.
+- The widget's own box is now zero by zero as well as pinned to the top-left. The island is `position: fixed`, so only the island (or the big view while zoomed) catches clicks; the rest goes to the desktop and the build-board widget.
+- No `stopPropagation` anywhere in resizing: Übersicht watches mouse moves reach the window to know the pointer is over a widget.
+**Left for later:**
+- Checked in a browser, not yet in Übersicht itself; install from the main checkout after merge.
+
 ## Step 27: a real door into approval-desk (2026-12-08)
 
 **Built:** With `APPROVAL_DESK_FOLDER` set, an answer to one of approval-desk's real requests is carried to approval-desk's own command, `npm run hub:decide -- '<json>'` (approval-desk's step 34), run in its folder with a 15 second timeout. approval-desk checks it with its own rules, writes its own database and logbook, and prints yes or no with a reason. A no shows on the desk as the usual plain no. Unset, the stand-in door stays. The door lives in `lib/decisions/approval-desk-door.ts`; `lib/decisions/desk-doors.ts` lists the doors the web route and the hub's command use.

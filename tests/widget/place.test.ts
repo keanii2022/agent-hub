@@ -1,17 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
   BIG_SHARE,
-  DEFAULT_SIZE,
+  DEFAULT_SCALE,
   EDGE_GAP,
+  MIN_WIDTH,
   PLACE_KEY,
   bigScale,
   cameraOn,
   centredSpot,
   clampedSpot,
   cornerSpot,
+  fittedScale,
   loadPlace,
-  nextSize,
+  minScale,
   placeFromSaved,
+  resizedPlace,
   savePlace,
 } from "../../widget/place.js";
 
@@ -30,26 +33,31 @@ function memoryStorage() {
 describe("the widget's saved place", () => {
   it("comes back as it was saved", () => {
     const storage = memoryStorage();
-    savePlace(storage, { size: "large", spot: { x: 40, y: 120 } });
-    expect(loadPlace(storage)).toEqual({ size: "large", spot: { x: 40, y: 120 } });
+    savePlace(storage, { scale: 1.37, spot: { x: 40, y: 120 } });
+    expect(loadPlace(storage)).toEqual({ scale: 1.37, spot: { x: 40, y: 120 } });
   });
 
   it("keeps a size with no spot when the island was sized but never moved", () => {
     const storage = memoryStorage();
-    savePlace(storage, { size: "small", spot: null });
-    expect(JSON.parse(storage.items.get(PLACE_KEY)!)).toEqual({ size: "small" });
-    expect(loadPlace(storage)).toEqual({ size: "small", spot: null });
+    savePlace(storage, { scale: 0.6, spot: null });
+    expect(JSON.parse(storage.items.get(PLACE_KEY)!)).toEqual({ scale: 0.6 });
+    expect(loadPlace(storage)).toEqual({ scale: 0.6, spot: null });
   });
 
-  it("starts medium in the corner when nothing is saved", () => {
-    expect(loadPlace(memoryStorage())).toEqual({ size: DEFAULT_SIZE, spot: null });
+  it("starts at today's size in the corner when nothing is saved", () => {
+    expect(loadPlace(memoryStorage())).toEqual({ scale: DEFAULT_SCALE, spot: null });
+  });
+
+  it("reads step 35's named sizes as their scale", () => {
+    expect(placeFromSaved('{"size":"large","x":10,"y":20}')).toEqual({ scale: 1.4, spot: { x: 10, y: 20 } });
+    expect(placeFromSaved('{"size":"small"}')).toEqual({ scale: 0.75, spot: null });
   });
 
   it("ignores what it can't read", () => {
-    for (const text of [null, "", "not json", "null", "[]", '{"size":"huge","x":1,"y":2}', '{"x":1,"y":2}']) {
+    for (const text of [null, "", "not json", "null", "[]", '{"size":"huge","x":1,"y":2}', '{"x":1,"y":2}', '{"scale":0}', '{"scale":-2}', '{"scale":"big"}']) {
       expect(placeFromSaved(text)).toBeNull();
     }
-    expect(placeFromSaved('{"size":"small","x":"left","y":2}')).toEqual({ size: "small", spot: null });
+    expect(placeFromSaved('{"scale":0.9,"x":"left","y":2}')).toEqual({ scale: 0.9, spot: null });
   });
 
   it("still works when storage refuses", () => {
@@ -61,14 +69,79 @@ describe("the widget's saved place", () => {
         throw new Error("no storage");
       },
     };
-    expect(loadPlace(refusing)).toEqual({ size: DEFAULT_SIZE, spot: null });
-    expect(() => savePlace(refusing, { size: "large", spot: { x: 1, y: 1 } })).not.toThrow();
+    expect(loadPlace(refusing)).toEqual({ scale: DEFAULT_SCALE, spot: null });
+    expect(() => savePlace(refusing, { scale: 1.4, spot: { x: 1, y: 1 } })).not.toThrow();
   });
 
-  it("steps through small, medium, large and round again", () => {
-    expect(nextSize("small")).toBe("medium");
-    expect(nextSize("medium")).toBe("large");
-    expect(nextSize("large")).toBe("small");
+  it("fits a saved size to a smaller screen when it comes back", () => {
+    expect(fittedScale(5, ISLAND, SCREEN)).toBeCloseTo(SCREEN.height / ISLAND.height);
+    expect(fittedScale(0.01, ISLAND, SCREEN)).toBeCloseTo(MIN_WIDTH / ISLAND.width);
+    expect(fittedScale(1.2, ISLAND, SCREEN)).toBe(1.2);
+  });
+});
+
+describe("resizing from an edge", () => {
+  const from = { spot: { x: 400, y: 300 }, scale: 1 };
+  const widthOf = (scale: number) => ISLAND.width * scale;
+
+  it("grows from the right edge, keeping the left edge and the shape", () => {
+    const after = resizedPlace(from, "e", { x: 103, y: 0 }, ISLAND, SCREEN);
+    expect(widthOf(after.scale)).toBeCloseTo(ISLAND.width + 103);
+    expect(after.spot.x).toBe(400);
+    // Height grows by the same share, centred on where it was.
+    expect(after.spot.y).toBe(Math.round(300 - (ISLAND.height * after.scale - ISLAND.height) / 2));
+  });
+
+  it("grows from the left edge, keeping the right edge", () => {
+    const after = resizedPlace(from, "w", { x: -100, y: 0 }, ISLAND, SCREEN);
+    expect(widthOf(after.scale)).toBeCloseTo(ISLAND.width + 100);
+    expect(after.spot.x + widthOf(after.scale)).toBeCloseTo(400 + ISLAND.width, 0);
+  });
+
+  it("grows from the top edge, keeping the bottom edge", () => {
+    const after = resizedPlace(from, "n", { x: 0, y: -70 }, ISLAND, SCREEN);
+    expect(ISLAND.height * after.scale).toBeCloseTo(ISLAND.height + 70);
+    expect(after.spot.y + ISLAND.height * after.scale).toBeCloseTo(300 + ISLAND.height, 0);
+  });
+
+  it("shrinks from the bottom edge", () => {
+    const after = resizedPlace(from, "s", { x: 0, y: -175 }, ISLAND, SCREEN);
+    expect(after.scale).toBeCloseTo(0.5);
+    expect(after.spot.y).toBe(300);
+  });
+
+  it("follows the stronger pull on a corner and keeps the opposite corner", () => {
+    const wider = resizedPlace(from, "nw", { x: -120, y: -10 }, ISLAND, SCREEN);
+    expect(widthOf(wider.scale)).toBeCloseTo(ISLAND.width + 120);
+    expect(wider.spot.x + widthOf(wider.scale)).toBeCloseTo(400 + ISLAND.width, 0);
+    expect(wider.spot.y + ISLAND.height * wider.scale).toBeCloseTo(300 + ISLAND.height, 0);
+    const taller = resizedPlace(from, "se", { x: 5, y: 70 }, ISLAND, SCREEN);
+    expect(ISLAND.height * taller.scale).toBeCloseTo(ISLAND.height + 70);
+    expect(taller.spot).toEqual({ x: 400, y: 300 });
+  });
+
+  it("stops at the narrowest width", () => {
+    const after = resizedPlace(from, "se", { x: -2000, y: -2000 }, ISLAND, SCREEN);
+    expect(after.scale).toBe(minScale(ISLAND));
+    expect(widthOf(after.scale)).toBeCloseTo(MIN_WIDTH);
+  });
+
+  it("stops where the screen ends past the dragged edge", () => {
+    const after = resizedPlace(from, "se", { x: 5000, y: 5000 }, ISLAND, SCREEN);
+    expect(after.spot).toEqual({ x: 400, y: 300 });
+    expect(ISLAND.height * after.scale).toBeCloseTo(SCREEN.height - 300);
+  });
+
+  it("reaches the whole screen from a corner at the screen's corner", () => {
+    const after = resizedPlace({ spot: { x: 0, y: 0 }, scale: 1 }, "se", { x: 5000, y: 5000 }, ISLAND, SCREEN);
+    expect(after.scale).toBeCloseTo(Math.min(SCREEN.width / ISLAND.width, SCREEN.height / ISLAND.height));
+    expect(after.spot).toEqual({ x: 0, y: 0 });
+  });
+
+  it("never leaves the screen on the side it isn't dragged", () => {
+    const after = resizedPlace({ spot: { x: 0, y: 0 }, scale: 1 }, "e", { x: 600, y: 0 }, ISLAND, SCREEN);
+    expect(after.spot.y).toBe(0);
+    expect(ISLAND.height * after.scale).toBeLessThanOrEqual(SCREEN.height);
   });
 });
 

@@ -335,6 +335,14 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** steps 21 and 31.
   - **Out of scope:** build-board's widget; house insides in the widget (step 26).
 
+- [x] **Step 36: Resize the widget from any edge**
+  - **Status:** done
+  - **Goal:** The owner can grab any of the widget's four sides or four corners and drag it as big or as small as he likes, instead of stepping through three sizes with a corner button. The village is a picture, so it keeps its shape. Moving and the close look stay as they are. The owner asked on 2026-12-08.
+  - **Done when:** every side and corner resizes with the right cursor, from about 160 pixels wide up to the whole screen; the size survives a refresh and an Übersicht restart; the widget never catches clicks outside the island; tests cover the resize maths, the limits and the saved state.
+  - **Scope:** `widget/`, tests.
+  - **Dependencies:** step 35.
+  - **Out of scope:** build-board's widget (its own repo); installing the widget (done from the main checkout after merge).
+
 ---
 
 ## Later (not now)
@@ -426,6 +434,7 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 35: moving.** Press anywhere on the island and drag past 4 pixels; a shorter press is a click. It can't leave the screen, and stays put while the village is big.
 - **Step 35: sizes.** Small, medium and large are 0.75, 1 and 1.4 times today's island. The corner button steps through them, growing from the island's top-left corner.
 - **Step 35: the close look.** The island grows to fill up to 86% of the screen, centred, and the camera moves 1.5 times closer, aimed at the desk and stopping at the picture's edge. It takes 0.6 seconds each way. The village keeps moving while big. The shrink button is in the top-left corner, because the build-board widget can cover the top-right.
+- **Step 36: resizing.** An invisible 8 pixel band along each side, 16 pixels at the corners. The opposite side stays put; a plain side keeps the island centred along it, and on a corner the direction the pointer moved most leads. It stops at 160 pixels wide and at the screen's edge past the side being dragged. A size saved by step 35 comes back as its scale.
 
 
 
