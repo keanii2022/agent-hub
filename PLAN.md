@@ -371,6 +371,31 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Goal:** Same two commands for BoxCutter's Ready for Keani drafts in Notion, using the same Keychain token (the connection also gets that one board).
   - **Done when:** BoxCutter's room and the desk show its real drafts; a pick moves the draft in Notion; tests mock Notion.
 
+- [ ] **Step 41: Rooms restyled from the owner's references**
+  - **Status:** not started (waiting on the owner's pick of which reference goes to which building)
+  - **Goal:** Each room becomes a lived-in corner view (two walls and the floor at an angle, cluttered, pixel-dithered) after the owner's three references in `private/room-refs/` (gitignored, never committed). Proposed: blue messy room for approval-desk, night room with the old TV for boxcutter, pink sunny room for the post office. Desks, pinboard and whiteboard stay, restyled to match; the whiteboard moves onto a wall.
+  - **Out of scope:** copying the references pixel for pixel. They set the mood, the rooms are drawn fresh.
+
+- [ ] **Step 42: One widget only**
+  - **Goal:** build-board folds into agent-hub, and the build-board widget leaves Übersicht. Owner (2026-12-09, via side chat): "the widget gets hidden means you have to start up two widgets for the main widget to work? sounds dumb". Crew data already comes from the crew-hook.py hook; plan progress is read from each project's PLAN.md like the whiteboard does.
+  - **Needs the owner:** moving build-board's folder out of Übersicht's widgets folder (proposed `~/Projects/build-board`) means changing the two hook paths in `~/.claude/settings.json`; that edit waits for the owner's yes in the main chat. The repo is never deleted. build-board's uncommitted lock fix and the owner's Nov 21 changes are kept.
+
+- [ ] **Step 43: Zoom out the widget's village**
+  - **Goal:** Every house and the bottom signs fit when zoomed in; right now boxcutter and the signs get cut off. Owner: "agent hub is too zoomed in".
+
+- [ ] **Step 44: A pixel ledger under the village**
+  - **Goal:** Docked under the village, in its font and colours: every project with its step bar (done/total) and commits today. Projects without a house (demo-day, year-2029, phone-setup) still get a row. No crew list: the village characters are the crew, and hovering one shows its name.
+  - **Dependencies:** step 42.
+
+- [ ] **Step 45: build-board's tools move into agent-hub's MCP server**
+  - **Goal:** `board`, `steps` and `tick` move into agent-hub's MCP server, so the owner can still track and tick from chat.
+  - **Dependencies:** step 42.
+
+- [ ] **Step 46: The desk as an in-world pixel desk**
+  - **Status:** not started (direction waiting on the owner's pick)
+  - **Goal (proposed):** The desk stops being the main screen. A pixel desk with a letter tray: each ask is a pixel note with the agent's face and a one-line ask, decided with two stamps, green APPROVE and red NOPE. Village sign font, no explainer paragraphs, a tiny DEMO tag, demo asks hidden once real ones exist. Owner: "this styling is shit".
+  - **Dependencies:** step 39 (note box for "Make changes" lands there first).
+
 ---
 
 ## Later (not now)
