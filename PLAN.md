@@ -283,8 +283,8 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** steps 19 and 24.
   - **Out of scope:** any change to build-board; showing build-board's progress bars (the clipboard already does that).
 
-- [ ] **Step 30: Crew homes and the walk to work**
-  - **Status:** current
+- [x] **Step 30: Crew homes and the walk to work**
+  - **Status:** done
   - **Goal:** Project buildings are workplaces, not homes. Each crew member (hexx, carmina, mello, jig, maya, sora, mars, neo, big-bro, benjamin) has a small cottage with a name sign in a row along the back edge of the island. When the crew list says one is working in a project, they leave home and walk to that project's building; when the job ends they walk home. A stuck one waits outside the building. The owner picked the cottage row on 2026-12-08.
   - **Done when:** the frozen plaza shows ten cottages with signs, on the web and in the widget; a test with a scripted crew file shows a crew member walking from their cottage to the right building and back when the job ends; a stuck one stands outside; a job in a project with no building leaves them home; screenshot tests are updated; residents from step 29 now come from the cottages instead of appearing inside.
   - **Scope:** `lib/village/`, `config/houses.ts` (the crew list), screenshot tests, `e2e/`.
@@ -379,3 +379,5 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 22: the widget desk.** Opens over the island at the same size; results to read have no button (mark as seen stays on the web desk); heading trimmed to "Your desk".
 - **Step 24: the run button.** "Run" / "Running" under the door with "ran 5 min ago"; the Claude-session kind runs headless (`claude -p`). No real house has a wake yet, so no button shows and nothing can spend API money until the owner adds one.
 - **Step 29: crew in scripted houses.** A crew resident may stand in a DEMO house (the house keeps its tag); only crew lines may mix with scripted ones. Task text is never copied, only "Hexx is at work here".
+- **Step 30: the cottage row.** Along the bottom edge (top is sky); crew colours Hexx orange, C pink, Mello teal, Jig lime, Maya violet, Sora cyan, Mars red, Neo green, Big Bro peach, Benjamin yellow; tiny capitals on roof boards; a stuck one waits on the street left of the door; walk at the manager's pace.
+
