@@ -77,11 +77,18 @@ export type VillageState = {
   projects: ProjectState[];
   /** Everything waiting for the owner across the village: decisions and ready results. */
   waitingCount: number;
+  /**
+   * Projects without a house that the lines speak of, in the order first
+   * heard: work that isn't coding, done on Main Street. Left out when there
+   * are none. Never dark for silence: a crew job there sends one line when it
+   * starts and one when it ends. Not counted in `waitingCount`.
+   */
+  withoutHouse?: ProjectState[];
 };
 
 export type VillageInput = {
   projects: readonly VillageProject[];
-  /** Lines of any projects, in any order. Lines of a project that isn't listed are left out. */
+  /** Lines of any projects, in any order. Lines of a project that isn't listed go to `withoutHouse`. */
   lines: readonly FeedLine[];
   /** Projects whose lines could not be read at all. */
   unreadable?: readonly string[];
@@ -115,10 +122,22 @@ export function villageStateAt(input: VillageInput): VillageState {
     }
   });
 
+  const listed = new Set(projects.map((project) => project.project));
+  const withoutHouse = [...linesOf].flatMap(([project, ofProject]) => {
+    if (listed.has(project)) return [];
+    try {
+      return [projectStateAt({ project, data: "real" }, ofProject, now, Number.POSITIVE_INFINITY)];
+    } catch {
+      // H9: lines that make no sense about a project without a house leave the rest of the village as it is.
+      return [];
+    }
+  });
+
   return {
     asOf: feedTimeOf(now),
     projects: states,
     waitingCount: states.reduce((total, state) => total + state.waiting.length + state.ready.length, 0),
+    ...(withoutHouse.length > 0 ? { withoutHouse } : {}),
   };
 }
 

@@ -1,12 +1,14 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { houses } from "../config/houses";
+import type { FeedLine } from "../lib/feed/format";
 import { TEAM_HOUSE_PROJECT } from "../lib/demo/scripts/team-house";
-import { translateCrewFile } from "../lib/feed/translators/build-board-crew";
+import { HOUSE_PROJECTS, translateCrewFile } from "../lib/feed/translators/build-board-crew";
 import { palette } from "../lib/village/engine";
 import { panesOf } from "../lib/village/crew";
 import { villageHouses } from "../lib/village/houses";
 import { plazaLayout, type Rect } from "../lib/village/plaza";
 import { VILLAGE_STATE_ROUTE, projectsOf, villageStateAt, type VillageState } from "../lib/village/state";
+import { pagerScreenOf } from "../lib/village/street";
 import { FROZEN_HUB_MOMENT, expectTheFrozenVillage } from "./frozen-hub";
 
 // The crew walk to work and home again. The hub's answers here are the frozen
@@ -192,5 +194,62 @@ test("a scripted crew file walks Hexx from his cottage to work and home again, a
     expect(words).not.toMatch(/Mello/);
     expect(words).not.toMatch(RULE_CODE);
   }
+  expect(pageErrors).toEqual([]);
+});
+
+const INBOX = "an-inbox-with-no-house";
+const bigBroSorting = { id: "run-4", who: "big-bro", project: INBOX, status: "working", started: frozenSeconds - 40 };
+const marsPosting = { id: "run-5", who: "mars", project: INBOX, status: "working", started: frozenSeconds - 40 };
+
+/** The frozen hub's answer with work in projects without a house, and something the pager's back room found. */
+function withLifeWork(frozen: VillageState, file: object): VillageState {
+  const runsWithoutHouse = translateCrewFile(file, [...HOUSE_PROJECTS, INBOX]).lines;
+  const found: FeedLine = {
+    when: new Date(FROZEN_HUB_MOMENT).toISOString(),
+    demo: false,
+    project: "big-bro-pager",
+    agent: "pager",
+    step: "found_mail",
+    status: "result_ready",
+    id: "pager-1",
+    request: "pager-1",
+    what: "An email worth a look",
+  };
+  const lifeWork = villageStateAt({ projects: projectsOf(houses), lines: [...runsWithoutHouse, found], now: new Date(FROZEN_HUB_MOMENT) });
+  return { ...frozen, withoutHouse: lifeWork.withoutHouse };
+}
+
+test("life work walks Big Bro into the post office and Mars to the notice board, and the pager lights up", async ({ page }) => {
+  test.setTimeout(240_000);
+  const pageErrors: Error[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error));
+
+  const frozen = await frozenVillage(page);
+  let hubAnswers = frozen;
+  await page.route(`**${VILLAGE_STATE_ROUTE}`, (route) => route.fulfill({ json: hubAnswers }));
+
+  await page.clock.install({ time: new Date(FROZEN_HUB_MOMENT) });
+  await page.clock.pauseAt(new Date(FROZEN_HUB_MOMENT));
+  await page.goto("/?scale=2");
+  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+  const canvas = page.locator("canvas");
+  await expect(canvas).toHaveAttribute("data-pixel-scale", "2");
+  const crewOutIs = (words: string) => async (): Promise<boolean> => ((await canvas.getAttribute("data-crew-out")) ?? "") === words;
+  await runTheClockUntil(page, "the hub's first answer", async () => (await canvas.getAttribute("data-village-as-of")) === FROZEN_HUB_MOMENT);
+  const postOffice = plazaLayout.mainStreet.find((place) => place.place === "post office")!;
+  expect((await coloursIn(canvas, pagerScreenOf(postOffice))).has(palette.lime)).toBe(false);
+
+  hubAnswers = withLifeWork(frozen, crewFile([bigBroSorting, marsPosting]));
+  await runTheClockUntil(page, "the crew setting off", crewOutIs("Mars is walking to the notice board. Big Bro is walking to the post office."));
+  expect((await coloursIn(canvas, pagerScreenOf(postOffice))).has(palette.lime)).toBe(true);
+  await runTheClockFor(page, 40);
+  await expect(canvas).toHaveScreenshot("crew-walking-to-main-street-2x.png", { maxDiffPixels: 0, threshold: 0 });
+
+  const there = "Mars is at work at the notice board. Big Bro is at work in the post office.";
+  await runTheClockUntil(page, "both at work on Main Street", crewOutIs(there));
+  expect(await lampsAreOn(canvas, "big-bro")).toBe(false);
+  expect(await lampsAreOn(canvas, "hexx")).toBe(true);
+  await expect(canvas).toHaveScreenshot("crew-at-work-on-main-street-2x.png", { maxDiffPixels: 0, threshold: 0 });
+  expect(there).not.toMatch(RULE_CODE);
   expect(pageErrors).toEqual([]);
 });

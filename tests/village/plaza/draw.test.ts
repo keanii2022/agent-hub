@@ -304,6 +304,7 @@ describe("depth", () => {
         plazaLayout.plants.length +
         plazaLayout.lampPosts.length +
         plazaLayout.cottages.length +
+        plazaLayout.mainStreet.length +
         plazaLayout.clutter.filter((piece) => !liesFlat(piece.kind)).length,
     );
   });

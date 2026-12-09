@@ -5,7 +5,7 @@ import { SCREEN_HEIGHT, SCREEN_WIDTH, colourNames, palette } from "../lib/villag
 const FIXED_TIME_MS = 4200;
 
 // Tall enough for the picture at 3x, so the browser never squeezes it.
-test.use({ viewport: { width: 1280, height: 900 } });
+test.use({ viewport: { width: 1280, height: 1010 } });
 
 async function openLab(page: Page, query: string, expectedScale: number): Promise<Locator> {
   await page.goto(`/lab${query}`);
@@ -97,9 +97,9 @@ test("the lab shows every palette colour", async ({ page }) => {
 });
 
 test("the lab fits the window with a whole scale when none is asked for", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize({ width: 1280, height: 1010 });
   const canvas = await openLab(page, `?time=${FIXED_TIME_MS}`, 3);
-  await page.setViewportSize({ width: 900, height: 600 });
+  await page.setViewportSize({ width: 900, height: 700 });
   await expect(canvas).toHaveAttribute("data-pixel-scale", "2");
   const reading = await readScreenshot(page, canvas, 2);
   expect([reading.width, reading.height]).toEqual([SCREEN_WIDTH * 2, SCREEN_HEIGHT * 2]);

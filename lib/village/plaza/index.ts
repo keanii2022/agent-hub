@@ -26,6 +26,7 @@ export {
   type FireflyRoute,
   type GroundKind,
   type HouseLot,
+  type MainStreetPlace,
   type Planted,
   type PlantKind,
   type PlazaPath,

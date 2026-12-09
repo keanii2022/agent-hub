@@ -103,7 +103,7 @@ test("the computer is reached with a click on its picture, and the click opens t
 });
 
 test("the computer's button stays over the computer at every scale", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize({ width: 1280, height: 1010 });
   const canvas = await openPlaza(page, `?time=${FIXED_TIME_MS}`, 3);
 
   async function expectButtonOverComputer(): Promise<void> {
@@ -129,7 +129,7 @@ test("the computer's button stays over the computer at every scale", async ({ pa
   }
 
   await expectButtonOverComputer();
-  await page.setViewportSize({ width: 900, height: 600 });
+  await page.setViewportSize({ width: 900, height: 700 });
   await expect(canvas).toHaveAttribute("data-pixel-scale", "2");
   await expectButtonOverComputer();
 });

@@ -1,4 +1,4 @@
-import { crew, type CrewEntry } from "../../../config/houses";
+import { crew, mainStreet, type CrewEntry, type MainStreetEntry } from "../../../config/houses";
 import { humanPoints } from "../characters/human";
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from "../engine";
 
@@ -58,6 +58,8 @@ export const PATH_WIDTH = 11;
 const UPPER_STREET_Y = 94;
 const LOWER_STREET_Y = 190;
 const CREW_LANE_Y = 254;
+// Low enough for the tallest place and the board over it to stand clear of the crew lane.
+const MAIN_STREET_Y = 299;
 const MIDDLE_X = SCREEN_WIDTH / 2;
 
 const square: Ellipse = { centre: { x: MIDDLE_X, y: 142 }, radiusX: 74, radiusY: 29 };
@@ -120,6 +122,27 @@ const houseLots: readonly HouseLot[] = [
   lot("left of the lower street", 8, LOWER_STREET_Y),
   lot("right of the lower street", 296, LOWER_STREET_Y),
 ];
+
+/** One place on Main Street, below the cottages. Its front opens straight onto the street. */
+export type MainStreetPlace = MainStreetEntry & {
+  /** The bottom row of its picture, under the middle of its door. */
+  readonly foot: Point;
+  /** On the street, right below its door: where a crew member goes in, or stands. */
+  readonly doorstep: Point;
+};
+
+// The middle of each door: two each side of the walk down from the crew lane.
+const MAIN_STREET_DOORS: readonly number[] = [70, 128, 262, 318];
+
+if (mainStreet.length > MAIN_STREET_DOORS.length) {
+  throw new Error(`Main Street has room for ${MAIN_STREET_DOORS.length} places, not ${mainStreet.length}`);
+}
+const mainStreetTop = MAIN_STREET_Y - (PATH_WIDTH - 1) / 2;
+const mainStreetPlaces: readonly MainStreetPlace[] = mainStreet.map((entry, place) => ({
+  ...entry,
+  foot: { x: MAIN_STREET_DOORS[place], y: mainStreetTop - 1 },
+  doorstep: { x: MAIN_STREET_DOORS[place], y: mainStreetTop },
+}));
 
 /** One crew member's cottage. Its door opens straight onto the crew lane. */
 export type Cottage = CrewEntry & {
@@ -188,6 +211,20 @@ const paths: readonly PlazaPath[] = [
     points: [
       { x: 0, y: CREW_LANE_Y },
       { x: SCREEN_WIDTH - 1, y: CREW_LANE_Y },
+    ],
+  },
+  {
+    name: "walk to main street",
+    points: [
+      { x: MIDDLE_X, y: CREW_LANE_Y },
+      { x: MIDDLE_X, y: MAIN_STREET_Y },
+    ],
+  },
+  {
+    name: "main street",
+    points: [
+      { x: 0, y: MAIN_STREET_Y },
+      { x: SCREEN_WIDTH - 1, y: MAIN_STREET_Y },
     ],
   },
 ];
@@ -293,6 +330,8 @@ export const plazaLayout = {
   houseLots,
   /** The crew's cottages, in the order of the crew list. */
   cottages,
+  /** The places on Main Street, in the order of its list. */
+  mainStreet: mainStreetPlaces,
   trees,
   plants,
   clutter,
@@ -310,6 +349,7 @@ export const plazaLayout = {
 /** Every place a new path may start from without crossing grass: each doorstep, and each end of a path. */
 export const pathJoins: readonly Point[] = [
   ...houseLots.map((houseLot) => houseLot.doorstep),
+  ...mainStreetPlaces.map((place) => place.doorstep),
   ...paths.flatMap((path) => [path.points[0], path.points[path.points.length - 1]]),
 ];
 

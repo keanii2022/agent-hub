@@ -71,7 +71,7 @@ export function panesOf(cottage: Cottage): Rect[] {
 // Small capitals, three pixels wide and five tall: the plaza's own letters
 // are too wide for a name to fit over a cottage.
 const SMALL_LETTER_WIDTH = 3;
-const SMALL_LETTER_HEIGHT = 5;
+export const SMALL_LETTER_HEIGHT = 5;
 const SMALL_LETTER_GAP = 1;
 
 const smallLetters: Readonly<Record<string, string>> = {
@@ -115,7 +115,7 @@ export function smallTextWidth(text: string): number {
   return text.length === 0 ? 0 : text.length * (SMALL_LETTER_WIDTH + SMALL_LETTER_GAP) - SMALL_LETTER_GAP;
 }
 
-function drawSmallText(surface: Surface, text: string, left: number, top: number, colour: ColourName): void {
+export function drawSmallText(surface: Surface, text: string, left: number, top: number, colour: ColourName): void {
   [...text].forEach((letter, index) => {
     const letterLeft = left + index * (SMALL_LETTER_WIDTH + SMALL_LETTER_GAP);
     smallLetterRows(letter).forEach((row, rowNumber) => {

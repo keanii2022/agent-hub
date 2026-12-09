@@ -1,0 +1,221 @@
+import { crew } from "../../../config/houses";
+import { drawSmallText, smallTextWidth, SMALL_LETTER_HEIGHT } from "../crew/cottage";
+import { drawSprite, fillRect, setPixel, spriteFromRows, type ColourKey, type ColourName, type Sprite, type Surface } from "../engine";
+import type { Drawable } from "../plaza/draw";
+import type { MainStreetPlace, Point, Rect } from "../plaza/layout";
+import type { MainStreetPlaceName } from "./places";
+
+// The places on Main Street: a post office with a back room and a pager on its
+// wall, a notice board with posts pinned to it, a library and a bank. Each is
+// about a cottage's size, its door in the colour of whoever works there, with
+// a board over it in the cottages' small capitals.
+
+// D is the door, in the colour of the place's crew member. `doorColumn` is
+// the middle of the door, which stands over the place's doorstep.
+const pictures: Readonly<Record<MainStreetPlaceName, { rows: readonly string[]; colours: ColourKey; doorColumn: number }>> = {
+  "post office": {
+    rows: [
+      "..........oooooooooooooooooooooooooooo",
+      "..........orrrrrrrrrrrrrrrrrrrrrrrrrro",
+      "..........oRRRRRRRRRRRRRRRRRRRRRRRRRRo",
+      "..........orrrrrrrrrrrrrrrrrrrrrrrrrro",
+      "..........oooooooooooooooooooooooooooo",
+      "..........owwwwwwwwwwwwwwwwwwwwwwwwwwo",
+      "..........owwwwwwwwwwwwwwwwwwwwwwwwwwo",
+      "ooooooooooowwwwwwwwwwwwwwwwwwwwwwwwwwo",
+      "orrrrrrrrrowwwwwwwwwwwwwwwwwwwwwwwwwwo",
+      "ooooooooooowwwwwwwwwwwwwwwwwwwwwwwwwwo",
+      "owwwwwwwwwowwwwwwwwwwwwwwwwwwwwwwwwwwo",
+      "owooowooooowwoooooooooowwwwwwwwwwwwwwo",
+      "owogowoGGoowwoggggggggowwwwwwwwwwwwwwo",
+      "owooowooooowwogPPgPgggowwwwoooooowwwwo",
+      "owwwwwwwwwowwogPPgPPggowwwwoDDDDowwwwo",
+      "owwwwwwwwwowwoBBBBBBBBowwwwoDDDDowwwwo",
+      "owwwwwwwwwowwoooooooooowwwwoDDDDowwwwo",
+      "owwwwwwwwwowwwwwwwwwwwwwwwwoDDkDowwwwo",
+      "owwwwwwwwwowwwwwwwwwwwwwwwwoDDDDowwwwo",
+      "owwwwwwwwwowwwwwwwwwwwwwwwwoDDDDowwwwo",
+      "owwwwwwwwwowwwwwwwwwwwwwwwwoDDDDowwwwo",
+      "oWWWWWWWWWoWWWWWWWWWWWWWWWWoDDDDoWWWWo",
+    ],
+    colours: { o: "ink", r: "slate", R: "stone", w: "sand", W: "clay", g: "night", G: "slate", P: "cream", B: "bark", k: "cream" },
+    doorColumn: 29,
+  },
+  "notice board": {
+    rows: [
+      "ooooooooooooooooooooooooo",
+      "oRRRRRRRRRRRRRRRRRRRRRRRo",
+      "ooooooooooooooooooooooooo",
+      ".occccccccccccccccccccco.",
+      ".ocPPnPPccPPnPPccPPnPPco.",
+      ".ocPkkkPccPkkPPccPkkkPco.",
+      ".ocPPPPPccPkkkPccPPPPPco.",
+      ".ocPkkPPccPPPPPccPkkPPco.",
+      ".ocPPPPPccPkkPPccPPPPPco.",
+      ".occccccccccccccccccccco.",
+      ".ooooooooooooooooooooooo.",
+      "...oBo.............oBo...",
+      "...oBo.............oBo...",
+      "...oBo.............oBo...",
+      "...oBo.............oBo...",
+      "...oBo.............oBo...",
+      "...oBo.............oBo...",
+      "...oBo.............oBo...",
+      "...oBo.............oBo...",
+    ],
+    colours: { o: "ink", R: "clay", c: "wood", P: "cream", k: "stone", n: "ember", B: "bark" },
+    doorColumn: 12,
+  },
+  library: {
+    rows: [
+      "...............ooo...............",
+      "............oooRRRooo............",
+      ".........oooRRRRRRRRRooo.........",
+      "......oooRRRRRRRRRRRRRRRooo......",
+      "...oooRRRRRRRRRRRRRRRRRRRRRooo...",
+      "ooooooooooooooooooooooooooooooooo",
+      "oSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSo",
+      "ooooooooooooooooooooooooooooooooo",
+      "owoCowwwoCowwwwwwwwwwwoCowwwoCowo",
+      "owoCowwwoCowwwwwwwwwwwoCowwwoCowo",
+      "owoCowwwoCowwooooooowwoCowwwoCowo",
+      "owoCowwwoCowwoDDDDDowwoCowwwoCowo",
+      "owoCowwwoCowwoDDDDDowwoCowwwoCowo",
+      "owoCowwwoCowwoDDDDDowwoCowwwoCowo",
+      "owoCowwwoCowwoDDDkDowwoCowwwoCowo",
+      "owoCowwwoCowwoDDDDDowwoCowwwoCowo",
+      "owoCowwwoCowwoDDDDDowwoCowwwoCowo",
+      "owoCowwwoCowwoDDDDDowwoCowwwoCowo",
+      "owoCowwwoCowwoDDDDDowwoCowwwoCowo",
+      "oSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSo",
+      "ooooooooooooooooooooooooooooooooo",
+    ],
+    colours: { o: "ink", R: "slate", S: "mist", w: "stone", C: "cloud", D: "bark", k: "cream" },
+    doorColumn: 16,
+  },
+  bank: {
+    rows: [
+      "ooooooooooooooooooooooooooooooo",
+      "oRRRRRRRRRRRRRoooRRRRRRRRRRRRRo",
+      "oRRRRRRRRRRRRoYYYoRRRRRRRRRRRRo",
+      "oRRRRRRRRRRRRoYkYoRRRRRRRRRRRRo",
+      "oRRRRRRRRRRRRoYYYoRRRRRRRRRRRRo",
+      "oRRRRRRRRRRRRRoooRRRRRRRRRRRRRo",
+      "ooooooooooooooooooooooooooooooo",
+      "owwwwwwwwwwwwwwwwwwwwwwwwwwwwwo",
+      "owwwwwwwwwwwwwwwwwwwwwwwwwwwwwo",
+      "owwooooowwwwwwwwwwwwwwwooooowwo",
+      "owwogogowwwwooooooowwwwogogowwo",
+      "owwogogowwwwoDDDDDowwwwogogowwo",
+      "owwogogowwwwoDDDDDowwwwogogowwo",
+      "owwogogowwwwoDDDDDowwwwogogowwo",
+      "owwooooowwwwoDDDDDowwwwooooowwo",
+      "owwwwwwwwwwwoDDDnDowwwwwwwwwwwo",
+      "owwwwwwwwwwwoDDDDDowwwwwwwwwwwo",
+      "owwwwwwwwwwwoDDDDDowwwwwwwwwwwo",
+      "oWWWWWWWWWWWoDDDDDoWWWWWWWWWWWo",
+      "oSSSSSSSSSSSSSSSSSSSSSSSSSSSSSo",
+      "ooooooooooooooooooooooooooooooo",
+    ],
+    colours: { o: "ink", R: "stone", w: "cloud", W: "stone", S: "mist", Y: "lamp", k: "sunset", g: "night", D: "bark", n: "cream" },
+    doorColumn: 15,
+  },
+};
+
+/** The pager on the back room's wall, from the top left of the post office: its little screen, and the light over it. */
+const PAGER_SCREEN: Rect = { x: 7, y: 12, width: 2, height: 1 };
+const PAGER_LIGHT: Point = { x: 8, y: 10 };
+/** How long the pager's light stays on, then off. */
+export const PAGER_BLINK_MS = 600;
+
+function doorColourOf(place: MainStreetPlace): ColourName {
+  return crew.find((member) => member.name === place.crew[0])?.colour ?? "bark";
+}
+
+const sprites = new Map<string, Sprite>();
+
+function spriteOf(place: MainStreetPlace): Sprite {
+  const door = doorColourOf(place);
+  const key = `${place.place}\n${door}`;
+  let sprite = sprites.get(key);
+  if (!sprite) {
+    const picture = pictures[place.place];
+    sprite = spriteFromRows(picture.rows, { ...picture.colours, D: door });
+    sprites.set(key, sprite);
+  }
+  return sprite;
+}
+
+function topLeftOf(place: MainStreetPlace): Point {
+  return { x: place.foot.x - pictures[place.place].doorColumn, y: place.foot.y - spriteOf(place).height + 1 };
+}
+
+/** Its picture's middle, which the door need not be. */
+function middleOf(place: MainStreetPlace): number {
+  return topLeftOf(place).x + Math.floor(spriteOf(place).width / 2);
+}
+
+/** Where its picture covers, without the board over it. */
+export function areaOf(place: MainStreetPlace): Rect {
+  const sprite = spriteOf(place);
+  return { ...topLeftOf(place), width: sprite.width, height: sprite.height };
+}
+
+/** Where the pager's screen is in the plaza, for a test to read its light. */
+export function pagerScreenOf(postOffice: MainStreetPlace): Rect {
+  const corner = topLeftOf(postOffice);
+  return { ...PAGER_SCREEN, x: corner.x + PAGER_SCREEN.x, y: corner.y + PAGER_SCREEN.y };
+}
+
+const BOARD_PADDING = 2;
+const POST_ROWS = 2;
+
+/** The board standing over the place, posts left out. */
+export function placeBoardOf(place: MainStreetPlace): Rect {
+  const width = smallTextWidth(place.sign) + 2 * BOARD_PADDING;
+  const height = SMALL_LETTER_HEIGHT + 2 * BOARD_PADDING;
+  return { x: middleOf(place) - Math.ceil(width / 2), y: topLeftOf(place).y - POST_ROWS - height, width, height };
+}
+
+function drawPlaceBoard(surface: Surface, place: MainStreetPlace): void {
+  const board = placeBoardOf(place);
+  const bottom = board.y + board.height;
+  for (const postX of [middleOf(place) - 6, middleOf(place) + 5]) fillRect(surface, postX, bottom, 1, POST_ROWS, "bark");
+  fillRect(surface, board.x, board.y, board.width, board.height, "ink");
+  fillRect(surface, board.x + 1, board.y + 1, board.width - 2, board.height - 2, "wood");
+  fillRect(surface, board.x + 1, board.y + board.height - 2, board.width - 2, 1, "bark");
+  drawSmallText(surface, place.sign, board.x + BOARD_PADDING, board.y + BOARD_PADDING, "cream");
+}
+
+export function drawMainStreetPlace(surface: Surface, place: MainStreetPlace): void {
+  const corner = topLeftOf(place);
+  drawSprite(surface, spriteOf(place), corner.x, corner.y);
+  drawPlaceBoard(surface, place);
+}
+
+/** The places on Main Street, as they stand whatever is happening. */
+export function mainStreetDrawables(places: readonly MainStreetPlace[]): Drawable[] {
+  return places.map((place) => ({ footY: place.foot.y, draw: (surface: Surface) => drawMainStreetPlace(surface, place) }));
+}
+
+/**
+ * The pager lit: its screen glows green, and the light over it blinks. A
+ * page that stops drawing while nothing moves leaves the screen lit, so the
+ * news still shows on a still frame.
+ */
+function drawLitPager(surface: Surface, postOffice: MainStreetPlace, atMs: number): void {
+  const screen = pagerScreenOf(postOffice);
+  fillRect(surface, screen.x, screen.y, screen.width, screen.height, "lime");
+  if (Math.floor(atMs / PAGER_BLINK_MS) % 2 === 0) {
+    const corner = topLeftOf(postOffice);
+    setPixel(surface, corner.x + PAGER_LIGHT.x, corner.y + PAGER_LIGHT.y, "ember");
+  }
+}
+
+/** The post office's pager, lit while its back room has found something. Nothing while it hasn't. */
+export function pagerDrawables(hasNews: boolean, atMs: number, places: readonly MainStreetPlace[]): Drawable[] {
+  const postOffice = places.find((place) => place.place === "post office");
+  if (!hasNews || !postOffice) return [];
+  // Same foot as the post office, and later in the list: drawn straight after it.
+  return [{ footY: postOffice.foot.y, draw: (surface: Surface) => drawLitPager(surface, postOffice, atMs) }];
+}

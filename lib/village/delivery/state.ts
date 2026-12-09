@@ -10,6 +10,7 @@ import { villageHouses } from "../houses/village";
 import { AGENTS_SHARING_BUNKS_FROM } from "../interiors/state";
 import type { VillageNews } from "../state/house-status";
 import type { VillageState } from "../state/village-state";
+import { pagerHasNews } from "../street/places";
 import { legsOfAnAgentsWalk, legsOfTheManagersTrip, type TripLeg } from "./trip";
 
 // What has been carried to the desk is history: the clock alone cannot say it.
@@ -87,6 +88,8 @@ export type DeliveryState = {
   readonly agentsAtHome: AgentsAtHome;
   /** The crew, in the order of their cottages: where each is headed, and the walk there. */
   readonly crew: readonly CrewMember[];
+  /** The post office's pager has found something, at the last news that said. */
+  readonly pagerHasNews: boolean;
 };
 
 export type DeliveryEvent =
@@ -138,6 +141,7 @@ export function deliveryStartingAt(timeMs: number, seenBefore: readonly string[]
     seenBefore,
     agentsAtHome: new Map(),
     crew: crewStartingAtHome(),
+    pagerHasNews: false,
   };
 }
 
@@ -503,7 +507,9 @@ function afterCrewNews(
   houses: readonly PlacedHouse[],
 ): DeliveryState {
   const crew = crewAfterNews(state.crew, village, state.atMs, isFirstNews, houses);
-  return crew.every((member, index) => member === state.crew[index]) ? state : { ...state, crew };
+  const pager = pagerHasNews(village);
+  const crewStayed = crew.every((member, index) => member === state.crew[index]);
+  return crewStayed && pager === state.pagerHasNews ? state : { ...state, crew, pagerHasNews: pager };
 }
 
 function afterTheDeskIsOpened(state: DeliveryState): DeliveryState {

@@ -1,5 +1,6 @@
 import { drawHuman } from "../characters/human";
 import { cottageDrawables } from "../crew/cottage";
+import { mainStreetDrawables } from "../street/draw";
 import { drawSprite, fillRect, setPixel, type ColourName, type Sprite, type Surface } from "../engine";
 import { drawBackdrop } from "./ground";
 import { liesFlat, plazaLayout, type Point, type Rect } from "./layout";
@@ -121,6 +122,7 @@ export function plazaDrawables(state: PlazaState): Drawable[] {
     })),
     { footY: plazaLayout.desk.footY, draw: (surface: Surface) => drawDesk(surface, state) },
     ...cottageDrawables(plazaLayout.cottages),
+    ...mainStreetDrawables(plazaLayout.mainStreet),
   ];
 }
 

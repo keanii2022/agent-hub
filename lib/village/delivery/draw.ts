@@ -10,9 +10,10 @@ import {
   type Surface,
 } from "../engine";
 import { crewDrawables } from "../crew/walks";
+import { pagerDrawables } from "../street/draw";
 import type { PlacedHouse } from "../houses/place";
 import type { Drawable } from "../plaza/draw";
-import { desk, type Point } from "../plaza/layout";
+import { desk, plazaLayout, type Point } from "../plaza/layout";
 import type { AgentAtTheDoor, DeliveryScene, SpeechBubble } from "./scene";
 import { deskMark, doorAgentFeet, doorAgentPictures } from "./sprites";
 
@@ -194,6 +195,7 @@ export function deliveryDrawables(scene: DeliveryScene): Drawable[] {
     // Same foot as the desk, and later in the list: it stands on the table.
     { footY: desk.footY, draw: (surface: Surface) => drawStack(surface, scene.stack) },
     ...crewDrawables(scene.crewAtHome, scene.crewOut),
+    ...pagerDrawables(scene.pagerHasNews, scene.atMs, plazaLayout.mainStreet),
   ];
 }
 

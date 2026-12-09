@@ -13,11 +13,13 @@ import {
   type StridePart,
 } from "../routes";
 import type { VillageState } from "../state/village-state";
+import { hasDoor, lifeWorkPlaceOf, mainStreetPlaceNamed, placeWords, type MainStreetPlaceName } from "../street/places";
 import { drawCottageLitWindows } from "./cottage";
 
 // Where each crew member is. They live in their cottages and walk to a house
 // when the hub says they are working in its project, and home again when it
-// stops saying so. Like the rest of the handover, this is a state stepped once
+// stops saying so. Work in a project without a house takes them to a place
+// on Main Street instead. Like the rest of the handover, this is a state stepped once
 // a frame: a walk keeps its route and the time it set off, and where the
 // walker is comes from those and the time alone.
 
@@ -28,7 +30,9 @@ export const CREW_PACE = 22;
 export type CrewGoal =
   | { readonly kind: "home" }
   | { readonly kind: "at work"; readonly project: string }
-  | { readonly kind: "stuck"; readonly project: string };
+  | { readonly kind: "stuck"; readonly project: string }
+  /** Work that isn't coding: in a project without a house, done at a place on Main Street. */
+  | { readonly kind: "life work"; readonly project: string; readonly place: MainStreetPlaceName };
 
 export type CrewWalk = { readonly route: Route; readonly setOffAtMs: number };
 
@@ -47,8 +51,9 @@ export function crewStartingAtHome(cottages: readonly Cottage[] = plazaLayout.co
 /**
  * Where the hub says one crew member should be: at work in the first house
  * where they are working, else stuck outside the first where they are in but
- * not working (build-board's stuck run), else home. A project without a
- * house never reaches the village, so a job there leaves them home.
+ * not working (build-board's stuck run), else at their place on Main Street
+ * while working in a project without a house, else home. Coding work in a
+ * house always comes first.
  */
 export function crewGoalOf(name: string, village: VillageState): CrewGoal {
   const inHouses = village.projects.flatMap((project) =>
@@ -57,7 +62,13 @@ export function crewGoalOf(name: string, village: VillageState): CrewGoal {
   const working = inHouses.find((found) => found.agent.isWorking);
   if (working) return { kind: "at work", project: working.project };
   const stuck = inHouses[0];
-  return stuck ? { kind: "stuck", project: stuck.project } : { kind: "home" };
+  if (stuck) return { kind: "stuck", project: stuck.project };
+  for (const project of village.withoutHouse ?? []) {
+    if (!project.agents.some((agent) => agent.name === name && agent.isWorking)) continue;
+    const place = lifeWorkPlaceOf(name, project.project);
+    if (place) return { kind: "life work", project: project.project, place: place.place };
+  }
+  return { kind: "home" };
 }
 
 // Out on the street left of the door: props stand right of a door, and the
@@ -71,11 +82,17 @@ function houseOf(project: string, houses: readonly PlacedHouse[]): PlacedHouse |
 /** Where a crew member's feet are once they have reached a goal. */
 export function spotOf(goal: CrewGoal, cottage: Cottage, houses: readonly PlacedHouse[]): Point {
   if (goal.kind === "home") return cottage.doorstep;
+  if (goal.kind === "life work") return mainStreetPlaceNamed(goal.place)?.doorstep ?? cottage.doorstep;
   const house = houseOf(goal.project, houses);
   if (!house) return cottage.doorstep;
   return goal.kind === "at work"
     ? house.doorstep
     : { x: house.doorstep.x - STUCK_STANDS_LEFT_OF_DOOR, y: house.doorstep.y + (PATH_WIDTH - 1) / 2 };
+}
+
+/** At work at a place with no door, so out front and facing it. */
+function standsOutFront(goal: CrewGoal): boolean {
+  return goal.kind === "life work" && !hasDoor(goal.place);
 }
 
 function walkIsOver(member: CrewMember, atMs: number): boolean {
@@ -84,6 +101,9 @@ function walkIsOver(member: CrewMember, atMs: number): boolean {
 
 function isSameGoal(first: CrewGoal, second: CrewGoal): boolean {
   if (first.kind === "home" || second.kind === "home") return first.kind === second.kind;
+  if (first.kind === "life work" || second.kind === "life work") {
+    return first.kind === "life work" && second.kind === "life work" && first.project === second.project && first.place === second.place;
+  }
   return first.kind === second.kind && first.project === second.project;
 }
 
@@ -94,7 +114,9 @@ export function crewPlaceAt(
   cottage: Cottage,
   houses: readonly PlacedHouse[],
 ): { at: Point; facing: Facing; walked: number | null } {
-  if (walkIsOver(member, atMs)) return { at: spotOf(member.goal, cottage, houses), facing: "down", walked: null };
+  if (walkIsOver(member, atMs)) {
+    return { at: spotOf(member.goal, cottage, houses), facing: standsOutFront(member.goal) ? "up" : "down", walked: null };
+  }
   const walk = member.walk as CrewWalk;
   const place = walkerAt(walk.route, atMs - walk.setOffAtMs, CREW_PACE);
   return { at: place.at, facing: place.facing, walked: place.walked };
@@ -148,6 +170,9 @@ export function describeCrew(
       const name = cottages[index].sign;
       const walking = !walkIsOver(member, atMs);
       if (member.goal.kind === "home") return walking ? [`${name} is walking home.`] : [];
+      if (member.goal.kind === "life work") {
+        return [walking ? `${name} is walking to the ${member.goal.place}.` : `${name} is at work ${placeWords(member.goal.place)}.`];
+      }
       const house = houseNameOf(member.goal.project, houses);
       if (walking) return [`${name} is walking to ${house}.`];
       return member.goal.kind === "at work" ? [`${name} is at work in ${house}.`] : [`${name} is waiting outside ${house}.`];
@@ -165,7 +190,7 @@ export type CrewFigure = {
   readonly look: AgentLook;
 };
 
-/** Everyone of the crew who can be seen: walking, or waiting outside a house. Nobody at home or at work shows. */
+/** Everyone of the crew who can be seen: walking, waiting outside a house, or at the notice board. Nobody at home or indoors at work shows. */
 export function crewFiguresAt(
   crew: readonly CrewMember[],
   atMs: number,
@@ -176,7 +201,7 @@ export function crewFiguresAt(
     const cottage = cottages[index];
     const place = crewPlaceAt(member, atMs, cottage, houses);
     const isStuck = member.goal.kind === "stuck";
-    if (place.walked === null && !isStuck) return [];
+    if (place.walked === null && !isStuck && !standsOutFront(member.goal)) return [];
     return [
       {
         name: member.name,

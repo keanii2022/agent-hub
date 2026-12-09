@@ -95,6 +95,34 @@ export const crew: readonly CrewEntry[] = [
   { name: "benjamin", sign: "Benjamin", role: "Accountant", colour: "lamp" },
 ];
 
+export type MainStreetEntry = {
+  /** Which place it is. Each has its own picture, so there is one of each. */
+  readonly place: "post office" | "notice board" | "library" | "bank";
+  /** The board over it. Small capitals; 11 letters at most fit. */
+  readonly sign: string;
+  /** Crew members whose work in a project without a house happens here. The door wears the first one's colour. */
+  readonly crew: readonly string[];
+  /**
+   * A project without a house whose work happens in this place's back room,
+   * whoever does it. At the post office, anything it has waiting for the
+   * owner lights the pager on the wall.
+   */
+  readonly backRoom?: string;
+};
+
+// Main Street, a street of its own along the bottom of the plaza, below the
+// cottages: where the crew go for work that isn't coding. A crew member working in a
+// project with a house still goes to that house. Working in a project without
+// one, they go to the place whose back room it is, else to their own place
+// below, else they stay home. Two places stand each side of the walk down to
+// it, in this order from left to right.
+export const mainStreet: readonly MainStreetEntry[] = [
+  { place: "post office", sign: "Post office", crew: ["big-bro"], backRoom: "big-bro-pager" },
+  { place: "notice board", sign: "Notices", crew: ["mars"] },
+  { place: "library", sign: "Library", crew: ["maya"] },
+  { place: "bank", sign: "Bank", crew: ["benjamin"] },
+];
+
 // build-board's live crew file. Without the setting, the hub looks for it in
 // its usual place under the home folder; a clone without build-board simply
 // finds no file and shows no crew. Set it to an empty value to turn it off.

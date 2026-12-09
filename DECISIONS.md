@@ -440,3 +440,18 @@ Template:
 - The raised boards sit just under the lower street, so nothing else in the plaza moved.
 **Left for later:**
 - A role over 14 letters would not fit between the boards two apart; the overlap test catches it.
+
+## Step 33: Main Street for life work (2026-12-08)
+
+**Built:** A new street along the bottom of the plaza, below the cottages, with four places on it: a post office (with a back room and a pager on its wall), a notice board with posts pinned to it, a library and a bank. A crew member working in a project without a house walks from their cottage to their place there: Big Bro to the post office, Mars to the notice board, Maya to the library, Benjamin to the bank. Anyone working on big-bro-pager goes to the post office's back room. Coding work in a project with a house still goes to that house, and comes first. The places and who works where are `mainStreet` in `config/houses.ts`; the logic and pictures live in `lib/village/street/`.
+**Decided:**
+- The plaza grew from 272 to 308 rows, at the bottom, so nothing above moved: Main Street needed room of its own, and taking the two lots for sale on the lower street would have left no free lot for a new project. The widget keeps its fixed scale, so it gets taller by the same rows; the web plaza still fits a 1080p screen at 3x. The scale tests use taller windows.
+- Life work is told apart by the project: a job in a project with a house is coding work, a job in one without a house is life work. The place is the one whose back room the project is, else the crew member's own; with neither, they stay home, as before.
+- The village state carries projects without a house in a new `withoutHouse` list, left out when empty. Those projects never go dark for silence, since a crew job sends one line when it starts and one when it ends.
+- Doors wear the colour of whoever works there, as the cottage doors do. Each place has a one-line board in the cottages' small capitals.
+- A crew member at the post office, library or bank goes inside; at the notice board, which has no door, they stand out front facing it.
+- The pager lights while big-bro-pager has anything waiting for the owner: its screen glows green and a small light over it blinks. The blink doesn't count as movement, so the widget still stops drawing when nothing moves; the screen stays lit on the still frame.
+**Left for later:**
+- Real life work doesn't reach the street yet. build-board's crew translator (`lib/feed/translators/build-board-crew.ts`) drops runs in projects without a house, and the hub's reader (`lib/demo/real-feeds.ts`) builds the village answer project by project, so `withoutHouse` never fills from the real hub. Both are outside this step's scope; the tests feed the village state directly.
+- No feed for big-bro-pager exists yet, so the pager stays dark in real use until one does.
+- The notice board's pinned posts are a fixed picture: they don't show Mars's real drafts.

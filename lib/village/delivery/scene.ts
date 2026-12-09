@@ -58,6 +58,10 @@ export type DeliveryScene = {
   readonly crewAtHome: readonly string[];
   /** The crew members out in the plaza: walking, or waiting outside a house. */
   readonly crewOut: readonly CrewFigure[];
+  /** The post office's pager is lit: its back room has found something. */
+  readonly pagerHasNews: boolean;
+  /** The village time, for the pager's blink. */
+  readonly atMs: number;
 };
 
 const MARK_BOB_MS = 500;
@@ -158,5 +162,7 @@ export function deliverySceneOf(
     ownerIsBeingTapped: state.trips.some((trip) => trip.legs[trip.onLeg].activity === "tapping the shoulder"),
     crewAtHome: crewAtHome(state.crew, state.atMs),
     crewOut: crewFiguresAt(state.crew, state.atMs, houses),
+    pagerHasNews: state.pagerHasNews,
+    atMs: state.atMs,
   };
 }

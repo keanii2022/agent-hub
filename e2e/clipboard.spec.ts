@@ -126,7 +126,7 @@ function fingerprintOfThePlans(): Record<string, string> {
 // ---- The clipboard on the pixel desk ----
 
 test("the clipboard lies on the desk in the picture, and its button stays over it at every scale", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize({ width: 1280, height: 1010 });
   const canvas = await openPlaza(page, "/?time=4200");
   await expect(canvas).toHaveAttribute("data-pixel-scale", "3");
   // The board itself, the top of its sheet of paper, and the longer bar on the sheet.
@@ -152,7 +152,7 @@ test("the clipboard lies on the desk in the picture, and its button stays over i
   }
 
   await expectButtonOverClipboard();
-  await page.setViewportSize({ width: 900, height: 600 });
+  await page.setViewportSize({ width: 900, height: 700 });
   await expect(canvas).toHaveAttribute("data-pixel-scale", "2");
   await expectButtonOverClipboard();
 });

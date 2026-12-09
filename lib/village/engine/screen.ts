@@ -1,5 +1,5 @@
 export const SCREEN_WIDTH = 384;
-export const SCREEN_HEIGHT = 272;
+export const SCREEN_HEIGHT = 308;
 
 export function wholeScaleThatFits(
   availableWidth: number,
