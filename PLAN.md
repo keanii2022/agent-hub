@@ -245,6 +245,7 @@ in through an MCP server and wake up only when the owner presses a button.
 
 - [ ] **Step 25: Real houses and an "add a house" helper**
   - **Status:** not-started
+  - **Owner decision (2026-12-08):** BoxCutter's own agents (Reese, Tess, Otto) are retired; the global crew works there now (Maya researches leads, Big Bro drafts outreach into Notion). So the BoxCutter building is a workplace the crew walks to (steps 29 and 30); crew runs in the boxcutter-business folder should count as BoxCutter. Re-plan this step before building it.
   - **Goal:** boxcutter becomes a real house. First read how boxcutter records its work (reading only), then pick the lighter way in: a read-only translator, or reports through step 23. A helper command adds a house by asking for the folder, the name and the sign style, and writes the list entry. A house with real data loses its DEMO tag.
   - **Done when:** boxcutter's house shows its real activity; a test proves the hub never writes to boxcutter; the helper adds a house in a test by changing only the list; no real boxcutter data is in any tracked file or screenshot.
   - **Scope:** `lib/feed/translators/`, `config/houses.ts`, `scripts/` (the helper), tests.
@@ -253,6 +254,7 @@ in through an MCP server and wake up only when the owner presses a button.
 
 - [ ] **Step 26: Every house gets its own inside**
   - **Status:** not-started
+  - **Owner decision (2026-12-08):** one village. approval-desk's own village look becomes the inside of its building here; its refund agent works inside as staff, never crew, and gets no cottage. Nothing changes in approval-desk's repo.
   - **Goal:** Each house's inside comes from its own look sheet in the list: the vibe, single bed or bunks, what is lying around, its props. approval-desk goes first, rebuilt from its village prototype. The stations, cards and who-is-working logic stay shared. The owner is asked for each house's sheet; none is guessed.
   - **Done when:** the two real houses each show their own inside, on the web and in the widget; a new look is one entry in the list; screenshot tests cover each inside; the owner has seen them and likes them.
   - **Scope:** `lib/village/interiors/`, `config/houses.ts`, screenshot tests.
