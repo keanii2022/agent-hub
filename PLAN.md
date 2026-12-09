@@ -372,8 +372,8 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Done when:** BoxCutter's room and the desk show its real drafts; a pick moves the draft in Notion; tests mock Notion.
 
 - [ ] **Step 41: Rooms restyled from the owner's references**
-  - **Status:** not started (waiting on the owner's pick of which reference goes to which building)
-  - **Goal:** Each room becomes a lived-in corner view (two walls and the floor at an angle, cluttered, pixel-dithered) after the owner's three references in `private/room-refs/` (gitignored, never committed). Proposed: blue messy room for approval-desk, night room with the old TV for boxcutter, pink sunny room for the post office. Desks, pinboard and whiteboard stay, restyled to match; the whiteboard moves onto a wall.
+  - **Status:** current
+  - **Goal:** Each room becomes a lived-in corner view (two walls and the floor at an angle, cluttered, pixel-dithered) after the owner's three references in `private/room-refs/` (gitignored, never committed). Owner's split (2026-12-09): blue messy room (`1.webp`) for approval-desk, night room with the old TV (`2.png`) for boxcutter, pink sunny room (`3.png`) for one for-sale house, which becomes a "coming soon" placeholder for the owner's next project. The post office is not a bedroom: its inside is Big Bro's mailroom (sorting shelves, mail sacks, a pager on the counter) in the same corner style. Desks, pinboard and whiteboard stay, restyled to match; the whiteboard moves onto a wall.
   - **Out of scope:** copying the references pixel for pixel. They set the mood, the rooms are drawn fresh.
 
 - [ ] **Step 42: One widget only**
