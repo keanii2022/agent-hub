@@ -187,9 +187,11 @@ describe("the page's way to the village's state", () => {
   it("H11: answers with the state at the hub's own clock, without the network", async () => {
     const hub = startHub();
     const response = GET();
-    const state = (await response.json()) as VillageState;
+    // The whiteboards come from the plans on disk, not the record: step 37's tests cover them.
+    const { whiteboards, ...state } = (await response.json()) as VillageState;
 
     expect(response.status).toBe(200);
+    expect(Array.isArray(whiteboards)).toBe(true);
     expect(state).toEqual(readVillageState({ store: hub.store, projects: villageProjects, now: NOW }));
     expect(state.asOf).toBe("2026-10-05T14:07:30Z");
     expect(network.attempts).toEqual([]);

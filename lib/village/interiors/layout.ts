@@ -22,6 +22,12 @@ export const STATION_SIZE = { width: 40, height: 22 } as const;
 export const BED_SIZE = { width: 36, height: 13 } as const;
 export const BUNK_BED_SIZE = { width: 36, height: 30 } as const;
 
+/**
+ * The whiteboard on its stand, in the strip along the bottom of the floor that
+ * no card reaches: the back walls are full of each house's own look.
+ */
+export const whiteboardBounds: Rect = { x: 72, y: 222, width: 240, height: 70 };
+
 /** The back button's plate: the area a click or the keyboard reaches. */
 export const backButtonBounds: Rect = { x: 3, y: 2, width: 45, height: 11 };
 

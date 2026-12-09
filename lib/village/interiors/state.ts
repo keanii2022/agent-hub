@@ -1,3 +1,4 @@
+import type { WhiteboardLine } from "../clipboard";
 import type { BuildName } from "../houses/builds";
 import type { PlacedHouse } from "../houses/place";
 import type { SignStyleName } from "../houses/signs";
@@ -49,6 +50,12 @@ export type InsideState = {
   readonly sentence: string;
   /** The house's own look sheet. Left out, the room is the plain one. */
   readonly look?: HouseLook;
+  /**
+   * The steps still to do in the house's plan, for the whiteboard: null when
+   * it has no plan. Left out before the hub has said, and in a house for sale,
+   * which has no whiteboard.
+   */
+  readonly whiteboard?: readonly WhiteboardLine[] | null;
 };
 
 export type InsideOptions = {
@@ -90,19 +97,21 @@ export function insideOf(house: PlacedHouse, news: VillageNews, options: InsideO
     return { ...empty, kind: "no news", isDemo: listedAsDemo, sentence: insideSentences.hubSilent };
   }
 
+  const whiteboard = news.whiteboards?.find((board) => board.project === house.project);
+  const withBoard = { ...empty, ...(whiteboard ? { whiteboard: whiteboard.lines } : {}) };
   const project = news.projects.find((state) => state.project === house.project) ?? null;
   // H10: the list calling a house demo is enough, and so is any scripted line in it.
   const isDemo = listedAsDemo || project?.isDemo === true;
   if (project === null || project.isDark) {
-    return { ...empty, kind: "no news", isDemo, sentence: sentenceForDark(project) };
+    return { ...withBoard, kind: "no news", isDemo, sentence: sentenceForDark(project) };
   }
   if (project.agents.length === 0) {
-    return { ...empty, kind: "nobody home", isDemo, sentence: insideSentences.nobodyHome };
+    return { ...withBoard, kind: "nobody home", isDemo, sentence: insideSentences.nobodyHome };
   }
 
   const away = options.awayAgents ?? [];
   return {
-    ...empty,
+    ...withBoard,
     kind: "agents home",
     isDemo,
     agents: project.agents.map((agent) => ({
@@ -146,6 +155,25 @@ export function openHouseWords(house: PlacedHouse): string {
 
 export const BACK_TO_PLAZA_WORDS = "Back to the plaza";
 
+export const whiteboardWords = {
+  title: "To do",
+  noPlan: "No plan yet",
+  finished: "Every step is done",
+  now: "now",
+} as const;
+
+/** A whiteboard line as it is written on the board: "37 A whiteboard in every building". */
+export function whiteboardLineWords(line: WhiteboardLine): string {
+  return `${line.number} ${line.name}`;
+}
+
+function describeWhiteboard(lines: readonly WhiteboardLine[] | null): string {
+  if (lines === null) return `The whiteboard says: ${whiteboardWords.noPlan}.`;
+  if (lines.length === 0) return `The whiteboard says: ${whiteboardWords.finished}.`;
+  const items = lines.map((line) => `step ${line.number}, ${line.name}${line.isCurrent ? ` (${whiteboardWords.now})` : ""}`);
+  return `The whiteboard lists what is still to do: ${items.join("; ")}.`;
+}
+
 /** The inside of a house in plain sentences, for whoever cannot see the picture. */
 export function describeInside(inside: InsideState): string {
   if (inside.kind === "for sale") return `Inside a house for sale. The room is empty. ${inside.sentence}`;
@@ -166,5 +194,6 @@ export function describeInside(inside: InsideState): string {
     );
   }
   if (inside.look) parts.push(lookInWords(inside.look));
+  if (inside.whiteboard !== undefined) parts.push(describeWhiteboard(inside.whiteboard));
   return parts.join(" ");
 }

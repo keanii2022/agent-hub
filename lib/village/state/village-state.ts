@@ -1,6 +1,7 @@
 import { feedTimeOf, LEAVE_STEP } from "../../demo/script";
 import { SYSTEM_AGENT, type FeedLine } from "../../feed/format";
 import { inOrderHappened, openRequestsFrom, readyResultsFrom } from "../../feed/requests";
+import type { HouseWhiteboard } from "../clipboard";
 import { isForSale, type HouseData, type HouseEntry } from "../houses/list";
 
 // What the village believes is happening, worked out from feed lines and one
@@ -84,6 +85,8 @@ export type VillageState = {
    * starts and one when it ends. Not counted in `waitingCount`.
    */
   withoutHouse?: ProjectState[];
+  /** What each house's whiteboard shows, read from its plan by the hub. Left out by a hub that reads no plans. */
+  whiteboards?: HouseWhiteboard[];
 };
 
 export type VillageInput = {

@@ -105,6 +105,8 @@ test("clicking the approval-desk house opens its own inside: the inbox, the gate
 
   await expectInside(canvas, approvalDeskHouse);
   await expect(canvas).toHaveAccessibleDescription(/One agent works here\..*In the room: an inbox where customer emails land/);
+  // Step 37: the whiteboard, read from the invented plan in e2e/plans.
+  await expect(canvas).toHaveAccessibleDescription(/The whiteboard lists what is still to do: step 3, Sorting trays \(now\); step 4, Weekly scoreboard;/);
   await expect(backButton(page)).toBeVisible();
   await expect(canvas).toHaveScreenshot("inside-approval-desk-2x.png", { maxDiffPixels: 0, threshold: 0 });
 });

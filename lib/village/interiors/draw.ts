@@ -1,5 +1,6 @@
 import {
   LINE_HEIGHT,
+  SCREEN_HEIGHT,
   SCREEN_WIDTH,
   drawSprite,
   drawText,
@@ -27,6 +28,7 @@ import {
   STATION_SIZE,
   backButtonBounds,
   layoutInside,
+  whiteboardBounds,
   type BedPlace,
   type InsideLayout,
   type StationPlace,
@@ -55,7 +57,7 @@ import {
 } from "./sprites";
 import type { HouseLook, VibeName } from "./looks";
 import { WORKBENCH, darkenArea, drawPictureProp, drawWorkbench, type PictureProp, type PropRoom } from "./props";
-import type { InsideAgent, InsideState } from "./state";
+import { whiteboardLineWords, whiteboardWords, type InsideAgent, type InsideState } from "./state";
 import { stationStateAt, type StationArm, type StationState } from "./stations";
 import { cutToFit, lettersThatFit, wrapWords, writable } from "./text";
 
@@ -561,6 +563,50 @@ function drawLook(surface: Surface, layout: InsideLayout, inside: InsideState, l
   }
 }
 
+const WHITEBOARD_FRAME = 2;
+const WHITEBOARD_PADDING = 3;
+const WHITEBOARD_LEG_INSET = 18;
+const CURRENT_MARK = "> ";
+const NOT_CURRENT_MARK = "  ";
+
+/** The house's whiteboard on its stand: the plan's steps still to do, the one being worked on marked. */
+function drawWhiteboard(surface: Surface, inside: InsideState, lampsAreOn: boolean): void {
+  if (inside.whiteboard === undefined) return;
+  const board = whiteboardBounds;
+  const legsTop = board.y + board.height;
+  const legs = [board.x + WHITEBOARD_LEG_INSET, board.x + board.width - WHITEBOARD_LEG_INSET - 2].map(
+    (legX): Rect => ({ x: legX, y: legsTop + 1, width: 2, height: SCREEN_HEIGHT - 3 - legsTop }),
+  );
+  for (const leg of legs) fillRect(surface, leg.x, leg.y, leg.width, leg.height, "stone");
+  fillRect(surface, board.x, board.y, board.width, board.height, "slate");
+  fillRect(surface, board.x + 1, board.y + 1, board.width - 2, board.height - 2, "mist");
+  const face = {
+    x: board.x + WHITEBOARD_FRAME,
+    y: board.y + WHITEBOARD_FRAME,
+    width: board.width - 2 * WHITEBOARD_FRAME,
+    height: board.height - 2 * WHITEBOARD_FRAME,
+  };
+  fillRect(surface, face.x, face.y, face.width, face.height, "cloud");
+  // The marker tray along the bottom edge, with one marker left in it.
+  fillRect(surface, board.x + 6, legsTop - 1, board.width - 12, 2, "stone");
+  fillRect(surface, board.x + board.width - 30, legsTop - 2, 8, 1, "teal");
+
+  const left = face.x + WHITEBOARD_PADDING;
+  const letters = lettersThatFit(face.width - 2 * WHITEBOARD_PADDING);
+  drawText(surface, whiteboardWords.title, left, face.y + WHITEBOARD_PADDING - 1, "teal");
+  const lines = inside.whiteboard;
+  const firstLineTop = face.y + WHITEBOARD_PADDING - 1 + LINE_HEIGHT;
+  if (lines === null || lines.length === 0) {
+    drawText(surface, lines === null ? whiteboardWords.noPlan : whiteboardWords.finished, left, firstLineTop, "slate");
+  } else {
+    lines.forEach((line, index) => {
+      const words = (line.isCurrent ? CURRENT_MARK : NOT_CURRENT_MARK) + writable(whiteboardLineWords(line));
+      drawText(surface, cutToFit(words, letters), left, firstLineTop + index * LINE_HEIGHT, line.isCurrent ? "ember" : "night");
+    });
+  }
+  if (!lampsAreOn) for (const part of [{ ...board, height: board.height + 1 }, ...legs]) darkenArea(surface, part);
+}
+
 /** The whole picture of the inside of one house. It covers the screen. */
 export function drawInside(
   surface: Surface,
@@ -590,6 +636,7 @@ export function drawInside(
 
   if (inside.kind === "agents home") drawStations(surface, layout, inside, timeMs);
   else drawRoomWithoutStations(surface, layout, inside);
+  drawWhiteboard(surface, inside, lampsAreOn);
 
   drawHeader(surface, layout, inside);
   if (input.backHasFocus) drawFocusMark(surface, backButtonBounds);

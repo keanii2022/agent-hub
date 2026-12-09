@@ -93,7 +93,10 @@ function hubToldAbout(databasePath: string, now: Date = HALF_A_MINUTE_AFTER_THE_
 async function villageFromTheRoute(): Promise<VillageState> {
   const response = GET();
   expect(response.status).toBe(200);
-  return (await response.json()) as VillageState;
+  // The whiteboards come from the plans on disk, not the record: step 37's tests cover them.
+  const { whiteboards, ...village } = (await response.json()) as VillageState;
+  expect(Array.isArray(whiteboards)).toBe(true);
+  return village;
 }
 
 function stateOf(village: VillageState, project: string): ProjectState {

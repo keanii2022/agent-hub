@@ -256,6 +256,32 @@ export const CANNOT_OPEN_FOLDER_WORDS =
   "The hub can't open the folder it was told your projects are in, so the board is empty.";
 export const NO_PROJECTS_WORDS = "There are no projects in the folder the hub was told about.";
 
+// ---- The whiteboard inside each house ----
+
+/** The whiteboard lists this many of a plan's steps still to do, at most. */
+export const WHITEBOARD_LINES_AT_MOST = 5;
+
+export type WhiteboardLine = StepName & { isCurrent: boolean };
+
+/** What one house's whiteboard shows. `lines` is null when the house has no plan the hub can read. */
+export type HouseWhiteboard = { project: string; lines: WhiteboardLine[] | null };
+
+/**
+ * The steps a plan still has to do, for a house's whiteboard: the ones being
+ * worked on first, then the rest in the plan's own order. An empty list is a
+ * finished plan; null is a plan with no steps the hub can find.
+ */
+export function whiteboardLinesOf(planText: string): WhiteboardLine[] | null {
+  const steps = stepsOfPlan(planText);
+  if (steps.length === 0) return null;
+  const toDo = steps.filter((step) => step.state !== "done");
+  const current = toDo.filter((step) => step.state === "current");
+  const rest = toDo.filter((step) => step.state !== "current");
+  return [...current, ...rest]
+    .slice(0, WHITEBOARD_LINES_AT_MOST)
+    .map(({ number, name, state }) => ({ number, name, isCurrent: state === "current" }));
+}
+
 // ---- Asking the hub for the board ----
 
 /** How often the open clipboard asks the hub to read the plans again. */

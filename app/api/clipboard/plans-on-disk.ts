@@ -1,9 +1,20 @@
 import { closeSync, constants, fstatSync, openSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { THIS_HUB, boardRowFor, type BoardRow, type BuildBoard } from "../../../lib/village/clipboard";
+import { homedir } from "node:os";
+import type { WakeableHouseEntry } from "../../../config/houses";
+import { fullFolder } from "../../../lib/feed/translators/house-folders";
+import {
+  THIS_HUB,
+  boardRowFor,
+  whiteboardLinesOf,
+  type BoardRow,
+  type BuildBoard,
+  type HouseWhiteboard,
+} from "../../../lib/village/clipboard";
 
-// The only place the hub opens a project's plan. It opens `<folder>/<project>/PLAN.md`
-// for reading and nothing else: no other file, no link, nothing named
+// The only place the hub opens a project's plan. It opens `<folder>/<project>/PLAN.md`,
+// and for a house's whiteboard the PLAN.md at the top of the house's own
+// folders, for reading and nothing else: no other file, no link, nothing named
 // "private", and it never writes (H3).
 
 export const PLAN_FILE = "PLAN.md";
@@ -94,4 +105,43 @@ export function readBuildBoard({ plansFolder, hubFolder }: PlansOnDisk): BuildBo
     cannotOpenFolder: false,
     projects: projectNames.map((project) => rowFor(project, join(folder, project, PLAN_FILE))),
   };
+}
+
+export type HousePlans = {
+  plansFolder: string | null;
+  hubFolder: string;
+  houses: readonly WakeableHouseEntry[];
+  /** What "~" in a house's folders stands for. */
+  home?: string;
+};
+
+/**
+ * Where a house's plan may be, first place first: its project in the plans
+ * folder (where the build board finds it), the folder its run button wakes it
+ * in, then each folder the house lists.
+ */
+function planFoldersOf(house: Exclude<WakeableHouseEntry, { forSale: true }>, places: HousePlans): string[] {
+  const home = places.home ?? homedir();
+  const folders: string[] = [];
+  if (places.plansFolder !== null) folders.push(join(resolve(places.hubFolder, places.plansFolder), house.project));
+  if (house.wake) folders.push(fullFolder(house.wake.folder, home));
+  for (const listed of house.folders ?? []) folders.push(fullFolder(listed, home));
+  return folders.filter((folder) => !isNamedPrivate(basename(folder)));
+}
+
+/**
+ * Each house's whiteboard, read fresh: the steps still to do in the first plan
+ * found with steps in it, or no lines when there is none (H9: a missing or
+ * unreadable plan is just "no plan yet", never a stop).
+ */
+export function readWhiteboards(places: HousePlans): HouseWhiteboard[] {
+  return places.houses.flatMap((house): HouseWhiteboard[] => {
+    if ("forSale" in house) return [];
+    for (const folder of planFoldersOf(house, places)) {
+      const plan = planAt(join(folder, PLAN_FILE));
+      const lines = plan.found === "text" ? whiteboardLinesOf(plan.text) : null;
+      if (lines !== null) return [{ project: house.project, lines }];
+    }
+    return [{ project: house.project, lines: null }];
+  });
 }

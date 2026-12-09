@@ -515,3 +515,15 @@ Template:
 - The owner hasn't seen the two insides yet.
 - The scoreboard has no counts.
 - Fixed: the widget's browser tests weren't serving `place.js` (from step 35), so every widget harness test failed; they pass again.
+
+## Step 37: A whiteboard in every building (2026-12-08)
+
+**Built:** Every building's inside has a whiteboard listing what is still to do for that project: up to five unticked steps of its own PLAN.md, number and short name, the current one marked in red with a ">". No plan found, it says "No plan yet". The hub reads the plans with step 17's reader (`stepsOfPlan`) and its one file opener (`plans-on-disk.ts`), and sends each house's lines with the village answer, so the web hub and the widget both draw them from the shared interiors code.
+**Decided:**
+- A house's plan is looked for in its project folder under `HUB_PLANS_FOLDER` first, then its run button's folder, then its listed `folders`; the first plan with steps wins. Read only, never written (H3), tested on folders it can't write to.
+- The board stands on legs in the free strip along the bottom of the room: the back walls are full, and the rooms aren't redesigned until the owner's reference images come.
+- The steps being worked on come first, then the rest in plan order, so the current one is never cut off a long plan.
+- The browser tests read invented `approval-desk` and `boxcutter` plans in `e2e/plans`; the widget's tests and the decisions hub are pointed there too, so no real plan reaches a screenshot.
+**Left for later:**
+- approval-desk shows "No plan yet" on a hub without `HUB_PLANS_FOLDER`, as it lists no folder of its own.
+- Fixed in the merge before this step: the widget's tests read the owner's real crew file, which made boxcutter real and broke seven of them; they now turn it off like the web tests. The picture's description now marks a house listed real but on scripted lines as demo, as its tag already did (H10).

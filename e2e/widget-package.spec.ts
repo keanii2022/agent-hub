@@ -12,7 +12,9 @@ import { CREW_FILE_VARIABLE, houses, type WakeableHouseEntry } from "../config/h
 import { carryingLauncher, runStatus, startRun } from "../scripts/hub/run-house";
 import { runCommandFor } from "../widget/run.js";
 import { WIDGET_FOLDER_NAME, widgetCommand, widgetDecideCommand, widgetRunCommand } from "../widget/install";
+import { HUB_PLANS_FOLDER_VARIABLE } from "../lib/village/clipboard";
 import { FROZEN_HUB_MOMENT, expectTheFrozenVillage } from "./frozen-hub";
+import { SCRIPTED_PLANS_FOLDER } from "./scripted-plans";
 import { RULE_CODE, wordsOnScreen } from "./plain-words";
 
 // The same paused moment as the plaza's own screenshot test.
@@ -112,6 +114,8 @@ function environmentFor(databasePath: string): NodeJS.ProcessEnv {
     [HUB_FROZEN_AT_VARIABLE]: FROZEN_HUB_MOMENT,
     // Never the owner's own crew file: its runs would make a house real and land in the pictures.
     [CREW_FILE_VARIABLE]: "",
+    // Nor the owner's own plans: the whiteboards read the invented ones.
+    [HUB_PLANS_FOLDER_VARIABLE]: SCRIPTED_PLANS_FOLDER,
   };
   delete environment[APPROVAL_DESK_DATABASE_VARIABLE];
   return environment;
@@ -620,6 +624,8 @@ test.describe("inside a house in the widget", () => {
     await expect(place).toHaveAttribute("data-zoomed", "yes");
     await approvalDeskDoor.click();
     await expect(village(page)).toHaveAttribute("aria-label", /^Inside the approval-desk house \(demo\)\..*an inbox where customer emails land/);
+    // Step 37: the whiteboard, read from the invented plan in e2e/plans.
+    await expect(village(page)).toHaveAttribute("aria-label", /The whiteboard lists what is still to do: step 3, Sorting trays \(now\); step 4/);
     // A pixel of the inbox's striped awning, in the widget's own picture.
     await expect.poll(() => widgetColourAt(page, 5, 46)).toBe("#e2453c");
     await expect(page.getByRole("button", { name: "The computer on the desk" })).toBeHidden();

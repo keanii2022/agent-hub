@@ -343,6 +343,14 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Dependencies:** step 35.
   - **Out of scope:** build-board's widget (its own repo); installing the widget (done from the main checkout after merge).
 
+- [x] **Step 37: A whiteboard in every building**
+  - **Status:** done
+  - **Goal:** Inside each building, a whiteboard lists the main things still to do for that project: the next 3 to 5 unticked steps of its own PLAN.md (number and short name), the current one marked. No plan found, it says "No plan yet". The owner asked on 2026-12-08.
+  - **Done when:** every building's inside shows its whiteboard on the web hub and in the widget; the lines come from the step 17 plan reader; tests cover plan to board lines, the no-plan case, and that the hub never writes to a project; screenshot tests are updated with invented plans only.
+  - **Scope:** `lib/village/clipboard.ts`, `app/api/clipboard/plans-on-disk.ts`, `lib/village/interiors/`, the village answer (`app/api/village/`, `scripts/hub/village-answer.ts`), `e2e/plans/`, tests.
+  - **Dependencies:** steps 17, 25 and 26.
+  - **Out of scope:** writing to any plan; restyling the rooms (the owner will send reference images).
+
 ---
 
 ## Later (not now)
@@ -447,3 +455,6 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 25: houses claim folders.** A house's `folders` (with "~" for the home folder) claim everything under them, and the deeper folder wins when two nest. Session reports got an optional `folder`. The hub only compares folder names; it never opens them.
 - **Step 25: new houses from `npm run house:add`** go in the first empty lot as a plaster cottage with no props, listed real, with the project folder plus any extras; folders under home are written with "~". Change the build or props in the list.
 - **Step 25: outside the planned scope.** `mcp/tools.ts` (the report's `folder`), `lib/demo/real-feeds.ts` (the real-or-demo choice, now `projectsAsRead`) and `app/api/desk/log/route.ts` (the desk's log goes by the same choice) changed too; the goal needed them. H10 tests and three interiors tests were updated to match.
+- **Step 37: where the whiteboard stands.** The back walls are full of each house's look (approval-desk's flow, boxcutter's window, cork board and bench), so the whiteboard stands on two legs in the empty strip along the bottom of the room, under every card. It moves when the owner's reference images come in.
+- **Step 37: which plan a house reads.** First its project in `HUB_PLANS_FOLDER` (where the build board finds it), then the folder its run button wakes, then each of its `folders`. boxcutter finds its plan through its folders. approval-desk has neither, so it shows "No plan yet" unless `HUB_PLANS_FOLDER` holds an `approval-desk` folder.
+- **Step 37: what the board lists.** Up to five steps not yet done: the ones marked current first (in red, with a ">"), then the rest in plan order. A finished plan says "Every step is done". A house for sale has no whiteboard, and none shows before the hub has answered.

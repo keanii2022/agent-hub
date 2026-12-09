@@ -60,6 +60,7 @@ export default defineConfig({
         [HUB_FROZEN_AT_VARIABLE]: DECISIONS_HUB_MOMENT,
         [HUB_DATABASE_PATH_VARIABLE]: decisionsHubRecord(),
         HUB_BUILD_FOLDER: DECISIONS_HUB_BUILD_FOLDER,
+        [HUB_PLANS_FOLDER_VARIABLE]: SCRIPTED_PLANS_FOLDER,
         [CREW_FILE_VARIABLE]: "",
       },
     },
