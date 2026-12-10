@@ -614,3 +614,22 @@ Template:
 - The web hub shows the street but can't change it.
 - Moving out is mouse-only (right-click); there is no keyboard way yet.
 - The rooms (step 50 removes them) still use the starting street.
+
+## Step 50: click a house, talk to its Claude (2026-12-10)
+
+**Built:** The rooms are gone (the interiors code, its tests and screenshots). In the widget's close look, clicking a house opens a pixel chat box beside it: the project's plan on top (steps done of the total, the current step, the next three), then the conversation, then a plain text field. Enter sends, Esc closes and gives the focus back to the house. Each send runs `scripts/hub/house-chat.ts`, which starts `claude -p --output-format stream-json` in the project's folder with no shell, detached (`scripts/hub/carry-chat.mjs`), and returns at once; the box asks for the reply every half second while it streams, and the house lights a window for its Claude meanwhile. "Open the full view" opens Terminal with `claude --resume <session>` in the folder. On the web hub, clicking a house shows its plan card, with "Chat lives in the widget."
+**Decided:**
+- One session per house, its id in the hub's own `data/chats/sessions.json`, kept when the house moves out and back in. The first message uses `--session-id`, later ones `--resume`, decided by whether Claude Code's own session file exists.
+- History is read only from Claude Code's own session file (`~/.claude/projects/<folder>/<session>.jsonl`, or under CLAUDE_CONFIG_DIR). While a reply streams, the box shows the history from before the message, the message, and the stream so far; a reply the session never saved (stopped early) still shows, with a note.
+- The rule per house is `chat` in `config/houses.ts`, defaulting to `defaultChatRule`: Read/Edit/Write inside the folder, Grep, Glob, read-only git, `npm test`; push, rm, curl, wget and the web refused. `--permission-mode default` is passed so a looser default in the owner's settings never applies. The owner's own allow rules in their Claude settings still add to it: the hub can't switch those off without also dropping the owner's other settings.
+- Anything refused shows "Claude wasn't allowed to do that from here. Open the full view for that."
+- claude sees only PATH, HOME, USER, LANG, TMPDIR and CLAUDE_CONFIG_DIR: never an API key, so it uses the owner's plan. `~/.local/bin` is added to PATH because Übersicht runs without the owner's shell setup.
+- One reply per house at a time: a second send is refused. Closing the box (or the close look) stops a running reply with a process-group kill; a reply is stopped after 10 minutes.
+- The message travels base64-encoded as one argument, so neither the shell nor npm reads it. Messages over 4000 letters are refused.
+- The chat logic lives in `scripts/hub/`, like the run button: the hub's own `lib/` code still never starts a process or reaches for an AI service (H11).
+- The box opens on the side away from the house, 42% of the picture wide, so the owner sees the house working.
+- Tests use a fake `claude` (`tests/hub/fake-claude.mjs`); nothing here was run against the real CLI.
+**Left for later:**
+- Opening the conversation in the Claude app is untested and not built: the full view is Terminal only.
+- The streamed stream-json shapes and the session file format are Claude Code's own; they were written from its documented output, not checked against the real CLI in this step.
+- README's tour and demo still need step 52's rewrite.

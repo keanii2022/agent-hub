@@ -21,7 +21,7 @@ import {
 } from "../lib/village/clipboard";
 import { SCREEN_WIDTH, palette } from "../lib/village/engine";
 import { villageHouses } from "../lib/village/houses";
-import { openHouseWords, openablePlaces } from "../lib/village/interiors";
+import { planCardButtonWords } from "../lib/village/chat";
 import type { Rect } from "../lib/village/plaza";
 import { expectTheFrozenVillage } from "./frozen-hub";
 import { SCRIPTED_PLANS_FOLDER } from "./scripted-plans";
@@ -88,8 +88,10 @@ async function colourAt(canvas: Locator, x: number, y: number): Promise<string> 
 const focusMarkCorner = { x: clipboardBounds.x - 2, y: clipboardBounds.y - 2 };
 
 /** Tabs through the plaza until the keyboard is on the clipboard. */
+const housesWithProjects = villageHouses.flatMap((house) => (house.project === null ? [] : [house.project]));
+
 async function tabToTheClipboard(page: Page): Promise<void> {
-  for (let presses = 0; presses < openablePlaces.length + 2; presses += 1) {
+  for (let presses = 0; presses < housesWithProjects.length + 2; presses += 1) {
     await page.keyboard.press("Tab");
     if (await clipboardButton(page).evaluate((button) => button === document.activeElement)) return;
   }
@@ -178,7 +180,7 @@ test("a click on the clipboard's picture opens the build board, and reading star
   expect(pageErrors).toEqual([]);
 });
 
-test("the clipboard is reached with the keyboard, after the computer, the houses and the post office, and shows a focus mark", async ({
+test("the clipboard is reached with the keyboard, after the computer and the houses, and shows a focus mark", async ({
   page,
 }) => {
   const canvas = await openPlaza(page);
@@ -186,9 +188,9 @@ test("the clipboard is reached with the keyboard, after the computer, the houses
 
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: COMPUTER_NAME })).toBeFocused();
-  for (const house of openablePlaces) {
+  for (const project of housesWithProjects) {
     await page.keyboard.press("Tab");
-    await expect(page.getByRole("button", { name: openHouseWords(house), exact: true })).toBeFocused();
+    await expect(page.getByRole("button", { name: planCardButtonWords(project), exact: true })).toBeFocused();
   }
   await page.keyboard.press("Tab");
   await expect(clipboardButton(page)).toBeFocused();
@@ -246,14 +248,13 @@ test("the key that opens the clipboard is left alone while typing in a text fiel
   expect(page.url()).toBe(addressBefore);
 });
 
-test("the clipboard's button is put away while a house is open", async ({ page }) => {
+test("the clipboard's button is put away while a house's plan card is open", async ({ page }) => {
   await openPlaza(page);
   await expect(clipboardButton(page)).toBeVisible();
 
-  await page.getByRole("button", { name: openHouseWords(villageHouses[0]), exact: true }).click();
+  await page.getByRole("button", { name: planCardButtonWords(housesWithProjects[0]), exact: true }).click();
 
-  // The picture's words change when a house is opened, so this holds the canvas itself.
-  await expect(page.locator("canvas")).toHaveAttribute("data-inside-of", villageHouses[0].name);
+  await expect(page.getByRole("dialog", { name: planCardButtonWords(housesWithProjects[0]) })).toBeVisible();
   await expect(clipboardButton(page)).toBeHidden();
 });
 

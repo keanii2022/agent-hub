@@ -25,11 +25,11 @@ import {
 } from "../../../lib/village/delivery";
 import { colourAt, createSurface, type ColourName, type Surface } from "../../../lib/village/engine";
 import { drawVillage, glassOfWindow, villageHouses, type PlacedHouse } from "../../../lib/village/houses";
-import { agentColours } from "../../../lib/village/interiors";
+import { agentColours } from "../../../lib/village/characters/agent";
 import { desk, plazaStateAt, type Rect } from "../../../lib/village/plaza";
 import { statusOfVillage } from "../../../lib/village/state";
 import { coloursIn, contains, findWords, pixelsThatDiffer, wholeScreen } from "../houses/helpers";
-import { frozenVillage } from "../interiors/helpers";
+import { frozenVillage } from "../state/frozen-village";
 import { TEAM_PROJECT, playedTo, teamHouse } from "./helpers";
 
 // The frozen village the tests see: three agents in boxcutter.

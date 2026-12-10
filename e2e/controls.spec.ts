@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { villageHouses } from "../lib/village/houses";
-import { openHouseWords, openablePlaces, type OpenablePlace } from "../lib/village/interiors";
+import { CHAT_LIVES_IN_WIDGET_WORDS, planCardButtonWords } from "../lib/village/chat";
 import { PAUSED_NOTE } from "../lib/village/plaza/controls";
 import { FROZEN_HUB_MOMENT, expectTheFrozenVillage } from "./frozen-hub";
 import { expectEveryClickableWorkedByKeyboard } from "./keyboard";
@@ -9,14 +9,13 @@ import { sceneWords } from "./scene-words";
 
 const FIXED_PLAZA = "/?time=4200&scale=2";
 const boxcutterHouse = villageHouses.find((house) => house.project === "boxcutter")!;
-const houseForSale = villageHouses.find((house) => house.isForSale)!;
+const projects = villageHouses.flatMap((house) => (house.project === null ? [] : [house.project]));
 
 async function hideTheDevBadge(page: Page): Promise<void> {
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
 }
 
 function plazaPicture(page: Page): Locator {
-  // The picture's name changes when a house is opened, so the tests hold the canvas itself.
   return page.locator("canvas");
 }
 
@@ -36,8 +35,12 @@ function speedButton(page: Page): Locator {
   return page.getByRole("button", { name: /^Speed: / });
 }
 
-function door(page: Page, house: OpenablePlace): Locator {
-  return page.getByRole("button", { name: openHouseWords(house), exact: true });
+function door(page: Page, project: string): Locator {
+  return page.getByRole("button", { name: planCardButtonWords(project), exact: true });
+}
+
+function planCard(page: Page, project: string): Locator {
+  return page.getByRole("dialog", { name: planCardButtonWords(project) });
 }
 
 async function villageTimeMs(canvas: Locator): Promise<number> {
@@ -122,27 +125,6 @@ test("P pauses the whole village, and plays it again with no jump", async ({ pag
   expect(await wholePicture(canvas)).not.toBe(picture);
 });
 
-test("the pause button does the same as the key, and pausing holds the inside of a house still too", async ({
-  page,
-}) => {
-  const canvas = await openPlazaOnAHandClock(page);
-  await door(page, boxcutterHouse).click();
-  await page.clock.runFor(STEP_MS);
-  await expect(canvas).toHaveAttribute("data-inside-of", boxcutterHouse.name);
-
-  await pauseButton(page).click();
-  await expect(pauseButton(page)).toHaveText("Play");
-  await page.clock.runFor(STEP_MS);
-  const room = await wholePicture(canvas);
-  expect(await villageTimeAfter(page, canvas, 4000)).toBe(0);
-  expect(await wholePicture(canvas)).toBe(room);
-  expect(await sceneWords(canvas)).toMatch(/^Inside the .* The village is paused\./);
-
-  await pauseButton(page).click();
-  await expect(pauseButton(page)).toHaveText("Pause");
-  expect(await villageTimeAfter(page, canvas, STEP_MS)).toBe(STEP_MS);
-});
-
 test("the pause key never fires while typing in a field", async ({ page }) => {
   await openPlaza(page, "/?scale=2");
   await page.evaluate(() => {
@@ -194,7 +176,7 @@ test("the plaza: every clickable place is reached by Tab and worked by Enter, pi
   const stops = await expectEveryClickableWorkedByKeyboard(page);
   expect(stops.map((stop) => stop.name)).toEqual([
     "The computer on the desk",
-    ...openablePlaces.map(openHouseWords),
+    ...projects.map(planCardButtonWords),
     "The clipboard on the desk",
     ...askerNames,
     "Play",
@@ -202,17 +184,24 @@ test("the plaza: every clickable place is reached by Tab and worked by Enter, pi
   ]);
 });
 
-for (const house of [boxcutterHouse, houseForSale]) {
-  test(`inside ${house.name}: every clickable place is reached by Tab and worked by Enter`, async ({ page }) => {
-    const canvas = await openPlaza(page);
-    await door(page, house).click();
-    await expect(canvas).toHaveAttribute("data-inside-of", house.name);
-    const stops = await expectEveryClickableWorkedByKeyboard(page);
-    // Each agent at home is a stop of its own, named with its whole line.
-    const agents = house === boxcutterHouse ? Array.from({ length: 3 }, () => expect.stringMatching(/^(builder|checker|planner) /)) : [];
-    expect(stops.map((stop) => stop.name)).toEqual(["Back to the plaza", ...agents, "Play", "Speed: normal"]);
-  });
-}
+test("a house's plan card: its own plan, a note that chat lives in the widget, and Escape or Close back to the house", async ({ page }) => {
+  await openPlaza(page);
+  await door(page, boxcutterHouse.project!).click();
+  const card = planCard(page, "boxcutter");
+  await expect(card).toBeVisible();
+  // The invented plan in e2e/plans.
+  await expect(card).toContainText(/Now: \d/);
+  await expect(card).toContainText(CHAT_LIVES_IN_WIDGET_WORDS);
+  await expect(card.getByRole("button", { name: "Close" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect(door(page, "boxcutter")).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await card.getByRole("button", { name: "Close" }).click();
+  await expect(card).toBeHidden();
+  await expect(door(page, "boxcutter")).toBeFocused();
+});
 
 test("the clipboard: every clickable place is reached by Tab and worked by Enter", async ({ page }) => {
   await page.goto("/clipboard");
@@ -262,14 +251,14 @@ test("H12: no rule codes or ids on the plaza, paused or running", async ({ page 
   await expectPlainWordsOnScreen(page);
 });
 
-test("H12: no rule codes or ids inside any house or the post office", async ({ page }) => {
-  const canvas = await openPlaza(page);
-  for (const house of openablePlaces) {
-    await door(page, house).click();
-    await expect(canvas).toHaveAttribute("data-inside-of", house.name);
+test("H12: no rule codes or ids on any house's plan card", async ({ page }) => {
+  await openPlaza(page);
+  for (const project of projects) {
+    await door(page, project).click();
+    await expect(planCard(page, project)).toBeVisible();
     await expectPlainWordsOnScreen(page);
     await page.keyboard.press("Escape");
-    await expect(canvas).not.toHaveAttribute("data-inside-of", /./);
+    await expect(planCard(page, project)).toBeHidden();
   }
 });
 

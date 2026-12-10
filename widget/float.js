@@ -8,11 +8,12 @@
 // computer or the paperwork on the desk, for the first agent asking.
 // A house that can be woken gets a run button under its door (run.js).
 // Moving, sizing and the close look at the village live in place.js.
-// In the close look, clicking a house opens its inside; its back plate or Esc returns.
+// In the close look, clicking a house opens a chat with its Claude (chat.js); Esc closes it.
 // The ledger is docked under the plaza (ledger.js). Hovering a character shows its name.
 // The houses are the street the news names; the "+" and "move out" live in street.js.
 
 import { startAsks } from "./ask.js";
+import { startChat } from "./chat.js";
 import { startLedger } from "./ledger.js";
 import { startPlacement } from "./place.js";
 import { startRunButtons } from "./run.js";
@@ -63,7 +64,6 @@ const lookOf = (palette) => `
   display: block;
   border-radius: 6px;
 }
-.agent-hub-lens[data-inside="yes"] > :not(canvas):not(.agent-hub-back) { visibility: hidden; }
 `;
 
 function looksLikeVillageState(body) {
@@ -133,19 +133,7 @@ function startIsland(host, village) {
   placeSpot(paperworkSpot, paperworkArea(village.plaza.plazaLayout.desk), village);
   paperworkSpot.setAttribute("aria-label", "The paperwork on the desk");
   paperworkSpot.hidden = true;
-  const houseSpots = village.interiors.openablePlaces.map((house) => {
-    const spot = page.createElement("button");
-    placeSpot(spot, house.clickBounds, village);
-    spot.setAttribute("aria-label", village.interiors.openHouseWords(house));
-    spot.hidden = true;
-    return { house, spot };
-  });
-  const backSpot = page.createElement("button");
-  placeSpot(backSpot, village.interiors.backButtonBounds, village);
-  backSpot.classList.add("agent-hub-back");
-  backSpot.setAttribute("aria-label", village.interiors.BACK_TO_PLAZA_WORDS);
-  backSpot.hidden = true;
-  lens.append(canvas, computerSpot, paperworkSpot, ...houseSpots.map(({ spot }) => spot), backSpot);
+  lens.append(canvas, computerSpot, paperworkSpot);
   stage.append(lens);
   island.append(stage);
   const ledger = startLedger(island, village);
@@ -153,10 +141,20 @@ function startIsland(host, village) {
   place.append(float);
   host.replaceChildren(place);
 
-  const shown = { host, canvas, island, float, lens, computerSpot, paperworkSpot, houseSpots, backSpot, openHouse: null, news: "loading", lastOutput: undefined, screen: null, asks: null, answered: new Set(), placement: null, runButtons: startRunButtons(lens, village), askerSpots: [], ledger, pointer: null, houses: village.houses.villageHouses, door: null, street: null };
+  const shown = { host, canvas, island, float, lens, computerSpot, paperworkSpot, houseSpots: [], chatting: null, chat: null, news: "loading", lastOutput: undefined, screen: null, asks: null, answered: new Set(), placement: null, runButtons: startRunButtons(lens, village), askerSpots: [], ledger, pointer: null, houses: village.houses.villageHouses, door: null, street: null };
   shown.street = startStreet(lens, village, {
     canvas,
     onVillage: (output) => showFloatingVillage(host, village, { output }, shown.door),
+  });
+  shown.chat = startChat(stage, village, {
+    onWorking: (project) => {
+      shown.chatting = project;
+      wake(shown);
+    },
+    onClose: (house) => {
+      shown.houseSpots.find((door) => door.house.project === house.project)?.spot.focus({ preventScroll: true });
+      wake(shown);
+    },
   });
   let delivery = null;
   let deliveryHouses = shown.houses;
@@ -197,20 +195,17 @@ function startIsland(host, village) {
         shown.houses,
       );
       const scene = village.delivery.deliverySceneOf(delivery, shown.houses);
+      // While a chat answers, the house's Claude is at work in it, as any working agent is.
+      const news = shown.chatting === null ? shown.news : village.chat.newsWithChatWorking(shown.news, shown.chatting);
       village.houses.drawVillage(
         surface,
         village.plaza.plazaStateAt(timeMs, { computerHasFocus: false, ownerIsBeingTapped: scene.ownerIsBeingTapped }),
         shown.houses,
-        village.villageState.statusOfVillage(shown.news, (project) => village.delivery.agentsAwayFrom(delivery, project)),
+        village.villageState.statusOfVillage(news, (project) => village.delivery.agentsAwayFrom(delivery, project)),
         [...village.delivery.deliveryDrawables(scene), village.clipboardOnTheDesk, ...askerDrawablesOf(shown, village, delivery, timeMs)],
       );
       village.delivery.drawDeliveryAir(surface, scene);
-      village.delivery.drawNameOver(surface, scene, shown.openHouse === null ? shown.pointer : null);
-      if (shown.openHouse !== null) {
-        const { project } = shown.openHouse;
-        const awayAgents = project === null ? [] : village.delivery.agentsAwayFrom(delivery, project);
-        village.interiors.drawInside(surface, village.interiors.insideOf(shown.openHouse, shown.news, { awayAgents }), timeMs);
-      }
+      village.delivery.drawNameOver(surface, scene, shown.pointer);
       // A still village costs nothing: stop drawing until news or the owner wakes it.
       // The close look keeps it going, so the plaza stays alive while the owner watches.
       if (shown.screen !== null && !shown.placement?.isZoomed() && !village.delivery.anythingIsMoving(delivery)) {
@@ -219,7 +214,6 @@ function startIsland(host, village) {
       }
     },
   });
-  for (const { house, spot } of houseSpots) spot.addEventListener("click", () => openInside(shown, village, house));
   canvas.addEventListener("pointermove", (event) => {
     const box = canvas.getBoundingClientRect();
     shown.pointer = {
@@ -232,19 +226,10 @@ function startIsland(host, village) {
     shown.pointer = null;
     wake(shown);
   });
-  backSpot.addEventListener("click", () => closeInside(shown, village));
-  // Heard before the close look's own Esc, so Esc leaves the house first and the close look second.
-  const leaveOnEscape = (event) => {
-    if (event.key !== "Escape" || shown.openHouse === null) return;
-    event.stopImmediatePropagation();
-    closeInside(shown, village);
-  };
-  page.addEventListener("keydown", leaveOnEscape);
-  shown.stopInsides = () => page.removeEventListener("keydown", leaveOnEscape);
   shown.placement = startPlacement({
     place,
     onZoom: (zoomed) => {
-      if (!zoomed) closeInside(shown, village);
+      if (!zoomed) shown.chat.close({ giveFocusBack: false });
       showHouseSpots(shown, zoomed);
       wake(shown);
     },
@@ -279,7 +264,6 @@ function showAskerSpots(island, village) {
     placeSpot(spot, village.asks.askerReach(asker), village);
     spot.dataset.asker = asker.key;
     spot.setAttribute("aria-label", village.asks.askerButtonWords(asker.asks[0].from, asker.project, asker.asks.length));
-    spot.hidden = island.openHouse !== null;
     spot.addEventListener("click", () => openAsk(island, asker));
     return spot;
   });
@@ -290,37 +274,31 @@ function showHouseSpots(island, show) {
   for (const { spot } of island.houseSpots) spot.hidden = !show;
 }
 
+/** One spot over each house on the street, made again whenever the street changes. */
+function placeHouseSpots(island, village) {
+  const page = island.lens.ownerDocument;
+  for (const { spot } of island.houseSpots) spot.remove();
+  const zoomed = island.placement?.isZoomed() ?? false;
+  island.houseSpots = island.houses
+    .filter((house) => house.project !== null)
+    .map((house) => {
+      const spot = page.createElement("button");
+      placeSpot(spot, house.clickBounds, village);
+      spot.setAttribute("aria-label", village.chat.talkToHouseWords(house.project));
+      spot.setAttribute("aria-haspopup", "dialog");
+      spot.hidden = !zoomed;
+      spot.addEventListener("click", () => island.chat.open(house, island.door));
+      return { house, spot };
+    });
+  // Before the askers' spots, so the keyboard reaches the houses in street order first.
+  island.paperworkSpot.after(...island.houseSpots.map(({ spot }) => spot));
+  // A house that moved out takes its chat with it.
+  const chatting = island.chat.house;
+  if (chatting !== null && !island.houses.some((house) => house.project === chatting.project)) island.chat.close({ giveFocusBack: false });
+}
+
 function labelCanvas(island, village) {
-  const words =
-    island.openHouse === null
-      ? village.villageState.describeVillageNews(island.news) || WAITING_LABEL
-      : village.interiors.describeInside(village.interiors.insideOf(island.openHouse, island.news));
-  island.canvas.setAttribute("aria-label", words);
-}
-
-function openInside(island, village, house) {
-  island.openHouse = house;
-  island.lens.dataset.inside = "yes";
-  island.backSpot.hidden = false;
-  showHouseSpots(island, false);
-  for (const spot of island.askerSpots) spot.hidden = true;
-  labelCanvas(island, village);
-  island.backSpot.focus({ preventScroll: true });
-  wake(island);
-}
-
-function closeInside(island, village) {
-  if (island.openHouse === null) return;
-  const house = island.openHouse;
-  island.openHouse = null;
-  delete island.lens.dataset.inside;
-  island.backSpot.hidden = true;
-  for (const spot of island.askerSpots) spot.hidden = false;
-  const zoomed = island.placement.isZoomed();
-  showHouseSpots(island, zoomed);
-  labelCanvas(island, village);
-  if (zoomed) island.houseSpots.find((door) => door.house === house)?.spot.focus({ preventScroll: true });
-  wake(island);
+  island.canvas.setAttribute("aria-label", village.villageState.describeVillageNews(island.news) || WAITING_LABEL);
 }
 
 function wake(island) {
@@ -342,7 +320,7 @@ export function showFloatingVillage(host, village, commandResult, door) {
   if (shown === null || shown.host !== host || !host.contains(shown.canvas)) {
     shown?.screen.stop();
     shown?.placement?.stop();
-    shown?.stopInsides?.();
+    shown?.chat?.stop();
     shown?.street?.stop();
     shown = startIsland(host, village);
   }
@@ -354,7 +332,10 @@ export function showFloatingVillage(host, village, commandResult, door) {
   const askersChanged = news !== shown.news;
   shown.news = news;
   shown.door = door ?? null;
-  shown.houses = village.houses.streetHousesOf(news);
+  const houses = village.houses.streetHousesOf(news);
+  const streetChanged = houses.map((house) => house.project).join("\n") !== shown.houses.map((house) => house.project).join("\n");
+  shown.houses = houses;
+  if (streetChanged || shown.houseSpots.length === 0) placeHouseSpots(shown, village);
   if (askersChanged) showAskerSpots(shown, village);
   labelCanvas(shown, village);
   shown.island.dataset.news = typeof news === "string" ? news : "fresh";

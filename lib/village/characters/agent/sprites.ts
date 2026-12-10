@@ -1,5 +1,5 @@
 import { spriteFromRows, type ColourKey, type ColourName, type Sprite } from "../../engine";
-import { robotSprite } from "../../interiors/sprites";
+import { robotSprite } from "./robot";
 import type { StridePart } from "../../routes";
 
 // An agent out of its house: the robot that sits at a station inside, standing

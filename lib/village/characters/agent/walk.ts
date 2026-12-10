@@ -1,6 +1,6 @@
 import type { ColourName } from "../../engine";
 import type { PlacedHouse } from "../../houses/place";
-import { agentColours } from "../../interiors/stations";
+import { agentColours } from "./robot";
 import type { Point } from "../../plaza/layout";
 import { msToWalk, stridePartAt, walkerAt, type Facing, type Route, type StridePart } from "../../routes";
 import {

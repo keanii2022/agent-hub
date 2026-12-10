@@ -13,15 +13,12 @@ export type SceneNow = {
   readonly speed: number;
   readonly news: VillageNews;
   readonly delivery: DeliveryState;
-  /** The open house in plain sentences; null while the plaza shows. */
-  readonly insideWords: string | null;
   readonly houses?: readonly PlacedHouse[];
 };
 
 /** The parts of the scene that are worth saying out loud the moment they change. */
 export type NewsWorthSaying = {
   readonly pace: string;
-  readonly place: string;
   readonly houses: string;
   readonly desk: string;
 };
@@ -54,13 +51,6 @@ export function describeScene(scene: SceneNow): SceneSummary {
   const newsWords = describeVillageNews(scene.news);
   const desk = deskOf(scene.delivery);
 
-  if (scene.insideWords !== null) {
-    return {
-      sentences: [scene.insideWords, pace],
-      worthSaying: { pace, place: scene.insideWords.split(". ")[0], houses: newsWords, desk },
-    };
-  }
-
   const activity = plazaStateAt(scene.timeMs).human.activity;
   const sentences = [
     `The human sits at his desk in the middle, ${activity}.`,
@@ -70,7 +60,7 @@ export function describeScene(scene: SceneNow): SceneSummary {
     describeManagersRound(houses),
     pace,
   ].filter((sentence) => sentence !== "");
-  return { sentences, worthSaying: { pace, place: "Back on the plaza.", houses: newsWords, desk } };
+  return { sentences, worthSaying: { pace, houses: newsWords, desk } };
 }
 
 /**

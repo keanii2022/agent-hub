@@ -20,3 +20,4 @@ export {
   type AgentOnLeg,
   type WalkingAgent,
 } from "./walk";
+export { agentColours, robotSprite, type RobotEye, type RobotLook } from "./robot";

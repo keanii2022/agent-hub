@@ -33,7 +33,7 @@ import {
   type WaitingPaper,
 } from "../../../lib/village/delivery";
 import { housesToVisit, villageHouses } from "../../../lib/village/houses";
-import { agentColours, describeInside, insideOf } from "../../../lib/village/interiors";
+import { agentColours } from "../../../lib/village/characters/agent";
 import { desk } from "../../../lib/village/plaza";
 import { canBeWalkedOn } from "../../../lib/village/routes";
 import { houseStatusFrom, projectsOf, villageStateAt } from "../../../lib/village/state";
@@ -307,15 +307,6 @@ describe("a house shows that its agent is away while it walks", () => {
 
     const backIn = houseStatusFrom(teamHouse, village, away(states.at(-1)!));
     expect(backIn).toEqual(everyoneIn);
-  });
-
-  it("shows its station empty inside its house, and says so in words", () => {
-    const whileOut = insideOf(teamHouse, village, { awayAgents: away(setOff) });
-    expect(whileOut.agents).toMatchObject([{ name: REFUND_AGENT, isAway: true }]);
-    expect(describeInside(whileOut)).toContain(`${REFUND_AGENT} is away from its station`);
-
-    const backIn = insideOf(teamHouse, village, { awayAgents: away(states.at(-1)!) });
-    expect(backIn.agents).toMatchObject([{ name: REFUND_AGENT, isAway: false }]);
   });
 
   it("only empties the station of the one who is out", () => {

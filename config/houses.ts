@@ -1,6 +1,5 @@
 import type { ColourName } from "../lib/village/engine/palette";
 import type { HouseEntry } from "../lib/village/houses/list";
-import type { HouseLook } from "../lib/village/interiors/looks";
 import { streetOf } from "../lib/village/houses/street";
 
 export type HouseWake =
@@ -22,25 +21,42 @@ export type WakeableHouseEntry = HouseEntry & {
   readonly commands?: HouseCommands;
 };
 
-// look: optional, the house's own inside: a corner of a lived-in room. Without
-// it, the room inside is the plain one, in the build's colours. With it:
-//   vibe       the room's colours and light: "blue daylight", "moonlit night",
-//              "warm sun" or "mailroom"
-//   furniture  "beds" (one bed, or bunks when shared) or "nothing" (the crew
-//              sleep in their cottages)
-//   props      what is on the walls and lying around, drawn in order. Each has
-//              its own spot: "window", "corkboard", "ceiling lamp", "pipes",
-//              "bookshelf", "coat rack", "rug", "duffel bag", "clothes on the
-//              floor", "bottles", "band posters", "movie poster", "skateboard",
-//              "old tv", "pizza box", "cans", "boom box", "pink posters",
-//              "empty bunk bed", "radiator", "round rug", "plush toys", "books",
-//              "pigeonholes", "sorting shelves", "wall clock", "counter",
-//              "mail sacks", "parcels", "letters". "sorting shelves" and
-//              "empty bunk bed" stand where a whiteboard hangs, so they suit a
-//              place without a plan. A new kind of prop needs a picture first,
-//              in lib/village/interiors/props.ts.
-// A new look is one look entry; the stations and cards stay the same in every house.
-export type LookedHouseEntry = WakeableHouseEntry & { readonly look?: HouseLook };
+/**
+ * What a house's Claude may do when the owner talks to it from the widget.
+ * The widget can't show a permission prompt, so anything not allowed here is
+ * refused and the reply says to open the full view. Words as the claude CLI's
+ * --allowedTools and --disallowedTools take them; a refusal beats an allowance.
+ */
+export type HouseChatRule = {
+  readonly allowedTools: readonly string[];
+  readonly disallowedTools: readonly string[];
+};
+
+// "./**" is the project's folder (where the chat runs) and everything under it.
+export const defaultChatRule: HouseChatRule = {
+  allowedTools: [
+    "Read(./**)",
+    "Grep",
+    "Glob",
+    "Edit(./**)",
+    "Write(./**)",
+    "Bash(git status:*)",
+    "Bash(git diff:*)",
+    "Bash(git log:*)",
+    "Bash(npm test:*)",
+    "Bash(npm run test:*)",
+  ],
+  disallowedTools: [
+    "Bash(git push:*)",
+    "Bash(rm:*)",
+    "Bash(curl:*)",
+    "Bash(wget:*)",
+    "WebFetch",
+    "WebSearch",
+  ],
+};
+
+export type LookedHouseEntry = WakeableHouseEntry & { readonly chat?: HouseChatRule };
 
 // How each project's house looks. Which projects have a house is not set
 // here: the owner picks them in the widget (the "+" on the empty lot, and
@@ -83,6 +99,11 @@ export type LookedHouseEntry = WakeableHouseEntry & { readonly look?: HouseLook 
 //            in a row leave it out.
 //            A command that fails, times out or prints junk darkens only its
 //            own house.
+//   chat     optional: what the house's Claude may do when the owner talks to
+//            it from the widget (clicking the house). Without it, the house
+//            gets defaultChatRule above: read and edit inside its own folder,
+//            read-only git, the project's tests; no push, no deleting, nothing
+//            from the web.
 //
 // A crew agent working in a project shows as a resident at work in that
 // project's house, read (never written) from build-board's crew file. Where
@@ -95,11 +116,6 @@ export const houseLooks: Readonly<Record<string, HouseLooks>> = {
     build: "timber workshop",
     sign: "blue arrow",
     props: ["cardboard box", "box cutter"],
-    look: {
-      vibe: "moonlit night",
-      furniture: "nothing",
-      props: ["window", "band posters", "corkboard", "movie poster", "skateboard", "old tv", "pizza box", "cans", "boom box"],
-    },
     folders: ["~/Projects/boxcutter", "~/Ventures/boxcutter-business"],
   },
 };
@@ -160,12 +176,6 @@ type MainStreetPlaceEntry = {
   readonly sign: string;
   /** Crew members whose work in a project without a house happens here. The door wears the first one's colour. */
   readonly crew: readonly string[];
-  /**
-   * Its inside, the same kind of look sheet a house has (see `look` above). A
-   * place with a door and a look opens like a house: whoever of its crew is
-   * at work there sits at a station inside.
-   */
-  readonly look?: HouseLook;
 };
 
 // Main Street, a street of its own along the bottom of the plaza, below the
@@ -180,23 +190,6 @@ export const mainStreet: readonly MainStreetEntry[] = [
     sign: "Post office",
     crew: ["big-bro"],
     backRoom: "big-bro-pager",
-    // Big Bro's mailroom. It has no plan, so no whiteboard: the sorting shelves hang there.
-    look: {
-      vibe: "mailroom",
-      furniture: "nothing",
-      props: [
-        "window",
-        "pigeonholes",
-        "sorting shelves",
-        "corkboard",
-        "wall clock",
-        "ceiling lamp",
-        "counter",
-        "mail sacks",
-        "parcels",
-        "letters",
-      ],
-    },
   },
   { place: "notice board", sign: "Notices", crew: ["mars"] },
   { place: "library", sign: "Library", crew: ["maya"] },

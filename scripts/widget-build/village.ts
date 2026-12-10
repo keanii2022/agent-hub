@@ -5,7 +5,8 @@
 export * as engine from "../../lib/village/engine";
 export * as plaza from "../../lib/village/plaza";
 export * as houses from "../../lib/village/houses";
-export * as interiors from "../../lib/village/interiors";
+// Step 50: what a house's chat box says, and the house's Claude at work while it answers.
+export * as chat from "../../lib/village/chat";
 export * as agent from "../../lib/village/characters/agent";
 export * as human from "../../lib/village/characters/human";
 export * as manager from "../../lib/village/characters/manager";

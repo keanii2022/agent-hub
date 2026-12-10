@@ -33,12 +33,13 @@ Then open http://localhost:4040.
 - **The desk.** Paperwork piles up next to my computer. Pressing the computer
   opens the desk page: everything waiting for me, urgent first, and a log of
   everything that happened.
-- **Inside a house.** Click a house to step in. Each agent has a station with a
-  card saying what it is doing right now.
+- **Talk to a house's Claude.** In the desktop widget, click a house to chat
+  with that project's Claude: its plan on top, the reply streaming in. The web
+  hub shows the plan only.
 - **The clipboard.** The small clipboard on the desk opens the build board: how
   far each project's plan has got.
 
-![Inside a house with three agents: three small robots at their desks under bunk beds, each with a card saying what it is working on.](docs/screenshots/inside-a-house.png)
+![The widget with a house's chat box open: the project's plan on top, the conversation, a text field and a button for the full view.](docs/screenshots/widget-chat.png)
 
 ![An agent's ask over the dimmed village: its pixel portrait, two lines of the request and big rubber-stamp buttons.](docs/screenshots/ask-dialog.png)
 

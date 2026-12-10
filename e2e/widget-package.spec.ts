@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { execFile } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { HUB_DATABASE_PATH_VARIABLE, HUB_FROZEN_AT_VARIABLE } from "../lib/hub";
@@ -15,7 +15,8 @@ import { WIDGET_PACKAGE_FOLDER, buildWidgetPackage } from "../scripts/widget-bui
 import { CREW_FILE_VARIABLE, houses, type WakeableHouseEntry } from "../config/houses";
 import { carryingLauncher, runStatus, startRun } from "../scripts/hub/run-house";
 import { runCommandFor } from "../widget/run.js";
-import { WIDGET_FOLDER_NAME, widgetCommand, widgetDecideCommand, widgetHousesCommand, widgetRunCommand } from "../widget/install";
+import { WIDGET_FOLDER_NAME, widgetChatCommand, widgetCommand, widgetDecideCommand, widgetHousesCommand, widgetRunCommand } from "../widget/install";
+import { DENIED_WORDS } from "../scripts/hub/talk-to-house";
 import { HUB_PROJECTS_FOLDERS_VARIABLE } from "../lib/hub/street-file";
 import { villageHouses } from "../lib/village/houses";
 import { HUB_PLANS_FOLDER_VARIABLE } from "../lib/village/clipboard";
@@ -125,9 +126,10 @@ const NO_NEWS_LABEL = "There is no news from any house.";
 
 type CommandResult = { output: string; error?: string };
 
-function environmentFor(databasePath: string): NodeJS.ProcessEnv {
+function environmentFor(databasePath: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
+    ...extra,
     [HUB_DATABASE_PATH_VARIABLE]: databasePath,
     [HUB_FROZEN_AT_VARIABLE]: FROZEN_HUB_MOMENT,
     // Never the owner's own crew file: its runs would make a house real and land in the pictures.
@@ -170,6 +172,7 @@ function harnessPage(wallpaper: boolean): string {
     decideCommand: window.decideCommand,
     runCommand: window.runButtonCommand,
     housesCommand: window.housesCommand,
+    chatCommand: window.chatCommand,
   };
   window.refresh = (result) => float.showFloatingVillage(host, village, result, door);
   window.refresh({ output: "" });
@@ -177,8 +180,8 @@ function harnessPage(wallpaper: boolean): string {
 }
 
 /** Like Übersicht's run(): resolves with what the command printed, and fails when it fails. */
-async function runAgainst(databasePath: string, command: string): Promise<string> {
-  const { stdout } = await run("/bin/sh", ["-c", command], { env: environmentFor(databasePath) });
+async function runAgainst(databasePath: string, command: string, extra?: Record<string, string>): Promise<string> {
+  const { stdout } = await run("/bin/sh", ["-c", command], { env: environmentFor(databasePath, extra) });
   return stdout;
 }
 
@@ -188,9 +191,14 @@ type HarnessOptions = {
   onRun?: (command: string) => string;
   /** Plays the decide command's part instead of the real one: what it prints. */
   onDecide?: (command: string) => Promise<string>;
+  /** Settings only the chat box's commands get: the fake claude first on PATH, and Claude Code's folder in the test's place. */
+  chatEnvironment?: Record<string, string>;
+  /** Plays the full view's part, which would open a terminal: what it prints. */
+  onFullView?: (command: string) => string;
 };
 
-async function openHarness(page: Page, { wallpaper, record, onRun, onDecide }: HarnessOptions): Promise<void> {
+async function openHarness(page: Page, { wallpaper, record, onRun, onDecide, chatEnvironment, onFullView }: HarnessOptions): Promise<void> {
+  const chatCommand = widgetChatCommand(REPO, dirname(process.execPath));
   const runButtonCommand = widgetRunCommand(REPO, dirname(process.execPath));
   const decideCommand = widgetDecideCommand(REPO, dirname(process.execPath));
   await page.exposeFunction("runCommand", (command: string) => {
@@ -200,16 +208,24 @@ async function openHarness(page: Page, { wallpaper, record, onRun, onDecide }: H
       if (onRun === undefined) throw new Error("This test presses no run button.");
       return onRun(command);
     }
+    if (command.startsWith(`${chatCommand} `)) {
+      if (chatEnvironment === undefined) throw new Error("This test talks to no house.");
+      if (command.startsWith(`${chatCommand} open `)) {
+        if (onFullView === undefined) throw new Error("This test opens no full view.");
+        return onFullView(command);
+      }
+      return runAgainst(record, command, chatEnvironment);
+    }
     return runAgainst(record, command);
   });
   await page.addInitScript(
     (commands) => Object.assign(window, commands),
-    { decideCommand, runButtonCommand, housesCommand: widgetHousesCommand(REPO, dirname(process.execPath)) },
+    { decideCommand, runButtonCommand, housesCommand: widgetHousesCommand(REPO, dirname(process.execPath)), chatCommand },
   );
   await page.route(`${HARNESS}**`, (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/") return route.fulfill({ body: harnessPage(wallpaper), contentType: "text/html" });
-    if ([`${LIB}float.js`, `${LIB}ask.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`, `${LIB}street.js`].includes(path)) {
+    if ([`${LIB}float.js`, `${LIB}ask.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`, `${LIB}street.js`, `${LIB}chat.js`].includes(path)) {
       return route.fulfill({ path: join(REPO, "widget", path.slice(LIB.length)), contentType: "text/javascript" });
     }
     if (path.startsWith(`${LIB}village/`)) {
@@ -665,43 +681,87 @@ test.describe("the run button in the widget", () => {
   });
 });
 
-// Step 26: clicking a house in the close look opens its own inside, as on the web plaza.
-test.describe("inside a house in the widget", () => {
+// Step 50: clicking a house in the close look opens a chat with its Claude.
+test.describe("talking to a house's Claude in the widget", () => {
   test.use({ deviceScaleFactor: 2, reducedMotion: "reduce", viewport: { width: 760, height: 470 } });
 
-  test("in the close look a house opens its own inside; Esc or its back plate leave the house, a second Esc the close look", async ({ page }, testInfo) => {
-    await openHarness(page, { wallpaper: true });
-    await showRefresh(page, await widgetRefresh(recordIn(testInfo.outputPath("record"))));
-    const place = page.locator(".agent-hub-place");
-    const boxcutterDoor = page.getByRole("button", { name: "Open the boxcutter house", exact: true });
-    await expect(boxcutterDoor).toBeHidden();
+  /** A fake `claude` first on PATH: it answers from canned lines and never calls anything. */
+  function fakeClaudeIn(folder: string): Record<string, string> {
+    const bin = join(folder, "bin");
+    const claudeHome = join(folder, "claude-home");
+    mkdirSync(bin, { recursive: true });
+    mkdirSync(claudeHome, { recursive: true });
+    writeFileSync(join(bin, "claude"), `#!${process.execPath}\nimport(${JSON.stringify(join(REPO, "tests", "hub", "fake-claude.mjs"))});\n`);
+    chmodSync(join(bin, "claude"), 0o755);
+    return { PATH: `${bin}:${process.env.PATH}`, CLAUDE_CONFIG_DIR: claudeHome };
+  }
 
+  test("a house opens its chat with the plan on top; a message streams back, Esc closes, and reopening shows the history", async ({ page }, testInfo) => {
+    const record = recordIn(testInfo.outputPath("record"));
+    const fullViews: string[] = [];
+    await openHarness(page, {
+      wallpaper: true,
+      record,
+      chatEnvironment: fakeClaudeIn(testInfo.outputPath("chat")),
+      onFullView: (command) => (fullViews.push(command), JSON.stringify({ sent: true })),
+    });
+    await showRefresh(page, await widgetRefresh(record));
+    const house = page.getByRole("button", { name: "Talk to boxcutter's Claude", exact: true });
+    await expect(house).toBeHidden();
     await village(page).click();
-    await expect(place).toHaveAttribute("data-zoomed", "yes");
-    await boxcutterDoor.click();
-    await expect(village(page)).toHaveAttribute("aria-label", /^Inside the boxcutter house\..*an old TV with a games console/);
-    // Step 37: the whiteboard, read from the invented plan in e2e/plans.
-    await expect(village(page)).toHaveAttribute("aria-label", /The whiteboard lists what is still to do/);
-    // The lit display of the boom box on the floor.
-    await expect.poll(() => widgetColourAt(page, 346, 201)).toBe("#3ddcf0");
-    await expect(page.getByRole("button", { name: "The computer on the desk" })).toBeHidden();
+    await expect(page.locator(".agent-hub-place")).toHaveAttribute("data-zoomed", "yes");
+
+    await house.click();
+    const chat = page.getByRole("dialog", { name: "Chat with boxcutter's Claude" });
+    await expect(chat).toBeVisible();
+    // The invented plan in e2e/plans.
+    await expect(chat.locator(".agent-hub-chat-plan")).toHaveText(["1 of 3 steps done", "Now: 2. Parcel labels", "Next: 3. Tape gun"].join(""));
+    const field = chat.getByRole("textbox", { name: "Message to boxcutter's Claude" });
+    await expect(field).toBeFocused();
+    // Never a password field: Secure Event Input would mute the owner's key sounds.
+    await expect(field).toHaveAttribute("type", "text");
+
+    await field.fill("hello, what's next?");
+    await page.keyboard.press("Enter");
+    const conversation = chat.getByRole("log");
+    await expect(conversation).toContainText("You said: hello, what's next?");
+    await expect(field).toHaveValue("");
+    await expect(chat).toHaveScreenshot("widget-chat-2x.png", { maxDiffPixels: 0, threshold: 0 });
+    await page.screenshot({ path: join(REPO, "docs", "screenshots", "widget-chat.png") });
 
     await page.keyboard.press("Escape");
-    await expect(village(page)).not.toHaveAttribute("aria-label", /^Inside/);
-    await expect(place).toHaveAttribute("data-zoomed", "yes");
+    await expect(chat).toBeHidden();
+    await expect(house).toBeFocused();
+    await expect(page.locator(".agent-hub-place")).toHaveAttribute("data-zoomed", "yes");
 
-    await boxcutterDoor.click();
-    await expect(village(page)).toHaveAttribute("aria-label", /^Inside the boxcutter house\./);
-    await page.getByRole("button", { name: "Back to the plaza", exact: true }).click();
-    await expect(village(page)).not.toHaveAttribute("aria-label", /^Inside/);
+    await page.keyboard.press("Enter");
+    await expect(conversation.locator("li")).toHaveText(["Youhello, what's next?", "ClaudeYou said: hello, what's next?"]);
 
-    await page.keyboard.press("Escape");
-    await expect(place).toHaveAttribute("data-zoomed", "no");
-    await expect(boxcutterDoor).toBeHidden();
+    await chat.getByRole("button", { name: "Open the full view" }).click();
+    await expect(chat.getByRole("status")).toHaveText("Opened in Terminal.");
+    expect(fullViews).toHaveLength(1);
+    expect(fullViews[0]).toMatch(/ open 'boxcutter'$/);
+
+    await chat.getByRole("button", { name: "Close the chat" }).click();
+    await expect(chat).toBeHidden();
+    await expect(house).toBeFocused();
+  });
+
+  test("a command the house's rule refuses comes back with a note to open the full view", async ({ page }, testInfo) => {
+    const record = recordIn(testInfo.outputPath("record"));
+    await openHarness(page, { wallpaper: true, record, chatEnvironment: fakeClaudeIn(testInfo.outputPath("chat")) });
+    await showRefresh(page, await widgetRefresh(record));
+    await village(page).click();
+    await page.getByRole("button", { name: "Talk to boxcutter's Claude", exact: true }).click();
+    const chat = page.getByRole("dialog", { name: "Chat with boxcutter's Claude" });
+    await chat.getByRole("textbox").fill("please git push");
+    await chat.getByRole("button", { name: "Send" }).click();
+    await expect(chat.getByRole("log")).toContainText("I can't push from here.");
+    await expect(chat.getByRole("status")).toHaveText(DENIED_WORDS);
   });
 
   // Step 43: the close look used to crop the picture, cutting off boxcutter and the signs.
-  test("the close look shows every house and sign whole, at any window size, and a house still opens", async ({ page }, testInfo) => {
+  test("the close look shows every house and sign whole, at any window size, and a house still opens its chat", async ({ page }, testInfo) => {
     await openHarness(page, { wallpaper: true });
     await showRefresh(page, await widgetRefresh(recordIn(testInfo.outputPath("record"))));
     await village(page).click();
@@ -715,8 +775,8 @@ test.describe("inside a house in the widget", () => {
 
     await page.setViewportSize({ width: 760, height: 470 });
     await page.screenshot({ path: testInfo.outputPath("zoomed-widget.png") });
-    await page.getByRole("button", { name: "Open the boxcutter house", exact: true }).click();
-    await expect(village(page)).toHaveAttribute("aria-label", /^Inside the boxcutter house\./);
+    await page.getByRole("button", { name: "Talk to boxcutter's Claude", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Chat with boxcutter's Claude" })).toBeVisible();
   });
 });
 

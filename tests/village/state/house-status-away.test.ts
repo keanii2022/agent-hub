@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { houseStateAt, villageHouses } from "../../../lib/village/houses";
 import { houseStatusFrom, statusOfVillage } from "../../../lib/village/state";
-import { frozenVillage, withProject } from "../interiors/helpers";
+import { frozenVillage, withProject } from "./frozen-village";
 
 // The frozen village: boxcutter has builder and planner working and checker between jobs.
 const teamHouse = villageHouses.find((house) => house.project === "boxcutter")!;

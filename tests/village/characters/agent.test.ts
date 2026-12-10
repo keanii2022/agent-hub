@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  agentColours,
+  robotSprite,
   AGENT_HEIGHT,
   AGENT_PACE,
   AGENT_STRIDE_PART_PIXELS,
@@ -20,8 +22,6 @@ import {
 import type { StandingLeg } from "../../../lib/village/characters/manager";
 import { colourAt, createSurface, type ColourName, type Sprite } from "../../../lib/village/engine";
 import { villageHouses } from "../../../lib/village/houses";
-import { agentColours, stationStateAt, type InsideAgent } from "../../../lib/village/interiors";
-import { robotSprite } from "../../../lib/village/interiors/sprites";
 import { routeBetween } from "../../../lib/village/routes";
 
 const [house] = villageHouses;
@@ -161,11 +161,9 @@ describe("the pictures of an agent out of its house", () => {
 });
 
 describe("an agent's colour and look outside its house", () => {
-  const agent: InsideAgent = { name: "helper", step: "water", what: "Watering", isWorking: true, isAway: false };
-
-  it("is the colour of its station inside, place for place", () => {
+  it("takes the next colour for each place in the house, round again after the last", () => {
     for (let place = 0; place < agentColours.length + 3; place += 1) {
-      expect(colourOfAgentAt(place)).toBe(stationStateAt(0, place, agent, false).colour);
+      expect(colourOfAgentAt(place)).toBe(agentColours[place % agentColours.length]);
     }
   });
 

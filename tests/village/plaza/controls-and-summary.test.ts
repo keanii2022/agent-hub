@@ -35,7 +35,6 @@ const onThePlaza: SceneNow = {
   speed: 1,
   news,
   delivery: heard,
-  insideWords: null,
 };
 
 describe("the speed button", () => {
@@ -120,13 +119,6 @@ describe("the scene in plain words", () => {
     expect(describeScene({ ...onThePlaza, paused: true }).sentences.at(-1)).toBe(
       "The village is paused. News still comes in, and the manager carries it once you press play.",
     );
-  });
-
-  it("inside a house, tells the room and leaves the plaza out", () => {
-    const inside = "Inside the Approval Desk house (demo). One agent lives here, with a bed of its own.";
-    const summary = describeScene({ ...onThePlaza, insideWords: inside });
-    expect(summary.sentences).toEqual([inside, "The village runs at normal speed."]);
-    expect(summary.worthSaying.place).toBe("Inside the Approval Desk house (demo)");
   });
 
   it("says nothing before the first news, rather than a blank sentence", () => {

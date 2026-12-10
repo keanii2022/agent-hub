@@ -13,7 +13,7 @@ add-only logbook and its own rules. The hub never decides anything by itself.
 | 4 | Feed checker | Accepts good lines, refuses bad ones with a plain reason | No | No | 2 |
 | 5 | Hub store | The hub's own add-only record of feed lines and decisions | No | No | 3, 12 |
 | 6 | Real feeds | Read each project's own commands and the crew file into the store. (The demo player of step 4 was cut in step 48) | No | Read only | 4, 48 |
-| 7 | Village | The pixel-art plaza, houses, insides and characters | No | No | 5 to 10, 13, 14 |
+| 7 | Village | The pixel-art plaza, houses, characters and the house chat's words | No | No | 5 to 10, 13, 14 |
 | 8 | Desk screen | Lists everything waiting from all projects, plus the log | No | No | 11 |
 | 9 | Decision writer | Writes the owner's decision to the store first, then sends it | No | No | 12 |
 | 10 | Decision door | Each project's own entrance for decisions. It re-checks with its own rules and may refuse | No | Only the project's own door | 12, Stage 2 (real) |
@@ -117,7 +117,7 @@ app/                 pages: the village (home), the desk screen, a few read-only
 lib/feed/            the format and the checker
 lib/store/           the add-only record
 lib/hub/             the running hub: real feeds, the record, the clock
-lib/village/         pixel engine, plaza, houses, characters, insides
+lib/village/         pixel engine, plaza, houses, characters, chat words
 lib/desk/            what lies on the owner's desk, in the order asks are brought
 lib/decisions/       the decision writer and the project doors
 lib/translators/     one per project (Stage 2)

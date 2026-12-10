@@ -54,6 +54,16 @@ export function widgetHousesCommand(repo: string, nodeFolder: string): string {
   return [`export PATH=${shellQuoted(nodeFolder)}:"$PATH"`, `cd ${shellQuoted(repo)} && npm run --silent hub:houses --`].join("; ");
 }
 
+/**
+ * The start of the shell command the chat box runs: chat.js adds what to do,
+ * the house's name and, for a send, the message as base64. It calls node
+ * itself, like the refresh: the box asks every half second while a reply streams.
+ */
+export function widgetChatCommand(repo: string, nodeFolder: string): string {
+  const node = shellQuoted(join(nodeFolder, "node"));
+  return `cd ${shellQuoted(repo)} && ${node} --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts scripts/hub/house-chat.ts`;
+}
+
 function widgetSource(repo: string, nodeFolder: string): string {
   return `// Agent Hub's floating village. Written by \`npm run widget:install\` in
 // ${repo}
@@ -65,6 +75,7 @@ export const command = ${JSON.stringify(widgetCommand(repo, nodeFolder))};
 const DECIDE_COMMAND = ${JSON.stringify(widgetDecideCommand(repo, nodeFolder))};
 const RUN_COMMAND = ${JSON.stringify(widgetRunCommand(repo, nodeFolder))};
 const HOUSES_COMMAND = ${JSON.stringify(widgetHousesCommand(repo, nodeFolder))};
+const CHAT_COMMAND = ${JSON.stringify(widgetChatCommand(repo, nodeFolder))};
 export const refreshFrequency = ${REFRESH_EVERY_MS};
 // float.js places the island itself (place.js), so the widget only pins its corner.
 // The island is position: fixed, so this box stays empty; zero size keeps it from
@@ -88,7 +99,7 @@ class Village extends React.Component {
   show() {
     const { output, error } = this.props;
     floatingVillage()
-      .then(([float, village]) => float.showFloatingVillage(this.host, village, { output, error }, { run, decideCommand: DECIDE_COMMAND, runCommand: RUN_COMMAND, housesCommand: HOUSES_COMMAND }))
+      .then(([float, village]) => float.showFloatingVillage(this.host, village, { output, error }, { run, decideCommand: DECIDE_COMMAND, runCommand: RUN_COMMAND, housesCommand: HOUSES_COMMAND, chatCommand: CHAT_COMMAND }))
       .catch(() => {
         loading = null;
         this.host.textContent = "The village couldn't load. Run npm run widget:install in agent-hub again.";
@@ -122,6 +133,7 @@ export function installWidget({ widgetsFolder, repo = REPO, nodeFolder = dirname
   linkFresh(join(lib, "place.js"), join(repo, "widget", "place.js"));
   linkFresh(join(lib, "ledger.js"), join(repo, "widget", "ledger.js"));
   linkFresh(join(lib, "street.js"), join(repo, "widget", "street.js"));
+  linkFresh(join(lib, "chat.js"), join(repo, "widget", "chat.js"));
   linkFresh(join(lib, "village"), drawingCode);
   return widgetFolder;
 }

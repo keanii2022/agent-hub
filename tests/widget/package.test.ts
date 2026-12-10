@@ -31,16 +31,10 @@ function plazaFrame(village: VillageDrawing, timeMs: number, news: VillageNews):
   return surface;
 }
 
-function insideFrame(village: VillageDrawing, timeMs: number): Surface {
-  const surface = village.engine.createSurface();
-  village.interiors.drawInside(surface, village.interiors.insideOf(village.houses.villageHouses[0], "unreachable"), timeMs);
-  return surface;
-}
-
 describe("the widget package", () => {
   it("is plain JavaScript that loads with nothing but itself", () => {
     expect(Object.keys(fromThePackage).sort()).toEqual(
-      expect.arrayContaining(["agent", "delivery", "engine", "houses", "human", "interiors", "manager", "plaza"]),
+      expect.arrayContaining(["agent", "delivery", "engine", "houses", "human", "manager", "plaza"]),
     );
   });
 
@@ -50,9 +44,5 @@ describe("the widget package", () => {
       expect(expected.some((part) => part !== 0)).toBe(true);
       expect(plazaFrame(fromThePackage, timeMs, news).pixels).toEqual(expected);
     }
-  });
-
-  it("draws the inside of a house exactly as the source does", () => {
-    expect(insideFrame(fromThePackage, 4200).pixels).toEqual(insideFrame(fromTheSource, 4200).pixels);
   });
 });

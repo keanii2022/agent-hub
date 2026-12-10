@@ -29,8 +29,6 @@ import {
 import { SCREEN_HEIGHT, SCREEN_WIDTH, createClock, palette, startScreen, type Clock } from "../engine";
 import { drawVillage } from "../houses/draw";
 import { streetHousesOf } from "../houses/village";
-import { openablePlaces } from "../interiors/doors";
-import { useHouseInside } from "../interiors/HouseInside";
 import { statusOfVillage, type VillageNews } from "../state/house-status";
 import { watchVillageState } from "../state/watch";
 import {
@@ -43,6 +41,7 @@ import {
 } from "./controls";
 import { drawFocusMark } from "./draw";
 import type { FixedFrame } from "./frameQuery";
+import { useHousePlans } from "./HousePlans";
 import { desk, type Rect } from "./layout";
 import { plazaStateAt } from "./state";
 import { announcementBetween, describeScene, type SceneSummary } from "./summary";
@@ -159,11 +158,8 @@ const offScreenStyle: CSSProperties = {
 
 export const SCENE_SUMMARY_ID = "scene-summary";
 
-/** The picture's own short name: where you are. The summary carries the rest. */
-function pictureName(insideWords: string | null): string {
-  if (insideWords === null) return "The plaza at dusk.";
-  return `${insideWords.split(". ")[0].replace(/\.$/, "")}.`;
-}
+/** The picture's own short name. The summary carries the rest. */
+const PICTURE_NAME = "The plaza at dusk.";
 
 type CanvasSize = { width: number; height: number };
 
@@ -200,9 +196,7 @@ export function PlazaScreen({ fixedTimeMs, pixelScale }: FixedFrame) {
   const [canvasSize, setCanvasSize] = useState<CanvasSize | null>(null);
   // What has been carried to the desk so far: stepped on every frame, and by a press on the computer.
   const deliveryRef = useRef(deliveryStartingAt(fixedTimeMs ?? 0));
-  const houseInside = useHouseInside(openablePlaces, villageNews, canvasRef, {
-    awayAgentsOf: (project) => agentsAwayFrom(deliveryRef.current, project),
-  });
+  const housePlans = useHousePlans(streetHousesOf(villageNews), villageNews);
   const askDesk = useAskDesk();
   const askers = useMemo(
     () => (typeof villageNews === "string" ? [] : askersInVillage(villageNews, askDesk.answered, streetHousesOf(villageNews))),
@@ -288,7 +282,6 @@ export function PlazaScreen({ fixedTimeMs, pixelScale }: FixedFrame) {
         news,
         delivery,
         houses: streetHousesOf(news),
-        insideWords: houseInside.wordsNow(news),
       });
       const words = summary.sentences.join(" ");
       if (words === summaryWords) return;
@@ -335,7 +328,7 @@ export function PlazaScreen({ fixedTimeMs, pixelScale }: FixedFrame) {
         drawDeliveryAir(surface, scene);
         if (clipboardHasFocusRef.current) drawFocusMark(surface, clipboardBounds);
         Object.assign(canvas.dataset, deliveryMarksOf(delivery));
-        houseInside.paint(surface, news, timeMs);
+        housePlans.paint(surface);
         canvas.dataset.villageTimeMs = String(Math.round(timeMs));
         // In the same frame as the picture, so the words never lag behind it.
         tellTheScene(news, delivery);
@@ -388,7 +381,7 @@ export function PlazaScreen({ fixedTimeMs, pixelScale }: FixedFrame) {
           ref={canvasRef}
           role="img"
           tabIndex={-1}
-          aria-label={pictureName(houseInside.words)}
+          aria-label={PICTURE_NAME}
           aria-describedby={SCENE_SUMMARY_ID}
         />
         <div id={SCENE_SUMMARY_ID} ref={summaryRef} style={offScreenStyle} />
@@ -397,7 +390,7 @@ export function PlazaScreen({ fixedTimeMs, pixelScale }: FixedFrame) {
           <button
             type="button"
             aria-label="The computer on the desk"
-            hidden={houseInside.openHouse !== null}
+            hidden={housePlans.openHouse !== null}
             style={computerButtonStyle}
             onClick={() => {
               const delivery = deliveryRef.current;
@@ -413,12 +406,12 @@ export function PlazaScreen({ fixedTimeMs, pixelScale }: FixedFrame) {
               computerHasFocusRef.current = false;
             }}
           />
-          {houseInside.controls}
+          {housePlans.controls}
           <button
             type="button"
             aria-label={CLIPBOARD_NAME}
             aria-keyshortcuts={CLIPBOARD_KEY}
-            hidden={houseInside.openHouse !== null}
+            hidden={housePlans.openHouse !== null}
             style={clipboardButtonStyle}
             onClick={() => router.push(CLIPBOARD_ROUTE)}
             onFocus={(event) => {
@@ -440,7 +433,7 @@ export function PlazaScreen({ fixedTimeMs, pixelScale }: FixedFrame) {
               aria-label={askerButtonWords(asker.asks[0].from, asker.project, asker.asks.length)}
               aria-haspopup="dialog"
               data-asker={asker.key}
-              hidden={houseInside.openHouse !== null || talkingTo !== null}
+              hidden={housePlans.openHouse !== null || talkingTo !== null}
               className="ask-asker"
               style={{ ...computerButtonStyle, outline: undefined, ...partsOfScreen(askerReach(asker)) }}
               onClick={() => walkUp(asker)}

@@ -15,7 +15,6 @@ import {
 } from "../crew/walks";
 import { housesToVisit, type PlacedHouse } from "../houses/place";
 import { villageHouses } from "../houses/village";
-import { AGENTS_SHARING_BUNKS_FROM } from "../interiors/state";
 import type { VillageNews } from "../state/house-status";
 import type { VillageState } from "../state/village-state";
 import { pagerHasNews } from "../street/places";
@@ -385,7 +384,7 @@ function walkerFor(
   if (!house || placeInHouse < 0) return null;
   return {
     house,
-    agent: { name: paper.from, placeInHouse, isWornOut: atHome.length >= AGENTS_SHARING_BUNKS_FROM },
+    agent: { name: paper.from, placeInHouse, isWornOut: atHome.length > 1 },
   };
 }
 

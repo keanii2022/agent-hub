@@ -3,7 +3,6 @@ import type { FeedLine } from "../lib/feed";
 import { HANDOVER_WORDS, SHOULDER_TAP_WORDS, URGENT_TAP_WORDS, deskMark } from "../lib/village/delivery";
 import { palette } from "../lib/village/engine";
 import { glassOfWindow, villageHouses, type PlacedHouse } from "../lib/village/houses";
-import { BACK_TO_PLAZA_WORDS, openHouseWords } from "../lib/village/interiors";
 import { desk, type Rect } from "../lib/village/plaza";
 import { VILLAGE_STATE_ROUTE, type VillageState, type WaitingItem } from "../lib/village/state";
 import { FROZEN_HUB_MOMENT, expectTheFrozenVillage } from "./frozen-hub";
@@ -237,16 +236,6 @@ test("a scripted urgent event sends its own agent to the desk, while an ordinary
   expect(await windowsLit(canvas, teamHouse)).toBe(2);
   expect(await doorStandsOpen(canvas, teamHouse)).toBe(true);
   await expect(canvas).toHaveScreenshot("urgent-walking-smoking-2x.png", { maxDiffPixels: 0, threshold: 0 });
-
-  // And inside the house its station stands empty for as long as it is out.
-  await page.getByRole("button", { name: openHouseWords(teamHouse), exact: true }).click();
-  await runTheClockFor(page, 1);
-  await expect(canvas).toHaveAttribute("data-inside-of", teamHouse.name);
-  await expect(canvas).toHaveAccessibleDescription(new RegExp(`${agent} is away from its station\\.`));
-  await expect(canvas).toHaveScreenshot("urgent-away-inside-2x.png", { maxDiffPixels: 0, threshold: 0 });
-  await page.getByRole("button", { name: BACK_TO_PLAZA_WORDS, exact: true }).click();
-  await runTheClockFor(page, 1);
-  await expect(canvas).not.toHaveAttribute("data-inside-of");
 
   await runTheClockUntil(page, "the tap on the shoulder", agentIs("tapping the owner on the shoulder"));
   await runTheClockFor(page, 9);
