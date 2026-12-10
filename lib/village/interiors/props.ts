@@ -60,12 +60,12 @@ export type PropRoom = {
   /** Two or more share the room: its corkboard has more on it than it has room for. */
   readonly isPiledUp: boolean;
   readonly pagerIsLit: boolean;
+  /** The row the props on the floor behind the stations stand on. */
+  readonly backFoot: number;
 };
 
 /** The row the props in the front corners stand on. */
 const FRONT_FOOT = ROOM_HEIGHT - 4;
-/** The row the props on the floor behind the stations stand on. */
-const BACK_FOOT = 80;
 
 function box(surface: Surface, x: number, y: number, width: number, height: number, fill: ColourName): void {
   fillRect(surface, x, y, width, height, "ink");
@@ -267,16 +267,22 @@ function drawPipes(surface: Surface, room: PropRoom): void {
 
 const GAP_SPOT_X = 126;
 
+/** Close up, the wall is tall enough to hang the coats low, over the bed. */
+const COATS_OVER_BED = { left: 70, aboveFloor: 46 } as const;
+
 /** A rail with three coats hanging from it. */
 function drawCoatRack(surface: Surface, room: PropRoom): void {
-  const railY = room.view.wallTop + 11;
-  fillRect(surface, GAP_SPOT_X - 1, railY - 1, 32, 3, "ink");
-  fillRect(surface, GAP_SPOT_X, railY, 30, 1, "wood");
-  for (const bracket of [GAP_SPOT_X + 1, GAP_SPOT_X + 27]) fillRect(surface, bracket, railY - 3, 2, 3, "ink");
+  const lowRail = room.view.floorTop - COATS_OVER_BED.aboveFloor;
+  const hangsLow = lowRail > room.view.wallTop + 11;
+  const railY = hangsLow ? lowRail : room.view.wallTop + 11;
+  const left = hangsLow ? COATS_OVER_BED.left : GAP_SPOT_X;
+  fillRect(surface, left - 1, railY - 1, 32, 3, "ink");
+  fillRect(surface, left, railY, 30, 1, "wood");
+  for (const bracket of [left + 1, left + 27]) fillRect(surface, bracket, railY - 3, 2, 3, "ink");
   const coats: readonly { left: number; length: number; cloth: ColourName; fold: ColourName }[] = [
-    { left: GAP_SPOT_X + 1, length: 20, cloth: "mist", fold: "stone" },
-    { left: GAP_SPOT_X + 11, length: 23, cloth: "sunset", fold: "clay" },
-    { left: GAP_SPOT_X + 20, length: 18, cloth: "wood", fold: "bark" },
+    { left: left + 1, length: 20, cloth: "mist", fold: "stone" },
+    { left: left + 11, length: 23, cloth: "sunset", fold: "clay" },
+    { left: left + 20, length: 18, cloth: "wood", fold: "bark" },
   ];
   for (const coat of coats) {
     setPixel(surface, coat.left + 4, railY + 1, "ink");
@@ -544,13 +550,15 @@ function drawPigeonholes(surface: Surface, room: PropRoom): void {
 // ---- On the floor: behind the stations, or in the front corners beside the cards ----
 
 /** A rug lying along the floor, its edges running with the floor's lines. */
+const RUG_ROWS = 34;
+
 function drawRug(surface: Surface, room: PropRoom): void {
   const { view } = room;
-  const top = view.floorTop + 6;
-  const bottom = BACK_FOOT + 2;
+  const top = view.floorTop + 4;
+  const bottom = top + RUG_ROWS;
   for (let y = top; y <= bottom; y += 1) {
-    const left = columnOnDepthLine(view, 56, y);
-    const right = columnOnDepthLine(view, 100, y);
+    const left = columnOnDepthLine(view, 18, y);
+    const right = columnOnDepthLine(view, 70, y);
     for (let x = left; x <= right; x += 1) {
       const border = x - left < 2 || right - x < 2 || y - top < 1 || bottom - y < 1;
       const colour: ColourName = border ? (dithered(x, y, 0.5) ? "peach" : "sunset") : grain(x, y, 41) < 0.06 ? "clay" : "sunset";
@@ -558,6 +566,21 @@ function drawRug(surface: Surface, room: PropRoom): void {
     }
     if (y % 2 === 0) setPixel(surface, left - 1, y, "peach");
   }
+  drawDroppedJacket(surface, { x: columnOnDepthLine(view, 30, top + 14), y: top + 14 });
+}
+
+/** A jacket dropped in a heap: a sleeve thrown out to one side, the collar up. */
+function drawDroppedJacket(surface: Surface, at: { x: number; y: number }): void {
+  blob(surface, { x: at.x + 8, y: at.y + 4 }, { x: 9, y: 5 }, "slate", "night", "stone");
+  for (let along = 0; along < 9; along += 1) {
+    const x = at.x + 15 + along;
+    const y = at.y + 6 + Math.round(along / 3);
+    fillRect(surface, x, y - 1, 1, 4, "ink");
+    fillRect(surface, x, y, 1, 2, dithered(x, y, 0.3) ? "night" : "slate");
+  }
+  fillRect(surface, at.x + 4, at.y, 6, 2, "stone");
+  setPixel(surface, at.x + 7, at.y + 4, "lamp");
+  setPixel(surface, at.x + 7, at.y + 7, "lamp");
 }
 
 /** A round rug, seen at the floor's slant. */
@@ -577,7 +600,7 @@ function drawRoundRug(surface: Surface, room: PropRoom): void {
 }
 
 function drawDuffelBag(surface: Surface, room: PropRoom): void {
-  const middle = { x: 21, y: FRONT_FOOT - 8 };
+  const middle = { x: 29, y: FRONT_FOOT - 8 };
   shadowUnder(surface, room, middle.x - 17, FRONT_FOOT, 34);
   blob(surface, middle, { x: 18, y: 8 }, "sunset", "clay", "peach");
   for (let x = middle.x - 13; x < middle.x + 13; x += 1) setPixel(surface, x, middle.y - 4 + Math.round(Math.abs(x - middle.x) / 7), "clay");
@@ -589,8 +612,8 @@ function drawDuffelBag(surface: Surface, room: PropRoom): void {
 }
 
 function drawClothesOnTheFloor(surface: Surface, room: PropRoom): void {
-  const foot = FRONT_FOOT - 2;
-  const left = 62;
+  const foot = room.view.floorTop + 34;
+  const left = 136;
   shadowUnder(surface, room, left, foot, 40);
   blob(surface, { x: left + 30, y: foot - 4 }, { x: 11, y: 4 }, "cloud", "mist", "cream");
   for (const leg of [0, 5]) {
@@ -613,25 +636,26 @@ function drawBottle(surface: Surface, x: number, foot: number, height: number, g
 }
 
 function drawBottles(surface: Surface, room: PropRoom): void {
-  shadowUnder(surface, room, 156, FRONT_FOOT, 34);
+  const left = 148;
+  shadowUnder(surface, room, left, FRONT_FOOT, 34);
   const bottles: readonly [number, number, ColourName][] = [
-    [157, 15, "leaf"],
-    [164, 18, "teal"],
-    [171, 13, "cloud"],
-    [178, 17, "sand"],
-    [185, 14, "leaf"],
+    [left + 1, 15, "leaf"],
+    [left + 8, 18, "teal"],
+    [left + 15, 13, "cloud"],
+    [left + 22, 17, "sand"],
+    [left + 29, 14, "leaf"],
   ];
   for (const [x, height, glass] of bottles) drawBottle(surface, x, FRONT_FOOT, height, glass);
   // One rolled over on the floor.
-  fillRect(surface, 160, FRONT_FOOT - 26, 13, 5, "ink");
-  fillRect(surface, 161, FRONT_FOOT - 25, 9, 3, "leaf");
-  fillRect(surface, 161, FRONT_FOOT - 25, 9, 1, "grass");
-  fillRect(surface, 170, FRONT_FOOT - 24, 3, 1, "ink");
+  fillRect(surface, left + 4, FRONT_FOOT - 26, 13, 5, "ink");
+  fillRect(surface, left + 5, FRONT_FOOT - 25, 9, 3, "leaf");
+  fillRect(surface, left + 5, FRONT_FOOT - 25, 9, 1, "grass");
+  fillRect(surface, left + 14, FRONT_FOOT - 24, 3, 1, "ink");
 }
 
 /** An old TV on a low stand, a games console on the floor in front, its cables trailing. */
 function drawOldTv(surface: Surface, room: PropRoom): void {
-  const stand: Rect = { x: 1, y: BACK_FOOT + 3 - 14, width: 26, height: 14 };
+  const stand: Rect = { x: 1, y: room.backFoot + 3 - 14, width: 26, height: 14 };
   const tv: Rect = { x: 3, y: stand.y - 18, width: 22, height: 19 };
   const screen: Rect = { x: tv.x + 2, y: tv.y + 3, width: 14, height: 12 };
   if (room.tones.isNight) {
@@ -668,7 +692,7 @@ function drawOldTv(surface: Surface, room: PropRoom): void {
   }
   // The console on the floor beside it, and two pads.
   const consoleX = 30;
-  const consoleFoot = BACK_FOOT - 4;
+  const consoleFoot = room.backFoot - 4;
   shadowUnder(surface, room, consoleX, consoleFoot, 18);
   box(surface, consoleX, consoleFoot - 6, 18, 6, "cloud");
   fillRect(surface, consoleX + 2, consoleFoot - 4, 8, 1, "stone");
@@ -687,7 +711,7 @@ function drawOldTv(surface: Surface, room: PropRoom): void {
 
 function drawPizzaBox(surface: Surface, room: PropRoom): void {
   const left = 116;
-  const foot = BACK_FOOT - 2;
+  const foot = room.backFoot - 2;
   shadowUnder(surface, room, left, foot, 24);
   // The lid, propped open behind.
   for (let row = 0; row < 7; row += 1) {
@@ -798,7 +822,7 @@ function drawBooks(surface: Surface, room: PropRoom): void {
 }
 
 function drawMailSacks(surface: Surface, room: PropRoom): void {
-  const foot = BACK_FOOT + 6;
+  const foot = room.backFoot + 6;
   shadowUnder(surface, room, 2, foot, 56);
   const sacks: readonly { x: number; y: number; reachX: number; reachY: number }[] = [
     { x: 17, y: foot - 11, reachX: 15, reachY: 11 },
@@ -817,7 +841,7 @@ function drawMailSacks(surface: Surface, room: PropRoom): void {
 }
 
 function drawParcels(surface: Surface, room: PropRoom): void {
-  const foot = BACK_FOOT + 6;
+  const foot = room.backFoot + 6;
   shadowUnder(surface, room, 146, foot, 44);
   const parcels: readonly [number, number, number, number][] = [
     [156, foot - 12, 16, 12],

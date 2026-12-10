@@ -258,3 +258,32 @@ export function inTheDark(sprite: Sprite): Sprite {
   }
   return dark;
 }
+
+/** The art padded by one pixel all round, with ink on every see-through pixel touching it, so it reads on any wall. */
+function outlined(rows: readonly string[]): Sprite {
+  const art = spriteFromRows(rows, colours);
+  const width = art.width + 2;
+  const height = art.height + 2;
+  const artAt = (x: number, y: number): ColourName | null =>
+    x >= 0 && y >= 0 && x < art.width && y < art.height ? art.pixels[y * art.width + x] : null;
+  const pixels = Array.from({ length: width * height }, (_, index): ColourName | null => {
+    const x = (index % width) - 1;
+    const y = Math.floor(index / width) - 1;
+    const own = artAt(x, y);
+    if (own) return own;
+    for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) if (artAt(x + dx, y + dy)) return "ink";
+    return null;
+  });
+  return { width, height, pixels };
+}
+
+export type EmoteName = "wrench" | "pencil" | "magnifier" | "zzz" | "ask";
+
+/** The small pictures over a head, drawn at screen size: what an agent is up to, without a word. */
+export const emotes: Record<EmoteName, Sprite> = {
+  wrench: outlined(["...u.u", "...uuu", "...ui.", "..ii..", ".ii...", "ii...."]),
+  pencil: outlined(["....pp", "...lpp", "..lll.", ".lll..", "aal...", "ka...."]),
+  magnifier: outlined(["uuuu..", "uTTu..", "uTTu..", "uuuuu.", "....tt", ".....t"]),
+  zzz: outlined(["...uuu", "....u.", "...uuu", "uuuu..", "..u...", "uuuu.."]),
+  ask: outlined(["..ll..", "..ll..", "..ll..", "..ll..", "......", "..ll.."]),
+};

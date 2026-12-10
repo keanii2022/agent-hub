@@ -705,7 +705,7 @@ test.describe("inside a house in the widget", () => {
     await page.getByRole("button", { name: "Open the boxcutter house", exact: true }).click();
     await expect(village(page)).toHaveAttribute("aria-label", /^Inside the boxcutter house \(demo\)\..*an old TV with a games console/);
     // The lit display of the boom box on the floor.
-    await expect.poll(() => widgetColourAt(page, 346, 121)).toBe("#3ddcf0");
+    await expect.poll(() => widgetColourAt(page, 346, 201)).toBe("#3ddcf0");
     await page.getByRole("button", { name: "Back to the plaza", exact: true }).click();
     await expect(village(page)).not.toHaveAttribute("aria-label", /^Inside/);
 

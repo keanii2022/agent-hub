@@ -1,4 +1,5 @@
 import { crew } from "../../../config/houses";
+import { FINISH_STATUSES, WAITING_STATUS, type FeedLine, type FeedStatus } from "../../feed/format";
 import type { WhiteboardLine } from "../clipboard";
 import { crewGoalOf } from "../crew/walks";
 import type { BuildName } from "../houses/builds";
@@ -23,6 +24,10 @@ export type InsideAgent = {
   readonly isWorking: boolean;
   /** Out of the house for the moment, for example walking to the desk. Its station stands empty. */
   readonly isAway: boolean;
+  /** Its newest line waits on the owner's answer: it says so in a speech bubble. */
+  readonly isAsking?: boolean;
+  /** Its newest line is a result or an ending the owner hasn't had long: it says so in a speech bubble too. */
+  readonly hasFreshNews?: boolean;
 };
 
 export type InsideKind =
@@ -75,6 +80,19 @@ export type InsideOptions = {
 
 export const AGENTS_SHARING_BUNKS_FROM = 2;
 
+/** How long a result or an ending still counts as news an agent says out loud. */
+export const FRESH_NEWS_MS = 2 * 60 * 1000;
+const NEWS_STATUSES: ReadonlySet<FeedStatus> = new Set(["result_ready", ...FINISH_STATUSES]);
+
+/** What the newest line of an agent asks of the owner or tells it, as of the village's moment. */
+function speechOf(latest: FeedLine, asOf: string): Pick<InsideAgent, "isAsking" | "hasFreshNews"> {
+  const age = Date.parse(asOf) - Date.parse(latest.when);
+  return {
+    isAsking: latest.status === WAITING_STATUS,
+    hasFreshNews: NEWS_STATUSES.has(latest.status) && age >= 0 && age <= FRESH_NEWS_MS,
+  };
+}
+
 export const insideSentences = {
   forSale: "Nobody lives here yet.",
   comingSoon: "Kept for the next project. Nobody works here yet.",
@@ -106,7 +124,16 @@ function agentsAtWorkIn(place: StreetDoor, village: VillageState): { agents: Ins
     const agent = project?.agents.find((candidate) => candidate.name === member.name);
     if (!project || !agent) return [];
     isDemo ||= project.isDemo;
-    return [{ name: agent.name, step: agent.latest.step, what: agent.latest.what, isWorking: agent.isWorking, isAway: false }];
+    return [
+      {
+        name: agent.name,
+        step: agent.latest.step,
+        what: agent.latest.what,
+        isWorking: agent.isWorking,
+        isAway: false,
+        ...speechOf(agent.latest, village.asOf),
+      },
+    ];
   });
   return { agents, isDemo };
 }
@@ -190,6 +217,7 @@ export function insideOf(place: OpenablePlace, news: VillageNews, options: Insid
       what: agent.latest.what,
       isWorking: agent.isWorking,
       isAway: away.includes(agent.name),
+      ...speechOf(agent.latest, news.asOf),
     })),
     isWornOut: project.agents.length >= AGENTS_SHARING_BUNKS_FROM,
     sentence: "",
@@ -208,7 +236,8 @@ function endedWithAStop(words: string): string {
   return /[.!?]$/.test(words) ? words : `${words}.`;
 }
 
-function describeAgent(agent: InsideAgent): string {
+/** One agent at its station and its newest line, in plain words: what a screen reader hears of it. */
+export function describeAgent(agent: InsideAgent): string {
   const doing = agent.isAway
     ? "is away from its station"
     : agent.isWorking

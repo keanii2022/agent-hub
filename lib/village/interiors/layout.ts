@@ -1,7 +1,7 @@
-import { LINE_HEIGHT, SCREEN_HEIGHT, SCREEN_WIDTH } from "../engine";
+import { LINE_HEIGHT, SCREEN_HEIGHT, SCREEN_WIDTH, measureText } from "../engine";
 import type { Point, Rect } from "../plaza/layout";
 import type { FurnitureName } from "./looks";
-import { stepInPlainWords, type InsideAgent } from "./state";
+import type { InsideAgent } from "./state";
 import { cutToFit, lettersThatFit, wrapWords, writable } from "./text";
 
 // Where everything in a room goes, worked out from the list of agents alone.
@@ -10,7 +10,7 @@ import { cutToFit, lettersThatFit, wrapWords, writable } from "./text";
 //
 // Every place is in screen pixels. The room itself (walls, floor, props,
 // stations, beds) is painted ROOM_ZOOM times bigger than the plaza, so the
-// way in feels close up; the words on it (cards, header, whiteboard lines)
+// way in feels close up; the words on it (bubbles, header, whiteboard lines)
 // stay at screen size to stay readable. That is why every place the room is
 // painted at lies on even pixels.
 
@@ -31,7 +31,7 @@ export const HEADER_HEIGHT = 16;
 /** A desk, its computer, a chair, and whoever sits there. */
 export const STATION_SIZE = { width: 74, height: 44 } as const;
 /** A lone agent's own bed, unmade. */
-export const BED_SIZE = { width: 104, height: 44 } as const;
+export const BED_SIZE = { width: 128, height: 56 } as const;
 export const BUNK_BED_SIZE = { width: 32, height: 44 } as const;
 
 /** Where the side wall on the left meets the back wall. */
@@ -44,29 +44,26 @@ export const SIDE_WALL_DROP = 30;
 /** The back button's plate: the area a click or the keyboard reaches. */
 export const backButtonBounds: Rect = { x: 3, y: 2, width: 45, height: 11 };
 
+/** A room of at most this many agents is seen close up: every station drawn CLOSE_UP_ZOOM times bigger. */
+export const CLOSE_UP_AT_MOST = 3;
+export const CLOSE_UP_ZOOM = 2;
+
+/** A speech bubble's widest, its air inside the ink edge, and its tail's length. */
+export const BUBBLE_WIDTH_AT_MOST = 110;
+export const BUBBLE_PADDING = 4;
+export const BUBBLE_TAIL = 3;
+/** What an agent says on its own fits on this many lines, or is cut short. */
+export const BUBBLE_LINES_AT_MOST = 2;
+/** A bubble opened by a hover, a click or the keyboard: the agent's name, then its whole line. */
+export const FULL_BUBBLE_LINES_AT_MOST = 6;
+export const EMOTE_SIZE = 8;
+
+const BUBBLE_EDGE = 1;
+const BUBBLE_LETTERS = lettersThatFit(BUBBLE_WIDTH_AT_MOST - 2 * (BUBBLE_PADDING + BUBBLE_EDGE));
 const SIDE_MARGIN = 2;
-/** A lone agent's card stops growing here, so its lines stay short enough to read. */
-const CELL_WIDTH_AT_MOST = 222;
-const GAP_BETWEEN_CARDS = 1;
-
-/** One row of ink round the card, one row of air inside it. */
-export const CARD_INSET = 2;
-/** The band the name is written on, measured from the card's top. */
-export const CARD_NAME_BAND = { top: 1, height: 11 } as const;
-export const CARD_NAME_TOP = 2;
-/** The thin line under the name band, in the agent's own colour. */
-export const CARD_UNDERLINE_TOP = 12;
-/** The first line under the name: the step, then what the agent is doing, one line after another. */
-export const CARD_STEP_TOP = 14;
-const CARD_HEIGHT_WITHOUT_LINES = 15;
-/** A step of several words may take a second line; a longer one is cut short. */
-const STEP_LINES_AT_MOST = 2;
-
-const GAP_STATION_TO_CARD = 3;
-const BED_GAP = 2;
-const BED_RIGHT_MARGIN = 6;
-/** How far a bed's feet stand out from the wall onto the floor. */
-const BED_FEET_ON_FLOOR_ROWS = 2;
+const GAP_OVER_HEAD = 2;
+/** The tip of the robot's antenna and the middle of its head, inside a station drawn at a zoom of 1. */
+const HEAD_IN_STATION = { x: 13, y: 4 } as const;
 
 /**
  * The room seen into its back left corner: the side wall on the left, the back
@@ -91,10 +88,8 @@ export type CornerView = {
 type RoomShape = {
   /** The first row of floor. */
   readonly floorTop: number;
-  /** The top of each row of stations. */
-  readonly stationTops: readonly number[];
-  /** How many lines fit under the name: the step's and the "what" together. */
-  readonly linesUnderNameAtMost: number;
+  /** The row the clutter behind the stations stands on. */
+  readonly backFoot: number;
   readonly window: Rect;
   /** The corkboard on the back wall. */
   readonly pinboard: Rect;
@@ -102,25 +97,39 @@ type RoomShape = {
   readonly whiteboard: Rect;
 };
 
-// The stations stand well forward, so their cards reach the bottom of the
-// screen and the floor behind them is left to the beds and the clutter.
-const oneRowRoom: RoomShape = {
+// A room without stations keeps the shape step 47 gave it.
+const emptyRoom: RoomShape = {
   floorTop: 112,
-  stationTops: [168],
-  linesUnderNameAtMost: 7,
+  backFoot: 160,
   window: { x: 316, y: 28, width: 60, height: 40 },
   pinboard: { x: 204, y: 28, width: 44, height: 36 },
   whiteboard: { x: 56, y: 28, width: 144, height: 68 },
 };
 
-const twoRowRoom: RoomShape = {
-  floorTop: 100,
-  stationTops: [102, 206],
-  linesUnderNameAtMost: 4,
-  window: { x: 316, y: 26, width: 60, height: 32 },
-  pinboard: { x: 204, y: 26, width: 44, height: 32 },
-  whiteboard: { x: 56, y: 26, width: 144, height: 68 },
+// Close up, the floor is the room's lower part only, so the agents and their
+// desks are the main thing and their bubbles float on the wall above them.
+const closeUpRoom: RoomShape = {
+  floorTop: 192,
+  backFoot: 220,
+  window: { x: 316, y: 28, width: 60, height: 40 },
+  pinboard: { x: 208, y: 30, width: 44, height: 36 },
+  whiteboard: { x: 60, y: 34, width: 104, height: 50 },
 };
+
+const crowdedRoom: RoomShape = {
+  floorTop: 150,
+  backFoot: 170,
+  window: { x: 316, y: 28, width: 60, height: 40 },
+  pinboard: { x: 204, y: 28, width: 44, height: 36 },
+  whiteboard: { x: 56, y: 28, width: 144, height: 68 },
+};
+
+const CLOSE_UP_FRONT_TOP = 214;
+/** A third agent sits further back, between the other two. */
+const CLOSE_UP_BACK_TOP = 130;
+const CROWDED_ONE_ROW_TOP = 236;
+const CROWDED_ROW_TOPS = [168, 244] as const;
+const CROWDED_CELL_WIDTH = 76;
 
 /** The nearest screen column a room pixel starts on, to the left. */
 function onRoomPixel(x: number): number {
@@ -145,21 +154,32 @@ export function cornerViewOf(floorTop: number): CornerView {
   };
 }
 
+/** Words in a bubble over a head, its tail pointing down at the head. */
+export type Bubble = {
+  /** The bubble without its tail. */
+  readonly bounds: Rect;
+  readonly lines: readonly string[];
+  /** The column the tail comes down at. */
+  readonly tailX: number;
+};
+
 export type StationPlace = {
   /** Which agent of the list works here, counted from 0. */
   readonly agentIndex: number;
   readonly row: number;
   readonly column: number;
-  /** The desk, the computer and the chair. */
+  /** The desk, the computer and the chair, at the room's station zoom. */
   readonly station: Rect;
-  /** The card under the station. Only as tall as its words need. */
-  readonly card: Rect;
-  /** The agent's name as it fits on the card. */
-  readonly nameLine: string;
-  /** The agent's step in plain words: one line, or two when it is several words long. */
-  readonly stepLines: readonly string[];
-  /** What the agent is doing, broken into the card's remaining lines. */
-  readonly whatLines: readonly string[];
+  /** The tip of the robot's antenna: bubbles and emotes sit over it. */
+  readonly head: Point;
+  /** What the agent says, in at most two lines. */
+  readonly bubble: Bubble;
+  /** Its name, then its whole line: shown while it is hovered, clicked or has the keyboard. */
+  readonly fullBubble: Bubble;
+  /** The small picture over its head, at rest. */
+  readonly emote: Rect;
+  /** The area a click or the keyboard reaches: the station and the air over the head. */
+  readonly hitArea: Rect;
 };
 
 export type BedPlace = {
@@ -174,11 +194,13 @@ export type InsideLayout = {
   readonly wall: Rect;
   /** Every row from the back wall's foot down. Left of the corner, the side wall comes down into it. */
   readonly floor: Rect;
+  /** The row the clutter behind the stations stands on. */
+  readonly backFoot: number;
   readonly window: Rect;
   readonly pinboard: Rect;
   readonly whiteboard: Rect;
-  /** How many rows of stations the room has: 1 or 2. */
-  readonly rows: number;
+  /** How many times bigger than a plain station each one is drawn: CLOSE_UP_ZOOM in a close-up room, else 1. */
+  readonly stationZoom: number;
   /** One per agent with a station, in list order. */
   readonly stations: readonly StationPlace[];
   /** A bed of its own for a lone agent; bunk beds, one per two agents, when the house is shared. None in a room without beds. */
@@ -187,65 +209,108 @@ export type InsideLayout = {
   readonly agentsWithoutStation: number;
 };
 
+function linesWidth(lines: readonly string[]): number {
+  return Math.max(0, ...lines.map((line) => measureText(line).width));
+}
+
+function bubbleOver(head: Point, lines: readonly string[]): Bubble {
+  const width = linesWidth(lines) + 2 * (BUBBLE_PADDING + BUBBLE_EDGE);
+  const height = lines.length * LINE_HEIGHT - 1 + 2 * (BUBBLE_PADDING + BUBBLE_EDGE);
+  const x = Math.max(SIDE_MARGIN, Math.min(SCREEN_WIDTH - SIDE_MARGIN - width, head.x - Math.floor(width / 2)));
+  const y = Math.max(HEADER_HEIGHT + SIDE_MARGIN, head.y - GAP_OVER_HEAD - BUBBLE_TAIL - height);
+  const tailX = Math.max(x + BUBBLE_TAIL + 2, Math.min(x + width - BUBBLE_TAIL - 3, head.x));
+  return { bounds: { x, y, width, height }, lines, tailX };
+}
+
+function stationCorners(count: number): { x: number; y: number; row: number; column: number }[] {
+  const width = STATION_SIZE.width * CLOSE_UP_ZOOM;
+  if (count <= CLOSE_UP_AT_MOST) {
+    const sides = { left: onRoomPixel(SCREEN_WIDTH / 4 - width / 2), right: onRoomPixel((3 * SCREEN_WIDTH) / 4 - width / 2) };
+    const middle = onRoomPixel((SCREEN_WIDTH - width) / 2);
+    if (count === 1) return [{ x: middle, y: CLOSE_UP_FRONT_TOP, row: 0, column: 0 }];
+    if (count === 2) {
+      return [
+        { x: sides.left, y: CLOSE_UP_FRONT_TOP, row: 0, column: 0 },
+        { x: sides.right, y: CLOSE_UP_FRONT_TOP, row: 0, column: 1 },
+      ];
+    }
+    return [
+      { x: sides.left, y: CLOSE_UP_FRONT_TOP, row: 1, column: 0 },
+      { x: middle, y: CLOSE_UP_BACK_TOP, row: 0, column: 0 },
+      { x: sides.right, y: CLOSE_UP_FRONT_TOP, row: 1, column: 1 },
+    ];
+  }
+  const rows = count > STATIONS_PER_ROW_AT_MOST ? 2 : 1;
+  // The back row is never the shorter one: an odd agent out sits at the back.
+  const inBackRow = rows === 2 ? Math.ceil(count / 2) : count;
+  return Array.from({ length: count }, (_, index) => {
+    const row = index < inBackRow ? 0 : 1;
+    const column = row === 0 ? index : index - inBackRow;
+    const inThisRow = row === 0 ? inBackRow : count - inBackRow;
+    const cellLeft = Math.floor((SCREEN_WIDTH - inThisRow * CROWDED_CELL_WIDTH) / 2) + column * CROWDED_CELL_WIDTH;
+    return {
+      x: onRoomPixel(cellLeft + (CROWDED_CELL_WIDTH - STATION_SIZE.width) / 2),
+      y: rows === 2 ? CROWDED_ROW_TOPS[row] : CROWDED_ONE_ROW_TOP,
+      row,
+      column,
+    };
+  });
+}
+
+/** Up front in a close-up room, a lone agent's bed stands left of the middle, its feet a little out on the floor. */
+const BED_FEET_ON_FLOOR_ROWS = 10;
+const BED_LEFT = 72;
+const BED_GAP = 2;
+const BED_RIGHT_MARGIN = 6;
+const BUNK_FEET_ON_FLOOR_ROWS = 2;
+
 function bedsFor(agentCount: number, floorTop: number): BedPlace[] {
   if (agentCount === 0) return [];
-  const sharing = agentCount >= AGENTS_PER_BUNK;
-  const size = sharing ? BUNK_BED_SIZE : BED_SIZE;
-  const bedCount = sharing ? Math.ceil(agentCount / AGENTS_PER_BUNK) : 1;
-  return Array.from({ length: bedCount }, (_, bed) => ({
-    kind: sharing ? ("bunk bed" as const) : ("bed" as const),
+  if (agentCount < AGENTS_PER_BUNK) {
+    return [{ kind: "bed", bounds: { x: BED_LEFT, y: floorTop + BED_FEET_ON_FLOOR_ROWS - BED_SIZE.height, ...BED_SIZE } }];
+  }
+  return Array.from({ length: Math.ceil(agentCount / AGENTS_PER_BUNK) }, (_, bed) => ({
+    kind: "bunk bed" as const,
     bounds: {
-      x: SCREEN_WIDTH - BED_RIGHT_MARGIN - (bed + 1) * size.width - bed * BED_GAP,
-      y: floorTop + BED_FEET_ON_FLOOR_ROWS - size.height,
-      ...size,
+      x: SCREEN_WIDTH - BED_RIGHT_MARGIN - (bed + 1) * BUNK_BED_SIZE.width - bed * BED_GAP,
+      y: floorTop + BUNK_FEET_ON_FLOOR_ROWS - BUNK_BED_SIZE.height,
+      ...BUNK_BED_SIZE,
     },
   }));
 }
 
-/** Where the stations, their cards and the beds of a room go, for any list of agents. */
+function shapeFor(seated: number): RoomShape {
+  if (seated === 0) return emptyRoom;
+  return seated <= CLOSE_UP_AT_MOST ? closeUpRoom : crowdedRoom;
+}
+
+/** Where the stations, their bubbles and the beds of a room go, for any list of agents. */
 export function layoutInside(agents: readonly InsideAgent[], furniture: FurnitureName = "beds"): InsideLayout {
   const seated = Math.min(agents.length, STATIONS_AT_MOST);
-  const rows = seated > STATIONS_PER_ROW_AT_MOST ? 2 : 1;
-  const shape = rows === 2 ? twoRowRoom : oneRowRoom;
-  // The back row is never the shorter one: an odd agent out sits at the back.
-  const inBackRow = rows === 2 ? Math.ceil(seated / 2) : seated;
-  const cellWidth = Math.min(
-    CELL_WIDTH_AT_MOST,
-    Math.floor((SCREEN_WIDTH - 2 * SIDE_MARGIN) / Math.max(1, inBackRow)),
-  );
-  const cardWidth = cellWidth - GAP_BETWEEN_CARDS;
-  const lettersPerLine = lettersThatFit(cardWidth - 2 * CARD_INSET);
+  const shape = shapeFor(seated);
+  const zoom = seated > 0 && seated <= CLOSE_UP_AT_MOST ? CLOSE_UP_ZOOM : 1;
+  const corners = stationCorners(seated);
 
   const stations = agents.slice(0, seated).map((agent, agentIndex): StationPlace => {
-    const row = agentIndex < inBackRow ? 0 : 1;
-    const column = row === 0 ? agentIndex : agentIndex - inBackRow;
-    const inThisRow = row === 0 ? inBackRow : seated - inBackRow;
-    const cellLeft = Math.floor((SCREEN_WIDTH - inThisRow * cellWidth) / 2) + column * cellWidth;
-    const stationTop = shape.stationTops[row];
-    const stepLines = wrapWords(writable(stepInPlainWords(agent.step)), lettersPerLine, STEP_LINES_AT_MOST);
-    const whatLines = wrapWords(
-      writable(agent.what),
-      lettersPerLine,
-      shape.linesUnderNameAtMost - stepLines.length,
-    );
+    const { x, y, row, column } = corners[agentIndex];
+    const station = { x, y, width: STATION_SIZE.width * zoom, height: STATION_SIZE.height * zoom };
+    const head = { x: x + HEAD_IN_STATION.x * zoom, y: y + HEAD_IN_STATION.y * zoom };
+    const what = writable(agent.what);
+    const emote = { x: head.x - EMOTE_SIZE / 2, y: head.y - GAP_OVER_HEAD - EMOTE_SIZE, width: EMOTE_SIZE, height: EMOTE_SIZE };
+    const hitTop = emote.y - GAP_OVER_HEAD;
     return {
       agentIndex,
       row,
       column,
-      station: {
-        x: onRoomPixel(cellLeft + Math.floor((cellWidth - STATION_SIZE.width) / 2)),
-        y: stationTop,
-        ...STATION_SIZE,
-      },
-      card: {
-        x: cellLeft,
-        y: stationTop + STATION_SIZE.height + GAP_STATION_TO_CARD,
-        width: cardWidth,
-        height: CARD_HEIGHT_WITHOUT_LINES + (stepLines.length + whatLines.length) * LINE_HEIGHT,
-      },
-      nameLine: cutToFit(writable(agent.name), lettersPerLine),
-      stepLines,
-      whatLines,
+      station,
+      head,
+      bubble: bubbleOver(head, wrapWords(what, BUBBLE_LETTERS, BUBBLE_LINES_AT_MOST)),
+      fullBubble: bubbleOver(head, [
+        cutToFit(writable(agent.name), BUBBLE_LETTERS),
+        ...wrapWords(what, BUBBLE_LETTERS, FULL_BUBBLE_LINES_AT_MOST - 1),
+      ]),
+      emote,
+      hitArea: { x, y: hitTop, width: station.width, height: y + station.height - hitTop },
     };
   });
 
@@ -254,10 +319,11 @@ export function layoutInside(agents: readonly InsideAgent[], furniture: Furnitur
     view: cornerViewOf(shape.floorTop),
     wall: { x: CORNER_X, y: WALL_TOP, width: SCREEN_WIDTH - CORNER_X, height: shape.floorTop - WALL_TOP },
     floor: { x: 0, y: shape.floorTop, width: SCREEN_WIDTH, height: SCREEN_HEIGHT - shape.floorTop },
+    backFoot: shape.backFoot,
     window: shape.window,
     pinboard: shape.pinboard,
     whiteboard: shape.whiteboard,
-    rows,
+    stationZoom: zoom,
     stations,
     beds: furniture === "beds" ? bedsFor(seated, shape.floorTop) : [],
     agentsWithoutStation: agents.length - seated,

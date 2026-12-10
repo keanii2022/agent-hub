@@ -2,7 +2,14 @@ export { AWAY_WORDS, BACK_PLATE_WORDS, demoTagBounds, drawInside, type InsideInp
 export {
   AGENTS_PER_BUNK,
   BED_SIZE,
+  BUBBLE_LINES_AT_MOST,
+  BUBBLE_TAIL,
+  BUBBLE_WIDTH_AT_MOST,
   BUNK_BED_SIZE,
+  CLOSE_UP_AT_MOST,
+  CLOSE_UP_ZOOM,
+  EMOTE_SIZE,
+  FULL_BUBBLE_LINES_AT_MOST,
   HEADER_HEIGHT,
   ROOM_HEIGHT,
   ROOM_WIDTH,
@@ -17,6 +24,7 @@ export {
   cornerViewOf,
   layoutInside,
   type BedPlace,
+  type Bubble,
   type CornerView,
   type InsideLayout,
   type StationPlace,
@@ -33,6 +41,8 @@ export {
 export {
   AGENTS_SHARING_BUNKS_FROM,
   BACK_TO_PLAZA_WORDS,
+  FRESH_NEWS_MS,
+  describeAgent,
   describeInside,
   insideOf,
   insideSentences,
@@ -51,8 +61,10 @@ export {
   KEY_PRESS_MS,
   LONGEST_SCREEN_LINE,
   agentColours,
+  emoteOf,
   stationStateAt,
   type StationArm,
   type StationState,
 } from "./stations";
+export { emotes, type EmoteName } from "./sprites";
 export { CUT_SHORT_MARK, cutToFit, lettersThatFit, wrapWords, writable } from "./text";

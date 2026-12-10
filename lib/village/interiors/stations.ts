@@ -1,5 +1,5 @@
 import type { ColourName } from "../engine";
-import type { RobotLook } from "./sprites";
+import type { EmoteName, RobotLook } from "./sprites";
 import type { InsideAgent } from "./state";
 
 // What one station is doing at one moment, worked out from the clock and the
@@ -29,7 +29,27 @@ export type StationState = {
    * risen above its head and pixels drifted sideways. Empty for anyone else.
    */
   readonly steam: readonly { readonly risen: number; readonly drift: number; readonly thin: boolean }[];
+  /** Its line asks the owner something or brings fresh news, so it is said in a speech bubble. */
+  readonly speaks: boolean;
+  /** The picture over its head when it isn't speaking; null while it is away. */
+  readonly emote: EmoteName | null;
+  /** How many pixels the emote is lifted right now: it bobs once a second. */
+  readonly emoteLift: number;
 };
+
+const CHECKING_WORDS = /check|test|review|verify|read|watch|inspect|audit|look/;
+const WRITING_WORDS = /plan|draft|writ|summar|note|list|map|spec|design|doc/;
+
+/** What an agent's step looks like over its head: checking, planning and writing, or fixing and building; asleep when idle. */
+export function emoteOf(agent: InsideAgent): EmoteName | null {
+  if (agent.isAway) return null;
+  if (agent.isAsking) return "ask";
+  if (!agent.isWorking) return "zzz";
+  const step = agent.step.toLowerCase();
+  if (CHECKING_WORDS.test(step)) return "magnifier";
+  if (WRITING_WORDS.test(step)) return "pencil";
+  return "wrench";
+}
 
 /**
  * Each agent of a house gets the next colour, so a station and its card can be
@@ -60,6 +80,9 @@ const BLINK_HEAD_START_MS = 700;
 export const LONGEST_SCREEN_LINE = 4;
 /** How many keys of the keyboard are under the typing hand, counted from its left. */
 const KEYS_IN_REACH = 4;
+
+const EMOTE_BOB_MS = 500;
+const EMOTE_HEAD_START_MS = 330;
 
 const STEAM_WISPS = 2;
 const STEAM_WISP_LIFE_MS = 1500;
@@ -111,5 +134,8 @@ export function stationStateAt(
     },
     keyDown: isTyping && handIsDown ? (keysPressed * 3) % KEYS_IN_REACH : null,
     steam: isTyping && isWornOut ? steamAt(time, agentIndex) : [],
+    speaks: isSeated && (agent.isAsking === true || agent.hasFreshNews === true),
+    emote: emoteOf(agent),
+    emoteLift: Math.floor((time + agentIndex * EMOTE_HEAD_START_MS) / EMOTE_BOB_MS) % 2,
   };
 }

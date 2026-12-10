@@ -3,6 +3,9 @@ import { colourAt, type ColourName, type Surface } from "../../../lib/village/en
 import { DEMO_TAG, FOR_SALE_WORDS, plateSizeFor } from "../../../lib/village/houses";
 import {
   AWAY_WORDS,
+  STATIONS_AT_MOST,
+  emoteOf,
+  type Bubble,
   BACK_PLATE_WORDS,
   KEY_PRESS_MS,
   agentColours,
@@ -13,13 +16,12 @@ import {
   layoutInside,
   ROOM_ZOOM,
   stationStateAt,
-  stepInPlainWords,
   type InsideState,
   type StationPlace,
 } from "../../../lib/village/interiors";
 import type { Rect } from "../../../lib/village/plaza";
 import { NO_NEWS_NOTE } from "../../../lib/village/state";
-import { SCREENSHOT_MS, coloursIn, findWords, grownBy, pixelsIn, pixelsThatDiffer, wholeScreen } from "../houses/helpers";
+import { SCREENSHOT_MS, coloursIn, contains, findWords, grownBy, pixelsIn, pixelsThatDiffer, wholeScreen } from "../houses/helpers";
 import {
   approvalDeskHouse,
   frozenVillage,
@@ -34,57 +36,98 @@ import {
 const EYE_LIT: ColourName = "cyan";
 const SCREEN_TEXT: ColourName = "lime";
 const PLASTER: ColourName = "sand";
+const BUBBLE_INK: ColourName = "dusk";
 
 /** The station with a little room round it, for whatever sticks out: an antenna, a hanging sign. */
 function aroundStation(place: StationPlace): Rect {
-  return { x: place.station.x - 8, y: place.station.y, width: place.station.width + 8, height: place.station.height };
+  return { x: place.station.x - 16, y: place.station.y, width: place.station.width + 16, height: place.station.height };
 }
 
-function wordsOnCard(picture: Surface, place: StationPlace, words: string): boolean {
-  const colours: ColourName[] = ["cream", "cloud", "mist", "lamp", "stone"];
-  return colours.some((colour) => findWords(picture, words, colour, place.card) !== null);
+function wordsInBubble(picture: Surface, bubble: Bubble, words: string): boolean {
+  return findWords(picture, words, BUBBLE_INK, grownBy(bubble.bounds, 1)) !== null;
 }
 
-function expectCardsToShowTheirAgents(inside: InsideState): void {
-  const picture = pictureOfInside(inside);
+function openPictureOf(inside: InsideState, agentIndex: number): Surface {
+  return pictureOfInside(inside, SCREENSHOT_MS, { openAgent: agentIndex });
+}
+
+/** Opened by a hover, a click or the keyboard, every agent's bubble shows its name and what it is doing. */
+function expectOpenBubblesToShowTheirAgents(inside: InsideState): void {
   const { stations } = layoutInside(inside.agents);
   expect(stations).toHaveLength(inside.agents.length);
   for (const place of stations) {
     const agent = inside.agents[place.agentIndex];
-    expect(wordsOnCard(picture, place, place.nameLine), `${agent.name}: name`).toBe(true);
-    expect(place.stepLines.join(" "), `${agent.name}: step`).toBe(stepInPlainWords(agent.step));
-    for (const line of [...place.stepLines, ...place.whatLines]) {
-      expect(wordsOnCard(picture, place, line), `${agent.name}: "${line}"`).toBe(true);
+    const picture = openPictureOf(inside, place.agentIndex);
+    for (const line of place.fullBubble.lines) {
+      expect(wordsInBubble(picture, place.fullBubble, line), `${agent.name}: "${line}"`).toBe(true);
     }
   }
 }
 
 describe("the picture of a room with agents in it", () => {
-  it("approval-desk, one agent: its card shows its name, its step from the feed and what it is doing", () => {
+  it("approval-desk, one agent at work and asking nothing: no bubble, a pencil over its head for its summary", () => {
     const inside = insideOf(approvalDeskHouse, frozenVillage);
-    expectCardsToShowTheirAgents(inside);
     const [place] = layoutInside(inside.agents).stations;
-    expect(place.nameLine).toBe("refund-agent");
-    expect(place.stepLines).toEqual(["summary"]);
+    const picture = pictureOfInside(inside);
+    expect(wordsInBubble(picture, place.bubble, place.bubble.lines[0])).toBe(false);
+    expect(emoteOf(inside.agents[0])).toBe("pencil");
+    expect(coloursIn(picture, grownBy(place.emote, 1))).toContain("lamp");
   });
 
-  it("the team house, three agents: every card shows its own agent's name, step and words", () => {
+  it("the team house: only the agent waiting on the owner says its line in a bubble; the others get emotes", () => {
     const inside = insideOf(teamHouse, frozenVillage);
-    expectCardsToShowTheirAgents(inside);
-    expect(layoutInside(inside.agents).stations.map((place) => place.nameLine)).toEqual(["builder", "checker", "planner"]);
+    const picture = pictureOfInside(inside);
+    const stations = layoutInside(inside.agents).stations;
+    expect(inside.agents.map((agent) => agent.isAsking)).toEqual([false, true, false]);
+    for (const place of stations) {
+      const asking = inside.agents[place.agentIndex].isAsking === true;
+      expect(wordsInBubble(picture, place.bubble, place.bubble.lines[0]), inside.agents[place.agentIndex].name).toBe(asking);
+    }
   });
 
-  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])("%i invented agents: every card shows its own agent", (count) => {
-    expectCardsToShowTheirAgents(insideWith(inventedAgents(count)));
-  });
-
-  it("a different step in the feed is a different step on the card", () => {
+  it("an agent with fresh news says it in a bubble too", () => {
     const [agent] = inventedAgents(1);
-    const before = insideWith([agent]);
-    const after = insideWith([{ ...agent, step: "payout" }]);
-    const [place] = layoutInside(after.agents).stations;
-    expect(wordsOnCard(pictureOfInside(after), place, "payout")).toBe(true);
-    expect(wordsOnCard(pictureOfInside(before), place, "payout")).toBe(false);
+    const inside = insideWith([{ ...agent, hasFreshNews: true }]);
+    const [place] = layoutInside(inside.agents).stations;
+    expect(wordsInBubble(pictureOfInside(inside), place.bubble, place.bubble.lines[0])).toBe(true);
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])("%i invented agents: opening any agent shows its name and whole line", (count) => {
+    expectOpenBubblesToShowTheirAgents(insideWith(inventedAgents(count)));
+  });
+
+  it("a crowded room has no bubbles of its own: an agent asking there gets the ask emote", () => {
+    const agents = inventedAgents(STATIONS_AT_MOST).map((agent, index) => ({ ...agent, isAsking: index === 0 }));
+    const inside = insideWith(agents);
+    const [place] = layoutInside(agents).stations;
+    const picture = pictureOfInside(inside);
+    expect(wordsInBubble(picture, place.bubble, place.bubble.lines[0])).toBe(false);
+    expect(emoteOf(agents[0])).toBe("ask");
+  });
+
+  it("emotes: a wrench for fixing and building, a pencil for planning and writing, a magnifier for checking, zzz when idle", () => {
+    const [agent] = inventedAgents(1);
+    expect(emoteOf({ ...agent, step: "fix", isWorking: true })).toBe("wrench");
+    expect(emoteOf({ ...agent, step: "build", isWorking: true })).toBe("wrench");
+    expect(emoteOf({ ...agent, step: "plan", isWorking: true })).toBe("pencil");
+    expect(emoteOf({ ...agent, step: "draft", isWorking: true })).toBe("pencil");
+    expect(emoteOf({ ...agent, step: "check", isWorking: true })).toBe("magnifier");
+    expect(emoteOf({ ...agent, step: "fix", isWorking: false })).toBe("zzz");
+    expect(emoteOf({ ...agent, isAway: true })).toBeNull();
+  });
+
+  it("an emote bobs: lifted for half of each second, at rest for the other half", () => {
+    const [agent] = inventedAgents(1);
+    const lifts = [0, 250, 500, 750, 1000].map((timeMs) => stationStateAt(timeMs, 0, agent, false).emoteLift);
+    expect(lifts).toEqual([0, 0, 1, 1, 0]);
+  });
+
+  it("the agent the keyboard is on shows the focus mark round it", () => {
+    const inside = insideWith(inventedAgents(2));
+    const [place] = layoutInside(inside.agents).stations;
+    const corner = { x: place.hitArea.x - 2, y: place.hitArea.y - 2 };
+    expect(colourAt(pictureOfInside(inside), corner.x, corner.y)).not.toBe("lamp");
+    expect(colourAt(pictureOfInside(inside, SCREENSHOT_MS, { agentWithFocus: 0 }), corner.x, corner.y)).toBe("lamp");
   });
 
   it("the picture covers the whole screen, so nothing of the plaza shows through", () => {
@@ -112,22 +155,19 @@ describe("working, idle and away", () => {
     expect(atRest).not.toContain(SCREEN_TEXT);
   });
 
-  it("an idle agent's card has no yellow, so it is never taken for a working one", () => {
-    expect(coloursIn(pictureOfInside(working), place.card)).toContain("lamp");
-    expect(coloursIn(pictureOfInside(idle), place.card)).not.toContain("lamp");
-  });
-
   it("a working agent types: its station changes from one key press to the next", () => {
     const first = pictureOfInside(working, SCREENSHOT_MS);
     const next = pictureOfInside(working, SCREENSHOT_MS + KEY_PRESS_MS);
     expect(pixelsThatDiffer(first, next, place.station).length).toBeGreaterThan(0);
-    expect(pixelsThatDiffer(first, next, place.card)).toEqual([]);
+    expect(pixelsThatDiffer(first, next, place.bubble.bounds)).toEqual([]);
   });
 
-  it("an idle agent sits still", () => {
+  it("an idle agent sits still: only its emote bobs", () => {
     const first = pictureOfInside(idle, SCREENSHOT_MS);
+    const bobbing = grownBy(place.emote, 1);
     for (const later of [KEY_PRESS_MS, 1000, 3300, 7777]) {
-      expect(pixelsThatDiffer(first, pictureOfInside(idle, SCREENSHOT_MS + later))).toEqual([]);
+      const moved = pixelsThatDiffer(first, pictureOfInside(idle, SCREENSHOT_MS + later));
+      expect(moved.filter((pixel) => !contains(bobbing, { ...pixel, width: 1, height: 1 }))).toEqual([]);
     }
   });
 
@@ -138,7 +178,6 @@ describe("working, idle and away", () => {
     expect(station).not.toContain(SCREEN_TEXT);
     expect(findWords(picture, AWAY_WORDS, "slate", aroundStation(place))).not.toBeNull();
     expect(findWords(pictureOfInside(working), AWAY_WORDS, "slate", aroundStation(place))).toBeNull();
-    expect(wordsOnCard(picture, place, place.stepLines[0])).toBe(true);
   });
 
   it("the same moment always paints the same picture", () => {
@@ -176,7 +215,7 @@ describe("bunk beds and the worn-out look", () => {
   it("an agent sharing a house looks worn out: a plaster on its head that a lone agent doesn't have", () => {
     const [fresh] = layoutInside(alone.agents).stations;
     const [tired] = layoutInside(shared.agents).stations;
-    const headOf = (place: StationPlace): Rect => ({ x: place.station.x, y: place.station.y, width: 14, height: 12 });
+    const headOf = (place: StationPlace): Rect => ({ x: place.station.x, y: place.station.y, width: place.station.width / 2, height: place.station.height / 2 });
     expect(coloursIn(pictureOfInside(alone), headOf(fresh))).not.toContain(PLASTER);
     expect(coloursIn(pictureOfInside(shared), headOf(tired))).toContain(PLASTER);
   });
@@ -184,9 +223,9 @@ describe("bunk beds and the worn-out look", () => {
   it("a shared room is littered round every station; a room of one's own is not", () => {
     const litterBeside = (place: StationPlace): Rect => ({
       x: place.station.x + place.station.width + 2,
-      y: place.station.y + 24,
-      width: 20,
-      height: 20,
+      y: place.station.y + place.station.height / 2,
+      width: place.station.width / 4,
+      height: place.station.height / 2,
     });
     for (const place of layoutInside(shared.agents).stations) {
       expect(coloursIn(pictureOfInside(shared), litterBeside(place))).toContain("cream");

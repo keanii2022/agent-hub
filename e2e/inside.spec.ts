@@ -226,8 +226,9 @@ test("while a house is open the plaza's own controls are out of reach, and Esc o
 
   await door(page, approvalDeskHouse).click();
   await expectInside(canvas, approvalDeskHouse);
-  // The way back, and pause and speed, which work inside a house too.
-  await expect(page.getByRole("button")).toHaveCount(3);
+  // The way back, its one agent, and pause and speed, which work inside a house too.
+  await expect(page.getByRole("button")).toHaveCount(4);
+  await expect(page.getByRole("button", { name: /^refund-agent / })).toHaveCount(1);
   await expect(backButton(page)).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Play", exact: true })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Speed: normal", exact: true })).toHaveCount(1);
@@ -237,6 +238,27 @@ test("while a house is open the plaza's own controls are out of reach, and Esc o
   await page.keyboard.press("Escape");
   await expectThePlaza(canvas);
   await expect(page.getByRole("button", { name: COMPUTER_NAME })).toHaveCount(1);
+});
+
+test("hovering, clicking or tabbing to an agent opens its whole line; each agent is a button named with it", async ({ page }) => {
+  const canvas = await openPlaza(page);
+  await door(page, teamHouse).click();
+  await expectInside(canvas, teamHouse);
+  const builder = page.getByRole("button", { name: /^builder is working at its station\. Step: fix\./ });
+  await expect(builder).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /^checker / })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /^planner / })).toHaveCount(1);
+
+  const before = await pictureOf(canvas, { x: 0, y: 16, width: SCREEN_WIDTH, height: 200 });
+  await builder.hover();
+  await expect.poll(() => pictureOf(canvas, { x: 0, y: 16, width: SCREEN_WIDTH, height: 200 })).not.toBe(before);
+  await page.mouse.move(0, 0);
+  await expect.poll(() => pictureOf(canvas, { x: 0, y: 16, width: SCREEN_WIDTH, height: 200 })).toBe(before);
+
+  await backButton(page).focus();
+  await page.keyboard.press("Tab");
+  await expect(builder).toBeFocused();
+  await expect.poll(() => pictureOf(canvas, { x: 0, y: 16, width: SCREEN_WIDTH, height: 200 })).not.toBe(before);
 });
 
 test("each agent's current step comes from the feed", async ({ page }) => {

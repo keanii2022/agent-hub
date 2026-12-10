@@ -6,15 +6,21 @@ import {
   WALL_TOP,
   AGENTS_PER_BUNK,
   BED_SIZE,
+  BUBBLE_LINES_AT_MOST,
+  BUBBLE_TAIL,
+  BUBBLE_WIDTH_AT_MOST,
   BUNK_BED_SIZE,
+  CLOSE_UP_AT_MOST,
+  CLOSE_UP_ZOOM,
   CUT_SHORT_MARK,
+  EMOTE_SIZE,
+  FULL_BUBBLE_LINES_AT_MOST,
   HEADER_HEIGHT,
   STATIONS_AT_MOST,
   STATIONS_PER_ROW_AT_MOST,
   STATION_SIZE,
   backButtonBounds,
   layoutInside,
-  stepInPlainWords,
   writable,
   type InsideLayout,
 } from "../../../lib/village/interiors";
@@ -34,76 +40,68 @@ function everyPair<Thing>(things: readonly Thing[]): [Thing, Thing][] {
 }
 
 describe("where the stations of a room go, for 1 to 10 agents", () => {
-  it.each(everyRoomSize)("%i: every agent has a station and a card, in list order", (count) => {
-    const { stations, agentsWithoutStation } = layoutFor(count);
+  it.each(everyRoomSize)("%i: every agent has a station, in list order", (count) => {
+    const { stations, agentsWithoutStation, stationZoom } = layoutFor(count);
     expect(stations.map((place) => place.agentIndex)).toEqual(Array.from({ length: count }, (_, index) => index));
     expect(agentsWithoutStation).toBe(0);
     for (const place of stations) {
-      expect(place.station).toMatchObject(STATION_SIZE);
-      expect(place.nameLine).toBe(`agent-${place.agentIndex + 1}`);
-      expect(place.stepLines).toEqual([`step${place.agentIndex + 1}`]);
-      expect(place.whatLines.length).toBeGreaterThan(0);
+      expect(place.station).toMatchObject({ width: STATION_SIZE.width * stationZoom, height: STATION_SIZE.height * stationZoom });
     }
   });
 
-  it.each(everyRoomSize)("%i: every station and card is whole on the screen, under the header", (count) => {
-    for (const place of layoutFor(count).stations) {
+  it("up to three agents are seen close up, twice the size; a fuller room drops back to plain stations", () => {
+    for (const count of everyRoomSize) {
+      expect(layoutFor(count).stationZoom, `${count} agents`).toBe(count <= CLOSE_UP_AT_MOST ? CLOSE_UP_ZOOM : 1);
+    }
+  });
+
+  it.each(everyRoomSize)("%i: every station is whole on the screen, under the header, standing on the floor", (count) => {
+    const { stations, floor } = layoutFor(count);
+    for (const place of stations) {
       expect(contains(belowTheHeader, place.station), `station ${place.agentIndex}`).toBe(true);
-      expect(contains(belowTheHeader, place.card), `card ${place.agentIndex}`).toBe(true);
+      expect(place.station.y + place.station.height).toBeGreaterThan(floor.y);
     }
   });
 
-  it.each(everyRoomSize)("%i: no station or card covers another", (count) => {
+  it.each(everyRoomSize)("%i: no station covers another in a plain room; close up, only a back station is overlapped", (count) => {
+    const { stations, stationZoom } = layoutFor(count);
+    for (const [first, second] of everyPair(stations)) {
+      if (first.station.y !== second.station.y) continue;
+      expect(overlap(first.station, second.station), `${first.agentIndex} and ${second.agentIndex}`).toBe(false);
+    }
+    if (stationZoom === 1) {
+      for (const [first, second] of everyPair(stations)) expect(overlap(first.station, second.station)).toBe(false);
+    }
+  });
+
+  it.each(everyRoomSize)("%i: no head of a back station is hidden behind a station in front", (count) => {
     const { stations } = layoutFor(count);
-    const boxes = stations.flatMap((place) => [
-      { what: `station ${place.agentIndex}`, box: place.station },
-      { what: `card ${place.agentIndex}`, box: place.card },
-    ]);
-    for (const [first, second] of everyPair(boxes)) {
-      expect(overlap(first.box, second.box), `${first.what} and ${second.what}`).toBe(false);
-    }
-  });
-
-  it.each(everyRoomSize)("%i: each card hangs right under its own station", (count) => {
-    for (const { station, card } of layoutFor(count).stations) {
-      expect(card.y).toBeGreaterThanOrEqual(station.y + station.height);
-      expect(card.y - (station.y + station.height)).toBeLessThanOrEqual(4);
-      expect(card.x).toBeLessThanOrEqual(station.x);
-      expect(card.x + card.width).toBeGreaterThanOrEqual(station.x + station.width);
-    }
-  });
-
-  it.each(everyRoomSize)("%i: every line of every card fits inside the card", (count) => {
-    for (const place of layoutFor(count).stations) {
-      const room = place.card.width - 4;
-      for (const line of [place.nameLine, ...place.stepLines, ...place.whatLines]) {
-        expect(measureText(line).width, line).toBeLessThanOrEqual(room);
+    for (const back of stations) {
+      for (const front of stations.filter((place) => place.station.y > back.station.y)) {
+        expect(back.head.y < front.station.y || back.head.x < front.station.x || back.head.x >= front.station.x + front.station.width).toBe(true);
       }
     }
   });
 
-  it("up to five agents sit in one row; six to ten sit in two, the back row never the shorter", () => {
-    for (const count of everyRoomSize) {
-      const { rows, stations } = layoutFor(count);
+  it("close up, the agents sit in the lower middle and the floor is at most about 40% of the room", () => {
+    for (const count of [1, 2, 3]) {
+      const { stations, floor } = layoutFor(count);
+      expect(floor.height / (SCREEN_HEIGHT - HEADER_HEIGHT), `${count} agents`).toBeLessThanOrEqual(0.41);
+      const middles = stations.map((place) => place.station.x + place.station.width / 2);
+      expect(Math.abs((Math.min(...middles) + Math.max(...middles)) / 2 - SCREEN_WIDTH / 2), `${count} agents`).toBeLessThanOrEqual(2);
+      for (const place of stations) expect(place.station.y).toBeGreaterThan(SCREEN_HEIGHT / 3);
+    }
+  });
+
+  it("four or five agents sit in one row; six to ten sit in two, the back row never the shorter", () => {
+    for (const count of everyRoomSize.filter((size) => size > CLOSE_UP_AT_MOST)) {
+      const { stations } = layoutFor(count);
       const inBackRow = stations.filter((place) => place.row === 0).length;
       const inFrontRow = stations.filter((place) => place.row === 1).length;
-      expect(rows, `${count} agents`).toBe(count <= STATIONS_PER_ROW_AT_MOST ? 1 : 2);
+      expect(inFrontRow > 0, `${count} agents`).toBe(count > STATIONS_PER_ROW_AT_MOST);
       expect(inBackRow, `${count} agents`).toBeLessThanOrEqual(STATIONS_PER_ROW_AT_MOST);
       expect(inBackRow, `${count} agents`).toBeGreaterThanOrEqual(inFrontRow);
       expect(inBackRow + inFrontRow).toBe(count);
-    }
-  });
-
-  it("each row is centred in the room", () => {
-    for (const count of everyRoomSize) {
-      const { stations } = layoutFor(count);
-      for (const row of [0, 1]) {
-        const cards = stations.filter((place) => place.row === row).map((place) => place.card);
-        if (cards.length === 0) continue;
-        const left = Math.min(...cards.map((card) => card.x));
-        const right = SCREEN_WIDTH - Math.max(...cards.map((card) => card.x + card.width));
-        expect(Math.abs(left - right), `${count} agents, row ${row}`).toBeLessThanOrEqual(2);
-      }
     }
   });
 
@@ -116,73 +114,59 @@ describe("where the stations of a room go, for 1 to 10 agents", () => {
   });
 });
 
-describe("the words on a card", () => {
-  it("every agent name of the scripted days fits whole on a card, even in the fullest room", () => {
-    const names = DEMO_SCRIPTS.flatMap((script) => script.agents.map((agent) => agent.name));
-    for (const name of names) {
-      const agents = inventedAgents(STATIONS_AT_MOST).map((agent) => ({ ...agent, name }));
-      expect(layoutInside(agents).stations[0].nameLine).toBe(name);
+describe("speech bubbles and emotes", () => {
+  it.each(everyRoomSize)("%i: every bubble is whole on the screen under the header, no wider than its limit, its tail over the head", (count) => {
+    for (const place of layoutFor(count).stations) {
+      for (const bubble of [place.bubble, place.fullBubble]) {
+        expect(contains(belowTheHeader, bubble.bounds), `agent ${place.agentIndex}`).toBe(true);
+        expect(bubble.bounds.width).toBeLessThanOrEqual(BUBBLE_WIDTH_AT_MOST);
+        expect(bubble.bounds.y + bubble.bounds.height + BUBBLE_TAIL).toBeLessThanOrEqual(place.head.y);
+        expect(Math.abs(bubble.tailX - place.head.x)).toBeLessThanOrEqual(BUBBLE_WIDTH_AT_MOST / 2);
+        for (const line of bubble.lines) expect(measureText(line).width, line).toBeLessThanOrEqual(bubble.bounds.width - 10);
+      }
     }
   });
 
-  it("every step of the scripted days fits whole on a card, even in the fullest room", () => {
-    const steps = new Set(DEMO_SCRIPTS.flatMap((script) => script.requests.flat().map((line) => line.step)));
-    expect(steps.size).toBeGreaterThan(3);
-    for (const step of steps) {
-      const agents = inventedAgents(STATIONS_AT_MOST).map((agent) => ({ ...agent, step }));
-      const [place] = layoutInside(agents).stations;
-      expect(place.stepLines.join(" "), step).toBe(stepInPlainWords(step));
-      expect(place.whatLines.length, step).toBeGreaterThan(0);
-    }
+  it("a short bubble holds at most two lines, the rest cut short with a mark", () => {
+    const [, longWinded] = layoutFor(2).stations;
+    expect(longWinded.bubble.lines).toHaveLength(BUBBLE_LINES_AT_MOST);
+    expect(longWinded.bubble.lines.at(-1)!.endsWith(CUT_SHORT_MARK)).toBe(true);
   });
 
-  it("a step of several words is shown as words, on a second line when it needs one", () => {
-    const [agent] = inventedAgents(1);
-    const crowded = inventedAgents(STATIONS_AT_MOST).map((each) => ({ ...each, step: "gate_decision" }));
-    expect(layoutInside(crowded).stations[0].stepLines).toEqual(["gate", "decision"]);
-    expect(layoutInside([{ ...agent, step: "gate_decision" }]).stations[0].stepLines).toEqual(["gate decision"]);
+  it("the full bubble starts with the agent's name and holds more of its line", () => {
+    const [, longWinded] = layoutFor(2).stations;
+    expect(longWinded.fullBubble.lines[0]).toBe("agent-2");
+    expect(longWinded.fullBubble.lines.length).toBeGreaterThan(BUBBLE_LINES_AT_MOST);
+    expect(longWinded.fullBubble.lines.length).toBeLessThanOrEqual(FULL_BUBBLE_LINES_AT_MOST);
   });
 
-  it("a second line for the step takes one from the words below it, so the card never outgrows its place", () => {
-    const oneLineStep = layoutFor(STATIONS_AT_MOST).stations[1];
-    const twoLineStep = layoutInside(
-      inventedAgents(STATIONS_AT_MOST).map((each) => ({ ...each, step: "gate_decision" })),
-    ).stations[1];
-    expect(twoLineStep.stepLines.length + twoLineStep.whatLines.length).toBe(
-      oneLineStep.stepLines.length + oneLineStep.whatLines.length,
-    );
-    expect(twoLineStep.card).toEqual(oneLineStep.card);
-  });
-
-  it("a lone agent's card has room for the longest thing the scripted days say", () => {
+  it("a lone agent's bubble has room for the scripted days' sayings up to two lines, cut short only past that", () => {
     const sayings = DEMO_SCRIPTS.flatMap((script) => script.requests.flat().map((line) => line.what));
     for (const what of sayings) {
       const [place] = layoutInside([{ ...inventedAgents(1)[0], what }]).stations;
-      expect(place.whatLines.join(" "), what).toBe(writable(what));
+      const shown = place.bubble.lines.join(" ");
+      if (!shown.endsWith(CUT_SHORT_MARK)) expect(shown, what).toBe(writable(what));
     }
   });
 
-  it("words that don't fit are cut short with a mark, never squeezed or run off the card", () => {
-    const [, longWinded] = layoutFor(STATIONS_AT_MOST).stations;
-    expect(longWinded.whatLines).toHaveLength(3);
-    expect(longWinded.whatLines[0]).toBe("Reading the");
-    expect(longWinded.whatLines.at(-1)!.endsWith(CUT_SHORT_MARK)).toBe(true);
-  });
-
-  it("a card is only as tall as its words need", () => {
-    const { stations } = layoutFor(3);
-    const [short, long] = stations;
-    expect(short.whatLines).toHaveLength(1);
-    expect(long.whatLines.length).toBeGreaterThan(1);
-    expect(long.card.height).toBeGreaterThan(short.card.height);
+  it.each(everyRoomSize)("%i: each emote sits right over its own head, inside the area a click reaches", (count) => {
+    for (const place of layoutFor(count).stations) {
+      expect(place.emote).toMatchObject({ width: EMOTE_SIZE, height: EMOTE_SIZE });
+      expect(place.emote.y + place.emote.height).toBeLessThanOrEqual(place.head.y);
+      expect(contains(place.hitArea, place.emote)).toBe(true);
+      expect(contains(place.hitArea, place.station)).toBe(true);
+    }
   });
 });
 
 describe("beds", () => {
-  it("a lone agent has a bed of its own", () => {
-    const { beds } = layoutFor(1);
+  it("a lone agent has a bed of its own, towards the middle of the room, behind its station", () => {
+    const { beds, stations } = layoutFor(1);
     expect(beds.map((bed) => bed.kind)).toEqual(["bed"]);
     expect(beds[0].bounds).toMatchObject(BED_SIZE);
+    const middle = beds[0].bounds.x + beds[0].bounds.width / 2;
+    expect(Math.abs(middle - SCREEN_WIDTH / 2)).toBeLessThan(SCREEN_WIDTH / 4);
+    expect(beds[0].bounds.y + beds[0].bounds.height).toBeLessThanOrEqual(stations[0].head.y);
   });
 
   it("two or more agents share bunk beds, two to a bunk", () => {
@@ -196,14 +180,14 @@ describe("beds", () => {
     }
   });
 
-  it.each(everyRoomSize)("%i: the beds stand against the back wall, clear of the window, the boards and each other", (count) => {
+  it.each(everyRoomSize)("%i: the beds stand by the back wall, clear of the window, the boards and each other", (count) => {
     const layout = layoutFor(count);
     const floorTop = layout.floor.y;
     for (const bed of layout.beds) {
       expect(contains(belowTheHeader, bed.bounds)).toBe(true);
       const feet = bed.bounds.y + bed.bounds.height - 1;
       expect(feet).toBeGreaterThanOrEqual(floorTop);
-      expect(feet - floorTop).toBeLessThanOrEqual(3);
+      expect(feet - floorTop).toBeLessThanOrEqual(10);
       expect(overlap(bed.bounds, layout.window)).toBe(false);
       expect(overlap(bed.bounds, layout.pinboard)).toBe(false);
       expect(overlap(bed.bounds, layout.whiteboard)).toBe(false);
@@ -255,8 +239,8 @@ describe("the room itself", () => {
     expect(layout.stations).toHaveLength(STATIONS_AT_MOST);
     expect(layout.agentsWithoutStation).toBe(3);
     expect(layout.beds).toHaveLength(STATIONS_AT_MOST / AGENTS_PER_BUNK);
-    expect(layout.stations.map((place) => place.card)).toEqual(
-      layoutFor(STATIONS_AT_MOST).stations.map((place) => place.card),
+    expect(layout.stations.map((place) => place.station)).toEqual(
+      layoutFor(STATIONS_AT_MOST).stations.map((place) => place.station),
     );
   });
 });

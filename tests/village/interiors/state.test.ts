@@ -34,6 +34,8 @@ describe("the inside of a house, from the village's news", () => {
           what: agent.latest.what,
           isWorking: agent.isWorking,
           isAway: false,
+          isAsking: agent.latest.status === "needs_human",
+          hasFreshNews: false,
         })),
       );
     }

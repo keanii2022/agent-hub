@@ -68,13 +68,21 @@ describe("the whiteboard inside each house", () => {
     expect(describeInside(insideOf(approvalDeskHouse, frozenVillage))).not.toContain("whiteboard");
   });
 
-  it("shows its lines on the board, the current one in red with a mark", () => {
-    for (const count of [1, 3, 10]) {
+  it("shows its lines on the board, the current one in red, with a mark where the board is roomy", () => {
+    const picture = pictureOfInside(insideWith(inventedAgents(10), { whiteboard: inventedLines }));
+    const board = boardWithTray(10);
+    expect(findWords(picture, whiteboardWords.title, "teal", board)).not.toBeNull();
+    expect(findWords(picture, "> 3 Sorting trays", "ember", board)).not.toBeNull();
+    expect(findWords(picture, "4 Weekly scoreboard", "night", board)).not.toBeNull();
+  });
+
+  it("a small close-up board still reads: at most three lines, the current one in red, long ones cut short", () => {
+    for (const count of [1, 3]) {
       const picture = pictureOfInside(insideWith(inventedAgents(count), { whiteboard: inventedLines }));
       const board = boardWithTray(count);
       expect(findWords(picture, whiteboardWords.title, "teal", board)).not.toBeNull();
-      expect(findWords(picture, "> 3 Sorting trays", "ember", board)).not.toBeNull();
-      expect(findWords(picture, "4 Weekly scoreboard", "night", board)).not.toBeNull();
+      expect(findWords(picture, "3 Sorting trays", "ember", board)).not.toBeNull();
+      expect(findWords(picture, "4 Weekly sco...", "night", board)).not.toBeNull();
     }
   });
 
@@ -88,11 +96,10 @@ describe("the whiteboard inside each house", () => {
     expect(coloursIn(picture, boardWithTray(3)).has("cloud")).toBe(false);
   });
 
-  it("hangs on the wall, clear of every station and card, however many agents are home", () => {
+  it("hangs on the wall, clear of every station, however many agents are home", () => {
     for (let count = 1; count <= STATIONS_AT_MOST; count += 1) {
       const board = boardWithTray(count);
       for (const place of layoutInside(inventedAgents(count)).stations) {
-        expect(overlap(place.card, board), `${count} agents, card ${place.agentIndex}`).toBe(false);
         expect(overlap(place.station, board), `${count} agents, station ${place.agentIndex}`).toBe(false);
       }
     }

@@ -20,11 +20,8 @@ import { grain } from "../plaza/grain";
 import type { Rect } from "../plaza/layout";
 import { NO_NEWS_NOTE } from "../state/house-status";
 import {
-  CARD_INSET,
-  CARD_NAME_BAND,
-  CARD_NAME_TOP,
-  CARD_STEP_TOP,
-  CARD_UNDERLINE_TOP,
+  BUBBLE_PADDING,
+  BUBBLE_TAIL,
   ROOM_HEIGHT,
   ROOM_WIDTH,
   ROOM_ZOOM,
@@ -34,6 +31,7 @@ import {
   layoutInside,
   viewInRoomPixels,
   type BedPlace,
+  type Bubble,
   type CornerView,
   type InsideLayout,
   type StationPlace,
@@ -44,6 +42,7 @@ import {
   arms,
   desk,
   STEAM_FROM,
+  emotes,
   emptyCan,
   inTheDark,
   keyboard,
@@ -58,7 +57,7 @@ import {
 } from "./sprites";
 import type { HouseLook, VibeName } from "./looks";
 import { darkenArea, drawProp, type PropRoom, type RoomTones } from "./props";
-import { whiteboardLineWords, whiteboardWords, type InsideAgent, type InsideState } from "./state";
+import { whiteboardLineWords, whiteboardWords, type InsideState } from "./state";
 import { stationStateAt, type StationArm, type StationState } from "./stations";
 import { cutToFit, lettersThatFit, wrapWords, writable } from "./text";
 
@@ -66,6 +65,10 @@ import { cutToFit, lettersThatFit, wrapWords, writable } from "./text";
 export type InsideInput = {
   /** The keyboard is on the back button, so it shows its focus mark. */
   readonly backHasFocus?: boolean;
+  /** The agent, counted from 0, whose whole line shows: hovered, clicked or reached by the keyboard. */
+  readonly openAgent?: number | null;
+  /** The agent the keyboard is on, so its station shows the focus mark. */
+  readonly agentWithFocus?: number | null;
 };
 
 /** The words painted on the back button. */
@@ -257,6 +260,9 @@ type RoomPlaces = {
   readonly pinboard: Rect;
   readonly whiteboard: Rect;
   readonly stations: readonly Rect[];
+  /** How many room pixels each pixel of a station takes. */
+  readonly stationZoom: number;
+  readonly backFoot: number;
   readonly beds: readonly BedPlace[];
 };
 
@@ -269,6 +275,8 @@ function roomPlacesOf(layout: InsideLayout): RoomPlaces {
     pinboard: inRoomPixels(layout.pinboard),
     whiteboard: inRoomPixels(layout.whiteboard),
     stations: layout.stations.map((place) => inRoomPixels(place.station)),
+    stationZoom: layout.stationZoom,
+    backFoot: layout.backFoot / ROOM_ZOOM,
     beds: layout.beds.map((bed) => ({ kind: bed.kind, bounds: inRoomPixels(bed.bounds) })),
   };
 }
@@ -447,7 +455,26 @@ function drawBed(surface: Surface, place: BedPlace, tones: RoomTones): void {
   if (place.kind === "bed") {
     fillRect(surface, x, y, BED_POST + 6, 2, "ink");
     fillRect(surface, x + 1, y, BED_POST + 4, 1, "mist");
+    drawBarStool(surface, x + width + STOOL_GAP, foot + STOOL_FORWARD, tones);
   }
+}
+
+const STOOL_GAP = 6;
+const STOOL_FORWARD = 3;
+const STOOL_HEIGHT = 14;
+
+/** A round-seated stool on one pole and a cross of feet, left beside the bed. `foot` is the row its feet stand on. */
+function drawBarStool(surface: Surface, left: number, foot: number, tones: RoomTones): void {
+  const middle = left + 5;
+  for (let y = foot - 1; y <= foot + 1; y += 1) {
+    for (let x = left - 1; x <= left + 11; x += 1) if (dithered(x, y, 0.5)) setPixel(surface, x, y, tones.floorShade);
+  }
+  fillRect(surface, left + 1, foot - 1, 9, 1, "ink");
+  fillRect(surface, middle - 1, foot - STOOL_HEIGHT + 3, 3, STOOL_HEIGHT - 3, "ink");
+  fillRect(surface, middle, foot - STOOL_HEIGHT + 3, 1, STOOL_HEIGHT - 4, "mist");
+  fillRect(surface, left, foot - STOOL_HEIGHT, 11, 4, "ink");
+  fillRect(surface, left + 1, foot - STOOL_HEIGHT + 1, 9, 1, "sunset");
+  fillRect(surface, left + 1, foot - STOOL_HEIGHT + 2, 9, 1, "clay");
 }
 
 function drawPlaced(surface: Surface, placed: PlacedSprite, station: Rect, sprite: Sprite = placed.sprite): void {
@@ -466,7 +493,7 @@ export const AWAY_WORDS = "away";
 /** Where the "away" sign hangs inside the station's box on the screen: over the empty stool. */
 const AWAY_SIGN_AT = { x: -6, y: 6 } as const;
 
-function drawStation(surface: Surface, station: Rect, state: StationState): void {
+function drawStation(surface: Surface, station: Rect, state: StationState, hasMug: boolean): void {
   drawPlaced(surface, stool, station);
   if (state.isSeated) drawSprite(surface, robotSprite(state.look), station.x + ROBOT_AT.x, station.y + ROBOT_AT.y);
   drawPlaced(surface, desk, station);
@@ -482,7 +509,7 @@ function drawStation(surface: Surface, station: Rect, state: StationState): void
       fillRect(surface, glassLeft, glassTop + line * GLASS_LINE_STEP, Math.min(letters, monitor.glass.width), 1, "lime");
     });
   }
-  if (state.look.isWornOut) drawPlaced(surface, mug, station);
+  if (hasMug) drawPlaced(surface, mug, station);
   for (const wisp of state.steam) {
     setPixel(
       surface,
@@ -500,28 +527,6 @@ function drawLitter(surface: Surface, station: Rect, agentIndex: number): void {
   drawSprite(surface, paperStack, station.x + station.width + 2, floorY - paperStack.height + 1);
   const dropped = agentIndex % 2 === 0 ? paperBall : emptyCan;
   drawSprite(surface, dropped, station.x - 7, floorY - dropped.height + 1);
-}
-
-type CardColours = { band: ColourName; name: ColourName; underline: ColourName; step: ColourName; what: ColourName };
-
-function cardColoursFor(agent: InsideAgent, state: StationState): CardColours {
-  if (agent.isAway) return { band: "night", name: "mist", underline: "slate", step: "stone", what: "stone" };
-  // No yellow on the card of an agent that isn't working, so it is never taken for one that is.
-  if (!agent.isWorking) return { band: "slate", name: "cloud", underline: state.colour, step: "mist", what: "mist" };
-  return { band: "plum", name: "cream", underline: state.colour, step: "lamp", what: "cloud" };
-}
-
-function drawCard(surface: Surface, place: StationPlace, colours: CardColours): void {
-  const { card } = place;
-  const left = card.x + CARD_INSET;
-  fillRect(surface, card.x, card.y, card.width, card.height, "ink");
-  fillRect(surface, card.x + 1, card.y + 1, card.width - 2, card.height - 2, "night");
-  fillRect(surface, card.x + 1, card.y + CARD_NAME_BAND.top, card.width - 2, CARD_NAME_BAND.height, colours.band);
-  drawText(surface, place.nameLine, left, card.y + CARD_NAME_TOP, colours.name);
-  fillRect(surface, card.x + 1, card.y + CARD_UNDERLINE_TOP, card.width - 2, 1, colours.underline);
-  const stepTop = card.y + CARD_STEP_TOP;
-  drawText(surface, place.stepLines.join("\n"), left, stepTop, colours.step);
-  drawText(surface, place.whatLines.join("\n"), left, stepTop + place.stepLines.length * LINE_HEIGHT, colours.what);
 }
 
 const HEADER_TEXT_TOP = 3;
@@ -725,25 +730,96 @@ function stationStatesOf(layout: InsideLayout, inside: InsideState, timeMs: numb
   );
 }
 
-/** The stations and whoever sits at them, in room pixels. */
+/** Room left round a station on its own picture, for what sticks out: litter, the rug, steam. */
+const STATION_MARGIN = 12;
+const stationPicture = createSurface(roomStationSize.width + 2 * STATION_MARGIN, roomStationSize.height + 2 * STATION_MARGIN);
+
+/** Paints `from` onto `to` with its top left at `x`, `y`, each pixel a square of `zoom`; see-through pixels are left out. */
+function paintZoomed(from: Surface, to: Surface, x: number, y: number, zoom: number): void {
+  for (let row = 0; row < from.height; row += 1) {
+    for (let column = 0; column < from.width; column += 1) {
+      const offset = (row * from.width + column) * BYTES_PER_PIXEL;
+      if (from.pixels[offset + 3] !== 255) continue;
+      for (let down = 0; down < zoom; down += 1) {
+        const toRow = y + row * zoom + down;
+        if (toRow < 0 || toRow >= to.height) continue;
+        for (let across = 0; across < zoom; across += 1) {
+          const toColumn = x + column * zoom + across;
+          if (toColumn < 0 || toColumn >= to.width) continue;
+          const at = (toRow * to.width + toColumn) * BYTES_PER_PIXEL;
+          for (let byte = 0; byte < BYTES_PER_PIXEL; byte += 1) to.pixels[at + byte] = from.pixels[offset + byte];
+        }
+      }
+    }
+  }
+}
+
+/**
+ * The stations and whoever sits at them, in room pixels, the furthest back
+ * first. Each is painted at its plain size on a picture of its own, then
+ * blown up into the room, so a close-up room needs no bigger sprites.
+ */
 function drawStations(surface: Surface, room: RoomPlaces, inside: InsideState, tones: RoomTones, states: readonly StationState[]): void {
-  room.stations.forEach((station, index) => {
-    drawShadowUnder(surface, station, tones);
-    if (inside.isWornOut) drawLitter(surface, station, index);
-    else drawPlaced(surface, rug, station);
-    drawStation(surface, station, states[index]);
+  const hasMug = inside.isWornOut || inside.agents.length === 1;
+  const backToFront = room.stations.map((_, index) => index).sort((a, b) => room.stations[a].y - room.stations[b].y);
+  const atMargin: Rect = { x: STATION_MARGIN, y: STATION_MARGIN, ...roomStationSize };
+  for (const index of backToFront) {
+    const station = room.stations[index];
+    stationPicture.pixels.fill(0);
+    drawShadowUnder(stationPicture, atMargin, tones);
+    if (inside.isWornOut) drawLitter(stationPicture, atMargin, index);
+    else drawPlaced(stationPicture, rug, atMargin);
+    drawStation(stationPicture, atMargin, states[index], hasMug);
+    const zoom = room.stationZoom;
+    paintZoomed(stationPicture, surface, station.x - STATION_MARGIN * zoom, station.y - STATION_MARGIN * zoom, zoom);
+  }
+}
+
+/** Closest in the palette to the designer's warm paper and plum ink. */
+const BUBBLE_PAPER: ColourName = "cream";
+const BUBBLE_INK: ColourName = "dusk";
+
+/** A speech bubble with rounded corners, its tail pointing down at the head, at screen size. */
+function drawBubble(surface: Surface, bubble: Bubble): void {
+  const { x, y, width, height } = bubble.bounds;
+  fillRect(surface, x + 1, y, width - 2, height, "ink");
+  fillRect(surface, x, y + 1, width, height - 2, "ink");
+  fillRect(surface, x + 1, y + 1, width - 2, height - 2, BUBBLE_PAPER);
+  for (let row = 0; row <= BUBBLE_TAIL; row += 1) {
+    const half = BUBBLE_TAIL - row;
+    const rowY = y + height - 1 + row;
+    fillRect(surface, bubble.tailX - half, rowY, 2 * half + 1, 1, "ink");
+    if (half > 0) fillRect(surface, bubble.tailX - half + 1, rowY, 2 * half - 1, 1, BUBBLE_PAPER);
+  }
+  const textTop = y + 1 + BUBBLE_PADDING;
+  bubble.lines.forEach((line, index) => {
+    drawText(surface, line, x + 1 + BUBBLE_PADDING, textTop + index * LINE_HEIGHT, BUBBLE_INK);
   });
 }
 
-/** Each station's card, and the sign of whoever is away, at screen size. */
-function drawCards(surface: Surface, layout: InsideLayout, inside: InsideState, states: readonly StationState[]): void {
+/**
+ * Over each head, at screen size: a speech bubble for an agent that asks
+ * the owner something or has fresh news, a small bobbing emote for the
+ * rest, the "away" sign for an empty stool. The open agent's whole line goes
+ * on last, over everything.
+ */
+function drawSpeech(surface: Surface, layout: InsideLayout, states: readonly StationState[], input: InsideInput): void {
+  const bubblesFit = layout.stationZoom > 1;
   layout.stations.forEach((place, index) => {
-    const agent = inside.agents[place.agentIndex];
-    if (!states[index].isSeated) {
-      drawPlate(surface, AWAY_WORDS, place.station.x + AWAY_SIGN_AT.x, place.station.y + AWAY_SIGN_AT.y, awayColours);
+    const state = states[index];
+    if (!state.isSeated) {
+      const zoom = layout.stationZoom;
+      drawPlate(surface, AWAY_WORDS, place.station.x + AWAY_SIGN_AT.x * zoom, place.station.y + AWAY_SIGN_AT.y * zoom, awayColours);
+      return;
     }
-    drawCard(surface, place, cardColoursFor(agent, states[index]));
+    if (index === input.openAgent) return;
+    if (state.speaks && bubblesFit) drawBubble(surface, place.bubble);
+    else if (state.emote !== null) drawSprite(surface, emotes[state.emote], place.emote.x, place.emote.y - state.emoteLift);
   });
+  const open = input.openAgent === null || input.openAgent === undefined ? undefined : layout.stations[input.openAgent];
+  if (open) drawBubble(surface, open.fullBubble);
+  const focused = input.agentWithFocus === null || input.agentWithFocus === undefined ? undefined : layout.stations[input.agentWithFocus];
+  if (focused) drawFocusMark(surface, focused.hitArea);
 }
 
 /** The plain room of a house without a look: a window and a corkboard. */
@@ -760,6 +836,7 @@ function drawRoom(surface: Surface, room: RoomPlaces, inside: InsideState, tones
     whiteboard: room.whiteboard,
     isPiledUp: inside.isWornOut,
     pagerIsLit: inside.pagerIsLit === true,
+    backFoot: room.backFoot,
   };
   drawWalls(surface, room, tones);
   drawFloor(surface, room, tones);
@@ -771,6 +848,7 @@ function drawRoom(surface: Surface, room: RoomPlaces, inside: InsideState, tones
 const WHITEBOARD_PADDING = 3;
 const CURRENT_MARK = "> ";
 const NOT_CURRENT_MARK = "  ";
+const MARKED_BOARD_LETTERS = 20;
 
 /** The house's whiteboard on the back wall, in room pixels; its words go on at screen size. */
 function drawWhiteboard(surface: Surface, inside: InsideState, board: Rect): void {
@@ -791,6 +869,12 @@ function drawWhiteboard(surface: Surface, inside: InsideState, board: Rect): voi
   fillRect(surface, board.x + board.width - 15, trayTop - 1, 4, 1, "teal");
 }
 
+/** How many of the plan's lines fit under the title on a board of this size. */
+function linesOnWhiteboard(board: Rect): number {
+  const faceHeight = board.height - 2 * ROOM_ZOOM;
+  return Math.max(0, Math.floor((faceHeight - WHITEBOARD_PADDING + 1) / LINE_HEIGHT) - 1);
+}
+
 /** The plan's steps still to do on the whiteboard, the one being worked on marked. `board` is on the screen. */
 function writeOnWhiteboard(surface: Surface, inside: InsideState, board: Rect): void {
   if (inside.whiteboard === undefined) return;
@@ -803,13 +887,15 @@ function writeOnWhiteboard(surface: Surface, inside: InsideState, board: Rect): 
   const letters = lettersThatFit(face.width - 2 * WHITEBOARD_PADDING);
   const titleTop = face.y + WHITEBOARD_PADDING - 1;
   drawText(surface, whiteboardWords.title, left, titleTop, "teal");
-  const lines = inside.whiteboard;
+  const lines = inside.whiteboard === null ? null : inside.whiteboard.slice(0, linesOnWhiteboard(board));
   const firstLineTop = titleTop + LINE_HEIGHT;
   if (lines === null || lines.length === 0) {
     drawText(surface, lines === null ? whiteboardWords.noPlan : whiteboardWords.finished, left, firstLineTop, "slate");
   } else {
     lines.forEach((line, index) => {
-      const words = (line.isCurrent ? CURRENT_MARK : NOT_CURRENT_MARK) + writable(whiteboardLineWords(line));
+      // A small board has no letters to spare for the marks; the current line's colour still tells it apart.
+      const mark = letters < MARKED_BOARD_LETTERS ? "" : line.isCurrent ? CURRENT_MARK : NOT_CURRENT_MARK;
+      const words = mark + writable(whiteboardLineWords(line));
       drawText(surface, cutToFit(words, letters), left, firstLineTop + index * LINE_HEIGHT, line.isCurrent ? "ember" : "night");
     });
   }
@@ -845,7 +931,7 @@ export function drawInside(
 
   writeOnWhiteboard(surface, inside, layout.whiteboard);
   if (!lampsAreOn) darkenArea(surface, layout.whiteboard);
-  if (inside.kind === "agents home") drawCards(surface, layout, inside, states);
+  if (inside.kind === "agents home") drawSpeech(surface, layout, states, input);
   else wordsOfRoomWithoutStations(surface, layout, room, inside);
 
   drawHeader(surface, layout, inside);

@@ -209,7 +209,9 @@ for (const house of [approvalDeskHouse, houseForSale]) {
     await door(page, house).click();
     await expect(canvas).toHaveAttribute("data-inside-of", house.name);
     const stops = await expectEveryClickableWorkedByKeyboard(page);
-    expect(stops.map((stop) => stop.name)).toEqual(["Back to the plaza", "Play", "Speed: normal", "Open the desk"]);
+    // Each agent at home is a stop of its own, named with its whole line.
+    const agents = house === approvalDeskHouse ? [expect.stringMatching(/^refund-agent /)] : [];
+    expect(stops.map((stop) => stop.name)).toEqual(["Back to the plaza", ...agents, "Play", "Speed: normal", "Open the desk"]);
   });
 }
 

@@ -14,8 +14,16 @@ import { drawFocusMark } from "../plaza/draw";
 import type { Rect } from "../plaza/layout";
 import type { VillageNews } from "../state/house-status";
 import { drawInside } from "./draw";
-import { backButtonBounds } from "./layout";
-import { BACK_TO_PLAZA_WORDS, describeInside, insideOf, openHouseWords, type OpenablePlace } from "./state";
+import { backButtonBounds, layoutInside, type StationPlace } from "./layout";
+import {
+  BACK_TO_PLAZA_WORDS,
+  describeAgent,
+  describeInside,
+  insideOf,
+  openHouseWords,
+  type InsideState,
+  type OpenablePlace,
+} from "./state";
 
 function partOfScreen(pixels: number, screenPixels: number): string {
   return `${(pixels / screenPixels) * 100}%`;
@@ -74,7 +82,25 @@ type Pointer = {
   openHouse: OpenablePlace | null;
   houseWithFocus: OpenablePlace | null;
   backHasFocus: boolean;
+  /** Agents inside, counted from 0: the one under the mouse, the one with the keyboard, the one last clicked. */
+  hoveredAgent: number | null;
+  focusedAgent: number | null;
+  agentHasVisibleFocus: boolean;
+  clickedAgent: number | null;
 };
+
+const noAgentPointed = { hoveredAgent: null, focusedAgent: null, agentHasVisibleFocus: false, clickedAgent: null };
+
+/** The agent whose whole line shows: under the mouse first, then the keyboard's, then the one clicked. */
+function openAgentOf(pointer: Pointer): number | null {
+  return pointer.hoveredAgent ?? pointer.focusedAgent ?? pointer.clickedAgent;
+}
+
+/** The agents' stations, where buttons go over the picture; none while nobody is home. */
+function stationsOf(inside: InsideState): readonly StationPlace[] {
+  if (inside.kind !== "agents home") return [];
+  return layoutInside(inside.agents, inside.look?.furniture ?? "beds").stations;
+}
 
 /**
  * Everything a page needs to let its houses be opened: which one is open, the
@@ -88,7 +114,7 @@ export function useHouseInside(
 ): HouseInside {
   const [openHouse, setOpenHouse] = useState<OpenablePlace | null>(null);
   // The picture reads these on every frame, between React's own updates.
-  const pointerRef = useRef<Pointer>({ openHouse: null, houseWithFocus: null, backHasFocus: false });
+  const pointerRef = useRef<Pointer>({ openHouse: null, houseWithFocus: null, backHasFocus: false, ...noAgentPointed });
   const awayAgentsOfRef = useRef(options.awayAgentsOf);
   awayAgentsOfRef.current = options.awayAgentsOf;
   const doorsRef = useRef(new Map<number, HTMLButtonElement>());
@@ -96,15 +122,13 @@ export function useHouseInside(
   const lastOpenedRef = useRef<OpenablePlace | null>(null);
 
   const open = useCallback((house: OpenablePlace): void => {
-    pointerRef.current.openHouse = house;
-    pointerRef.current.houseWithFocus = null;
+    Object.assign(pointerRef.current, noAgentPointed, { openHouse: house, houseWithFocus: null });
     lastOpenedRef.current = house;
     setOpenHouse(house);
   }, []);
 
   const close = useCallback((): void => {
-    pointerRef.current.openHouse = null;
-    pointerRef.current.backHasFocus = false;
+    Object.assign(pointerRef.current, noAgentPointed, { openHouse: null, backHasFocus: false });
     setOpenHouse(null);
   }, []);
 
@@ -131,7 +155,11 @@ export function useHouseInside(
         const inside = insideOf(pointer.openHouse, newsNow, {
           awayAgents: awayIn(pointer.openHouse, awayAgentsOfRef.current),
         });
-        drawInside(surface, inside, timeMs, { backHasFocus: pointer.backHasFocus });
+        drawInside(surface, inside, timeMs, {
+          backHasFocus: pointer.backHasFocus,
+          openAgent: openAgentOf(pointer),
+          agentWithFocus: pointer.agentHasVisibleFocus ? pointer.focusedAgent : null,
+        });
       } else if (pointer.houseWithFocus) {
         drawFocusMark(surface, pointer.houseWithFocus.clickBounds);
       }
@@ -149,6 +177,37 @@ export function useHouseInside(
     const house = pointerRef.current.openHouse;
     return house ? describeInside(insideOf(house, newsNow, { awayAgents: awayIn(house, awayAgentsOfRef.current) })) : null;
   }, []);
+
+  const insideNow = openHouse ? insideOf(openHouse, news, { awayAgents: awayIn(openHouse, options.awayAgentsOf) }) : null;
+  const agentButtons = insideNow
+    ? stationsOf(insideNow).map((place) => (
+        <button
+          key={`agent-${place.agentIndex}`}
+          type="button"
+          aria-label={describeAgent(insideNow.agents[place.agentIndex])}
+          style={overPicture(place.hitArea)}
+          onMouseEnter={() => {
+            pointerRef.current.hoveredAgent = place.agentIndex;
+          }}
+          onMouseLeave={() => {
+            if (pointerRef.current.hoveredAgent === place.agentIndex) pointerRef.current.hoveredAgent = null;
+          }}
+          onClick={() => {
+            const pointer = pointerRef.current;
+            pointer.clickedAgent = pointer.clickedAgent === place.agentIndex ? null : place.agentIndex;
+          }}
+          onFocus={(event) => {
+            pointerRef.current.focusedAgent = place.agentIndex;
+            pointerRef.current.agentHasVisibleFocus = event.currentTarget.matches(":focus-visible");
+          }}
+          onBlur={() => {
+            if (pointerRef.current.focusedAgent !== place.agentIndex) return;
+            pointerRef.current.focusedAgent = null;
+            pointerRef.current.agentHasVisibleFocus = false;
+          }}
+        />
+      ))
+    : [];
 
   const controls =
     openHouse === null ? (
@@ -173,26 +232,28 @@ export function useHouseInside(
         />
       ))
     ) : (
-      <button
-        ref={backRef}
-        type="button"
-        aria-label={BACK_TO_PLAZA_WORDS}
-        style={overPicture(backButtonBounds)}
-        onClick={close}
-        onFocus={(event) => {
-          pointerRef.current.backHasFocus = event.currentTarget.matches(":focus-visible");
-        }}
-        onBlur={() => {
-          pointerRef.current.backHasFocus = false;
-        }}
-      />
+      [
+        <button
+          key="back"
+          ref={backRef}
+          type="button"
+          aria-label={BACK_TO_PLAZA_WORDS}
+          style={overPicture(backButtonBounds)}
+          onClick={close}
+          onFocus={(event) => {
+            pointerRef.current.backHasFocus = event.currentTarget.matches(":focus-visible");
+          }}
+          onBlur={() => {
+            pointerRef.current.backHasFocus = false;
+          }}
+        />,
+        ...agentButtons,
+      ]
     );
 
   return {
     openHouse,
-    words: openHouse
-      ? describeInside(insideOf(openHouse, news, { awayAgents: awayIn(openHouse, options.awayAgentsOf) }))
-      : null,
+    words: insideNow ? describeInside(insideNow) : null,
     paint,
     wordsNow,
     controls,
