@@ -118,7 +118,8 @@ type Ask = {
 
 const ASK_PARTS = ["id", "title", "what", "choices", "link"];
 const CHOICE_PARTS = ["id", "label", "needsNote"];
-const LONGEST_ASK_ID = 200;
+// The desk takes line ids up to 200 characters, and a line id adds "#", a 12-character hash and maybe "-again-<time>".
+const LONGEST_ASK_ID = 150;
 
 const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

@@ -38,7 +38,7 @@ export type Asker = {
 
 /** How far past the house's right wall the first asker stands, and how far apart they stand. */
 const FIRST_ASKER_PAST_THE_WALL = 8;
-const ASKERS_APART = 14;
+const ASKERS_APART = 13;
 /** More would stand in the next house's yard. The rest wait with the last one. */
 export const ASKERS_PER_HOUSE = 3;
 

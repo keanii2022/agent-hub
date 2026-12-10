@@ -134,6 +134,9 @@ export const tickTool = {
     }
 
     const to: TickTo = input.undo === true ? "pending" : "done";
+    if (to === "pending" && step.state !== "done") {
+      return { text: `Step ${number} of ${project} isn't done, so undo would change nothing. Nothing was changed.`, refused: true };
+    }
     const ticked = tickedPlan(plan.text, number, to);
     const after = ticked === null ? undefined : stepsBeforeLater(ticked).find((known) => known.number === number);
     // A step the tick can't mark (no status line it can find, say) is refused, never reported as changed.
