@@ -146,7 +146,7 @@ describe("the inside in plain sentences", () => {
     expect(comingSoon.kind).toBe("coming soon");
     expect(comingSoon.agents).toEqual([]);
     expect(describeInside(comingSoon)).toBe(
-      `Inside the house coming soon. ${insideSentences.comingSoon} ${lookInWords(lookOf(comingSoonHouse)!)}`,
+      `Inside the house coming soon. ${insideSentences.comingSoon}`,
     );
     expect(describeInside(insideOf(teamHouse, "unreachable"))).toBe(
       `Inside the ${teamHouse.name} house. The room is dark: no news. ${insideSentences.hubSilent} ${boxcutterLook}`,

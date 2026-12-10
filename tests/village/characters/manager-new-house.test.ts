@@ -15,7 +15,7 @@ import { canBeWalkedOn } from "../../../lib/village/routes";
 // same two calls the home page makes, `placeHouses` and `managerStateAt`.
 const newEntry: HouseEntry = {
   project: "pixel-bakery",
-  lot: "far left of the upper street",
+  lot: "right of the lower street",
   build: "plaster cottage",
   sign: "pink star",
   props: ["cardboard box"],
@@ -57,7 +57,9 @@ function expectAWholeRound(states: readonly ManagerState[], label: string): void
 }
 
 const before = oneRoundOf(villageHouses);
-const withNewHouse = placeHouses([...houses, newEntry]);
+// The houses on the street, without the empty lot the new house takes.
+const street = houses.filter((entry) => !isForSale(entry));
+const withNewHouse = placeHouses([...street, newEntry]);
 const newHouse = withNewHouse[withNewHouse.length - 1];
 const after = oneRoundOf(withNewHouse);
 
@@ -106,20 +108,19 @@ describe("a new house joins the manager's round by adding one entry to the list"
   });
 
   it("joins wherever it is put in the list: the round follows the list's order", () => {
-    const firstOccupied = houses.findIndex((entry) => "project" in entry);
-    const placed = placeHouses([...houses.slice(0, firstOccupied), newEntry, ...houses.slice(firstOccupied)]);
+    const placed = placeHouses([newEntry, ...street]);
     expect(doorsKnockedAt(oneRoundOf(placed))).toEqual(["pixel-bakery", ...doorsKnockedAt(before)]);
   });
 
   it("joins on any free lot, the lower street's too, where the way leads round the desk", () => {
-    const taken = new Set(houses.map((entry) => entry.lot));
+    const taken = new Set(street.map((entry) => entry.lot));
     const freeLots = plazaLayout.houseLots.filter((lot) => !taken.has(lot.name));
     const lotsForSale = houses.filter(isForSale).map((entry) => entry.lot);
     expect(freeLots.length).toBeGreaterThan(0);
     expect(lotsForSale.some((lot) => lot.includes("lower street"))).toBe(true);
 
     for (const lot of freeLots.map((free) => free.name)) {
-      const placed = placeHouses([...houses, { ...newEntry, lot }]);
+      const placed = placeHouses([...street, { ...newEntry, lot }]);
       const states = oneRoundOf(placed);
       expect(doorsKnockedAt(states), lot).toEqual([...doorsKnockedAt(before), "pixel-bakery"]);
       expectAWholeRound(states, lot);
@@ -135,7 +136,7 @@ describe("a new house joins the manager's round by adding one entry to the list"
   });
 
   it("is not called at when the new house is for sale: the round stays exactly as it was", () => {
-    const placed = placeHouses([...houses, { forSale: true, lot: "far right of the upper street" }]);
+    const placed = placeHouses([...street, { forSale: true, lot: "right of the lower street" }]);
     expect(oneRoundOf(placed)).toEqual(before);
   });
 });

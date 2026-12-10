@@ -1,27 +1,17 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { join } from "node:path";
 import type { LedgerRow } from "../../lib/village/ledger";
 import {
   planFoldersOf,
-  projectFoldersOf,
   projectPlanOf,
   type HousePlans,
   type ProjectPlan,
 } from "../../app/api/clipboard/plans-on-disk";
 
-// The ledger's rows: every project the hub knows of, with its step bar from
-// the hub's plan reader and how many commits its repo got today. Projects come
-// from the plans folder (or just this hub), the houses, the crew file's
-// projects without a house, and any other project the village heard of.
+// The ledger's rows: one per house on the street, in street order, with its
+// step bar from the hub's plan reader and how many commits its repo got today.
 // Only the widget's refresh reads it: the web hub's code never starts a process (H11).
-
-export type LedgerPlaces = HousePlans & {
-  /** Projects without a house that build-board's crew file names, with the folder each worked in. */
-  crewProjects: readonly { project: string; folder: string }[];
-  /** Any other project the village heard of; with no folder it gets a row with nothing on it. */
-  otherProjects?: readonly string[];
-};
 
 export type CommitCounter = (folder: string) => number | null;
 
@@ -62,33 +52,16 @@ function stepsOf(project: string, folder: string | null): LedgerRow["steps"] {
 }
 
 /** The ledger, read fresh. Each folder's commits are counted once per read, however many projects share it. */
-export function readLedger(places: LedgerPlaces, countCommits: CommitCounter = commitsToday): LedgerRow[] {
-  const folders = new Map<string, string | null>();
-  const add = (project: string, folder: string | null) => {
-    if (!folders.has(project)) folders.set(project, folder);
-  };
-
-  for (const { project, folder } of projectFoldersOf(places).projects) add(project, folder);
-  for (const house of places.houses) {
-    if ("forSale" in house) continue;
-    add(house.project, houseFolderOf(house.project, planFoldersOf(house, places)));
-  }
-  for (const { project, folder } of places.crewProjects) {
-    if (basename(folder).toLowerCase() !== "private") add(project, resolve(folder));
-  }
-  for (const project of places.otherProjects ?? []) add(project, null);
-
+export function readLedger(places: HousePlans, countCommits: CommitCounter = commitsToday): LedgerRow[] {
   const counted = new Map<string, number | null>();
   const commitsIn = (folder: string) => {
     if (!counted.has(folder)) counted.set(folder, countCommits(folder));
     return counted.get(folder) ?? null;
   };
 
-  return [...folders]
-    .sort(([first], [second]) => first.toLowerCase().localeCompare(second.toLowerCase()))
-    .map(([project, folder]) => ({
-      project,
-      steps: stepsOf(project, folder),
-      commitsToday: folder === null ? null : commitsIn(folder),
-    }));
+  return places.houses.flatMap((house) => {
+    if ("forSale" in house) return [];
+    const folder = houseFolderOf(house.project, planFoldersOf(house, places));
+    return [{ project: house.project, steps: stepsOf(house.project, folder), commitsToday: folder === null ? null : commitsIn(folder) }];
+  });
 }

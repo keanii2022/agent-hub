@@ -143,24 +143,24 @@ describe("crew residents in the village", () => {
 
   it("sends a run in a project without a house to Main Street, never into a house", () => {
     const file = crewFile(
-      [run("x1", "hexx", "agent-hub", "working", 60)],
+      [run("x1", "hexx", "phone-setup", "working", 60)],
       [run("x2", "mello", "build-board", "done", 90, 30)],
     );
 
-    expect(new Set(translateCrewFile(file).lines.map((line) => line.project))).toEqual(new Set(["agent-hub", "build-board"]));
+    expect(new Set(translateCrewFile(file).lines.map((line) => line.project))).toEqual(new Set(["phone-setup", "build-board"]));
     const village = villageWithCrew(file);
     const empty = villageFedBy([]);
     expect(village.projects).toEqual(empty.projects);
     expect(village.waitingCount).toBe(empty.waitingCount);
     const withoutHouse = village.withoutHouse ?? [];
-    expect(withoutHouse.map((project) => project.project)).toEqual(["build-board", "agent-hub"]);
-    expect(withoutHouse.find((project) => project.project === "agent-hub")?.agents.map((agent) => [agent.name, agent.isWorking])).toEqual([
+    expect(withoutHouse.map((project) => project.project)).toEqual(["build-board", "phone-setup"]);
+    expect(withoutHouse.find((project) => project.project === "phone-setup")?.agents.map((agent) => [agent.name, agent.isWorking])).toEqual([
       ["hexx", true],
     ]);
     expect(withoutHouse.find((project) => project.project === "build-board")?.agents).toEqual([]);
   });
 
-  it("walks Big Bro to the post office for real when he works on big-bro-pager, and coding in a house still comes first", () => {
+  it("walks Big Bro to big-bro-pager's own house while it is on the street, and coding in a house still comes first", () => {
     const village = villageWithCrew(
       crewFile([
         run("p1", "big-bro", "big-bro-pager", "working", 60),
@@ -169,7 +169,7 @@ describe("crew residents in the village", () => {
       ]),
     );
 
-    expect(crewGoalOf("big-bro", village)).toEqual({ kind: "life work", project: "big-bro-pager", place: "post office" });
+    expect(crewGoalOf("big-bro", village)).toEqual({ kind: "at work", project: "big-bro-pager" });
     expect(crewGoalOf("maya", village)).toEqual({ kind: "at work", project: "boxcutter" });
     expect(pagerHasNews(village)).toBe(false);
   });

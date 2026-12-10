@@ -594,3 +594,23 @@ Template:
 - Tests make up their lines in fixtures only. The browser tests' hubs start from an invented boxcutter written into their own record (`e2e/fixture-village.ts`). No house in it can take answers, so a door taking or refusing one is checked in Vitest with an invented door, not in the browser.
 **Left for later:**
 - The rooms (step 50) and the desk screen (step 51) stay for now; the desk shows only real asks.
+
+## Step 49: the owner picks the houses (2026-12-10)
+
+**Built:** The street is no longer a fixed list. In the widget, a "+" on the lot for sale opens a pixel list of project folders; one click moves that project in. Right-clicking a house offers "Move <project> out"; the houses after it each move up a lot. The pick lives in `street.json` next to the hub's record, so it survives a restart, and the web hub, the ledger, the MCP tools and the run buttons all read the same street. `npm run hub:houses -- move-in <folder>` / `move-out <project>` is the command the widget runs. It starts as agent-hub, boxcutter, big-bro-pager, demo-day and year-2029.
+**Decided:**
+- The starting street and the houses' looks stay in `config/houses.ts` (`startingStreet`, `houseLooks`); the owner's pick is the state file, never the repo. No home path is written in the repo: the "+" offers subfolders of `HUB_PROJECTS_FOLDERS`, else `HUB_PLANS_FOLDER`, else `~/Projects`.
+- The list skips dot folders, anything named "scratch", plain files and group folders (a folder holding only folders); links into group folders count as the project.
+- boxcutter keeps its workshop and the post office keeps its mailroom; every other house is the plain brick office with the green tick sign.
+- The street holds the plaza's six lots, filled upper street first. A full street shows no "+" and refuses a move in until a house moves out. No second row: it would change the picture's size and every saved frame.
+- The lot coming soon is gone; the first empty lot is the one for sale.
+- Moving a house out only edits the state file: its folder, repo, record lines and chats stay as they were.
+- The ledger shows exactly the street's houses, in street order.
+- While big-bro-pager has its own house, its asks show there; the post office's pager lights only when it is off the street.
+- `npm run house:add` is gone: moving in from the widget replaced it.
+- Askers stand beside their house's right wall, then its left wall, never on any house or off the picture. Houses with the least room are served first, so every asking house shows at least one; the asks that don't fit wait with that house's last asker.
+- A project's own printed asks come from its resident, "<project> agent" (e.g. "boxcutter agent"), not a generic "Claude".
+**Left for later:**
+- The web hub shows the street but can't change it.
+- Moving out is mouse-only (right-click); there is no keyboard way yet.
+- The rooms (step 50 removes them) still use the starting street.

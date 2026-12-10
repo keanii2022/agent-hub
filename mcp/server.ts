@@ -6,6 +6,7 @@ import { createInterface } from "node:readline";
 import { configuredRealFeeds, hubDatabasePath, hubFrozenAt } from "../lib/hub";
 import { openHubStore } from "../lib/store";
 import { plansFolderFrom } from "../lib/village/clipboard";
+import { liveStreet } from "../lib/hub/street-file";
 import { answerLine } from "./json-rpc";
 import { HUB_TOOLS, type HubTools } from "./tools";
 
@@ -17,6 +18,7 @@ const hub: HubTools = {
   openStore: () => openHubStore(hubDatabasePath()),
   now: () => hubFrozenAt() ?? new Date(),
   realFeeds: () => realFeeds,
+  houses: () => liveStreet().houses,
   // npm runs the server from the hub's own folder, so that is where its own plan is.
   plans: () => ({ plansFolder: plansFolderFrom(process.env), hubFolder: process.cwd() }),
 };

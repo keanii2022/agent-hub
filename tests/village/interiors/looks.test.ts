@@ -13,10 +13,10 @@ const everyLook: readonly HouseLook[] = [
 ];
 
 describe("each place's own inside, from its look sheet", () => {
-  it("boxcutter is the night room, the house coming soon the pink one", () => {
+  it("boxcutter is the night room; a house without a look sheet has the plain room", () => {
     expect(lookOf(teamHouse)?.vibe).toBe("moonlit night");
     expect(lookOf(teamHouse)?.furniture).toBe("nothing");
-    expect(lookOf(comingSoonHouse)?.vibe).toBe("warm sun");
+    expect(lookOf(comingSoonHouse)).toBeNull();
     expect(lookOf(houseForSale)).toBeNull();
     expect(lookOf({ project: "a project with no house" })).toBeNull();
   });

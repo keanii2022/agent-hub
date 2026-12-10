@@ -18,7 +18,7 @@ import { feedLine, momentAt } from "../../feed/lines";
 
 // Every line here is invented for the test; only the house list is real.
 const boxcutterHouse = villageHouses.find((house) => house.project === "boxcutter")!;
-const villageProjects = projectsOf(houses);
+const villageProjects = [{ project: "boxcutter" }];
 const garden: VillageProject = { project: "garden" };
 
 function gardenAt(at: string, lines: readonly FeedLine[]): ProjectState {
@@ -43,7 +43,7 @@ describe("the village's state, from feed lines and one moment", () => {
     const village = villageStateAt({ projects: villageProjects, lines: [], now: momentAt("01:00") });
     expect(village.asOf).toBe("2026-10-05T09:01:00Z");
     expect(village.projects.map((project) => project.project)).toEqual(["boxcutter"]);
-    expect(projectsOf(houses)).toEqual([{ project: "boxcutter" }]);
+    expect(projectsOf(houses).map(({ project }) => project)).toEqual(["agent-hub", "boxcutter", "big-bro-pager", "demo-day", "year-2029"]);
   });
 
   it("is the same state for the same lines and the same moment, in whatever order the lines come", () => {

@@ -23,7 +23,8 @@ const FIXED_TIME_MS = 4200;
 const COMPUTER_NAME = "The computer on the desk";
 const RULE_CODE = /\b[HQ]\d{1,2}\b/;
 
-const [upperHouseForSale, teamHouse, comingSoonHouse, houseForSale] = villageHouses;
+const [firstHouse, teamHouse] = villageHouses;
+const houseForSale = villageHouses.find((house) => house.isForSale)!;
 const projectHouses = [teamHouse];
 const postOffice = openablePlaces.find((place) => place.name === "post office")!;
 
@@ -127,11 +128,11 @@ test("the inside works by keyboard: Tab to a house, Enter opens it, Esc returns 
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: COMPUTER_NAME })).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(door(page, upperHouseForSale)).toBeFocused();
+  await expect(door(page, firstHouse)).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(door(page, teamHouse)).toBeFocused();
   await expect.poll(() => hasFocusMark(canvas, teamHouse.clickBounds)).toBe(true);
-  expect(await hasFocusMark(canvas, upperHouseForSale.clickBounds)).toBe(false);
+  expect(await hasFocusMark(canvas, firstHouse.clickBounds)).toBe(false);
 
   await page.keyboard.press("Enter");
   await expectInside(canvas, teamHouse);
@@ -322,17 +323,6 @@ test("a house for sale is empty inside", async ({ page }) => {
 
 });
 
-test("the house coming soon is kept for the next project: a sunny room, nobody in it", async ({ page }) => {
-  const canvas = await openPlaza(page);
-  await door(page, comingSoonHouse).click();
-
-  await expectInside(canvas, comingSoonHouse);
-  await expect(canvas).toHaveAccessibleDescription(
-    startingWith("Inside the house coming soon. Kept for the next project. Nobody works here yet. In the room: a window, a radiator"),
-  );
-  await expect(canvas).toHaveScreenshot("inside-coming-soon-2x.png", { maxDiffPixels: 0, threshold: 0 });
-});
-
 const frozenSeconds = Date.parse(FROZEN_HUB_MOMENT) / 1000;
 
 /** The frozen hub's answer, plus Big Bro at work in an invented project without a house and something waiting on the pager. */
@@ -350,7 +340,9 @@ function withBigBroAtTheMailroom(frozen: VillageState): VillageState {
     request: "pager-1",
     what: "An invented email worth a look",
   };
-  const lifeWork = villageStateAt({ projects: projectsOf(houses), lines: [...crew, found], now: new Date(FROZEN_HUB_MOMENT) });
+  // The pager's back room is the post office only while big-bro-pager has no house of its own on the street.
+  const projects = projectsOf(houses).filter(({ project }) => project !== "big-bro-pager");
+  const lifeWork = villageStateAt({ projects, lines: [...crew, found], now: new Date(FROZEN_HUB_MOMENT) });
   return { ...frozen, withoutHouse: lifeWork.withoutHouse };
 }
 

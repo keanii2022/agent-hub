@@ -4,7 +4,8 @@ import { houseStatusFrom, statusOfVillage } from "../../../lib/village/state";
 import { frozenVillage, withProject } from "../interiors/helpers";
 
 // The frozen village: boxcutter has builder and planner working and checker between jobs.
-const [, teamHouse, , houseForSale] = villageHouses;
+const teamHouse = villageHouses.find((house) => house.project === "boxcutter")!;
+const houseForSale = villageHouses.find((house) => house.isForSale)!;
 const TEAM = teamHouse.project as string;
 
 describe("a house whose agent has walked out to the desk", () => {
@@ -38,7 +39,7 @@ describe("a house whose agent has walked out to the desk", () => {
   });
 
   it("stays a house with news while its only agent is out: sign on, tag on, no note, no window", () => {
-    const builder = frozenVillage.projects[0].agents.filter((agent) => agent.name === "builder");
+    const builder = frozenVillage.projects.find((project) => project.project === TEAM)!.agents.filter((agent) => agent.name === "builder");
     const builderAlone = withProject(TEAM, { agents: builder, workingCount: builder.length });
     const status = houseStatusFrom(teamHouse, builderAlone, ["builder"]);
     expect(status).toEqual({ ...houseStatusFrom(teamHouse, builderAlone), litWindows: 0, softWindows: 0, agentsAway: 1 });

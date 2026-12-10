@@ -38,8 +38,10 @@ export type Ask = DeskItem & {
 
 export const ASK_TYPES: readonly AskType[] = ["email", "outreach", "money", "post"];
 
-/** Every house's own agent: it brings the asks its project prints itself, which no crew agent wrote. */
-export const HOUSE_AGENT = "Claude";
+/** A house's own resident: it brings the asks its project prints itself, which no crew agent wrote. */
+export function houseAgentOf(project: string): string {
+  return `${project} agent`;
+}
 
 /** The detail a line may carry to say what kind of ask it is. */
 export const ASK_KIND_DETAIL = "kind";
@@ -131,7 +133,7 @@ function askOf(item: DeskItem): Ask {
     ...item,
     type,
     stamps: stampsFor(line, type),
-    from: line.agent === SYSTEM_AGENT ? HOUSE_AGENT : line.agent,
+    from: line.agent === SYSTEM_AGENT ? houseAgentOf(line.project) : line.agent,
     title: textDetail(line, "title", "subject", "job"),
     preview: ownText ?? line.what,
     fullText: ownText ?? line.what,

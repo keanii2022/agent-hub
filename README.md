@@ -83,6 +83,7 @@ Set these when starting the hub, for example
 | Setting | What it does |
 |---------|--------------|
 | `HUB_PLANS_FOLDER` | A folder whose subfolders each hold a `PLAN.md`. The build board shows one row per project. Unset, it shows only this hub's own plan. |
+| `HUB_PROJECTS_FOLDERS` | Folders whose subfolders the widget's "+" offers as new houses, joined like `PATH`. Unset, it is `HUB_PLANS_FOLDER`, else `~/Projects`. Set it empty to offer none. |
 | `APPROVAL_DESK_DATABASE` | The path to approval-desk's database. The approval-desk house then shows its real activity instead of the scripted day, and loses its DEMO tag. The hub only reads it. |
 | `HUB_DATABASE_PATH` | Where the hub keeps its own record. Defaults to `data/hub.sqlite`, which git ignores. |
 

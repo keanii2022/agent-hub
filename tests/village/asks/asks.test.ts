@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ASKERS_PER_HOUSE,
-  HOUSE_AGENT,
+  houseAgentOf,
   answerIsOnRecord,
   askTypeOf,
   askerDrawables,
@@ -121,7 +121,7 @@ describe("the asks in the village", () => {
     expect(at([seeds]).map((ask) => ask.lineId)).toEqual(["seeds"]);
     expect(at([seeds, real]).map((ask) => [ask.lineId, ask.from, ask.title, ask.preview])).toEqual([
       ["seeds", "helper", null, "Buy seeds?"],
-      ["real-ask", HOUSE_AGENT, "Refund", "Pay back the invented teapot?"],
+      ["real-ask", "ledger agent", "Refund", "Pay back the invented teapot?"],
     ]);
   });
 });
@@ -189,8 +189,8 @@ describe("the agents with an ask", () => {
       "03:00",
     );
     const [asker] = askersInVillage(printed);
-    expect(asker).toMatchObject({ key: `${TEAM_PROJECT}/${HOUSE_AGENT}`, agent: HOUSE_AGENT });
-    expect(asker.asks[0].from).toBe(HOUSE_AGENT);
+    expect(asker).toMatchObject({ key: `${TEAM_PROJECT}/${TEAM_PROJECT} agent`, agent: `${TEAM_PROJECT} agent` });
+    expect(asker.asks[0].from).toBe(houseAgentOf(TEAM_PROJECT));
   });
 });
 

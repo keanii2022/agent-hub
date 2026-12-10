@@ -77,7 +77,7 @@ describe("crowded houses", () => {
     expect(after.map((asker) => asker.agent)).toEqual(["one", "two", "four"]);
   });
 
-  it("three askers at every house never stand on another house", () => {
+  it("three askers at every house never stand on any house, and every house still has one", () => {
     const lines = villageHouses.filter((house) => typeof house.project === "string" && house.project !== "").flatMap((house, h) =>
       ["a", "b", "c"].map((agent, i) =>
         feedLine({ at: `01:${h}${i}`, project: house.project as string, agent, status: "needs_human", what: "x", id: `${h}-${agent}`, request: `${h}-${agent}` }),
@@ -89,5 +89,8 @@ describe("crowded houses", () => {
       villageHouses.filter((house) => overlaps(askerReach(asker), house.body)).map((house) => `${asker.key} on ${house.project}`),
     );
     expect(onAHouse).toEqual([]);
+    const asking = new Set(lines.map((line) => line.project));
+    expect(new Set(askers.map((asker) => asker.project))).toEqual(asking);
+    expect(askers.flatMap((asker) => asker.asks)).toHaveLength(lines.length);
   });
 });

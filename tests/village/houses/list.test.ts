@@ -20,10 +20,10 @@ const housesCode = readdirSync(HOUSES_FOLDER).map((file) => join(HOUSES_FOLDER, 
 const projectHouses = houses.filter((entry): entry is ProjectHouse => !isForSale(entry));
 
 describe("the house list", () => {
-  it("holds the boxcutter house, the house coming soon and two houses for sale", () => {
-    expect(projectHouses.map((entry) => entry.project)).toEqual(["boxcutter"]);
-    expect(houses.filter(isForSale)).toHaveLength(3);
-    expect(houses).toHaveLength(4);
+  it("starts with the owner's five main projects and one lot for sale", () => {
+    expect(projectHouses.map((entry) => entry.project)).toEqual(["agent-hub", "boxcutter", "big-bro-pager", "demo-day", "year-2029"]);
+    expect(houses.filter(isForSale)).toHaveLength(1);
+    expect(houses).toHaveLength(6);
   });
 
   it("can be built as it stands, and is what the village shows", () => {

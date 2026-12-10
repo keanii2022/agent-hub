@@ -96,7 +96,7 @@ describe("where a sign's parts go", () => {
 
 describe("the signs of the village", () => {
   it("spell each project's name, letter for letter, in the sign's own neon colour", () => {
-    expect(signedHouses.map((house) => house.project)).toEqual(["boxcutter"]);
+    expect(signedHouses.map((house) => house.project)).toEqual(["agent-hub", "boxcutter", "big-bro-pager", "demo-day", "year-2029"]);
     for (const house of signedHouses) {
       const sign = house.sign!;
       expect(sign.lines.join("")).toBe(house.project);
@@ -125,10 +125,8 @@ describe("the signs of the village", () => {
     }
   });
 
-  it("give each project a different style", () => {
-    const styles = signedHouses.map((house) => house.sign!.style);
-    expect(new Set(styles).size).toBe(styles.length);
-    const letters = styles.map((style) => signStyles[style].letters);
+  it("come in styles that each glow their own colour", () => {
+    const letters = signStyleNames.map((style) => signStyles[style].letters);
     expect(new Set(letters).size).toBe(letters.length);
   });
 });
@@ -288,7 +286,7 @@ describe("neon", () => {
 
 describe("the sky the signs stand against", () => {
   it("is above the horizon for the houses on the upper street, so the neon shows against the dusk", () => {
-    for (const house of signedHouses) {
+    for (const house of signedHouses.filter((placed) => placed.lot.name.endsWith("upper street"))) {
       expect(house.sign!.board.y, house.name).toBeLessThan(plazaLayout.horizonY);
     }
   });

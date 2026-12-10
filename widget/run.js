@@ -53,8 +53,8 @@ function runsOf(news) {
 }
 
 /**
- * Builds the run buttons inside `stage` and returns `show(news, door)`, which
- * puts one button on each house the news lists in `runs`. `door.run(command)`
+ * Builds the run buttons inside `stage` and returns `show(news, door, houses)`, which
+ * puts one button on each house of `houses` the news lists in `runs`. `door.run(command)`
  * runs a shell command (Übersicht's own `run`); `door.runCommand` is the
  * widget's run command from install.ts.
  */
@@ -85,8 +85,8 @@ export function startRunButtons(stage, village) {
       .finally(() => pressed.delete(project));
   }
 
-  function buttonFor(run) {
-    const house = village.houses.villageHouses.find((placed) => placed.project === run.project);
+  function buttonFor(run, houses) {
+    const house = houses.find((placed) => placed.project === run.project);
     if (house === undefined) return null;
     let button = buttons.get(run.project);
     if (button === undefined) {
@@ -94,12 +94,13 @@ export function startRunButtons(stage, village) {
       button.type = "button";
       button.className = "agent-hub-run";
       button.dataset.project = run.project;
-      button.style.left = `${((house.door.x + house.door.width / 2) / SCREEN_WIDTH) * 100}%`;
-      button.style.top = `${((house.door.y + house.door.height + 1) / SCREEN_HEIGHT) * 100}%`;
       button.addEventListener("click", () => press(run.project));
       buttons.set(run.project, button);
       stage.append(button);
     }
+    // Placed on every show: moving a house out moves the houses after it up a lot.
+    button.style.left = `${((house.door.x + house.door.width / 2) / SCREEN_WIDTH) * 100}%`;
+    button.style.top = `${((house.door.y + house.door.height + 1) / SCREEN_HEIGHT) * 100}%`;
     return button;
   }
 
@@ -118,9 +119,9 @@ export function startRunButtons(stage, village) {
   }
 
   return {
-    show(news, nextDoor) {
+    show(news, nextDoor, houses = village.houses.villageHouses) {
       door = nextDoor ?? null;
-      const runs = runsOf(news);
+      const runs = runsOf(news).filter((run) => houses.some((placed) => placed.project === run.project));
       for (const [project, button] of buttons) {
         if (!runs.some((run) => run.project === project)) {
           button.remove();
@@ -128,7 +129,7 @@ export function startRunButtons(stage, village) {
         }
       }
       for (const run of runs) {
-        const button = buttonFor(run);
+        const button = buttonFor(run, houses);
         if (button !== null) paint(button, run, news.asOf);
       }
     },

@@ -10,7 +10,7 @@ import {
   describeDelivery,
 } from "../../../lib/village/delivery";
 import { createSurface } from "../../../lib/village/engine";
-import { drawVillage, villageHouses } from "../../../lib/village/houses";
+import { drawVillage, villageHouses, type HouseEntry } from "../../../lib/village/houses";
 import { plazaLayout, plazaStateAt, type Cottage, type MainStreetPlace, type Rect } from "../../../lib/village/plaza";
 import { canBeWalkedOn, msToWalk, routeBetween } from "../../../lib/village/routes";
 import { projectsOf, villageStateAt, type VillageState } from "../../../lib/village/state";
@@ -27,10 +27,13 @@ const INBOX = "an-inbox-with-no-house";
 const run = (id: string, who: string, project: string) => ({ id, who, project, status: "working", started: secondsAgo(60) });
 
 /** The crew file's runs as the village sees them. */
-function villageOf(runs: object[]): VillageState {
+function villageOf(runs: object[], street: readonly HouseEntry[] = houses): VillageState {
   const file = { updated: secondsAgo(5), open: Object.fromEntries(runs.map((found, index) => [`run-${index}`, found])), agents: {} };
-  return villageStateAt({ projects: projectsOf(houses), lines: translateCrewFile(file).lines, now: NOW });
+  return villageStateAt({ projects: projectsOf(street), lines: translateCrewFile(file).lines, now: NOW });
 }
+
+/** The street after the owner moved big-bro-pager's house out: its work goes back to the post office. */
+const streetWithoutThePager = houses.filter((entry) => !("project" in entry) || entry.project !== "big-bro-pager");
 
 const placeNamed = (name: string): MainStreetPlace => plazaLayout.mainStreet.find((place) => place.place === name)!;
 const cottageOf = (name: string): Cottage => plazaLayout.cottages.find((cottage) => cottage.name === name)!;
@@ -72,12 +75,16 @@ describe("where life work goes", () => {
     expect(crewGoalOf("benjamin", village)).toEqual({ kind: "life work", project: INBOX, place: "bank" });
   });
 
-  it("sends anyone working on big-bro-pager to the post office's back room", () => {
-    expect(crewGoalOf("hexx", villageOf([run("a", "hexx", "big-bro-pager")]))).toEqual({
+  it("sends anyone working on big-bro-pager to the post office's back room while it has no house", () => {
+    expect(crewGoalOf("hexx", villageOf([run("a", "hexx", "big-bro-pager")], streetWithoutThePager))).toEqual({
       kind: "life work",
       project: "big-bro-pager",
       place: "post office",
     });
+  });
+
+  it("sends them to big-bro-pager's own house while it stands on the street", () => {
+    expect(crewGoalOf("hexx", villageOf([run("a", "hexx", "big-bro-pager")]))).toEqual({ kind: "at work", project: "big-bro-pager" });
   });
 
   it("still sends coding work in a project with a house to that house, Maya's too", () => {

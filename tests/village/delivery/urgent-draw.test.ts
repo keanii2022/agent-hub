@@ -6,6 +6,7 @@ import {
   agentPoints,
   type WalkingAgent,
 } from "../../../lib/village/characters/agent";
+import { legStartsOf, managerRoundFor } from "../../../lib/village/characters/manager";
 import {
   HANDOVER_WORDS,
   URGENT_TAP_WORDS,
@@ -37,6 +38,10 @@ const AT_HOME: AgentsAtHome = new Map(
 );
 const team = AT_HOME.get(TEAM_PROJECT)!;
 const [refundAgent] = team;
+const round = managerRoundFor(villageHouses);
+/** He has made the last call of his round, so he is at no door when an agent sets off. */
+const AFTER_HIS_LAST_CALL_MS =
+  legStartsOf(round)[round.legs.findIndex((leg) => leg.doing === "walking back to the desk")] + 100;
 
 function urgentFrom(project: string, from: string, id: string = "ask-1"): WaitingPaper {
   return { key: `${project}/${id}`, project, kind: "decision", isUrgent: true, from };
@@ -215,7 +220,7 @@ describe("the house of an agent that is out, seen from the plaza", () => {
   it("turns off one window of a shared house for the one who is out, and leaves the others on", () => {
     const fromTheTeam = deliveryAfter(openPage, {
       type: "news",
-      atMs: 19_400,
+      atMs: AFTER_HIS_LAST_CALL_MS,
       waiting: [urgentFrom(TEAM_PROJECT, team[2])],
       agentsAtHome: AT_HOME,
     });
@@ -234,7 +239,7 @@ describe("an agent tapping the owner while the manager stands behind the chair",
   it("still shows over his hat, stripe and all, so both can be told apart", () => {
     // Every moment an agent could set off in one round of the manager's: some of them end at the desk with him there.
     let together: DeliveryState | null = null;
-    for (let setsOffAt = 0; setsOffAt < 30_000 && !together; setsOffAt += 250) {
+    for (let setsOffAt = 0; setsOffAt < round.lastsMs && !together; setsOffAt += 250) {
       const start = deliveryAfter(openPage, {
         type: "news",
         atMs: setsOffAt,

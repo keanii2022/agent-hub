@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { houses } from "../../../config/houses";
 import type { ColourName, Surface } from "../../../lib/village/engine";
 import {
   glassOfWindow,
@@ -13,7 +12,6 @@ import {
   NO_NEWS_NOTE,
   describeVillageNews,
   houseStatusFrom,
-  projectsOf,
   statusOfVillage,
   villageStateAt,
   type ProjectState,
@@ -34,7 +32,7 @@ const NEON: ColourName[] = ["lime", "cyan", "pink", "violet"];
 // Invented lines: three agents home in boxcutter, two working and one asking.
 const inBoxcutter = (line: Parameters<typeof feedLine>[0]) => feedLine({ project: "boxcutter", ...line });
 const village: VillageState = villageStateAt({
-  projects: projectsOf(houses),
+  projects: [{ project: "boxcutter" }],
   lines: [
     inBoxcutter({ at: "01:00", agent: "builder", what: "Fixing the date" }),
     inBoxcutter({ at: "02:00", agent: "checker", step: "ask", what: "OK to send it?", status: "needs_human" }),

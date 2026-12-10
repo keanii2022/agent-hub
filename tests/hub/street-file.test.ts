@@ -1,0 +1,152 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { startingStreet } from "../../config/houses";
+import {
+  STREET_IS_FULL_WORDS,
+  foldersToMoveIn,
+  houseListOf,
+  liveStreet,
+  moveIn,
+  moveOut,
+  projectFoldersUnder,
+  projectsFoldersFrom,
+  readStreet,
+  streetFileOf,
+} from "../../lib/hub/street-file";
+
+let home: string;
+let projects: string;
+let file: string;
+
+function project(name: string, where: string = projects): string {
+  const folder = join(where, name);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "README.md"), "a project\n");
+  return folder;
+}
+
+const names = (street: readonly { project: string }[]) => street.map((house) => house.project);
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "street-"));
+  projects = join(home, "Projects");
+  mkdirSync(projects);
+  file = streetFileOf(join(home, "data", "hub.db"));
+});
+
+afterEach(() => {
+  rmSync(home, { recursive: true, force: true });
+});
+
+describe("where the projects are", () => {
+  it("is the setting, else the plans folder, else Projects in the home folder", () => {
+    expect(projectsFoldersFrom({ HUB_PROJECTS_FOLDERS: `/one${delimiter}/two` }, home)).toEqual(["/one", "/two"]);
+    expect(projectsFoldersFrom({ HUB_PROJECTS_FOLDERS: "" }, home)).toEqual([]);
+    expect(projectsFoldersFrom({ HUB_PLANS_FOLDER: "/plans" }, home)).toEqual(["/plans"]);
+    expect(projectsFoldersFrom({}, home)).toEqual([join(home, "Projects")]);
+  });
+
+  it("keeps the street next to the hub's record", () => {
+    expect(file).toBe(join(home, "data", "street.json"));
+  });
+});
+
+describe("the folders the \"+\" offers", () => {
+  it("offers each project folder by name, and skips scratch, dot and group folders", () => {
+    project("kite-shop");
+    project("Alpha");
+    project("scratch-2026-12-07");
+    project(".hidden");
+    writeFileSync(join(projects, "notes.txt"), "not a folder\n");
+    const group = join(projects, "ventures");
+    project("inside-a-group", group);
+    project("another-inside", group);
+    expect(projectFoldersUnder([projects])).toEqual([
+      { project: "Alpha", folder: join(projects, "Alpha") },
+      { project: "kite-shop", folder: join(projects, "kite-shop") },
+    ]);
+  });
+
+  it("follows a link into a group folder, as the owner's Projects folder has them", () => {
+    const group = join(home, "Groups", "games");
+    const linked = project("pixel-bakery", group);
+    project("other-game", group);
+    symlinkSync(linked, join(projects, "pixel-bakery"));
+    expect(projectFoldersUnder([projects])).toEqual([{ project: "pixel-bakery", folder: join(projects, "pixel-bakery") }]);
+  });
+
+  it("takes the first folder of a name across several projects folders, and a missing folder offers nothing", () => {
+    const second = join(home, "More");
+    project("kite-shop");
+    project("kite-shop", second);
+    project("only-here", second);
+    expect(projectFoldersUnder([projects, second, join(home, "gone")])).toEqual([
+      { project: "kite-shop", folder: join(projects, "kite-shop") },
+      { project: "only-here", folder: join(second, "only-here") },
+    ]);
+  });
+
+  it("leaves out the houses already on the street", () => {
+    project("kite-shop");
+    project("boxcutter");
+    expect(names(foldersToMoveIn(readStreet(file, [projects]), [projects]))).toEqual(["kite-shop"]);
+  });
+});
+
+describe("moving houses in and out", () => {
+  it("starts as the starting street, and a garbled file counts as no file", () => {
+    expect(names(readStreet(file, [projects]))).toEqual(startingStreet);
+    mkdirSync(join(home, "data"));
+    writeFileSync(file, "{ not json");
+    expect(names(readStreet(file, [projects]))).toEqual(startingStreet);
+    writeFileSync(file, JSON.stringify({ street: [{ project: "kite-shop" }, { nope: 1 }, { project: "kite-shop" }] }));
+    expect(readStreet(file, [projects])).toEqual([{ project: "kite-shop" }]);
+  });
+
+  it("moves an offered folder onto the next lot, and the street is the same after a restart", () => {
+    const kiteShop = project("kite-shop");
+    const moving = moveIn(file, kiteShop, [projects]);
+    expect(moving).toEqual({ moved: true, street: [...startingStreet.map((name) => ({ project: name })), { project: "kite-shop", folder: kiteShop }] });
+    expect(readStreet(file, [projects])).toEqual(moving.moved && moving.street);
+    expect(houseListOf(readStreet(file, [projects])).at(-1)).toMatchObject({ project: "kite-shop", lot: "right of the lower street" });
+  });
+
+  it("moves a house out, closing the gap, and leaves its folder alone", () => {
+    const boxcutter = project("boxcutter");
+    expect(moveOut(file, "boxcutter", [projects])).toMatchObject({ moved: true });
+    expect(names(readStreet(file, [projects]))).toEqual(startingStreet.filter((name) => name !== "boxcutter"));
+    expect(readFileSync(join(boxcutter, "README.md"), "utf8")).toBe("a project\n");
+    expect(moveIn(file, boxcutter, [projects])).toMatchObject({ moved: true });
+    expect(names(readStreet(file, [projects])).at(-1)).toBe("boxcutter");
+  });
+
+  it("refuses, with nothing moved, a folder the \"+\" does not offer or a house not on the street", () => {
+    project("boxcutter");
+    const scratch = project("scratch-pad");
+    expect(moveIn(file, join(projects, "boxcutter"), [projects])).toMatchObject({ moved: false });
+    expect(moveIn(file, scratch, [projects])).toMatchObject({ moved: false });
+    expect(moveIn(file, join(home, "elsewhere"), [projects])).toMatchObject({ moved: false });
+    expect(moveOut(file, "kite-shop", [projects])).toEqual({ moved: false, reason: "kite-shop has no house on the street, so nothing moved." });
+    expect(names(readStreet(file, [projects]))).toEqual(startingStreet);
+  });
+
+  it("a full street offers nothing and takes nobody in until a house moves out", () => {
+    moveIn(file, project("kite-shop"), [projects]);
+    const pixelBakery = project("pixel-bakery");
+    expect(foldersToMoveIn(readStreet(file, [projects]), [projects])).toEqual([]);
+    expect(moveIn(file, pixelBakery, [projects])).toEqual({ moved: false, reason: STREET_IS_FULL_WORDS });
+    moveOut(file, "demo-day", [projects]);
+    expect(moveIn(file, pixelBakery, [projects])).toMatchObject({ moved: true });
+  });
+
+  it("the live street reads the settings fresh each time", () => {
+    const environment = { HUB_DATABASE_PATH: join(home, "data", "hub.db"), HUB_PROJECTS_FOLDERS: projects };
+    const kiteShop = project("kite-shop");
+    const live = liveStreet(environment);
+    expect(names(live.street)).toEqual(startingStreet);
+    moveIn(live.file, kiteShop, live.projectsFolders);
+    expect(names(liveStreet(environment).street).at(-1)).toBe("kite-shop");
+  });
+});

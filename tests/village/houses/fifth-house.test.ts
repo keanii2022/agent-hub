@@ -24,37 +24,38 @@ import {
   wholeScreen,
 } from "./helpers";
 
-// The whole of "adding a house": one more entry in the list. Nothing else in
-// this file reaches into how houses are placed or drawn; it only hands the
-// longer list to the same two calls the home page makes.
+// The whole of "moving a house in": one more entry in the list, on the empty
+// lot. Nothing else in this file reaches into how houses are placed or drawn;
+// it only hands the longer list to the same two calls the home page makes.
 const fifthEntry: HouseEntry = {
   project: "pixel-bakery",
-  lot: "far left of the upper street",
+  lot: "right of the lower street",
   build: "plaster cottage",
   sign: "pink star",
   props: ["cardboard box"],
 };
 
-const fiveHouses = placeHouses([...houses, fifthEntry]);
-const fifth = fiveHouses[4];
+const onTheStreet = houses.slice(0, 5);
+const fiveHouses = placeHouses([...onTheStreet, fifthEntry]);
+const fifth = fiveHouses[5];
 const withFour = villageAt(SCREENSHOT_MS, villageHouses);
 const withFive = villageAt(SCREENSHOT_MS, fiveHouses);
 
-describe("adding a fifth house by adding one entry to the list", () => {
-  it("leaves the first four houses exactly where and as they were", () => {
-    expect(fiveHouses).toHaveLength(5);
-    expect(fiveHouses.slice(0, 4)).toEqual(villageHouses);
+describe("moving a house onto the empty lot by adding one entry to the list", () => {
+  it("leaves the houses already there exactly where and as they were", () => {
+    expect(fiveHouses).toHaveLength(6);
+    expect(fiveHouses.slice(0, 5)).toEqual(villageHouses.slice(0, 5));
   });
 
   it("places it: on the lot the entry names, clear of every other house, on the screen", () => {
-    expect(fifth.listOrder).toBe(4);
+    expect(fifth.listOrder).toBe(5);
     expect(fifth.project).toBe("pixel-bakery");
     expect(fifth.isForSale).toBe(false);
-    expect(fifth.lot).toBe(plazaLayout.houseLots.find((lot) => lot.name === "far left of the upper street"));
+    expect(fifth.lot).toBe(plazaLayout.houseLots.find((lot) => lot.name === "right of the lower street"));
     expect(contains(fifth.lot.area, { ...fifth.body, height: 1 })).toBe(true);
     expect(contains(wholeScreen, fifth.clickBounds)).toBe(true);
     expect(contains(wholeScreen, fifth.sign!.bounds)).toBe(true);
-    for (const other of fiveHouses.slice(0, 4)) {
+    for (const other of fiveHouses.slice(0, 5)) {
       expect(overlap(fifth.clickBounds, other.clickBounds), other.name).toBe(false);
       if (other.sign) expect(overlap(fifth.sign!.bounds, other.sign.bounds), other.name).toBe(false);
     }
@@ -103,13 +104,13 @@ describe("adding a fifth house by adding one entry to the list", () => {
   });
 
   it("works on any free lot, with any build and sign, and with a name that needs two lines", () => {
-    const taken = new Set(houses.map((entry) => entry.lot));
+    const taken = new Set(onTheStreet.map((entry) => entry.lot));
     for (const lot of plazaLayout.houseLots.filter((candidate) => !taken.has(candidate.name))) {
       const placed = placeHouses([
-        ...houses,
+        ...onTheStreet,
         { ...fifthEntry, project: "night-shift-bakery", lot: lot.name, build: "timber workshop", sign: "blue arrow" },
       ]);
-      const house = placed[4];
+      const house = placed[5];
       const picture = villageAt(SCREENSHOT_MS, placed);
       expect(house.sign!.lines, lot.name).toEqual(["night-", "shift-bakery"]);
       house.sign!.lines.forEach((line, lineNumber) => {
@@ -122,9 +123,9 @@ describe("adding a fifth house by adding one entry to the list", () => {
     }
   });
 
-  it("also takes a fifth house that is for sale", () => {
-    const placed = placeHouses([...houses, { forSale: true, lot: "far right of the upper street" }]);
-    const house = placed[4];
+  it("also takes a house that is for sale", () => {
+    const placed = placeHouses([...onTheStreet, { forSale: true, lot: "right of the lower street" }]);
+    const house = placed[5];
     expect(house.isForSale).toBe(true);
     expect(findWords(villageAt(SCREENSHOT_MS, placed), "SALE", "ember", house.forSaleBoard!)).not.toBeNull();
     expect(housesToVisit(placed)).toEqual(housesToVisit(villageHouses));

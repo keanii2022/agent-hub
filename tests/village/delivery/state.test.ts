@@ -43,6 +43,10 @@ import {
 } from "./helpers";
 
 const round = managerRoundFor(villageHouses);
+const doors = housesToVisit(villageHouses).map((house) => house.name);
+const FIRST_HOUSE = doors[0];
+const NEXT_HOUSE = doors[doors.indexOf(TEAM_PROJECT) + 1];
+const LAST_HOUSE = doors[doors.length - 1];
 const legStarts = legStartsOf(round);
 
 function roundStartOf(doing: string): number {
@@ -99,9 +103,9 @@ describe("a scripted \"needs a decision\" event plays the whole handover", () =>
       "walking round the desk with the paperwork",
       "putting the paperwork on the desk",
       "standing back from the desk",
-      "walking back to the desk",
-      "standing at the desk",
-      `walking to ${TEAM_PROJECT}`,
+      `walking to ${NEXT_HOUSE}`,
+      `knocking at ${NEXT_HOUSE}`,
+      `waiting at ${NEXT_HOUSE}`,
     ]);
   });
 
@@ -205,6 +209,9 @@ describe("a scripted \"result ready\" event plays the same handover", () => {
   it("is handed over at its own house's door on the manager's first call there", () => {
     const story = storyOf(states, managerDoing);
     expect(story.slice(0, story.indexOf(`taking the paperwork at ${TEAM_PROJECT}`) + 1)).toEqual([
+      `walking to ${FIRST_HOUSE}`,
+      `knocking at ${FIRST_HOUSE}`,
+      `waiting at ${FIRST_HOUSE}`,
       `walking to ${TEAM_PROJECT}`,
       `knocking at ${TEAM_PROJECT}`,
       `being handed paperwork at ${TEAM_PROJECT}`,
@@ -216,12 +223,12 @@ describe("a scripted \"result ready\" event plays the same handover", () => {
 
   it("walks back to the desk after the last house, and the next round starts as every round does", () => {
     const story = storyOf(states, managerDoing);
-    const from = story.indexOf("standing back from the desk");
+    const from = story.indexOf(`waiting at ${LAST_HOUSE}`);
     expect(story.slice(from, from + 4)).toEqual([
-      "standing back from the desk",
+      `waiting at ${LAST_HOUSE}`,
       "walking back to the desk",
       "standing at the desk",
-      `walking to ${TEAM_PROJECT}`,
+      `walking to ${FIRST_HOUSE}`,
     ]);
   });
 });
@@ -600,12 +607,12 @@ describe("another carrier", () => {
 describe("a village with another house in it", () => {
   const newEntry: HouseEntry = {
     project: "pixel-bakery",
-    lot: "far left of the upper street",
+    lot: "right of the lower street",
     build: "plaster cottage",
     sign: "pink star",
     props: [],
   };
-  const placed = placeHouses([...houseList, newEntry]);
+  const placed = placeHouses([...houseList.filter((entry) => !("forSale" in entry)), newEntry]);
 
   it("hands over at the new house's door too, with no change but the list", () => {
     const [paper] = invented(1, "pixel-bakery");
@@ -631,7 +638,7 @@ describe("the handover in plain words", () => {
 
   it("tells what the manager is doing, what waits where, and whether the mark is up", () => {
     expect(describeDelivery(heard)).toBe(
-      `The manager is walking to ${TEAM_PROJECT}. 1 paper waits at ${TEAM_PROJECT} for his next call. Nothing is waiting on the desk.`,
+      `The manager is walking to ${FIRST_HOUSE}. 1 paper waits at ${TEAM_PROJECT} for his next call. Nothing is waiting on the desk.`,
     );
     const landed = states.at(-1)!;
     expect(describeDelivery(landed)).toMatch(

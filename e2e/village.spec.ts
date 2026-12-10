@@ -16,7 +16,7 @@ import { sceneWords } from "./scene-words";
 const FIXED_TIME_MS = 4200;
 
 const teamHouse = villageHouses.find((house) => house.project === "boxcutter")!;
-const projectHouses = [teamHouse];
+const projectHouses = villageHouses.filter((house) => !house.isForSale);
 
 async function openVillage(page: Page): Promise<Locator> {
   await page.goto(`/?time=${FIXED_TIME_MS}&scale=2`);

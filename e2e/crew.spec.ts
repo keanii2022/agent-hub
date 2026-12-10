@@ -212,7 +212,9 @@ function withLifeWork(frozen: VillageState, file: object): VillageState {
     request: "pager-1",
     what: "An email worth a look",
   };
-  const lifeWork = villageStateAt({ projects: projectsOf(houses), lines: [...runsWithoutHouse, found], now: new Date(FROZEN_HUB_MOMENT) });
+  // The pager's back room is the post office only while big-bro-pager has no house of its own on the street.
+  const projects = projectsOf(houses).filter(({ project }) => project !== "big-bro-pager");
+  const lifeWork = villageStateAt({ projects, lines: [...runsWithoutHouse, found], now: new Date(FROZEN_HUB_MOMENT) });
   return { ...frozen, withoutHouse: lifeWork.withoutHouse };
 }
 

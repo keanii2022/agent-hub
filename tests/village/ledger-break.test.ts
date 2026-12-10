@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { WakeableHouseEntry } from "../../config/houses";
 import { commitsToday, readLedger } from "../../scripts/hub/ledger";
 import { colourAt } from "../../lib/village/engine";
 import { describeLedger, ledgerHeight, ledgerRowsFrom, ledgerSurface, LEDGER_WIDTH, type LedgerRow } from "../../lib/village/ledger";
@@ -27,13 +28,10 @@ function git(folder: string, args: string[], env: Record<string, string> = {}): 
   });
 }
 
-const places = (plansFolder: string, extra: Partial<Parameters<typeof readLedger>[0]> = {}) => ({
-  plansFolder,
-  hubFolder: plansFolder,
-  houses: [],
-  crewProjects: [],
-  ...extra,
-});
+const house = (project: string, folders: string[] = []): WakeableHouseEntry =>
+  ({ project, lot: "a lot", build: "brick office", sign: "blue arrow", props: [], folders }) as unknown as WakeableHouseEntry;
+
+const places = (plansFolder: string, houses: WakeableHouseEntry[]) => ({ plansFolder, hubFolder: plansFolder, houses });
 
 describe("odd project folders", () => {
   it("a repo with no commits at all gives no error, and never a made-up count", () => {
@@ -60,17 +58,10 @@ describe("odd project folders", () => {
     expect(commitsToday(tree)).toBe(1);
   });
 
-  it("a crew project whose folder is gone, or isn't a repo, gets a plain row, not an error", () => {
+  it("a house whose folder is gone, or isn't a repo, gets a plain row, not an error", () => {
     const plans = scratchFolder();
     const notRepo = scratchFolder();
-    const rows = readLedger(
-      places(plans, {
-        crewProjects: [
-          { project: "gone", folder: join(plans, "never-was") },
-          { project: "plain", folder: notRepo },
-        ],
-      }),
-    );
+    const rows = readLedger(places(plans, [house("gone", [join(plans, "never-was")]), house("plain", [notRepo])]));
     expect(rows).toEqual([
       { project: "gone", steps: null, commitsToday: null },
       { project: "plain", steps: null, commitsToday: null },
@@ -81,7 +72,8 @@ describe("odd project folders", () => {
     const plans = scratchFolder();
     symlinkSync(join(plans, "nowhere"), join(plans, "dangling"));
     mkdirSync(join(plans, "real"));
-    const rows = readLedger(places(plans), () => null);
+    const rows = readLedger(places(plans, [house("dangling"), house("real")]), () => null);
+    expect(rows).toHaveLength(2);
     expect(rows.every((row) => row.steps === null && row.commitsToday === null)).toBe(true);
   });
 
@@ -91,7 +83,7 @@ describe("odd project folders", () => {
     writeFileSync(join(plans, "later-only", "PLAN.md"), "# X\n\n## Later\n- [ ] **Step 1: Someday**\n  - **Status:** not started\n");
     mkdirSync(join(plans, "empty"));
     writeFileSync(join(plans, "empty", "PLAN.md"), "");
-    const rows = readLedger(places(plans), () => null);
+    const rows = readLedger(places(plans, [house("later-only"), house("empty")]), () => null);
     expect(rows.map((row) => row.steps)).toEqual([null, null]);
   });
 });
@@ -133,7 +125,7 @@ describe("thirty projects", () => {
     expect(describeLedger(rows).split(". ").length).toBe(31);
   });
 
-  it("reads thirty project folders, sorted case aside, counting each folder once", () => {
+  it("reads thirty houses' folders, in street order, counting each folder once", () => {
     const plans = scratchFolder();
     const names = Array.from({ length: 30 }, (_, i) => (i % 2 === 0 ? `Proj${i}` : `proj${i}`));
     for (const name of names) {
@@ -141,12 +133,12 @@ describe("thirty projects", () => {
       writeFileSync(join(plans, name, "PLAN.md"), "# P\n- [x] **Step 1: A**\n  - **Status:** done\n- [ ] **Step 2: B**\n  - **Status:** current\n");
     }
     const counted: string[] = [];
-    const ledger = readLedger(places(plans), (folder) => {
+    const ledger = readLedger(places(plans, names.map((name) => house(name))), (folder) => {
       counted.push(folder);
       return 1;
     });
     expect(ledger).toHaveLength(30);
-    expect(ledger.map((row) => row.project)).toEqual([...names].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())));
+    expect(ledger.map((row) => row.project)).toEqual(names);
     expect(new Set(counted).size).toBe(counted.length);
     expect(ledger.every((row) => row.steps?.done === 1 && row.steps.total === 2)).toBe(true);
   });

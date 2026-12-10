@@ -8,7 +8,7 @@ import {
   type AgentLook,
 } from "../characters/agent";
 import { deskMark } from "../delivery/sprites";
-import { drawSprite, type Sprite, type Surface } from "../engine";
+import { SCREEN_WIDTH, drawSprite, type Sprite, type Surface } from "../engine";
 import type { PlacedHouse } from "../houses/place";
 import type { Drawable } from "../plaza/draw";
 import type { Point, Rect } from "../plaza/layout";
@@ -20,9 +20,10 @@ import { asksFrom, type Ask } from "./asks";
 import { urgentMark } from "./sprites";
 
 // The agents standing outside their house with a "!" over their head: each has
-// an ask waiting for the owner. The "!" is yellow, or red when an ask is urgent. They stand on the street just past
-// the house's right wall, so neither they nor their mark cover a window, and
-// the agent the manager knocks for (left of the door) never stands on them.
+// an ask waiting for the owner. The "!" is yellow, or red when an ask is urgent. They stand on the street beside
+// the house's walls, never in front of it, so neither they nor their mark cover a window, and
+// the agent the manager knocks for (left of the door) never stands on them. Nor
+// do they stand on a neighbour's house or off the picture.
 
 export type Asker = {
   /** The project and the agent: one figure each. */
@@ -45,7 +46,7 @@ export function askerIsUrgent(asker: Asker): boolean {
 /** How far past the house's right wall the first asker stands, and how far apart they stand. */
 const FIRST_ASKER_PAST_THE_WALL = 8;
 const ASKERS_APART = 13;
-/** More would stand in the next house's yard. The rest wait with the last one. */
+/** At most this many beside one house, room allowing. The rest wait with its last one. */
 export const ASKERS_PER_HOUSE = 3;
 
 export const WALK_UP_PIXELS = 12;
@@ -64,40 +65,93 @@ export function askersOf(
   agentsAtHome: (project: string) => readonly string[],
   agentsAway: (project: string) => readonly string[] = () => [],
 ): Asker[] {
-  const askers: Asker[] = [];
+  const waiting: { key: string; ask: Ask; house: PlacedHouse }[] = [];
   for (const ask of asks) {
     const house = houses.find((placed) => placed.project === ask.project);
     if (!house || agentsAway(ask.project).includes(ask.line.agent)) continue;
-    const key = `${ask.project}/${ask.from}`;
-    const same = askers.find((asker) => asker.key === key);
-    if (same) {
-      same.asks.push(ask);
-      continue;
-    }
-    const neighbours = askers.filter((asker) => asker.project === ask.project);
-    if (neighbours.length === ASKERS_PER_HOUSE) {
-      neighbours[neighbours.length - 1].asks.push(ask);
-      continue;
-    }
-    const home = agentsAtHome(ask.project);
-    askers.push({
-      key,
-      project: ask.project,
-      agent: ask.from,
-      house,
-      at: {
-        x: house.body.x + house.body.width + FIRST_ASKER_PAST_THE_WALL + neighbours.length * ASKERS_APART,
-        y: house.doorstep.y,
-      },
-      look: {
-        stripe: colourOfAgentAt(Math.max(0, home.indexOf(ask.from))),
-        isWornOut: home.length > 1,
-        bulb: "lamp",
-      },
-      asks: [ask],
-    });
+    waiting.push({ key: `${ask.project}/${ask.from}`, ask, house });
   }
-  return askers;
+  const agentsOf = new Map<PlacedHouse, string[]>();
+  for (const { key, house } of waiting) {
+    const agents = agentsOf.get(house) ?? [];
+    if (!agents.includes(key)) agentsOf.set(house, [...agents, key]);
+  }
+
+  const spots = spotsBesideEachHouse([...agentsOf.keys()], houses);
+  const askers = new Map<string, Asker>();
+  for (let round = 0; round < ASKERS_PER_HOUSE; round += 1) {
+    for (const [house, agents] of agentsOf) {
+      const key = agents[round];
+      if (key === undefined) continue;
+      const taken = [...askers.values()].map((asker) => asker.at);
+      const free = spots.get(house)!.find((spot) => taken.every((at) => at.y !== spot.y || Math.abs(at.x - spot.x) >= ASKERS_APART));
+      // The first asker always stands, even with no free room, so no house's asks go unseen.
+      const at = free ?? (round === 0 ? (spots.get(house)![0] ?? rightOf(house, 0)) : undefined);
+      if (at === undefined) continue;
+      const first = waiting.find((one) => one.key === key)!.ask;
+      const home = agentsAtHome(first.project);
+      askers.set(key, {
+        key,
+        project: first.project,
+        agent: first.from,
+        house,
+        at,
+        look: {
+          stripe: colourOfAgentAt(Math.max(0, home.indexOf(first.from))),
+          isWornOut: home.length > 1,
+          bulb: "lamp",
+        },
+        asks: [],
+      });
+    }
+  }
+  for (const { key, ask, house } of waiting) {
+    const own = askers.get(key) ?? [...askers.values()].filter((asker) => asker.house === house).at(-1)!;
+    own.asks.push(ask);
+  }
+  const inAskOrder: Asker[] = [];
+  for (const { key } of waiting) {
+    const asker = askers.get(key);
+    if (asker !== undefined && !inAskOrder.includes(asker)) inAskOrder.push(asker);
+  }
+  return inAskOrder;
+}
+
+function rightOf(house: PlacedHouse, place: number): Point {
+  return { x: house.body.x + house.body.width + FIRST_ASKER_PAST_THE_WALL + place * ASKERS_APART, y: house.doorstep.y };
+}
+
+function leftOf(house: PlacedHouse, place: number): Point {
+  const reachEndsPastFeet = reachAt({ x: 0, y: 0 }).x + AGENT_WIDTH;
+  return { x: house.body.x - reachEndsPastFeet - place * ASKERS_APART, y: house.doorstep.y };
+}
+
+/**
+ * Where each house's askers may stand, best first: past its right wall, then
+ * past its left wall, wherever an asker and its mark touch no house and stay
+ * on the picture. Houses with the fewest such spots come first, so a house
+ * squeezed between neighbours still gets one before the roomy ones fill up.
+ */
+function spotsBesideEachHouse(asking: readonly PlacedHouse[], houses: readonly PlacedHouse[]): Map<PlacedHouse, Point[]> {
+  const fits = (at: Point) => {
+    const reach = reachAt(at);
+    return reach.x >= 0 && reach.x + reach.width <= SCREEN_WIDTH && houses.every((house) => !overlaps(reach, house.body));
+  };
+  const places = Array.from({ length: ASKERS_PER_HOUSE }, (_, place) => place);
+  const spotsOf = asking.map((house) => ({
+    house,
+    spots: [...places.map((place) => rightOf(house, place)), ...places.map((place) => leftOf(house, place))].filter(fits),
+  }));
+  return new Map(
+    spotsOf
+      .map((entry, order) => ({ ...entry, order }))
+      .sort((first, second) => first.spots.length - second.spots.length || first.order - second.order)
+      .map(({ house, spots }) => [house, spots]),
+  );
+}
+
+function overlaps(first: Rect, second: Rect): boolean {
+  return first.x < second.x + second.width && second.x < first.x + first.width && first.y < second.y + second.height && second.y < first.y + first.height;
 }
 
 const NOTHING_ANSWERED: ReadonlySet<string> = new Set();
@@ -133,9 +187,13 @@ export function walkedUpTo(asker: Asker, walkedMs: number): Point {
 
 /** Where a click or a press reaches an asker: its body and the mark over it. */
 export function askerReach(asker: Asker): Rect {
-  const box = agentBoxAt(asker.at, "down");
+  return reachAt(asker.at);
+}
+
+function reachAt(at: Point): Rect {
+  const box = agentBoxAt(at, "down");
   const top = box.y - deskMark.height - MARK_ABOVE_HEAD - 1;
-  return { x: box.x, y: top, width: AGENT_WIDTH, height: asker.at.y + 2 - top };
+  return { x: box.x, y: top, width: AGENT_WIDTH, height: at.y + 2 - top };
 }
 
 function drawAsker(surface: Surface, asker: Asker, timeMs: number, walkedMs: number | null): void {

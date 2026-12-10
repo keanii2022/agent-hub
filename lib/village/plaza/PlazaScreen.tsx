@@ -28,7 +28,7 @@ import {
 } from "../delivery";
 import { SCREEN_HEIGHT, SCREEN_WIDTH, createClock, palette, startScreen, type Clock } from "../engine";
 import { drawVillage } from "../houses/draw";
-import { villageHouses } from "../houses/village";
+import { streetHousesOf } from "../houses/village";
 import { openablePlaces } from "../interiors/doors";
 import { useHouseInside } from "../interiors/HouseInside";
 import { statusOfVillage, type VillageNews } from "../state/house-status";
@@ -205,7 +205,7 @@ export function PlazaScreen({ fixedTimeMs, pixelScale }: FixedFrame) {
   });
   const askDesk = useAskDesk();
   const askers = useMemo(
-    () => (typeof villageNews === "string" ? [] : askersInVillage(villageNews, askDesk.answered)),
+    () => (typeof villageNews === "string" ? [] : askersInVillage(villageNews, askDesk.answered, streetHousesOf(villageNews))),
     [askDesk.answered, villageNews],
   );
   // The picture reads it on every frame, with the news it is drawing, so the askers never lag behind the houses.
@@ -287,6 +287,7 @@ export function PlazaScreen({ fixedTimeMs, pixelScale }: FixedFrame) {
         speed: clock.speed,
         news,
         delivery,
+        houses: streetHousesOf(news),
         insideWords: houseInside.wordsNow(news),
       });
       const words = summary.sentences.join(" ");
@@ -304,21 +305,23 @@ export function PlazaScreen({ fixedTimeMs, pixelScale }: FixedFrame) {
       pixelScale: pixelScale ?? undefined,
       draw: (surface, timeMs) => {
         const news = villageNewsRef.current;
-        const delivery = (deliveryRef.current = deliveryFollowing(deliveryRef.current, timeMs, news));
-        const scene = deliverySceneOf(delivery);
+        // The street the owner picked in the widget; the web hub only shows it.
+        const houses = streetHousesOf(news);
+        const delivery = (deliveryRef.current = deliveryFollowing(deliveryRef.current, timeMs, news, houses));
+        const scene = deliverySceneOf(delivery, houses);
         drawVillage(
           surface,
           plazaStateAt(timeMs, {
             computerHasFocus: computerHasFocusRef.current,
             ownerIsBeingTapped: scene.ownerIsBeingTapped,
           }),
-          villageHouses,
+          houses,
           statusOfVillage(news, (project) => agentsAwayFrom(delivery, project)),
           [
             ...deliveryDrawables(scene),
             clipboardOnTheDesk,
             ...askerDrawables(
-              (typeof news === "string" ? [] : askersInVillage(news, answeredRef.current)).filter(
+              (typeof news === "string" ? [] : askersInVillage(news, answeredRef.current, houses)).filter(
                 (asker) => !agentsAwayFrom(delivery, asker.project).includes(asker.agent),
               ),
               timeMs,

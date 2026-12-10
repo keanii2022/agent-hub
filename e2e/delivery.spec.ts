@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { FeedLine } from "../lib/feed";
 import { HANDOVER_WORDS, SHOULDER_TAP_WORDS, deskMark } from "../lib/village/delivery";
 import { palette } from "../lib/village/engine";
-import { villageHouses } from "../lib/village/houses";
+import { housesToVisit, villageHouses } from "../lib/village/houses";
 import { desk, type Rect } from "../lib/village/plaza";
 import { VILLAGE_STATE_ROUTE, type VillageState, type WaitingItem } from "../lib/village/state";
 import { FROZEN_HUB_MOMENT, expectTheFrozenVillage } from "./frozen-hub";
@@ -12,6 +12,7 @@ const FIXED_TIME_MS = 4200;
 const COMPUTER_NAME = "The computer on the desk";
 
 const teamHouse = villageHouses.find((house) => house.project === "boxcutter")!;
+const FIRST_HOUSE = housesToVisit(villageHouses)[0].name;
 const TEAM_PROJECT = teamHouse.project as string;
 
 async function openVillage(page: Page, query: string): Promise<Locator> {
@@ -242,7 +243,7 @@ test("scripted \"needs a decision\" and \"result ready\" events play the whole h
     has("data-delivery", new RegExp(`2 papers wait at ${TEAM_PROJECT} for his next call\\.`)),
   );
   await expect(canvas).toHaveAttribute("data-desk-papers", "0");
-  await expect(canvas).toHaveAttribute("data-delivery", new RegExp(`^The manager is walking to ${TEAM_PROJECT}\\.`));
+  await expect(canvas).toHaveAttribute("data-delivery", new RegExp(`^The manager is walking to ${FIRST_HOUSE}\\.`));
 
   await runTheClockUntil(page, "the handover at the door", isDoing(`being handed paperwork at ${TEAM_PROJECT}`));
   await runTheClockFor(page, 10);

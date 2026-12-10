@@ -44,19 +44,20 @@ function hex(colour: ColourName): string {
   return palette[colour];
 }
 
-test("the home page shows the boxcutter house and the empty lots around it", async ({ page }) => {
+test("the home page shows the houses on the street and the lot for sale after them", async ({ page }) => {
   const canvas = await openVillage(page, `?time=${FIXED_TIME_MS}&scale=2`);
-  expect(projectHouses.map((house) => house.project)).toEqual(["boxcutter"]);
-  expect(housesForSale).toHaveLength(villageHouses.length - 1);
+  expect(projectHouses.map((house) => house.project)).toEqual(["agent-hub", "boxcutter", "big-bro-pager", "demo-day", "year-2029"]);
+  expect(housesForSale).toHaveLength(1);
 
   for (const house of projectHouses) {
     const style = signStyles[house.sign!.style];
     const sign = await coloursIn(canvas, house.sign!.board);
     expect(sign, `${house.name}: neon letters`).toContain(hex(style.letters));
     expect(sign, `${house.name}: glow round the letters`).toContain(hex(style.lettersGlow));
-    const firstWindow = await coloursIn(canvas, glassOfWindow(house.build, house.windows[0]));
-    expect(firstWindow, `${house.name}: a lit window`).toContain(hex("lamp"));
   }
+  // Only boxcutter has agents home in the frozen record.
+  const boxcutter = projectHouses.find((house) => house.project === "boxcutter")!;
+  expect(await coloursIn(canvas, glassOfWindow(boxcutter.build, boxcutter.windows[0])), "boxcutter: a lit window").toContain(hex("lamp"));
   for (const house of housesForSale) {
     const board = await coloursIn(canvas, house.forSaleBoard!);
     expect(board, "for-sale board").toContain(hex("cream"));
@@ -89,7 +90,7 @@ test("the picture's description names every house, for whoever cannot see it", a
   const canvas = await openVillage(page, `?time=${FIXED_TIME_MS}&scale=2`);
   const description = await sceneWords(canvas);
   for (const house of projectHouses) expect(description).toContain(house.project!);
-  expect(description).toContain("one house coming soon, and 2 houses for sale");
+  expect(description).toContain("and one house for sale");
 });
 
 test("H10: no house is marked as demo, on its sign or in the picture's description", async ({ page }) => {

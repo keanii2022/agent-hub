@@ -10,11 +10,13 @@
 // Moving, sizing and the close look at the village live in place.js.
 // In the close look, clicking a house opens its inside; its back plate or Esc returns.
 // The ledger is docked under the plaza (ledger.js). Hovering a character shows its name.
+// The houses are the street the news names; the "+" and "move out" live in street.js.
 
 import { startAsks } from "./ask.js";
 import { startLedger } from "./ledger.js";
 import { startPlacement } from "./place.js";
 import { startRunButtons } from "./run.js";
+import { startStreet } from "./street.js";
 
 export const FLOAT_PIXEL_SCALE = 2;
 const LOOK_ID = "agent-hub-float-look";
@@ -151,8 +153,13 @@ function startIsland(host, village) {
   place.append(float);
   host.replaceChildren(place);
 
-  const shown = { host, canvas, island, float, lens, computerSpot, paperworkSpot, houseSpots, backSpot, openHouse: null, news: "loading", lastOutput: undefined, screen: null, asks: null, answered: new Set(), placement: null, runButtons: startRunButtons(lens, village), askerSpots: [], ledger, pointer: null };
+  const shown = { host, canvas, island, float, lens, computerSpot, paperworkSpot, houseSpots, backSpot, openHouse: null, news: "loading", lastOutput: undefined, screen: null, asks: null, answered: new Set(), placement: null, runButtons: startRunButtons(lens, village), askerSpots: [], ledger, pointer: null, houses: village.houses.villageHouses, door: null, street: null };
+  shown.street = startStreet(lens, village, {
+    canvas,
+    onVillage: (output) => showFloatingVillage(host, village, { output }, shown.door),
+  });
   let delivery = null;
+  let deliveryHouses = shown.houses;
   shown.asks = startAsks(stage, village, {
     onAnswered: (key) => {
       // The ask has its one decision (H6): its "!" goes now, not at the next refresh.
@@ -178,16 +185,22 @@ function startIsland(host, village) {
   shown.screen = village.engine.startScreen(canvas, {
     pixelScale: FLOAT_PIXEL_SCALE,
     draw: (surface, timeMs) => {
+      // A street that changed has other doorsteps, so the round starts again from the desk.
+      if (deliveryHouses !== shown.houses) {
+        delivery = null;
+        deliveryHouses = shown.houses;
+      }
       delivery = village.delivery.deliveryFollowing(
         delivery ?? village.delivery.deliveryStartingAt(timeMs),
         timeMs,
         shown.news,
+        shown.houses,
       );
-      const scene = village.delivery.deliverySceneOf(delivery);
+      const scene = village.delivery.deliverySceneOf(delivery, shown.houses);
       village.houses.drawVillage(
         surface,
         village.plaza.plazaStateAt(timeMs, { computerHasFocus: false, ownerIsBeingTapped: scene.ownerIsBeingTapped }),
-        village.houses.villageHouses,
+        shown.houses,
         village.villageState.statusOfVillage(shown.news, (project) => village.delivery.agentsAwayFrom(delivery, project)),
         [...village.delivery.deliveryDrawables(scene), village.clipboardOnTheDesk, ...askerDrawablesOf(shown, village, delivery, timeMs)],
       );
@@ -240,7 +253,7 @@ function startIsland(host, village) {
 }
 
 function askersOf(island, village) {
-  return typeof island.news === "string" ? [] : village.asks.askersInVillage(island.news, island.answered);
+  return typeof island.news === "string" ? [] : village.asks.askersInVillage(island.news, island.answered, island.houses);
 }
 
 function askerDrawablesOf(island, village, delivery, timeMs) {
@@ -330,6 +343,7 @@ export function showFloatingVillage(host, village, commandResult, door) {
     shown?.screen.stop();
     shown?.placement?.stop();
     shown?.stopInsides?.();
+    shown?.street?.stop();
     shown = startIsland(host, village);
   }
   const news = newsFromCommand(commandResult);
@@ -339,11 +353,14 @@ export function showFloatingVillage(host, village, commandResult, door) {
   }
   const askersChanged = news !== shown.news;
   shown.news = news;
+  shown.door = door ?? null;
+  shown.houses = village.houses.streetHousesOf(news);
   if (askersChanged) showAskerSpots(shown, village);
   labelCanvas(shown, village);
   shown.island.dataset.news = typeof news === "string" ? news : "fresh";
   shown.paperworkSpot.hidden = typeof news === "string" || village.desk.deskItemsFrom(news).length === 0;
   shown.asks.show(news, door);
-  shown.runButtons.show(news, door);
+  shown.runButtons.show(news, door, shown.houses);
+  shown.street.show(news, shown.houses, door);
   shown.ledger.show(news, FLOAT_PIXEL_SCALE);
 }

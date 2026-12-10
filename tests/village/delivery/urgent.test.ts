@@ -32,7 +32,7 @@ import {
   type DeliveryState,
   type WaitingPaper,
 } from "../../../lib/village/delivery";
-import { villageHouses } from "../../../lib/village/houses";
+import { housesToVisit, villageHouses } from "../../../lib/village/houses";
 import { agentColours, describeInside, insideOf } from "../../../lib/village/interiors";
 import { desk } from "../../../lib/village/plaza";
 import { canBeWalkedOn } from "../../../lib/village/routes";
@@ -50,6 +50,7 @@ import {
 } from "./helpers";
 
 const round = managerRoundFor(villageHouses);
+const FIRST_HOUSE = housesToVisit(villageHouses)[0].name;
 const legStarts = legStartsOf(round);
 
 function roundStartOf(doing: string): number {
@@ -392,7 +393,8 @@ describe("everything that is not urgent still goes through the manager", () => {
     expect(placeOf(hisCall.at(-1)!, ordinary.key)).toBe("at the house");
 
     const later = playedTo(hisCall.at(-1)!, THREE_ROUNDS_MS);
-    expect(storyOf(later, onTheDesk)).toEqual([[], [urgent.key], [urgent.key, ordinary.key]]);
+    // How far the urgent walk has got by now depends on how long his round is; the ordinary paper lands after it.
+    expect(storyOf(later, onTheDesk).slice(-2)).toEqual([[urgent.key], [urgent.key, ordinary.key]]);
   });
 });
 
@@ -491,7 +493,7 @@ describe("an agent with more than one urgent thing", () => {
   it("goes out again for one that turns up while it is out, as soon as it is back", () => {
     // Alone in the house, so a manager calling meanwhile finds nobody to hand it over; and both walks
     // fall between his calls at its door.
-    const SETS_OFF_AT_MS = 1000;
+    const SETS_OFF_AT_MS = AFTER_HIS_LAST_CALL_MS;
     const aloneAtHome: AgentsAtHome = new Map([[TEAM_PROJECT, [REFUND_AGENT]]]);
     const hearAlone = (state: DeliveryState, atMs: number, waiting: readonly WaitingPaper[]) =>
       deliveryAfter(state, { type: "news", atMs, waiting, agentsAtHome: aloneAtHome });
@@ -680,12 +682,8 @@ describe("the hub's own answer, played as the page plays it", () => {
       ],
       "02:00",
     );
-    expect(agentsAtHomeOf(village)).toEqual(
-      new Map([
-        [TEAM_PROJECT, [REFUND_AGENT]],
-        [TEAM_PROJECT, ["builder", "checker"]],
-      ]),
-    );
+    expect(agentsAtHomeOf(village).get(TEAM_PROJECT)).toEqual(["builder", "checker"]);
+    for (const [project, agents] of agentsAtHomeOf(village)) if (project !== TEAM_PROJECT) expect(agents, project).toEqual([]);
     expect(agentsAtHomeOf(village)).toBe(agentsAtHomeOf(village));
   });
 
@@ -745,7 +743,7 @@ describe("the urgent walk in plain words", () => {
 
   it("is part of the whole handover's words, between the manager and what waits", () => {
     expect(describeDelivery(setOff)).toBe(
-      `The manager is walking to ${TEAM_PROJECT}. ${REFUND_AGENT} is stepping out of ${TEAM_PROJECT} with urgent paperwork. Nothing is waiting on the desk.`,
+      `The manager is walking to ${FIRST_HOUSE}. ${REFUND_AGENT} is stepping out of ${TEAM_PROJECT} with urgent paperwork. Nothing is waiting on the desk.`,
     );
     expect(deliveryMarksOf(setOff)).toMatchObject({
       agentsOut: `${REFUND_AGENT} is stepping out of ${TEAM_PROJECT} with urgent paperwork.`,

@@ -1,7 +1,7 @@
 // Safe for the browser and the widget: pure reading, drawing and the dialog's
 // look. The React dialog (`AskDialog.tsx`) and the hook that answers
 // (`useAskDesk.ts`) are for the web plaza; the widget builds its own (widget/ask.js).
-export { ASK_KIND_DETAIL, ASK_TYPES, HOUSE_AGENT, askTypeOf, asksFrom, stampsFor, type Ask, type AskType, type Stamp, type StampRole } from "./asks";
+export { ASK_KIND_DETAIL, ASK_TYPES, houseAgentOf, askTypeOf, asksFrom, stampsFor, type Ask, type AskType, type Stamp, type StampRole } from "./asks";
 export {
   ASKERS_PER_HOUSE,
   WALK_UP_MS,

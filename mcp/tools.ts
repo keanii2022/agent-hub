@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { houses } from "../config/houses";
+import { houses as startingHouses, type WakeableHouseEntry } from "../config/houses";
 import { houseOfFolder } from "../lib/feed/translators/house-folders";
 import { FINISH_STATUSES, feedTimeOf, openRequestsFrom, type FeedLine, type FeedStatus } from "../lib/feed";
 import { lookAtRealFeeds, villageNow, type RealFeed } from "../lib/hub";
@@ -18,6 +18,8 @@ export type HubTools = PlanToolHub & {
   openStore: () => ToolStore;
   now: () => Date;
   realFeeds: () => readonly RealFeed[];
+  /** The street the owner picked; the starting street without it. */
+  houses?: () => readonly WakeableHouseEntry[];
 };
 
 export type ToolAnswer = { text: string; refused: boolean };
@@ -61,7 +63,7 @@ function withStore<T>(hub: HubTools, use: (store: ToolStore) => T): T {
 
 function readVillage(hub: HubTools): VillageState {
   return withStore(hub, (store) =>
-    villageNow({ store, now: hub.now(), realFeeds: lookAtRealFeeds(hub.realFeeds()) }),
+    villageNow({ store, now: hub.now(), realFeeds: lookAtRealFeeds(hub.realFeeds()), houses: hub.houses?.() }),
   );
 }
 
@@ -152,6 +154,7 @@ const report: Tool = {
     }
 
     const { agent = DEFAULT_AGENT, what, status = "working", request = DEFAULT_REQUEST, step = DEFAULT_STEP } = input;
+    const houses = hub.houses?.() ?? startingHouses;
     const project = (typeof input.folder === "string" ? houseOfFolder(input.folder, houses) : null) ?? input.project;
     const house = projectsOf(houses).find((known) => known.project === project);
     if (house === undefined) {

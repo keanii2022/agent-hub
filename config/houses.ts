@@ -1,6 +1,7 @@
 import type { ColourName } from "../lib/village/engine/palette";
 import type { HouseEntry } from "../lib/village/houses/list";
 import type { HouseLook } from "../lib/village/interiors/looks";
+import { streetOf } from "../lib/village/houses/street";
 
 export type HouseWake =
   | { readonly kind: "project command"; readonly folder: string; readonly command: readonly string[] }
@@ -41,24 +42,25 @@ export type WakeableHouseEntry = HouseEntry & {
 // A new look is one look entry; the stations and cards stay the same in every house.
 export type LookedHouseEntry = WakeableHouseEntry & { readonly look?: HouseLook };
 
-// Every house in the village, and so every project the hub knows.
+// How each project's house looks. Which projects have a house is not set
+// here: the owner picks them in the widget (the "+" on the empty lot, and
+// "move out" on a house's right-click), and the hub keeps that pick in its own
+// state file (lib/hub/street-file.ts). The houses stand on the lots
+// in the order picked, with no gaps. A project without an entry here gets the
+// plain look below.
 //
-// To add a house, run `npm run house:add`, or add one entry to the list below. That is the whole job: it
-// is placed, drawn, named and joined to the desk by a path from this entry.
-//
-//   project  the project's name, spelled as its neon sign should spell it
-//            (13 letters fit on a line; a longer name needs a hyphen or a space)
-//   lot      where it stands. Free lots: "far left of the upper street",
-//            "far right of the upper street". One house per lot.
 //   build    "brick office", "timber workshop" or "plaster cottage"
 //   sign     "green tick marquee", "blue arrow" or "pink star"
+//            (the sign spells the project's folder name; 13 letters fit on a
+//            line, a longer name needs a hyphen or a space)
 //   props    up to four things left outside: "rubber stamp", "stamped papers",
 //            "cardboard box", "box cutter". A new kind of prop needs a picture
 //            first, in lib/village/houses/props.ts.
-//   folders  optional: the folders on this computer that count as the house,
-//            and everything under them ("~" is the home folder). A crew run
-//            or a session report from one of them lights this house. The hub
-//            only compares the names; it never opens or writes them.
+//   folders  optional: more folders on this computer that count as the house,
+//            and everything under them ("~" is the home folder). The folder
+//            it was picked from always counts. A crew run or a session report
+//            from one of them lights this house. The hub only compares the
+//            names; it never opens or writes them.
 //   wake     optional: the one way to wake the house's agent. Its house gets a
 //            run button in the widget, and only the owner's press starts a run.
 //              { kind: "project command", folder: "/path/to/project", command: ["npm", "run", "agent"] }
@@ -86,18 +88,10 @@ export type LookedHouseEntry = WakeableHouseEntry & { readonly look?: HouseLook 
 // project's house, read (never written) from build-board's crew file. Where
 // that file is: CREW_FILE_VARIABLE, at the bottom. Each crew member lives in
 // a cottage of their own and walks to the house to work: see `crew` below.
-//
-// An empty house is { forSale: true, lot: "..." }. One kept for a project
-// still to come adds comingSoon: true, and its sign says coming soon instead.
-// To move a project in, replace that entry with the project's own.
-//
-// The order of the list is the order the houses are visited in.
-export const houses: readonly LookedHouseEntry[] = [
-  // Free for the owner's next project.
-  { forSale: true, lot: "left of the upper street" },
-  {
-    project: "boxcutter",
-    lot: "right of the upper street",
+export type HouseLooks = Omit<Extract<LookedHouseEntry, { project: string }>, "project" | "lot">;
+
+export const houseLooks: Readonly<Record<string, HouseLooks>> = {
+  boxcutter: {
     build: "timber workshop",
     sign: "blue arrow",
     props: ["cardboard box", "box cutter"],
@@ -108,19 +102,15 @@ export const houses: readonly LookedHouseEntry[] = [
     },
     folders: ["~/Projects/boxcutter", "~/Ventures/boxcutter-business"],
   },
-  {
-    // Kept for the owner's next project: its sign says coming soon, and nobody works here yet.
-    forSale: true,
-    comingSoon: true,
-    lot: "left of the lower street",
-    look: {
-      vibe: "warm sun",
-      furniture: "nothing",
-      props: ["window", "radiator", "pink posters", "empty bunk bed", "round rug", "plush toys", "books"],
-    },
-  },
-  { forSale: true, lot: "right of the lower street" },
-];
+};
+
+export const plainHouseLooks: HouseLooks = { build: "brick office", sign: "green tick marquee", props: [] };
+
+/** The street until the owner first moves a house in or out. */
+export const startingStreet: readonly string[] = ["agent-hub", "boxcutter", "big-bro-pager", "demo-day", "year-2029"];
+
+/** The starting street on its lots: what the hub goes by wherever it has no state file to read. */
+export const houses: readonly LookedHouseEntry[] = streetOf(startingStreet, houseLooks, plainHouseLooks);
 
 export type CrewEntry = {
   /** The name build-board's crew file uses, which is also the resident's name in the house. */

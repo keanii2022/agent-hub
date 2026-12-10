@@ -1,6 +1,6 @@
 import { houses } from "../../../config/houses";
 import { createSurface, type Surface } from "../../../lib/village/engine";
-import { villageHouses } from "../../../lib/village/houses";
+import { placeHouses, villageHouses } from "../../../lib/village/houses";
 import {
   AGENTS_SHARING_BUNKS_FROM,
   drawInside,
@@ -12,7 +12,10 @@ import { projectsOf, villageStateAt, type ProjectState, type VillageState } from
 import { feedLine, momentAt } from "../../feed/lines";
 import { SCREENSHOT_MS } from "../houses/helpers";
 
-export const [upperHouseForSale, teamHouse, comingSoonHouse, houseForSale] = villageHouses;
+export const teamHouse = villageHouses.find((house) => house.project === "boxcutter")!;
+export const houseForSale = villageHouses.find((house) => house.isForSale)!;
+/** A house kept for a project still to come. The street has none now, so it is built here for the words about one. */
+export const comingSoonHouse = placeHouses([{ forSale: true, comingSoon: true, lot: "left of the lower street" }])[0];
 
 export const FROZEN_MOMENT = momentAt("08:00");
 

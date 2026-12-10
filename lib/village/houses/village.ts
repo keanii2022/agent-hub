@@ -1,8 +1,34 @@
-import { houses as houseList } from "../../../config/houses";
+import { houseLooks, houses as houseList, plainHouseLooks } from "../../../config/houses";
+import type { VillageNews } from "../state/house-status";
 import { placeHouses, type PlacedHouse } from "./place";
+import { streetOf } from "./street";
 
-/** The houses of `config/houses.ts`, standing in the plaza, in list order. */
+/** The starting street of `config/houses.ts`, standing in the plaza, in list order. */
 export const villageHouses: readonly PlacedHouse[] = placeHouses(houseList);
+
+let lastStreet: { key: string; houses: readonly PlacedHouse[] } = { key: "", houses: villageHouses };
+
+/**
+ * The houses the news says stand on the street: its projects, in order, each
+ * with its own looks. Before the first news it is the starting street. Worked
+ * out once per street, so the picture can ask on every frame.
+ */
+export function streetHousesOf(news: VillageNews): readonly PlacedHouse[] {
+  if (typeof news === "string") return lastStreet.houses;
+  const street = news.projects.map(({ project }) => project);
+  const key = JSON.stringify(street);
+  if (key !== lastStreet.key) lastStreet = { key, houses: placedStreet(street) };
+  return lastStreet.houses;
+}
+
+function placedStreet(street: readonly string[]): readonly PlacedHouse[] {
+  try {
+    return placeHouses(streetOf(street, houseLooks, plainHouseLooks));
+  } catch {
+    // The hub only moves in houses the village can build, so only a hand-edited state file gets here.
+    return villageHouses;
+  }
+}
 
 /** One plain sentence about the houses, for whoever cannot see the picture. */
 export function describeHouses(houses: readonly PlacedHouse[] = villageHouses): string {

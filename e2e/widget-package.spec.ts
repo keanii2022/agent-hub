@@ -4,8 +4,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { HUB_DATABASE_PATH_VARIABLE, HUB_FROZEN_AT_VARIABLE } from "../lib/hub";
-import { HOUSE_AGENT } from "../lib/village/asks";
-import { SCREEN_WIDTH, palette } from "../lib/village/engine";
+import { houseAgentOf } from "../lib/village/asks";
+import { SCREEN_HEIGHT, SCREEN_WIDTH, palette } from "../lib/village/engine";
 import { SYSTEM_AGENT } from "../lib/feed/format";
 import { noDoorWordsFor } from "../lib/village/asks/words";
 import { seedFixtureRecord } from "./fixture-village";
@@ -15,7 +15,9 @@ import { WIDGET_PACKAGE_FOLDER, buildWidgetPackage } from "../scripts/widget-bui
 import { CREW_FILE_VARIABLE, houses, type WakeableHouseEntry } from "../config/houses";
 import { carryingLauncher, runStatus, startRun } from "../scripts/hub/run-house";
 import { runCommandFor } from "../widget/run.js";
-import { WIDGET_FOLDER_NAME, widgetCommand, widgetDecideCommand, widgetRunCommand } from "../widget/install";
+import { WIDGET_FOLDER_NAME, widgetCommand, widgetDecideCommand, widgetHousesCommand, widgetRunCommand } from "../widget/install";
+import { HUB_PROJECTS_FOLDERS_VARIABLE } from "../lib/hub/street-file";
+import { villageHouses } from "../lib/village/houses";
 import { HUB_PLANS_FOLDER_VARIABLE } from "../lib/village/clipboard";
 import { FROZEN_HUB_MOMENT, expectTheFrozenVillage } from "./frozen-hub";
 import { SCRIPTED_PLANS_FOLDER } from "./scripted-plans";
@@ -132,6 +134,8 @@ function environmentFor(databasePath: string): NodeJS.ProcessEnv {
     [CREW_FILE_VARIABLE]: "",
     // Nor the owner's own plans: the whiteboards read the invented ones.
     [HUB_PLANS_FOLDER_VARIABLE]: SCRIPTED_PLANS_FOLDER,
+    // Nor the owner's own projects: the "+" offers the invented project folders.
+    [HUB_PROJECTS_FOLDERS_VARIABLE]: SCRIPTED_PLANS_FOLDER,
   };
   return environment;
 }
@@ -161,7 +165,12 @@ function harnessPage(wallpaper: boolean): string {
   const [float, village] = await Promise.all([import("${LIB}float.js"), import("${LIB}village/index.js")]);
   const host = document.getElementById("widget");
   // Übersicht's own run(), played by the test: the command goes to a real shell against the test's record.
-  const door = { run: (command) => window.runCommand(command), decideCommand: window.decideCommand, runCommand: window.runButtonCommand };
+  const door = {
+    run: (command) => window.runCommand(command),
+    decideCommand: window.decideCommand,
+    runCommand: window.runButtonCommand,
+    housesCommand: window.housesCommand,
+  };
   window.refresh = (result) => float.showFloatingVillage(host, village, result, door);
   window.refresh({ output: "" });
 </script></body></html>`;
@@ -195,12 +204,12 @@ async function openHarness(page: Page, { wallpaper, record, onRun, onDecide }: H
   });
   await page.addInitScript(
     (commands) => Object.assign(window, commands),
-    { decideCommand, runButtonCommand },
+    { decideCommand, runButtonCommand, housesCommand: widgetHousesCommand(REPO, dirname(process.execPath)) },
   );
   await page.route(`${HARNESS}**`, (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/") return route.fulfill({ body: harnessPage(wallpaper), contentType: "text/html" });
-    if ([`${LIB}float.js`, `${LIB}ask.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`].includes(path)) {
+    if ([`${LIB}float.js`, `${LIB}ask.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`, `${LIB}street.js`].includes(path)) {
       return route.fulfill({ path: join(REPO, "widget", path.slice(LIB.length)), contentType: "text/javascript" });
     }
     if (path.startsWith(`${LIB}village/`)) {
@@ -315,8 +324,8 @@ test.describe("the floating widget", () => {
     await showRefresh(page, await widgetRefresh(recordIn(testInfo.outputPath("record"))));
 
     await expect(ledger).toBeVisible();
-    await expect(ledger).toHaveAttribute("aria-label", /kite-shop: \d+ of \d+ steps/);
-    await expect(ledger).toHaveAttribute("aria-label", /scrambled-notes: no plan/);
+    await expect(ledger).toHaveAttribute("aria-label", /boxcutter: \d+ of \d+ steps/);
+    await expect(ledger).toHaveAttribute("aria-label", /agent-hub: no plan/);
     const [picture, rows] = [await village(page).boundingBox(), await ledger.boundingBox()];
     if (!picture || !rows) throw new Error("The village or its ledger isn't on the page");
     expect(rows.width).toBeCloseTo(picture.width, 0);
@@ -565,8 +574,8 @@ test.describe("the asks in the widget", () => {
       store.close();
     }
     await openWidgetOn(page, record);
-    const house = asker(page, `boxcutter/${HOUSE_AGENT}`);
-    await expect(house).toHaveAccessibleName(`${HOUSE_AGENT} at boxcutter has an ask for you`);
+    const house = asker(page, `boxcutter/${houseAgentOf("boxcutter")}`);
+    await expect(house).toHaveAccessibleName("boxcutter agent at boxcutter has an ask for you");
     await expect(page.locator(`.agent-hub-spot[data-asker="boxcutter/${SYSTEM_AGENT}"]`)).toHaveCount(0);
 
     // Its "!" is red: some of the mark over its head is the palette's ember.
@@ -580,7 +589,7 @@ test.describe("the asks in the widget", () => {
     expect(colours).toContain(palette.ember);
 
     await house.click();
-    await expect(dialog(page)).toContainText(`${HOUSE_AGENT.toUpperCase()}`);
+    await expect(dialog(page)).toContainText("BOXCUTTER AGENT");
     await expect(dialog(page)).toContainText("Close the shop early today?");
   });
 });
@@ -708,5 +717,56 @@ test.describe("inside a house in the widget", () => {
     await page.screenshot({ path: testInfo.outputPath("zoomed-widget.png") });
     await page.getByRole("button", { name: "Open the boxcutter house", exact: true }).click();
     await expect(village(page)).toHaveAttribute("aria-label", /^Inside the boxcutter house\./);
+  });
+});
+
+// Step 49: the owner picks the houses from the widget.
+test.describe("moving houses in the widget", () => {
+  test.use({ deviceScaleFactor: 2, reducedMotion: "reduce", viewport: { width: 760, height: 470 } });
+
+  async function rightClickHouse(page: Page, project: string): Promise<void> {
+    const house = villageHouses.find((placed) => placed.project === project);
+    const picture = await village(page).boundingBox();
+    if (!house || !picture) throw new Error(`The widget shows no ${project} house`);
+    const middle = { x: house.clickBounds.x + house.clickBounds.width / 2, y: house.clickBounds.y + house.clickBounds.height / 2 };
+    await page.mouse.click(picture.x + (middle.x / SCREEN_WIDTH) * picture.width, picture.y + (middle.y / SCREEN_HEIGHT) * picture.height, {
+      button: "right",
+    });
+  }
+
+  test("the \"+\" moves a project folder in, a right-click moves a house out, and a refresh keeps the street", async ({ page }, testInfo) => {
+    const record = recordIn(testInfo.outputPath("record"));
+    await openHarness(page, { wallpaper: true, record });
+    await showRefresh(page, await widgetRefresh(record));
+    await expect(page.locator(".agent-hub-island")).toHaveAttribute("data-news", "fresh");
+    await expect(village(page)).not.toHaveAttribute("aria-label", /kite-shop/);
+
+    await page.getByRole("button", { name: "Move a project into the empty lot" }).click();
+    const list = page.locator(".agent-hub-street-box");
+    await expect(list).toContainText("MOVE IN");
+    // The invented projects folder: boxcutter is on the street already, so it isn't offered.
+    await expect(list.getByRole("button", { name: "Move boxcutter in" })).toHaveCount(0);
+    await list.getByRole("button", { name: "Move kite-shop in" }).click();
+    await expect(list).toBeHidden();
+    await expect(village(page)).toHaveAttribute("aria-label", /year-2029: [^.]+\. kite-shop: /);
+    // Six houses fill the street: no lot is for sale, so there is no "+".
+    await expect(page.getByRole("button", { name: "Move a project into the empty lot" })).toBeHidden();
+    await page.screenshot({ path: testInfo.outputPath("moved-in.png") });
+
+    await rightClickHouse(page, "demo-day");
+    await list.getByRole("button", { name: "Move demo-day out" }).click();
+    await expect(list).toBeHidden();
+    await expect(village(page)).not.toHaveAttribute("aria-label", /demo-day/);
+    await expect(page.getByRole("button", { name: "Move a project into the empty lot" })).toBeVisible();
+
+    // A fresh refresh, as after a restart, reads the same street from the hub's state file.
+    await showRefresh(page, await widgetRefresh(record));
+    await expect(village(page)).toHaveAttribute("aria-label", /year-2029: [^.]+\. kite-shop: /);
+    await expect(village(page)).not.toHaveAttribute("aria-label", /demo-day/);
+
+    await rightClickHouse(page, "boxcutter");
+    await expect(list).toContainText("Move boxcutter out");
+    await page.keyboard.press("Escape");
+    await expect(list).toBeHidden();
   });
 });

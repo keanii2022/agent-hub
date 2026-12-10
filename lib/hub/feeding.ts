@@ -1,4 +1,5 @@
-import { houses } from "../../config/houses";
+import { houses as startingHouses } from "../../config/houses";
+import type { HouseEntry } from "../village/houses/list";
 import { withoutSeenResults } from "../decisions/seen";
 import type { HubStore } from "../store/hub-store";
 import { projectsOf, type VillageState } from "../village/state/village-state";
@@ -72,10 +73,12 @@ export type VillageNowReading = {
   store: Pick<HubStore, "readLines" | "readSeenResults">;
   now: Date;
   realFeeds: Pick<RunningRealFeeds, "projects" | "unreadable">;
+  /** The street the owner picked; the starting street without one. */
+  houses?: readonly HouseEntry[];
 };
 
 /** What the village should show at `now`. Only ever reads. */
-export function villageNow({ store, now, realFeeds }: VillageNowReading): VillageState {
+export function villageNow({ store, now, realFeeds, houses = startingHouses }: VillageNowReading): VillageState {
   const village = readVillageOfHub({ store, projects: projectsOf(houses), now, realFeeds });
   // The plaza and the desk both read this answer, so a result the owner has seen leaves both at once.
   return withoutSeenResults(village, seenResultsOrNone(store));

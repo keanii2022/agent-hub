@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { WakeableHouseEntry } from "../../config/houses";
 import { commitsToday, readLedger } from "../../scripts/hub/ledger";
-import { crewProjectFolders } from "../../lib/feed/translators/build-board-crew";
 import { colourAt } from "../../lib/village/engine";
 import { describeLedger, ledgerHeight, ledgerRowsFrom, ledgerSurface, type LedgerRow } from "../../lib/village/ledger";
 
@@ -62,13 +61,14 @@ describe("the ledger's rows, read from disk", () => {
     repoWithCommits(kite, 3);
     folderWith(plans, "tide-tables");
 
-    expect(readLedger({ plansFolder: plans, hubFolder: plans, houses: [], crewProjects: [] })).toEqual([
+    const houses = [house("kite-shop", []), house("tide-tables", [])];
+    expect(readLedger({ plansFolder: plans, hubFolder: plans, houses })).toEqual([
       { project: "kite-shop", steps: { done: 2, total: 3 }, commitsToday: 3 },
       { project: "tide-tables", steps: null, commitsToday: null },
     ]);
   });
 
-  it("gives a row to houses, to crew projects without a house, and to projects the village only heard of", () => {
+  it("follows the street: one row per house, in street order, and nothing else", () => {
     const home = scratchFolder();
     const bakery = folderWith(home, "bakery", "- [x] **Step 1: Oven**\n");
     const boats = folderWith(home, "paper-boats", kitePlan);
@@ -76,16 +76,13 @@ describe("the ledger's rows, read from disk", () => {
     const rows = readLedger({
       plansFolder: null,
       hubFolder: folderWith(home, "hub", "- [ ] **Step 1: Begin**\n"),
-      houses: [house("bakery-orders", [bakery]), { forSale: true, lot: "empty" } as unknown as WakeableHouseEntry],
+      houses: [house("paper-boats", [boats]), house("bakery-orders", [bakery]), { forSale: true, lot: "empty" } as unknown as WakeableHouseEntry],
       home,
-      crewProjects: [{ project: "paper-boats", folder: boats }],
-      otherProjects: ["phone-setup", "bakery-orders"],
     });
 
-    expect(rows.map((row) => row.project)).toEqual(["agent-hub", "bakery-orders", "paper-boats", "phone-setup"]);
+    expect(rows.map((row) => row.project)).toEqual(["paper-boats", "bakery-orders"]);
     expect(rows.find((row) => row.project === "bakery-orders")?.steps).toEqual({ done: 1, total: 1 });
     expect(rows.find((row) => row.project === "paper-boats")?.steps).toEqual({ done: 2, total: 3 });
-    expect(rows.find((row) => row.project === "phone-setup")).toEqual({ project: "phone-setup", steps: null, commitsToday: null });
   });
 
   it("counts each folder once per read, however many projects share it", () => {
@@ -93,7 +90,7 @@ describe("the ledger's rows, read from disk", () => {
     const shared = folderWith(plans, "shared", kitePlan);
     const counted: string[] = [];
     readLedger(
-      { plansFolder: null, hubFolder: shared, houses: [house("bakery-orders", [shared])], crewProjects: [] },
+      { plansFolder: null, hubFolder: shared, houses: [house("bakery-orders", [shared]), house("kite-shop", [shared])] },
       (folder) => {
         counted.push(folder);
         return 0;
@@ -121,30 +118,6 @@ describe("today's commits", () => {
     const folder = scratchFolder();
     mkdirSync(join(folder, ".git"));
     expect(commitsToday(folder)).toBeNull();
-  });
-});
-
-describe("the crew file's projects without a house", () => {
-  it("names each project once with its folder, leaving out what a house claims, and nothing for a missing file", () => {
-    const home = scratchFolder();
-    const file = join(home, "crew.json");
-    writeFileSync(
-      file,
-      JSON.stringify({
-        open: { a: { project: "demo-day", cwd: join(home, "demo-day-now") } },
-        agents: {
-          maya: { history: [{ project: "demo-day", cwd: join(home, "demo-day-old") }, { project: "year-2029", cwd: join(home, "year-2029") }] },
-          mars: { history: [{ project: "bakery", cwd: join(home, "bakery", "src") }, { project: "no-folder" }] },
-        },
-      }),
-    );
-
-    expect(crewProjectFolders(file, { houses: [house("bakery-orders", ["~/bakery"])], home })).toEqual([
-      { project: "demo-day", folder: join(home, "demo-day-now") },
-      { project: "year-2029", folder: join(home, "year-2029") },
-    ]);
-    expect(crewProjectFolders(join(home, "missing.json"))).toEqual([]);
-    expect(crewProjectFolders(null)).toEqual([]);
   });
 });
 

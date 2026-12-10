@@ -49,6 +49,11 @@ export function widgetRunCommand(repo: string, nodeFolder: string): string {
   return [`export PATH=${shellQuoted(nodeFolder)}:"$PATH"`, `cd ${shellQuoted(repo)} && npm run --silent hub:run --`].join("; ");
 }
 
+/** The start of the shell command the "+" and "move out" run: street.js adds what to do and to which house, quoted. */
+export function widgetHousesCommand(repo: string, nodeFolder: string): string {
+  return [`export PATH=${shellQuoted(nodeFolder)}:"$PATH"`, `cd ${shellQuoted(repo)} && npm run --silent hub:houses --`].join("; ");
+}
+
 function widgetSource(repo: string, nodeFolder: string): string {
   return `// Agent Hub's floating village. Written by \`npm run widget:install\` in
 // ${repo}
@@ -59,6 +64,7 @@ import { React, run } from "uebersicht";
 export const command = ${JSON.stringify(widgetCommand(repo, nodeFolder))};
 const DECIDE_COMMAND = ${JSON.stringify(widgetDecideCommand(repo, nodeFolder))};
 const RUN_COMMAND = ${JSON.stringify(widgetRunCommand(repo, nodeFolder))};
+const HOUSES_COMMAND = ${JSON.stringify(widgetHousesCommand(repo, nodeFolder))};
 export const refreshFrequency = ${REFRESH_EVERY_MS};
 // float.js places the island itself (place.js), so the widget only pins its corner.
 // The island is position: fixed, so this box stays empty; zero size keeps it from
@@ -82,7 +88,7 @@ class Village extends React.Component {
   show() {
     const { output, error } = this.props;
     floatingVillage()
-      .then(([float, village]) => float.showFloatingVillage(this.host, village, { output, error }, { run, decideCommand: DECIDE_COMMAND, runCommand: RUN_COMMAND }))
+      .then(([float, village]) => float.showFloatingVillage(this.host, village, { output, error }, { run, decideCommand: DECIDE_COMMAND, runCommand: RUN_COMMAND, housesCommand: HOUSES_COMMAND }))
       .catch(() => {
         loading = null;
         this.host.textContent = "The village couldn't load. Run npm run widget:install in agent-hub again.";
@@ -115,6 +121,7 @@ export function installWidget({ widgetsFolder, repo = REPO, nodeFolder = dirname
   linkFresh(join(lib, "run.js"), join(repo, "widget", "run.js"));
   linkFresh(join(lib, "place.js"), join(repo, "widget", "place.js"));
   linkFresh(join(lib, "ledger.js"), join(repo, "widget", "ledger.js"));
+  linkFresh(join(lib, "street.js"), join(repo, "widget", "street.js"));
   linkFresh(join(lib, "village"), drawingCode);
   return widgetFolder;
 }

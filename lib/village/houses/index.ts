@@ -35,4 +35,5 @@ export {
   type HouseStatus,
   type StatusOf,
 } from "./state";
-export { describeHouses, villageHouses } from "./village";
+export { STREET_HOLDS, STREET_LOTS, streetOf, type StreetHouse } from "./street";
+export { describeHouses, streetHousesOf, villageHouses } from "./village";

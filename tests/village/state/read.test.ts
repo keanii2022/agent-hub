@@ -22,7 +22,7 @@ import { keepTheNetworkOff } from "../../hub/network-off";
 const network = keepTheNetworkOff();
 
 const boxcutterHouse = villageHouses.find((house) => house.project === "boxcutter")!;
-const projects: VillageProject[] = [...projectsOf(houses), { project: "garden" }];
+const projects: VillageProject[] = [{ project: "boxcutter" }, { project: "garden" }];
 const NOW = momentAt("10:00");
 
 // Invented lines: one agent working in each project.
@@ -165,7 +165,8 @@ describe("the page's way to the village's state", () => {
   it("H10: with nothing in the record, nobody is home and nothing is made up", async () => {
     startHub();
     const state = (await GET().json()) as VillageState;
-    expect(state.projects).toMatchObject([{ project: "boxcutter", isDark: false, agents: [], waiting: [], ready: [] }]);
+    expect(state.projects.map((project) => project.project)).toEqual(projectsOf(houses).map(({ project }) => project));
+    for (const project of state.projects) expect(project).toMatchObject({ isDark: false, agents: [], waiting: [], ready: [] });
   });
 
   it("H9: still answers when the record cannot be read at all, with every house dark", async () => {
@@ -174,7 +175,7 @@ describe("the page's way to the village's state", () => {
     const state = (await response.json()) as VillageState;
 
     expect(response.status).toBe(200);
-    expect(state.projects.map((project) => project.whyDark)).toEqual(["feed_failed"]);
+    expect(state.projects.map((project) => project.whyDark)).toEqual(projectsOf(houses).map(() => "feed_failed"));
   });
 
   it("is where the page asks", () => {

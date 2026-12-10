@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { houses } from "../../../config/houses";
 import {
   PROPS_AT_MOST,
+  STREET_LOTS,
   housesToVisit,
   placeHouses,
   propSprites,
@@ -32,10 +33,11 @@ describe("where the houses stand", () => {
   });
 
   it("knows which houses have a project and which are for sale", () => {
-    expect(villageHouses.map((house) => house.project)).toEqual([null, "boxcutter", null, null]);
-    expect(villageHouses.map((house) => house.isForSale)).toEqual([true, false, true, true]);
-    expect(villageHouses.map((house) => house.isComingSoon)).toEqual([false, false, true, false]);
-    expect(villageHouses.map((house) => house.name)).toEqual(["House for sale", "boxcutter", "House coming soon", "House for sale"]);
+    const projects = ["agent-hub", "boxcutter", "big-bro-pager", "demo-day", "year-2029"];
+    expect(villageHouses.map((house) => house.project)).toEqual([...projects, null]);
+    expect(villageHouses.map((house) => house.isForSale)).toEqual([false, false, false, false, false, true]);
+    expect(villageHouses.every((house) => !house.isComingSoon)).toBe(true);
+    expect(villageHouses.map((house) => house.name)).toEqual([...projects, "House for sale"]);
   });
 
   it("stands every house inside its lot from side to side, with its foot on the lot's last row", () => {
@@ -122,10 +124,11 @@ describe("the door and the way to it", () => {
   });
 
   it("visits the houses with a project in list order and skips the ones for sale", () => {
-    expect(housesToVisit(villageHouses).map((house) => house.project)).toEqual(["boxcutter"]);
-    const twoProjects = placeHouses([{ ...aProject, lot: houses[0].lot }, houses[1], houses[2], houses[3]]);
+    expect(housesToVisit(villageHouses).map((house) => house.project)).toEqual(["agent-hub", "boxcutter", "big-bro-pager", "demo-day", "year-2029"]);
+    const forSale = { forSale: true, lot: houses[5].lot } as const;
+    const twoProjects = placeHouses([{ ...aProject, lot: houses[0].lot }, houses[1], forSale]);
     expect(housesToVisit(twoProjects).map((house) => house.project)).toEqual([aProject.project, "boxcutter"]);
-    const reordered = placeHouses([houses[2], houses[1], houses[3], { ...aProject, lot: houses[0].lot }]);
+    const reordered = placeHouses([forSale, houses[1], { ...aProject, lot: houses[0].lot }]);
     expect(housesToVisit(reordered).map((house) => house.project)).toEqual(["boxcutter", aProject.project]);
   });
 });
@@ -204,7 +207,9 @@ describe("the spots later steps use", () => {
 });
 
 describe("a list that cannot be built", () => {
-  const withEntry = (entry: HouseEntry): HouseEntry[] => [...houses, entry];
+  // boxcutter alone, on the second lot, leaves the first free for the entry.
+  const boxcutterAlone = houses.filter((entry) => "project" in entry && entry.project === "boxcutter");
+  const withEntry = (entry: HouseEntry): HouseEntry[] => [...boxcutterAlone, entry];
 
   it("is refused in plain words when a lot is not in the plaza, and the lots are named", () => {
     expect(() => placeHouses(withEntry({ ...aProject, lot: "on the moon" }))).toThrow(
@@ -213,9 +218,9 @@ describe("a list that cannot be built", () => {
   });
 
   it("is refused when two houses ask for one lot", () => {
-    expect(() => placeHouses(withEntry({ ...aProject, lot: houses[0].lot }))).toThrow(/already has a house on it/);
-    expect(() => placeHouses(withEntry({ forSale: true, lot: houses[2].lot }))).toThrow(
-      /The house for sale at place 5 .* already has a house on it/,
+    expect(() => placeHouses(withEntry({ ...aProject, lot: boxcutterAlone[0].lot }))).toThrow(/already has a house on it/);
+    expect(() => placeHouses(withEntry({ forSale: true, lot: boxcutterAlone[0].lot }))).toThrow(
+      /The house for sale at place 2 .* already has a house on it/,
     );
   });
 
@@ -263,8 +268,7 @@ describe("a list that cannot be built", () => {
 });
 
 describe("the plaza's lots", () => {
-  it("still has free lots for more houses", () => {
-    const taken = new Set(villageHouses.map((house) => house.lot.name));
-    expect(plazaLayout.houseLots.filter((lot) => !taken.has(lot.name)).length).toBeGreaterThanOrEqual(1);
+  it("has a lot for every place on the street, in the order houses take them", () => {
+    expect(plazaLayout.houseLots.map((lot) => lot.name)).toEqual([...STREET_LOTS]);
   });
 });
