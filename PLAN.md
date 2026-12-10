@@ -411,15 +411,15 @@ in through an MCP server and wake up only when the owner presses a button.
 
 Owner, 2026-12-09: "i think i dove too deep". The hub is for the main projects being worked on. approval-desk, the demo agents (the refund walker, the "jobs done" crowd), the desk screen and seeing inside rooms are cut. What stays: the village, one house per main project, a chat with each house's Claude, the "!" when an agent needs the owner, and the ledger. Cut code is deleted, not hidden; git history keeps it.
 
-- [ ] **Step 48: Cut the demo village**
-  - **Status:** current
+- [x] **Step 48: Cut the demo village**
+  - **Status:** done
   - **Goal:** approval-desk's house, every demo agent, demo walker and demo ask, and the DEMO tags leave the village, the widget and the MCP tools. The village shows only real activity; with nothing going on it shows a small "all quiet" sign instead of fake life. The "everything is scripted" line in Stage 1 no longer holds.
   - **Done when:** no demo line reaches the village, widget or MCP; an empty hub shows "all quiet"; tests use invented data only inside tests.
   - **Scope:** `lib/demo/`, `config/houses.ts`, `lib/village/`, `widget/`, `mcp/`, tests, screenshots.
   - **Out of scope:** approval-desk's own repo (untouched).
 
 - [ ] **Step 49: The owner picks the houses**
-  - **Status:** not-started
+  - **Status:** current
   - **Goal:** The list of houses isn't fixed. The empty lot gets a "+" sign: click it and pick any project folder from a pixel list (folders under the owner's projects folders, never a scratch folder). Each house gets a "move out" option (right-click or a small sign), which takes it off the street; the street re-flows with no gaps. Moving out never touches the project's folder or repo. The choice is saved in the hub's own state file, survives a restart, and the ledger follows the same list. This folds in the old parking lot idea (step 34) without trailers.
   - **Starting houses:** agent-hub, boxcutter, big-bro-pager, demo-day, year-2029 (the owner can change them in the widget).
   - **Done when:** adding and moving out a house each take two clicks, survive a restart, and re-flow the street; a moved-out project keeps its chat history for when it moves back in; tests cover both ways.
@@ -588,3 +588,7 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 44: widget only.** The web hub isn't allowed to start processes, so it can't count commits; its clipboard already shows the build board.
 - **Step 44: project list** comes from this hub, the house folders and the build-board crew file. demo-day, year-2029 and phone-setup only show if the crew file names them or HUB_PLANS_FOLDER is set (no projects path hardcoded in the repo).
 - **Step 44: look.** Rows in name order; header "project / steps / commits today"; finished plan = gold bar, no plan = grey "no plan", zero commits grey, non-repo shows nothing. Hover names on the manager, walkers and crew who are out.
+- **Step 48: silence no longer darkens a house.** Only a feed the hub can't read goes dark with "no news".
+- **Step 48: approval-desk's lot is for sale again,** first in the list (step 49 replaces the fixed list anyway). /lab/inside is deleted (it showed made-up agents).
+- **Step 48: the manager's round and the owner at his desk stay** as the village's life. The all-quiet sign is a wooden plate on a post by the desk.
+- **Step 48: README** "A short demo" became "A short tour"; plaza and inside screenshots replaced. Browser tests seed an invented boxcutter record before each hub starts (test-only).
