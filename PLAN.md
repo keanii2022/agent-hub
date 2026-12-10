@@ -427,8 +427,8 @@ Owner, 2026-12-09: "i think i dove too deep". The hub is for the main projects b
   - **Out of scope:** deleting or moving any project folder (never).
   - **Dependencies:** step 48.
 
-- [ ] **Step 50: Click a house, talk to its Claude**
-  - **Status:** current
+- [x] **Step 50: Click a house, talk to its Claude**
+  - **Status:** done
   - **Goal:** Rooms go. Clicking a house opens a small pixel chat box over the village, talking to that project's Claude: the project's plan at the top (steps done of total, current step, next three), then the conversation. Typing sends the message with `claude -p --resume <that house's session> --output-format stream-json`, run in the project's folder with no shell; the reply streams in while the house's agent walks around working. Each house keeps one ongoing conversation; reopening it shows the history. Owner, 2026-12-10: "if im watching them do work i wana be able to talk to them directly in the widget, kinda like a shell for claude".
   - **Permissions:** the widget can't show approval prompts, so each house runs with a fixed rule: read and edit inside its own project folder only; no push, no deleting, nothing outside the folder. Anything bigger, the reply tells the owner to open the app. The rule is written in `config/houses.ts`, per house.
   - **History:** saved where every Claude Code chat is saved (`~/.claude/projects/<folder>/<session>.jsonl`), nothing new invented. Each chat box has an "open the full view" button that runs `claude --resume <session>` in a terminal, or opens it in the Claude app if the app can import it (test this first).
@@ -445,7 +445,7 @@ Owner, 2026-12-09: "i think i dove too deep". The hub is for the main projects b
   - **Dependencies:** step 48.
 
 - [ ] **Step 52: README for the lean hub**
-  - **Status:** not-started
+  - **Status:** current
   - **Goal:** README and screenshots show the lean village, the "!" dialog, the house chat, the ledger and the MCP tools. Replaces step 28; the safety check still runs.
   - **Done when:** check:public is clean; the owner approves the README.
   - **Dependencies:** steps 48 to 51.
@@ -599,3 +599,7 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 49: the "coming soon" lot is gone;** the first empty lot is for sale. `npm run house:add` is removed. Moving out is right-click only (no keyboard way yet); the web hub shows the street read-only.
 - **Step 49: the folder list** comes from HUB_PROJECTS_FOLDERS, else HUB_PLANS_FOLDER, else ~/Projects; skips dot, scratch and group folders. The ledger shows exactly the street.
 - **Step 49: a project's own asks come from "<project> agent".** With every upper lot taken, a busy house may show 1-2 askers instead of 3, extra asks counted on its last figure.
+- **Step 50: house chat opens only in the widget's close look** (where rooms used to). The box is 42% of the picture wide, on the side away from the house. Closing it stops a running reply; replies cut off at 10 minutes; one send at a time; 4000-character limit.
+- **Step 50: default house rule** is Read/Edit/Write in the folder, Grep, Glob, git status/diff/log, `npm test`; blocks git push, rm, curl, wget, web fetch/search. The owner's own Claude allow rules still add on top.
+- **Step 50: "Open the full view" opens Terminal** with `claude --resume`; the Claude app import is untested. The web plan card shows the house's Now/Next lines, no done/total.
+- **Step 50: tested only with a fake claude;** the first real send is the true check. `e2e/decisions.spec.ts:106` flakes on the base branch too.
