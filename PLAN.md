@@ -438,8 +438,8 @@ Owner, 2026-12-09: "i think i dove too deep". The hub is for the main projects b
   - **Out of scope:** the web hub's chat (it can't start processes); keyboard voice input.
   - **Dependencies:** step 49.
 
-- [ ] **Step 51: Asks only through the "!"**
-  - **Status:** not-started
+- [x] **Step 51: Asks only through the "!"**
+  - **Status:** done
   - **Goal:** The desk screen leaves the web hub and the widget. Clicking a "!" opens the RPG dialog in both (was step 46b). Urgent asks get a red "!". The "!" clears right after an answer instead of waiting up to 20 seconds for the next check. The asking agent is the project's own agent, not "system".
   - **Done when:** an ask can be read and answered from the widget and the web hub with no desk screen; H6 still holds (never sent twice).
   - **Dependencies:** step 48.
@@ -592,3 +592,6 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 48: approval-desk's lot is for sale again,** first in the list (step 49 replaces the fixed list anyway). /lab/inside is deleted (it showed made-up agents).
 - **Step 48: the manager's round and the owner at his desk stay** as the village's life. The all-quiet sign is a wooden plate on a post by the desk.
 - **Step 48: README** "A short demo" became "A short tour"; plaza and inside screenshots replaced. Browser tests seed an invented boxcutter record before each hub starts (test-only).
+- **Step 51: a project's own asks are brought by an agent named "Claude"**; step 49/50 may give each house its own resident later.
+- **Step 51: pressing the desk's computer or paperwork opens the first asker's dialog;** the log and seen routes went with the desk, only the decide route stays.
+- **Step 51: the widget dialog draws the asker already standing in front** (no walk-up), laid out at web size and shrunk to fit. README's desk shot is now ask-dialog.png.
