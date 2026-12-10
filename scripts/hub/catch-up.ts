@@ -1,9 +1,9 @@
-// One catch-up: adds what the running hub would have added by now (the
-// scripted days, the real feeds read again) and stops. Run it with
+// One catch-up: reads every feed once, adds what is new to the record, and
+// stops. Run it with
 // `npm run hub:catch-up`.
 
-import { configuredRealFeeds, hubDatabasePath, hubFrozenAt, refreshRealFeeds } from "../../lib/demo";
-import { catchUpHub } from "../../lib/hub";
+import { catchUpHub, configuredRealFeeds, hubDatabasePath, hubFrozenAt, refreshRealFeeds } from "../../lib/hub";
+import { feedTimeOf } from "../../lib/feed/format";
 import { openHubStore } from "../../lib/store";
 
 const frozenAt = hubFrozenAt();
@@ -13,14 +13,11 @@ const feeds = configuredRealFeeds(process.env, { now });
 await refreshRealFeeds(feeds);
 const store = openHubStore(hubDatabasePath());
 try {
-  const { play, realFeeds } = catchUpHub({ store, now, realFeeds: feeds });
-  const added = play.added + realFeeds.reduce((sum, feed) => sum + feed.added, 0);
-  const alreadyStored = play.alreadyStored + realFeeds.reduce((sum, feed) => sum + feed.alreadyStored, 0);
-  console.log(`Caught up to ${play.upTo}: ${added} new lines, ${alreadyStored} already in the record.`);
-  for (const script of play.brokenScripts) {
-    console.error(`${script.project}'s scripted day couldn't be played: ${script.reason}`);
-  }
-  const refused = play.refused.length + realFeeds.reduce((sum, feed) => sum + feed.refused.length, 0);
+  const { realFeeds } = catchUpHub({ store, realFeeds: feeds });
+  const added = realFeeds.reduce((sum, feed) => sum + feed.added, 0);
+  const alreadyStored = realFeeds.reduce((sum, feed) => sum + feed.alreadyStored, 0);
+  console.log(`Caught up to ${feedTimeOf(now())}: ${added} new lines, ${alreadyStored} already in the record.`);
+  const refused = realFeeds.reduce((sum, feed) => sum + feed.refused.length, 0);
   if (refused > 0) console.error(`${refused} lines were refused and not stored.`);
   for (const feed of realFeeds) {
     if (feed.problem !== null) console.error(`${feed.project}'s own records couldn't be read.`);

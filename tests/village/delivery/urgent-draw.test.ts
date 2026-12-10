@@ -29,14 +29,14 @@ import { desk, plazaStateAt, type Rect } from "../../../lib/village/plaza";
 import { statusOfVillage } from "../../../lib/village/state";
 import { coloursIn, contains, findWords, pixelsThatDiffer, wholeScreen } from "../houses/helpers";
 import { frozenVillage } from "../interiors/helpers";
-import { APPROVAL_DESK, TEAM_PROJECT, approvalDeskHouse, playedTo, teamHouse } from "./helpers";
+import { TEAM_PROJECT, playedTo, teamHouse } from "./helpers";
 
-// The frozen village the browser tests see: one agent in approval-desk, three in the team house.
+// The frozen village the tests see: three agents in boxcutter.
 const AT_HOME: AgentsAtHome = new Map(
   frozenVillage.projects.map((project) => [project.project, project.agents.map((agent) => agent.name)]),
 );
-const [refundAgent] = AT_HOME.get(APPROVAL_DESK)!;
 const team = AT_HOME.get(TEAM_PROJECT)!;
+const [refundAgent] = team;
 
 function urgentFrom(project: string, from: string, id: string = "ask-1"): WaitingPaper {
   return { key: `${project}/${id}`, project, kind: "decision", isUrgent: true, from };
@@ -81,10 +81,10 @@ const SETS_OFF_AT_MS = 26_000;
 const setOff = deliveryAfter(openPage, {
   type: "news",
   atMs: SETS_OFF_AT_MS,
-  waiting: [urgentFrom(APPROVAL_DESK, refundAgent)],
+  waiting: [urgentFrom(TEAM_PROJECT, refundAgent)],
   agentsAtHome: AT_HOME,
 });
-const WALK_AND_BACK_MS = legsOfAnAgentsWalk(approvalDeskHouse).reduce((total, leg) => total + leg.lastsMs, 0);
+const WALK_AND_BACK_MS = legsOfAnAgentsWalk(teamHouse).reduce((total, leg) => total + leg.lastsMs, 0);
 const states = [setOff, ...playedTo(setOff, SETS_OFF_AT_MS + WALK_AND_BACK_MS + 1000, 100)];
 const walker = (state: DeliveryState): WalkingAgent => deliverySceneOf(state).walkers[0];
 const during = (doing: string, where: (agent: WalkingAgent) => boolean = () => true): DeliveryState => {
@@ -124,9 +124,10 @@ describe("the urgent walk in the village's picture", () => {
 
   it("is the same robot from every side: its own stripe shows walking across, towards us and away", () => {
     for (const facing of ["right", "down", "up", "left"] as const) {
-      const state = states.find((found) => walker(found)?.stride !== null && walker(found)?.facing === facing);
-      if (!state) throw new Error(`It never walks ${facing}`);
-      expect(coloursIn(pictureOf(state), boxOf(walker(state))), facing).toContain(agentColours[0]);
+      const walking = states.filter((found) => walker(found)?.stride !== null && walker(found)?.facing === facing);
+      if (walking.length === 0) throw new Error(`It never walks ${facing}`);
+      // Its first steps down from the boxcutter door are half behind the house front, so any step of the way counts.
+      expect(walking.some((state) => coloursIn(pictureOf(state), boxOf(walker(state))).has(agentColours[0])), facing).toBe(true);
     }
   });
 
@@ -189,27 +190,26 @@ describe("the house of an agent that is out, seen from the plaza", () => {
 
   it("has that agent's window dark and its door standing open, from the step out to the step back in", () => {
     const before = pictureOf(deliveryAfter(openPage, { type: "time passed", atMs: SETS_OFF_AT_MS }));
-    expect(windowLights(before, approvalDeskHouse)).toEqual(["bright", "off"]);
-    expect(coloursIn(before, doorway(approvalDeskHouse))).not.toContain(lit);
+    const lightsBefore = windowLights(before, teamHouse);
+    expect(lightsBefore.filter((light) => light === "off")).toEqual([]);
+    expect(coloursIn(before, doorway(teamHouse))).not.toContain(lit);
 
     for (const state of states.filter((found) => walker(found))) {
       const picture = pictureOf(state);
-      expect(windowLights(picture, approvalDeskHouse), walker(state).doing).toEqual(["off", "off"]);
-      expect(coloursIn(picture, doorway(approvalDeskHouse)), walker(state).doing).toContain(lit);
-      // Nobody else's house changes.
-      expect(windowLights(picture, teamHouse)).toEqual(["bright", "bright", "soft"]);
-      expect(coloursIn(picture, doorway(teamHouse))).not.toContain(lit);
+      expect(windowLights(picture, teamHouse).filter((light) => light === "off").length, walker(state).doing).toBe(1);
+      expect(coloursIn(picture, doorway(teamHouse)), walker(state).doing).toContain(lit);
     }
 
     const backIn = pictureOf(states.at(-1)!);
-    expect(windowLights(backIn, approvalDeskHouse)).toEqual(["bright", "off"]);
-    expect(coloursIn(backIn, doorway(approvalDeskHouse))).not.toContain(lit);
+    expect(windowLights(backIn, teamHouse)).toEqual(lightsBefore);
+    expect(coloursIn(backIn, doorway(teamHouse))).not.toContain(lit);
   });
 
   it("keeps its sign lit and hangs no note on it: the house has news, its agent is only out", () => {
     const whileOut = during("walking urgent paperwork");
-    const status = statusOfVillage(frozenVillage, (project) => agentsAwayFrom(whileOut, project))(approvalDeskHouse);
-    expect(status).toMatchObject({ isDark: false, note: null, litWindows: 0, softWindows: 0, agentsAway: 1 });
+    const status = statusOfVillage(frozenVillage, (project) => agentsAwayFrom(whileOut, project))(teamHouse);
+    expect(status).toMatchObject({ isDark: false, note: null, agentsAway: 1 });
+    expect(status.litWindows + status.softWindows).toBe(team.length - 1);
   });
 
   it("turns off one window of a shared house for the one who is out, and leaves the others on", () => {
@@ -223,7 +223,6 @@ describe("the house of an agent that is out, seen from the plaza", () => {
     const picture = pictureOf(fromTheTeam);
     expect(windowLights(picture, teamHouse).filter((light) => light === "off").length).toBe(1);
     expect(coloursIn(picture, doorway(teamHouse))).toContain(lit);
-    expect(windowLights(picture, approvalDeskHouse)).toEqual(["bright", "off"]);
 
     const walkerOfTheTeam = deliverySceneOf(fromTheTeam).walkers[0];
     expect(walkerOfTheTeam.look).toMatchObject({ stripe: agentColours[2], isWornOut: true });

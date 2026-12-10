@@ -9,12 +9,12 @@ import {
   watchVillageState,
   type VillageState,
 } from "../../../lib/village/state";
-import { A_MOMENT_IN_THE_DEMO } from "../../demo/helpers";
-import { keepTheNetworkOff } from "../../demo/network-off";
+import { A_MOMENT } from "../../hub/helpers";
+import { keepTheNetworkOff } from "../../hub/network-off";
 
 keepTheNetworkOff();
 
-const state: VillageState = villageStateAt({ projects: projectsOf(houses), lines: [], now: A_MOMENT_IN_THE_DEMO });
+const state: VillageState = villageStateAt({ projects: projectsOf(houses), lines: [], now: A_MOMENT });
 
 type Answer = () => Promise<Response>;
 

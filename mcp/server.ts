@@ -3,7 +3,7 @@
 // protocol, so anything else goes to stderr.
 
 import { createInterface } from "node:readline";
-import { configuredRealFeeds, hubDatabasePath, hubFrozenAt } from "../lib/demo";
+import { configuredRealFeeds, hubDatabasePath, hubFrozenAt } from "../lib/hub";
 import { openHubStore } from "../lib/store";
 import { plansFolderFrom } from "../lib/village/clipboard";
 import { answerLine } from "./json-rpc";

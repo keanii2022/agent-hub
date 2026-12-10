@@ -13,10 +13,7 @@ export const DESK_LOG_LINES_PER_PROJECT = 200;
 export type DeskLog = {
   /** The hub's own clock when it answered, written like a feed time. */
   asOf: string;
-  /**
-   * Each project's newest lines, newest first. A real house's lines are its
-   * real ones only and a demo house's its scripted ones only (H10).
-   */
+  /** Each project's newest lines, newest first. */
   events: StoredFeedLine[];
   /** Projects whose lines could not be read. The others are still here (H9). */
   unreadable: string[];
@@ -43,7 +40,6 @@ export type LogEntry = {
   status: FeedStatus;
   /** The request's own name, shown small. */
   request: string;
-  isDemo: boolean;
 };
 
 export type ShownLog = {
@@ -83,7 +79,6 @@ function entryOf({ line }: StoredFeedLine): LogEntry {
     when: line.when,
     status: line.status,
     request: line.request,
-    isDemo: line.demo,
   };
 }
 

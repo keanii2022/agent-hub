@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { houses } from "../../../config/houses";
-import { TEAM_HOUSE_PROJECT } from "../../../lib/demo/scripts/team-house";
 import { translateCrewFile } from "../../../lib/feed/translators/build-board-crew";
 import { CREW_PACE, crewGoalOf, signBoardOf } from "../../../lib/village/crew";
 import {
@@ -82,8 +81,8 @@ describe("where life work goes", () => {
   });
 
   it("still sends coding work in a project with a house to that house, Maya's too", () => {
-    const village = villageOf([run("a", "maya", TEAM_HOUSE_PROJECT), run("b", "maya", INBOX)]);
-    expect(crewGoalOf("maya", village)).toEqual({ kind: "at work", project: TEAM_HOUSE_PROJECT });
+    const village = villageOf([run("a", "maya", "boxcutter"), run("b", "maya", INBOX)]);
+    expect(crewGoalOf("maya", village)).toEqual({ kind: "at work", project: "boxcutter" });
   });
 
   it("leaves home a crew member with no place on Main Street", () => {
@@ -91,7 +90,7 @@ describe("where life work goes", () => {
   });
 
   it("keeps a village with no such work as it was", () => {
-    expect(villageOf([run("a", "hexx", TEAM_HOUSE_PROJECT)])).not.toHaveProperty("withoutHouse");
+    expect(villageOf([run("a", "hexx", "boxcutter")])).not.toHaveProperty("withoutHouse");
   });
 });
 
@@ -137,7 +136,6 @@ describe("the pager on the post office wall", () => {
     withoutHouse: [
       {
         project: "big-bro-pager",
-        isDemo: false,
         isDark: false,
         whyDark: null,
         lastNewsAt: NOW.toISOString(),

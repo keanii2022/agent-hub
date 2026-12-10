@@ -43,7 +43,7 @@ export function useAskDesk(): AskDesk {
 
   const canAnswer = useCallback(
     (ask: Ask): boolean | null =>
-      decisions === null ? null : (ask.line.demo ? decisions.canAnswer : decisions.canAnswerReal).includes(ask.project),
+      decisions === null ? null : decisions.canAnswer.includes(ask.project),
     [decisions],
   );
 

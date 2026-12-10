@@ -49,6 +49,14 @@ export const ALWAYS_NEEDED_FEED_FIELDS = [
 
 export const SYSTEM_AGENT = "system";
 
+/** The step of an agent's line saying it has left its house: until it comes back, it isn't home. */
+export const LEAVE_STEP = "leave";
+
+/** A moment written the way a feed line's `when` is: UTC, whole seconds without the zero fraction. */
+export function feedTimeOf(moment: Date): string {
+  return moment.toISOString().replace(/\.000Z$/, "Z");
+}
+
 export type FeedChoice = {
   id: string;
   label: string;

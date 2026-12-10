@@ -15,8 +15,8 @@ import { sceneWords } from "./scene-words";
 // Paused at a known moment, the village always paints the same frame.
 const FIXED_TIME_MS = 4200;
 
-const [approvalDeskHouse, teamHouse] = villageHouses;
-const projectHouses = [approvalDeskHouse, teamHouse];
+const teamHouse = villageHouses.find((house) => house.project === "boxcutter")!;
+const projectHouses = [teamHouse];
 
 async function openVillage(page: Page): Promise<Locator> {
   await page.goto(`/?time=${FIXED_TIME_MS}&scale=2`);
@@ -97,16 +97,6 @@ test("the frozen moment has something to show: agents working, one between jobs,
   const village = await villageStateFrom(request);
   expect(village.projects.map((project) => project.project)).toEqual(projectHouses.map((house) => house.project));
 
-  const approvalDesk = projectStateOf(village, "approval-desk")!;
-  expect(approvalDesk).toMatchObject({ isDark: false, whyDark: null, workingCount: 1 });
-  expect(approvalDesk.agents.map((agent) => [agent.name, agent.isWorking, agent.latest.step])).toEqual([
-    ["refund-agent", true, "summary"],
-  ]);
-  expect(approvalDesk.waiting.map((item) => [item.kind, item.isUrgent, item.waitedMs])).toEqual([
-    ["decision", false, 305_000],
-    ["decision", true, 80_000],
-  ]);
-
   const team = projectStateOf(village, teamHouse.project!)!;
   expect(team).toMatchObject({ isDark: false, whyDark: null, workingCount: 2 });
   expect(team.agents.map((agent) => [agent.name, agent.isWorking])).toEqual([
@@ -114,7 +104,11 @@ test("the frozen moment has something to show: agents working, one between jobs,
     ["checker", false],
     ["planner", true],
   ]);
-  expect(team.waiting).toHaveLength(1);
+  expect(team.waiting.map((item) => [item.kind, item.isUrgent, item.waitedMs])).toEqual([
+    ["decision", false, 330_000],
+    ["decision", true, 150_000],
+  ]);
+  expect(team.ready).toHaveLength(1);
 });
 
 test("the village shows what the state says: a window per agent at home, bright for the ones working", async ({
@@ -130,26 +124,38 @@ test("the village shows what the state says: a window per agent at home, bright 
     expect(await neonIsOn(canvas, house), house.name).toBe(true);
     expect(await hasTheNoNewsNote(canvas, house), house.name).toBe(false);
   }
-  expect(await windowLights(canvas, approvalDeskHouse)).toEqual(["bright", "off"]);
   expect(await windowLights(canvas, teamHouse)).toEqual(["bright", "bright", "soft"]);
 
   const description = await sceneWords(canvas);
-  expect(description).toContain("approval-desk: 1 agent home, 1 working, 2 waiting for your answer.");
-  expect(description).toContain(`${teamHouse.project}: 3 agents home, 2 working, 1 waiting for your answer.`);
+  expect(description).toContain(`${teamHouse.project}: 3 agents home, 2 working, 2 waiting for your answer.`);
 });
 
-test("H10: every house on demo data is marked demo in the state and shows its DEMO tag", async ({ page }) => {
+test("H10: the village's state shows only real activity: nothing in it is marked demo", async ({ page }) => {
   const canvas = await openVillage(page);
   await expectTheFrozenVillage(canvas);
   const village = await villageStateFrom(page.request);
+  expect(JSON.stringify(village)).not.toMatch(/isDemo|"demo":true/);
+});
 
-  for (const house of projectHouses) {
-    expect(projectStateOf(village, house.project!)!.isDemo, house.name).toBe(true);
-    const whereTheTagRides: Rect = { x: house.tagSpot.x - 26, y: house.tagSpot.y - 10, width: 27, height: 10 };
-    const tag = await coloursIn(canvas, whereTheTagRides);
-    expect(tag, `${house.name}: tag plate`).toContain(hex("sand"));
-    expect(tag, `${house.name}: tag words`).toContain(hex("ember"));
-  }
+test("H10: with nothing going on the village shows its all quiet sign, and says so", async ({ page }) => {
+  const healthy = await villageStateFrom(page.request);
+  const nothingGoingOn: VillageState = {
+    ...healthy,
+    projects: healthy.projects.map((project) => ({ ...project, agents: [], workingCount: 0, waiting: [], ready: [] })),
+    waitingCount: 0,
+  };
+  await page.route(`**${VILLAGE_STATE_ROUTE}`, (route) => route.fulfill({ json: nothingGoingOn }));
+
+  const canvas = await openVillage(page);
+  await expect(canvas).toHaveAttribute("data-all-quiet", "yes");
+  await expect(canvas).toHaveAttribute("data-desk-papers", "0");
+  expect(await sceneWords(canvas)).toContain("All quiet: nobody is at work and nothing is waiting for you.");
+});
+
+test("H10: with something going on there is no all quiet sign", async ({ page }) => {
+  const canvas = await openVillage(page);
+  await expectTheFrozenVillage(canvas);
+  await expect(canvas).toHaveAttribute("data-all-quiet", "no");
 });
 
 test("H9: a house whose feed fails goes dark with a plain note while the others keep running", async ({ page }) => {
@@ -171,13 +177,8 @@ test("H9: a house whose feed fails goes dark with a plain note while the others 
   expect(await neonIsOn(canvas, teamHouse)).toBe(false);
   expect(await hasTheNoNewsNote(canvas, teamHouse)).toBe(true);
 
-  expect(await windowLights(canvas, approvalDeskHouse)).toEqual(["bright", "off"]);
-  expect(await neonIsOn(canvas, approvalDeskHouse)).toBe(true);
-  expect(await hasTheNoNewsNote(canvas, approvalDeskHouse)).toBe(false);
-
   const description = await sceneWords(canvas);
   expect(description).toContain(`${teamHouse.project}: no news.`);
-  expect(description).toContain("approval-desk: 1 agent home, 1 working");
   await expect(page.getByRole("heading", { name: "Agent Hub" })).toBeVisible();
 });
 

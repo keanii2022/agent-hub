@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { DEMO_SCRIPTS } from "../../../lib/demo/scripts";
 import { SCREEN_HEIGHT, SCREEN_WIDTH, measureText } from "../../../lib/village/engine";
 import {
   CORNER_X,
@@ -26,7 +25,7 @@ import {
 } from "../../../lib/village/interiors";
 import type { Rect } from "../../../lib/village/plaza";
 import { contains, overlap } from "../houses/helpers";
-import { inventedAgents } from "./helpers";
+import { inventedAgents, inventedJobs } from "./helpers";
 
 const everyRoomSize = Array.from({ length: STATIONS_AT_MOST }, (_, index) => index + 1);
 const belowTheHeader: Rect = { x: 0, y: HEADER_HEIGHT, width: SCREEN_WIDTH, height: SCREEN_HEIGHT - HEADER_HEIGHT };
@@ -140,9 +139,8 @@ describe("speech bubbles and emotes", () => {
     expect(longWinded.fullBubble.lines.length).toBeLessThanOrEqual(FULL_BUBBLE_LINES_AT_MOST);
   });
 
-  it("a lone agent's bubble has room for the scripted days' sayings up to two lines, cut short only past that", () => {
-    const sayings = DEMO_SCRIPTS.flatMap((script) => script.requests.flat().map((line) => line.what));
-    for (const what of sayings) {
+  it("a lone agent's bubble has room for its sayings up to two lines, cut short only past that", () => {
+    for (const what of inventedJobs) {
       const [place] = layoutInside([{ ...inventedAgents(1)[0], what }]).stations;
       const shown = place.bubble.lines.join(" ");
       if (!shown.endsWith(CUT_SHORT_MARK)) expect(shown, what).toBe(writable(what));

@@ -61,7 +61,6 @@ function lookOf(palette) {
 .agent-hub-desk-tag-urgent { border-color: ${palette.sunset}; background: ${palette.sunset}; color: ${palette.ink}; font-weight: 700; }
 .agent-hub-desk-tag-decision { border-color: ${palette.lamp}; color: ${palette.lamp}; }
 .agent-hub-desk-tag-result { border-color: ${palette.cyan}; color: ${palette.cyan}; }
-.agent-hub-desk-tag-demo { border-style: dashed; }
 .agent-hub-desk-item h3 { margin: 0 0 6px; font-size: 14px; line-height: 1.35; }
 .agent-hub-desk-facts { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0; }
 .agent-hub-desk-facts div { display: flex; gap: 6px; }
@@ -131,7 +130,6 @@ export function startDesk(stage, village, { onOpen }) {
 
   const back = make(page, "button", { type: "button", className: "agent-hub-desk-back", text: "Back to the village" });
   const heading = make(page, "h1", { tabindex: -1, text: "Your desk" });
-  const demoNote = make(page, "div");
   const count = make(page, "span", { className: "agent-hub-desk-count" });
   const said = make(page, "p", {
     className: "agent-hub-desk-said",
@@ -145,7 +143,6 @@ export function startDesk(stage, village, { onOpen }) {
     make(page, "div", { className: "agent-hub-desk-top" }, [back, make(page, "p", {}, [page.createTextNode("or press "), make(page, "kbd", { text: "Esc" })])]),
     heading,
     make(page, "p", { className: "agent-hub-desk-lead", text: "Everything your agents are waiting on you for." }),
-    demoNote,
     make(page, "h2", {}, [page.createTextNode("Waiting for you"), count]),
     said,
     body,
@@ -248,7 +245,7 @@ export function startDesk(stage, village, { onOpen }) {
 
   // An older hub's answer doesn't say which projects can be answered; then the hub's own refusal is the word.
   function canAnswerHere(item) {
-    const answerable = item.line.demo ? state.news.canAnswer : state.news.canAnswerReal;
+    const answerable = state.news.canAnswer;
     return !Array.isArray(answerable) || answerable.includes(item.project);
   }
 
@@ -305,7 +302,6 @@ export function startDesk(stage, village, { onOpen }) {
           make(page, "p", { className: "agent-hub-desk-tags" }, [
             item.isUrgent && make(page, "span", { className: "agent-hub-desk-tag agent-hub-desk-tag-urgent", text: "URGENT" }),
             make(page, "span", { className: `agent-hub-desk-tag agent-hub-desk-tag-${item.kind}`, text: waiting.kindInWords(item.kind) }),
-            item.isDemo && make(page, "span", { className: "agent-hub-desk-tag agent-hub-desk-tag-demo", text: "DEMO" }),
           ]),
           make(page, "h3", { id: headingId, text: item.line.what }),
           make(page, "dl", { className: "agent-hub-desk-facts" }, [
@@ -324,22 +320,11 @@ export function startDesk(stage, village, { onOpen }) {
     const { news } = state;
     if (typeof news === "string") {
       count.textContent = "";
-      demoNote.replaceChildren();
       body.replaceChildren(make(page, "p", { className: "agent-hub-desk-empty", role: "status", text: news === "loading" ? LOOKING : HUB_IS_SILENT }));
       return;
     }
     const items = waiting.deskItemsFrom(news);
     count.textContent = ` (${items.length})`;
-    demoNote.replaceChildren(
-      ...(items.some((item) => item.isDemo)
-        ? [
-            make(page, "p", { className: "agent-hub-desk-note" }, [
-              make(page, "span", { className: "agent-hub-desk-tag agent-hub-desk-tag-demo", text: "DEMO" }),
-              page.createTextNode(" marks a scripted example. It is not real activity."),
-            ]),
-          ]
-        : []),
-    );
     const noNews = waiting
       .housesWithNoNews(news)
       .map((house) => make(page, "p", { className: "agent-hub-desk-note agent-hub-desk-note-trouble", "data-no-news-from": house.project, text: house.note }));

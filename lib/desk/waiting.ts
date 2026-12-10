@@ -1,5 +1,5 @@
 import type { FeedChoice } from "../feed/format";
-import type { ProjectState, VillageState, WaitingItem, WhyDark } from "../village/state/village-state";
+import type { VillageState, WaitingItem, WhyDark } from "../village/state/village-state";
 
 // What lies on the desk, worked out from the village's state and nothing else:
 // the village and the desk read the same answer, so they can never disagree
@@ -11,17 +11,14 @@ export type DeskItem = WaitingItem & {
   project: string;
   /** The id of the waiting line itself: what the owner's answer will point at. */
   lineId: string;
-  /** H10: the line is scripted, or its whole house is. */
-  isDemo: boolean;
 };
 
-function deskItemOf(project: ProjectState, item: WaitingItem): DeskItem {
+function deskItemOf(item: WaitingItem): DeskItem {
   return {
     ...item,
     key: `${item.line.project}/${item.line.id}`,
     project: item.line.project,
     lineId: item.line.id,
-    isDemo: project.isDemo || item.line.demo,
   };
 }
 
@@ -50,7 +47,7 @@ export const DESK_ORDER_IN_WORDS =
 /** Everything waiting for the owner from every project, in the order the desk shows it. */
 export function deskItemsFrom(village: VillageState): DeskItem[] {
   return [...village.projects, ...(village.withoutHouse ?? [])]
-    .flatMap((project) => [...project.waiting, ...project.ready].map((item) => deskItemOf(project, item)))
+    .flatMap((project) => [...project.waiting, ...project.ready].map(deskItemOf))
     .sort(inDeskOrder);
 }
 
@@ -61,18 +58,15 @@ export type HouseWithNoNews = {
   note: string;
 };
 
-function noNewsNote(project: string, why: WhyDark): string {
-  return why === "feed_failed"
-    ? `No news from ${project}: the hub can't read what it sends right now, so anything it is waiting for may be missing here.`
-    : `No news from ${project} for a while. What it sent before is still listed.`;
+function noNewsNote(project: string): string {
+  return `No news from ${project}: the hub can't read what it sends right now, so anything it is waiting for may be missing here.`;
 }
 
 /** H9: the houses the hub has no news from, each with a plain sentence. The others are untouched. */
 export function housesWithNoNews(village: VillageState): HouseWithNoNews[] {
   return village.projects.flatMap((project) => {
     if (!project.isDark) return [];
-    const why = project.whyDark ?? "no_news";
-    return [{ project: project.project, why, note: noNewsNote(project.project, why) }];
+    return [{ project: project.project, why: project.whyDark ?? "feed_failed", note: noNewsNote(project.project) }];
   });
 }
 

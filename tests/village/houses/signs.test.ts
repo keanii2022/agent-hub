@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { TEAM_HOUSE_PROJECT } from "../../../lib/demo/scripts/team-house";
 import { clear, colourAt, createSurface, type Surface } from "../../../lib/village/engine";
 import {
+  placeHouses,
   BULBS_IN_A_RUN,
   LETTERS_PER_SIGN_LINE,
   drawSign,
@@ -45,7 +45,7 @@ describe("how a name is spelled on a sign", () => {
   it("keeps a name of up to thirteen letters on one line", () => {
     expect(LETTERS_PER_SIGN_LINE).toBe(13);
     expect(signLinesFor("approval-desk")).toEqual(["approval-desk"]);
-    expect(signLinesFor(TEAM_HOUSE_PROJECT)).toEqual([TEAM_HOUSE_PROJECT]);
+    expect(signLinesFor("boxcutter")).toEqual(["boxcutter"]);
   });
 
   it("breaks a longer name in two after a hyphen or at a space, as evenly as it can", () => {
@@ -64,7 +64,7 @@ describe("how a name is spelled on a sign", () => {
 
 describe("where a sign's parts go", () => {
   it("centres the board on the door and stands it on the given row", () => {
-    for (const name of ["approval-desk", TEAM_HOUSE_PROJECT, "ab", "night-shift-bakery"]) {
+    for (const name of ["approval-desk", "boxcutter", "ab", "night-shift-bakery"]) {
       const sign = placeSign(name, "blue arrow", middleOfTheSky.x, middleOfTheSky.y);
       expect(sign.board.x + (sign.board.width - 1) / 2, name).toBe(middleOfTheSky.x);
       expect(sign.board.y + sign.board.height - 1, name).toBe(middleOfTheSky.y);
@@ -72,7 +72,7 @@ describe("where a sign's parts go", () => {
   });
 
   it("keeps every line of the name inside the board, off its frame of lights", () => {
-    for (const name of ["approval-desk", TEAM_HOUSE_PROJECT, "ab", "night-shift-bakery", "gyp-jq"]) {
+    for (const name of ["approval-desk", "boxcutter", "ab", "night-shift-bakery", "gyp-jq"]) {
       const sign = placeSign(name, "green tick marquee", middleOfTheSky.x, middleOfTheSky.y);
       const surface = signOnTheSky(sign, allGlowing);
       const style: SignStyle = signStyles[sign.style];
@@ -96,7 +96,7 @@ describe("where a sign's parts go", () => {
 
 describe("the signs of the village", () => {
   it("spell each project's name, letter for letter, in the sign's own neon colour", () => {
-    expect(signedHouses.map((house) => house.project)).toEqual(["approval-desk", TEAM_HOUSE_PROJECT]);
+    expect(signedHouses.map((house) => house.project)).toEqual(["boxcutter"]);
     for (const house of signedHouses) {
       const sign = house.sign!;
       expect(sign.lines.join("")).toBe(house.project);
@@ -132,6 +132,11 @@ describe("the signs of the village", () => {
     expect(new Set(letters).size).toBe(letters.length);
   });
 });
+
+// An invented house with a bulb marquee, the one sign style that runs bulbs.
+const [marqueeHouse] = placeHouses([
+  { project: "pixel-bakery", lot: "left of the upper street", build: "brick office", sign: "green tick marquee", props: [] },
+]);
 
 describe("neon", () => {
   it("glows: light hugs the letters and spills past the edge of the board", () => {
@@ -220,7 +225,7 @@ describe("neon", () => {
   });
 
   it("runs its bulbs round the frame: they step on a few times a second, and the name stays put", () => {
-    const sign = villageHouses[0].sign!;
+    const sign = marqueeHouse.sign!;
     const style: SignStyle = signStyles[sign.style];
     expect(style.frame).toBe("bulbs");
     const steps = new Set<number>();
@@ -242,7 +247,7 @@ describe("neon", () => {
   });
 
   it("buzzes: now and then one letter drops out for a blink, and only that letter", () => {
-    const house = villageHouses[0];
+    const house = marqueeHouse;
     const sign = house.sign!;
     const letters = house.project!.length;
     const moments = Array.from({ length: 2000 }, (_, tick) => tick * 10);

@@ -100,7 +100,6 @@ function house(project: string, more: Partial<Exclude<WakeableHouseEntry, { forS
     build: "brick office",
     sign: "green tick marquee",
     props: [],
-    data: "demo",
     ...more,
   } as WakeableHouseEntry;
 }

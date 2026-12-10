@@ -1,4 +1,4 @@
-import { demoHub } from "../../../../lib/demo";
+import { runningHub } from "../../../../lib/hub";
 import { decideAtTheDesk } from "../../../../lib/decisions/decide";
 import { deskDoors } from "../../../../lib/decisions/desk-doors";
 import { readDeskRequest } from "../../../../lib/decisions/from-the-desk";
@@ -13,10 +13,8 @@ export const dynamic = "force-dynamic";
 // The decisions on record, for the desk to show. Only reads.
 export function GET(): Response {
   try {
-    const { store, now, realFeeds } = demoHub();
-    return Response.json(
-      readDeskDecisions({ store, doors: deskDoors(), realProjects: realFeeds.projects, now: now() }),
-    );
+    const { store, now } = runningHub();
+    return Response.json(readDeskDecisions({ store, doors: deskDoors(), now: now() }));
   } catch (problem) {
     console.error(problem);
     const body: VillageProblem = { problem: "The hub couldn't read its own record." };
@@ -32,11 +30,8 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json(body, { status: reading.status });
   }
   try {
-    const { store, now, realFeeds } = demoHub();
-    const outcome = await decideAtTheDesk(
-      { store, doors: deskDoors(), realProjects: realFeeds.projects, now: now() },
-      reading.sent,
-    );
+    const { store, now } = runningHub();
+    const outcome = await decideAtTheDesk({ store, doors: deskDoors(), now: now() }, reading.sent);
     return Response.json(outcome, { status: STATUS_OF_DECISION_OUTCOME[outcome.outcome] });
   } catch (problem) {
     console.error(problem);

@@ -1,5 +1,5 @@
 import type { PlacedHouse } from "../houses/place";
-import { DEMO_TAG, type HouseStatus, type StatusOf } from "../houses/state";
+import type { HouseStatus, StatusOf } from "../houses/state";
 import type { ProjectState, VillageState } from "./village-state";
 
 // From what the village believes to what each house shows. A house shows one
@@ -18,13 +18,8 @@ export const NO_NEWS_NOTE = "no news";
  */
 export type VillageNews = VillageState | "loading" | "unreachable";
 
-function tagOf(house: PlacedHouse, project: ProjectState | null): string | null {
-  // H10: the list calling a house demo is enough, and so is any scripted line in it.
-  return house.data === "demo" || project?.isDemo ? DEMO_TAG : null;
-}
-
-function dark(house: PlacedHouse, project: ProjectState | null, note: string | null): HouseStatus {
-  return { litWindows: 0, softWindows: 0, isDark: true, note, tag: tagOf(house, project) };
+function dark(note: string | null): HouseStatus {
+  return { litWindows: 0, softWindows: 0, isDark: true, note };
 }
 
 /** The names of a project's agents who are out of its house right now. */
@@ -39,13 +34,13 @@ export function houseStatusFrom(
   news: VillageNews,
   awayAgents: readonly string[] = [],
 ): HouseStatus {
-  if (house.isForSale) return { litWindows: 0, softWindows: 0, isDark: true, note: null, tag: null };
+  if (house.isForSale) return dark(null);
   // Nothing is known yet, so nothing is claimed: no light, and no note either.
-  if (news === "loading") return dark(house, null, null);
-  if (news === "unreachable") return dark(house, null, NO_NEWS_NOTE);
+  if (news === "loading") return dark(null);
+  if (news === "unreachable") return dark(NO_NEWS_NOTE);
 
   const project = news.projects.find((state) => state.project === house.project) ?? null;
-  if (project === null || project.isDark) return dark(house, project, NO_NEWS_NOTE);
+  if (project === null || project.isDark) return dark(NO_NEWS_NOTE);
   const away = project.agents.filter((agent) => awayAgents.includes(agent.name));
   const litWindows = project.workingCount - away.filter((agent) => agent.isWorking).length;
   return {
@@ -53,7 +48,6 @@ export function houseStatusFrom(
     softWindows: project.agents.length - away.length - litWindows,
     isDark: false,
     note: null,
-    tag: tagOf(house, project),
     ...(away.length > 0 && { agentsAway: away.length }),
   };
 }

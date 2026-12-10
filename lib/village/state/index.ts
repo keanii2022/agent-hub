@@ -9,7 +9,7 @@ export {
 export { VILLAGE_LOOKS_BACK_MS, readVillageState, type VillageReading } from "./read";
 export {
   FeedMakesNoSenseError,
-  NO_NEWS_AFTER_MS,
+  QUIET_AFTER_MS,
   projectStateAt,
   projectStateOf,
   projectsOf,

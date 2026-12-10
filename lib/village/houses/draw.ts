@@ -80,7 +80,6 @@ function drawForSaleSign(surface: Surface, board: Rect, words: readonly string[]
   });
 }
 
-const tagColours: PlateColours = { paper: "sand", words: "ember" };
 const noteColours: PlateColours = { paper: "cloud", words: "slate" };
 
 export function drawHouse(surface: Surface, house: PlacedHouse, state: HouseState): void {
@@ -100,16 +99,6 @@ export function drawHouse(surface: Surface, house: PlacedHouse, state: HouseStat
 
   if (house.sign && state.sign) {
     drawSign(surface, house.sign, state.sign);
-    if (state.tag) {
-      const plate = plateSizeFor(state.tag);
-      drawPlate(
-        surface,
-        state.tag,
-        house.tagSpot.x - plate.width + 1,
-        house.tagSpot.y - plate.height + 1,
-        tagColours,
-      );
-    }
   }
   if (state.note) {
     const plate = plateSizeFor(state.note);

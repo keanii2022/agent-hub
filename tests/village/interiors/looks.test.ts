@@ -3,7 +3,7 @@ import { houses, mainStreet } from "../../../config/houses";
 import { layoutInside, lookInWords, lookOf, lookOfPlace, type HouseLook, type LookPropName } from "../../../lib/village/interiors";
 import type { Rect } from "../../../lib/village/plaza";
 import { coloursIn, pixelsThatDiffer, wholeScreen } from "../houses/helpers";
-import { approvalDeskHouse, comingSoonHouse, houseForSale, insideWith, inventedAgents, pictureOfInside, teamHouse } from "./helpers";
+import { comingSoonHouse, houseForSale, insideWith, inventedAgents, pictureOfInside, teamHouse } from "./helpers";
 
 const room: Rect = { x: 0, y: 15, width: wholeScreen.width, height: wholeScreen.height - 15 };
 
@@ -13,9 +13,7 @@ const everyLook: readonly HouseLook[] = [
 ];
 
 describe("each place's own inside, from its look sheet", () => {
-  it("approval-desk is the blue room, boxcutter the night room, the house coming soon the pink one", () => {
-    expect(lookOf(approvalDeskHouse)?.vibe).toBe("blue daylight");
-    expect(lookOf(approvalDeskHouse)?.furniture).toBe("beds");
+  it("boxcutter is the night room, the house coming soon the pink one", () => {
     expect(lookOf(teamHouse)?.vibe).toBe("moonlit night");
     expect(lookOf(teamHouse)?.furniture).toBe("nothing");
     expect(lookOf(comingSoonHouse)?.vibe).toBe("warm sun");

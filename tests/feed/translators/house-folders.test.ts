@@ -4,8 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { houses, type WakeableHouseEntry } from "../../../config/houses";
-import { crewFeed, readVillageOfHub, type RealFeed } from "../../../lib/demo/real-feeds";
-import { TEAM_HOUSE_PROJECT } from "../../../lib/demo/scripts/team-house";
+import { crewFeed, readVillageOfHub, type RealFeed } from "../../../lib/hub/real-feeds";
 import { readCrewFeed, translateCrewFile } from "../../../lib/feed/translators/build-board-crew";
 import { houseOfFolder } from "../../../lib/feed/translators/house-folders";
 import { catchUpHub, lookAtRealFeeds } from "../../../lib/hub";
@@ -58,16 +57,15 @@ describe("which house a folder counts as", () => {
       build: "plaster cottage",
       sign: "pink star",
       props: [],
-      data: "real",
       folders: ["~/Projects/boxcutter/annex"],
     },
   ];
 
   it.each([
-    ["~/Projects/boxcutter", TEAM_HOUSE_PROJECT],
-    ["~/Ventures/boxcutter-business", TEAM_HOUSE_PROJECT],
-    [`${HOME}/Projects/boxcutter/prototype/invented`, TEAM_HOUSE_PROJECT],
-    [`${HOME}/Ventures/boxcutter-business/invented-leads/week-1`, TEAM_HOUSE_PROJECT],
+    ["~/Projects/boxcutter", "boxcutter"],
+    ["~/Ventures/boxcutter-business", "boxcutter"],
+    [`${HOME}/Projects/boxcutter/prototype/invented`, "boxcutter"],
+    [`${HOME}/Ventures/boxcutter-business/invented-leads/week-1`, "boxcutter"],
     [`${HOME}/Projects/boxcutter/annex/inside`, "invented-annex"],
     [`${HOME}/Projects/boxcutter-other`, null],
     [`${HOME}/Ventures`, null],
@@ -88,8 +86,8 @@ describe("crew runs in BoxCutter's folders", () => {
     const lines = translateCrewFile(file, { houses, home: HOME }).lines;
 
     expect(lines.map((line) => [line.agent, line.project])).toEqual([
-      ["maya", TEAM_HOUSE_PROJECT],
-      ["hexx", TEAM_HOUSE_PROJECT],
+      ["maya", "boxcutter"],
+      ["hexx", "boxcutter"],
       ["sora", "agent-hub"],
     ]);
     expect(lines.every((line) => line.demo === false)).toBe(true);
@@ -105,33 +103,32 @@ describe("crew runs in BoxCutter's folders", () => {
 });
 
 describe("a house listed real without a feed of its own", () => {
-  const listedReal: VillageProject[] = [{ project: TEAM_HOUSE_PROJECT, data: "real" }];
+  const listedReal: VillageProject[] = [{ project: "boxcutter" }];
 
   function villageFedBy(feeds: RealFeed[]) {
     const store = openHubStore(IN_MEMORY_DATABASE);
     try {
-      catchUpHub({ store, now: () => NOW, realFeeds: feeds });
+      catchUpHub({ store, realFeeds: feeds });
       return readVillageOfHub({ store, projects: listedReal, now: NOW, realFeeds: lookAtRealFeeds(feeds) });
     } finally {
       store.close();
     }
   }
 
-  it("drops its DEMO tag once crew runs in its folders come in, and shows only them", () => {
+  it("shows the crew runs in its folders", () => {
     const path = writtenCrewFile(
       crewFile([{ id: "b1", who: "maya", project: "boxcutter-business", cwd: join(homedir(), "Ventures/boxcutter-business") }]),
     );
-    const house = projectStateOf(villageFedBy([crewFeed(path)]), TEAM_HOUSE_PROJECT);
+    const house = projectStateOf(villageFedBy([crewFeed(path)]), "boxcutter");
 
-    expect(house?.isDemo).toBe(false);
     expect(house?.agents.map((agent) => agent.name)).toEqual(["maya"]);
   });
 
-  it("H10: with no real lines it plays its scripted day and keeps the DEMO tag", () => {
-    const house = projectStateOf(villageFedBy([]), TEAM_HOUSE_PROJECT);
+  it("H10: with no real lines it is an empty house with no news", () => {
+    const house = projectStateOf(villageFedBy([]), "boxcutter");
 
-    expect(house?.isDemo).toBe(true);
-    expect(house?.lastNewsAt).not.toBeNull();
+    expect(house?.agents).toEqual([]);
+    expect(house?.lastNewsAt).toBeNull();
   });
 });
 
@@ -162,8 +159,8 @@ describe("session reports from BoxCutter's folders", () => {
       hub,
     );
 
-    expect(JSON.stringify(reply)).toContain(`Added to ${TEAM_HOUSE_PROJECT}`);
-    expect(store.readLines({ project: TEAM_HOUSE_PROJECT }).map((stored) => stored.line.what)).toEqual([
+    expect(JSON.stringify(reply)).toContain(`Added to boxcutter`);
+    expect(store.readLines({ project: "boxcutter" }).map((stored) => stored.line.what)).toEqual([
       "Drafted three invented follow-ups.",
     ]);
     store.close();
@@ -198,10 +195,10 @@ describe("H3: the hub never writes to BoxCutter's folders", () => {
     const feed: RealFeed = { project: "build-board crew list", read: () => readCrewFeed(path, { houses, home }) };
     const store = openHubStore(IN_MEMORY_DATABASE);
     for (let ask = 0; ask < 3; ask += 1) {
-      catchUpHub({ store, now: () => NOW, realFeeds: [feed] });
+      catchUpHub({ store, realFeeds: [feed] });
       readVillageOfHub({
         store,
-        projects: [{ project: TEAM_HOUSE_PROJECT, data: "real" }],
+        projects: [{ project: "boxcutter" }],
         now: NOW,
         realFeeds: lookAtRealFeeds([feed]),
       });

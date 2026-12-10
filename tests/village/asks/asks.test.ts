@@ -14,7 +14,7 @@ import { NOTES_NEEDED_FOR, SYSTEM_AGENT, type FeedChoice, type JsonValue } from 
 import type { DeskAnswer } from "../../../lib/decisions";
 import { villageStateAt } from "../../../lib/village/state";
 import { feedLine, momentAt } from "../../feed/lines";
-import { APPROVAL_DESK, TEAM_PROJECT, approvalDeskHouse, villageWith } from "../delivery/helpers";
+import { TEAM_PROJECT, teamHouse, villageWith } from "../delivery/helpers";
 
 function lineWith(choices: FeedChoice[], details: JsonValue = {}) {
   return { choices, details };
@@ -92,17 +92,17 @@ describe("the asks in the village", () => {
       "03:00",
     );
     const asks = asksFrom(village);
-    expect(asks.map((ask) => [ask.from, ask.title, ask.preview, ask.type, ask.isDemo])).toEqual([
-      ["checker", "poster", "Send the poster?", "email", true],
+    expect(asks.map((ask) => [ask.from, ask.title, ask.preview, ask.type])).toEqual([
+      ["checker", "poster", "Send the poster?", "email"],
     ]);
   });
 
-  it("let the scripted asks step aside once a real one is waiting (H10)", () => {
+  it("are every waiting ask in the village, each with its own title", () => {
     const projects = [
-      { project: "garden", data: "demo" as const },
-      { project: "ledger", data: "real" as const },
+      { project: "garden" },
+      { project: "ledger" },
     ];
-    const scripted = feedLine({ at: "01:00", project: "garden", agent: "helper", status: "needs_human", what: "Buy seeds?", id: "seeds" });
+    const seeds = feedLine({ at: "01:00", project: "garden", agent: "helper", status: "needs_human", what: "Buy seeds?", id: "seeds" });
     const real = feedLine({
       at: "02:00",
       project: "ledger",
@@ -110,14 +110,14 @@ describe("the asks in the village", () => {
       status: "needs_human",
       what: "Refund: Pay back the invented teapot?",
       id: "real-ask",
-      demo: false,
       details: { title: "Refund", what: "Pay back the invented teapot?" },
     });
     const at = (lines: ReturnType<typeof feedLine>[]) =>
       asksFrom(villageStateAt({ projects, lines, unreadable: [], now: momentAt("03:00") }));
-    expect(at([scripted]).map((ask) => ask.lineId)).toEqual(["seeds"]);
-    expect(at([scripted, real]).map((ask) => [ask.lineId, ask.from, ask.title, ask.preview, ask.isDemo])).toEqual([
-      ["real-ask", "ledger", "Refund", "Pay back the invented teapot?", false],
+    expect(at([seeds]).map((ask) => ask.lineId)).toEqual(["seeds"]);
+    expect(at([seeds, real]).map((ask) => [ask.lineId, ask.from, ask.title, ask.preview])).toEqual([
+      ["seeds", "helper", null, "Buy seeds?"],
+      ["real-ask", "ledger", "Refund", "Pay back the invented teapot?"],
     ]);
   });
 });
@@ -125,8 +125,8 @@ describe("the asks in the village", () => {
 describe("the agents with an ask", () => {
   const village = villageWith(
     [
-      feedLine({ at: "01:00", project: APPROVAL_DESK, agent: "refunds", status: "needs_human", what: "Refund A?", id: "a", request: "A" }),
-      feedLine({ at: "01:10", project: APPROVAL_DESK, agent: "refunds", status: "needs_human", what: "Refund B?", id: "b", request: "B" }),
+      feedLine({ at: "01:00", project: TEAM_PROJECT, agent: "refunds", status: "needs_human", what: "Refund A?", id: "a", request: "A" }),
+      feedLine({ at: "01:10", project: TEAM_PROJECT, agent: "refunds", status: "needs_human", what: "Refund B?", id: "b", request: "B" }),
       ...["one", "two", "three", "four"].map((agent, index) =>
         feedLine({ at: `02:0${index}`, project: TEAM_PROJECT, agent, status: "needs_human", what: `Ask from ${agent}`, id: agent, request: agent }),
       ),
@@ -136,20 +136,18 @@ describe("the agents with an ask", () => {
 
   it("stand one per agent outside their own house, its asks in the desk's order, never more than three per house", () => {
     const askers = askersInVillage(village);
-    const atTheDesk = askers.filter((asker) => asker.project === APPROVAL_DESK);
-    expect(atTheDesk).toHaveLength(1);
-    expect(atTheDesk[0].asks.map((ask) => ask.lineId)).toEqual(["a", "b"]);
-    expect(atTheDesk[0].at.x).toBeGreaterThan(approvalDeskHouse.body.x + approvalDeskHouse.body.width);
-
-    const atTheTeam = askers.filter((asker) => asker.project === TEAM_PROJECT);
-    expect(atTheTeam).toHaveLength(ASKERS_PER_HOUSE);
-    // The fourth agent's ask waits with the last one standing.
-    expect(atTheTeam.at(-1)?.asks.map((ask) => ask.lineId)).toEqual(["three", "four"]);
+    expect(askers.every((asker) => asker.project === TEAM_PROJECT)).toBe(true);
+    expect(askers).toHaveLength(ASKERS_PER_HOUSE);
+    expect(askers[0].asks.map((ask) => ask.lineId)).toEqual(["a", "b"]);
+    expect(askers[0].at.x).toBeGreaterThan(teamHouse.body.x + teamHouse.body.width);
+    // The agents past the third wait with the last one standing.
+    expect(askers.at(-1)?.asks.map((ask) => ask.lineId)).toEqual(["two", "three", "four"]);
   });
 
   it("leave out an ask that already has its one answer (H6)", () => {
-    const askers = askersInVillage(village, new Set([`${APPROVAL_DESK}/a`, `${APPROVAL_DESK}/b`]));
-    expect(askers.some((asker) => asker.project === APPROVAL_DESK)).toBe(false);
+    const answered = new Set([`${TEAM_PROJECT}/a`, `${TEAM_PROJECT}/b`]);
+    const askers = askersInVillage(village, answered);
+    expect(askers.flatMap((asker) => asker.asks).some((ask) => answered.has(`${TEAM_PROJECT}/${ask.lineId}`))).toBe(false);
   });
 
   it("each wear a yellow mark over the head, which goes once it walks up", () => {

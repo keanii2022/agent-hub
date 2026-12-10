@@ -83,7 +83,7 @@ function villageWithManagerAt(timeMs: number): Surface {
 
 describe("the manager's round", () => {
   it("is a walk, a knock and a wait for every house with a project in it, in list order, then the walk back", () => {
-    expect(occupied.length).toBeGreaterThan(1);
+    expect(occupied.length).toBeGreaterThan(0);
     expect(round.legs.map((leg) => leg.doing)).toEqual([
       ...occupied.flatMap((house) => [
         `walking to ${house.name}`,
@@ -193,7 +193,7 @@ describe("the manager walking", () => {
   });
 
   it("walks at one steady pace", () => {
-    const start = startOf("walking to approval-desk");
+    const start = startOf(`walking to ${occupied[0].name}`);
     const first = managerStateAt(start + 1000, villageHouses);
     const second = managerStateAt(start + 2000, villageHouses);
     expect(stepsBetween(first.at, second.at)).toBeCloseTo(MANAGER_PACE, 6);
@@ -224,7 +224,7 @@ describe("the manager walking", () => {
   });
 
   it("moves his legs only as he moves: every part of the stride shows on a walk", () => {
-    const walking = oneRound.filter((state) => state.doing === "walking to approval-desk");
+    const walking = oneRound.filter((state) => state.doing === `walking to ${occupied[0].name}`);
     expect(new Set(walking.map((state) => state.stride))).toEqual(new Set([0, 1, 2, 3]));
     for (const state of oneRound.filter((candidate) => candidate.activity !== "walking")) {
       expect(state.stride).toBeNull();
@@ -287,10 +287,8 @@ describe("the manager at a door", () => {
 describe("the round in plain words", () => {
   it("names the houses he calls at, in order, and none that are for sale", () => {
     const words = describeManagersRound(villageHouses);
-    const [first, ...rest] = occupied.map((house) => house.name);
-    const last = rest.pop();
     expect(words).toBe(
-      `The manager walks his round from the desk: he knocks at ${[first, ...rest].join(", then ")} and then ${last}, waits at each door, and walks back.`,
+      `The manager walks his round from the desk: he knocks at ${occupied.map((house) => house.name).join(", then ")}, waits at each door, and walks back.`,
     );
     expect(words).not.toMatch(/for sale/i);
   });
@@ -436,8 +434,8 @@ describe("the manager in the village", () => {
   it("appears where his state says, and changes nothing anywhere else", () => {
     const moments = [
       4200,
-      startOf("knocking at approval-desk") + 10,
-      startOf(`waiting at ${occupied[1].name}`) + 100,
+      startOf(`knocking at ${occupied[0].name}`) + 10,
+      startOf(`waiting at ${occupied[0].name}`) + 100,
       startOf("standing at the desk") + 100,
     ];
     for (const timeMs of moments) {

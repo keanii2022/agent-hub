@@ -36,7 +36,6 @@ export const askCss = `
 .ask-portrait-icon { position: absolute; right: -14px; bottom: -12px; }
 .ask-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .ask-heading { display: flex; align-items: center; gap: 10px; margin: 0; }
-.ask-demo { display: inline-block; padding: 3px 4px; background: ${palette.mauve}; border: 2px solid ${palette.ink}; }
 .ask-close { margin-left: auto; padding: 4px 6px; border: 2px solid ${palette.stone}; background: transparent; cursor: pointer; }
 .ask-preview {
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
@@ -323,11 +322,6 @@ export function AskDialog({ asker, ask, canAnswer, onAnswer, onClose }: AskDialo
         <div className="ask-body">
           <h2 id={headingId} className="ask-heading">
             <PixelText text={heading} colour="lamp" scale={2} />
-            {ask.isDemo && (
-              <span className="ask-demo">
-                <PixelText text="DEMO" colour="cream" scale={1} />
-              </span>
-            )}
             <button type="button" className="ask-close" aria-label="Close" onClick={onClose}>
               <PixelText text="ESC" colour="mist" scale={1} />
             </button>
@@ -371,11 +365,6 @@ export function AskDialog({ asker, ask, canAnswer, onAnswer, onClose }: AskDialo
         >
           <h2 id={letterHeadingId} className="ask-heading">
             <PixelText text="THE LETTER" colour="wood" scale={3} />
-            {ask.isDemo && (
-              <span className="ask-demo">
-                <PixelText text="DEMO" colour="cream" scale={1} />
-              </span>
-            )}
           </h2>
           <hr className="ask-letter-rule" />
           <dl className="ask-letter-facts">

@@ -1,6 +1,5 @@
 import { houses } from "../../../config/houses";
-import { demoHub } from "../../../lib/demo";
-import { villageNow } from "../../../lib/hub";
+import { runningHub, villageNow } from "../../../lib/hub";
 import { plansFolderFrom } from "../../../lib/village/clipboard";
 import type { VillageProblem } from "../../../lib/village/state";
 import { readWhiteboards } from "../clipboard/plans-on-disk";
@@ -11,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export function GET(): Response {
   try {
-    const { store, now, realFeeds } = demoHub();
+    const { store, now, realFeeds } = runningHub();
     const whiteboards = readWhiteboards({ plansFolder: plansFolderFrom(process.env), hubFolder: process.cwd(), houses });
     return Response.json({ ...villageNow({ store, now: now(), realFeeds }), whiteboards });
   } catch (problem) {

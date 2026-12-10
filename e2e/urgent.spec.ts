@@ -11,8 +11,7 @@ import { FROZEN_HUB_MOMENT, expectTheFrozenVillage } from "./frozen-hub";
 const FIXED_TIME_MS = 4200;
 const RULE_CODE = /\b[HQ]\d{1,2}\b/;
 
-const [approvalDeskHouse, teamHouse] = villageHouses;
-const APPROVAL_DESK = approvalDeskHouse.project as string;
+const teamHouse = villageHouses.find((house) => house.project === "boxcutter")!;
 const TEAM_PROJECT = teamHouse.project as string;
 
 /** Every colour used in one part of the picture, given in village pixels, as the palette spells them. */
@@ -84,25 +83,25 @@ function scriptedLine(project: string, agent: string, id: string, status: "needs
     what: status === "needs_human" ? "Needs the owner's answer today" : "The report is ready to read",
     when: "2026-10-05T14:07:00Z",
     id,
-    demo: true,
+    demo: false,
   };
   return status === "needs_human"
     ? { ...line, status, urgent: true, choices: [{ id: "approve", label: "Approve" }, { id: "reject", label: "Reject" }] }
     : { ...line, status };
 }
 
-/** The scripted hub of these tests: an urgent request at approval-desk from its own agent, and an ordinary result at the team house. */
+/** The scripted hub of these tests: an urgent request from the team house's first agent, and an ordinary result from another of its agents. */
 function withAnUrgentRequestAndAnOrdinaryResult(village: VillageState): { village: VillageState; agent: string } {
-  const [agent] = village.projects.find((project) => project.project === APPROVAL_DESK)!.agents.map((found) => found.name);
+  const [agent] = village.projects.find((project) => project.project === TEAM_PROJECT)!.agents.map((found) => found.name);
   const urgent: WaitingItem = {
     kind: "decision",
-    line: scriptedLine(APPROVAL_DESK, agent, "scripted-urgent", "needs_human"),
+    line: scriptedLine(TEAM_PROJECT, agent, "scripted-urgent", "needs_human"),
     waitedMs: 5000,
     isUrgent: true,
   };
   const ordinary: WaitingItem = {
     kind: "result",
-    line: scriptedLine(TEAM_PROJECT, "builder", "scripted-report", "result_ready"),
+    line: scriptedLine(TEAM_PROJECT, "planner", "scripted-report", "result_ready"),
     waitedMs: 4000,
     isUrgent: false,
   };
@@ -111,11 +110,7 @@ function withAnUrgentRequestAndAnOrdinaryResult(village: VillageState): { villag
     village: {
       ...village,
       projects: village.projects.map((project) =>
-        project.project === APPROVAL_DESK
-          ? { ...project, waiting: [urgent] }
-          : project.project === TEAM_PROJECT
-            ? { ...project, ready: [ordinary] }
-            : project,
+        project.project === TEAM_PROJECT ? { ...project, waiting: [urgent], ready: [ordinary] } : project,
       ),
       waitingCount: 2,
     },
@@ -193,8 +188,8 @@ test("a scripted urgent event sends its own agent to the desk, while an ordinary
   await runTheClockUntil(page, "the hub's first answer", has("data-village-as-of", FROZEN_HUB_MOMENT));
   await expect(canvas).toHaveAttribute("data-desk-papers", "0");
   await expect(canvas).toHaveAttribute("data-agents-out", "");
-  expect(await windowsLit(canvas, approvalDeskHouse)).toBe(1);
-  expect(await doorStandsOpen(canvas, approvalDeskHouse)).toBe(false);
+  expect(await windowsLit(canvas, teamHouse)).toBe(3);
+  expect(await doorStandsOpen(canvas, teamHouse)).toBe(false);
 
   // Everything the page says its agents out of their houses do from here on, in order.
   await canvas.evaluate((element) => {
@@ -222,11 +217,11 @@ test("a scripted urgent event sends its own agent to the desk, while an ordinary
   answersAreHeld = null;
   letAnswersGo();
   // The page has heard: its words for a screen reader, which follow the news and not the clock, say so.
-  await expect(canvas).toHaveAccessibleDescription(new RegExp(`${APPROVAL_DESK}: [^.]*1 waiting for your answer`));
+  await expect(canvas).toHaveAccessibleDescription(new RegExp(`${TEAM_PROJECT}: [^.]*1 waiting for your answer`));
 
   // On the very next frame the agent is out of its door: it did not wait for the manager.
   await runTheClockFor(page, 1);
-  await expect(canvas).toHaveAttribute("data-agents-out", walkOf(agent, APPROVAL_DESK)[0]);
+  await expect(canvas).toHaveAttribute("data-agents-out", walkOf(agent, TEAM_PROJECT)[0]);
   await expect(canvas).toHaveAttribute("data-delivery", /^The manager is standing at the desk\./);
   await expect(canvas).toHaveAttribute(
     "data-delivery",
@@ -237,18 +232,16 @@ test("a scripted urgent event sends its own agent to the desk, while an ordinary
   await expect(canvas).toHaveScreenshot("urgent-stepping-out-2x.png", { maxDiffPixels: 0, threshold: 0 });
 
   // The house shows that its agent is away: its one lit window is dark and its door stands open.
-  await runTheClockUntil(page, "the walk to the desk", agentIs(`walking urgent paperwork from ${APPROVAL_DESK} to the desk`));
+  await runTheClockUntil(page, "the walk to the desk", agentIs(`walking urgent paperwork from ${TEAM_PROJECT} to the desk`));
   await runTheClockFor(page, 20);
-  expect(await windowsLit(canvas, approvalDeskHouse)).toBe(0);
-  expect(await doorStandsOpen(canvas, approvalDeskHouse)).toBe(true);
-  expect(await windowsLit(canvas, teamHouse)).toBe(3);
-  expect(await doorStandsOpen(canvas, teamHouse)).toBe(false);
+  expect(await windowsLit(canvas, teamHouse)).toBe(2);
+  expect(await doorStandsOpen(canvas, teamHouse)).toBe(true);
   await expect(canvas).toHaveScreenshot("urgent-walking-smoking-2x.png", { maxDiffPixels: 0, threshold: 0 });
 
   // And inside the house its station stands empty for as long as it is out.
-  await page.getByRole("button", { name: openHouseWords(approvalDeskHouse), exact: true }).click();
+  await page.getByRole("button", { name: openHouseWords(teamHouse), exact: true }).click();
   await runTheClockFor(page, 1);
-  await expect(canvas).toHaveAttribute("data-inside-of", approvalDeskHouse.name);
+  await expect(canvas).toHaveAttribute("data-inside-of", teamHouse.name);
   await expect(canvas).toHaveAccessibleDescription(new RegExp(`${agent} is away from its station\\.`));
   await expect(canvas).toHaveScreenshot("urgent-away-inside-2x.png", { maxDiffPixels: 0, threshold: 0 });
   await page.getByRole("button", { name: BACK_TO_PLAZA_WORDS, exact: true }).click();
@@ -272,22 +265,15 @@ test("a scripted urgent event sends its own agent to the desk, while an ordinary
 
   // It walks home, goes in, and the house is as it was.
   await runTheClockUntil(page, "the agent being home again", has("data-agents-out", ""));
-  expect(await story()).toEqual(["", ...walkOf(agent, APPROVAL_DESK), ""]);
-  expect(await windowsLit(canvas, approvalDeskHouse)).toBe(1);
-  expect(await doorStandsOpen(canvas, approvalDeskHouse)).toBe(false);
+  expect(await story()).toEqual(["", ...walkOf(agent, TEAM_PROJECT), ""]);
+  expect(await windowsLit(canvas, teamHouse)).toBe(3);
+  expect(await doorStandsOpen(canvas, teamHouse)).toBe(false);
   for (const told of await story()) expect(told).not.toMatch(RULE_CODE);
 
-  // The ordinary result has waited at its house all this time, and goes through the manager on his round.
-  await expect(canvas).toHaveAttribute("data-desk-papers", "1");
-  await expect(canvas).toHaveAttribute(
-    "data-delivery",
-    new RegExp(`1 paper waits at ${TEAM_PROJECT} for his next call\\.`),
-  );
-  await runTheClockUntil(page, "the manager's handover", managerIs(`being handed paperwork at ${TEAM_PROJECT}`));
-  await expect(canvas).toHaveAttribute("data-desk-papers", "1");
+  // The ordinary result never rode with the agent: it goes through the manager on his round.
   await runTheClockUntil(page, "the manager's drop", has("data-desk-papers", "2"));
   await expect(canvas).toHaveAttribute("data-delivery", /^The manager is standing back from the desk\./);
-  expect(await story()).toEqual(["", ...walkOf(agent, APPROVAL_DESK), ""]);
+  expect(await story()).toEqual(["", ...walkOf(agent, TEAM_PROJECT), ""]);
   expect(pageErrors).toEqual([]);
 });
 
@@ -308,7 +294,7 @@ test("the urgent walk also plays by itself, on the page's own running clock", as
   // The agent walks by itself; if the manager happens to be standing at its door that very moment, he takes it instead.
   await expect(canvas).toHaveAttribute(
     "data-delivery",
-    new RegExp(`(${agent} is (stepping out of|walking urgent paperwork from) ${APPROVAL_DESK}|The manager is being handed paperwork at ${APPROVAL_DESK})`),
+    new RegExp(`(${agent} is (stepping out of|walking urgent paperwork from) ${TEAM_PROJECT}|The manager is being handed paperwork at ${TEAM_PROJECT})`),
     { timeout: 15_000 },
   );
   await expect(canvas).toHaveAttribute("data-desk-papers", /^[12]$/, { timeout: 40_000 });
@@ -328,8 +314,8 @@ test("what is already waiting when the page opens is on the desk, urgent or not:
   await expectTheFrozenVillage(canvas);
   await expect(canvas).toHaveAttribute("data-desk-papers", String(village.waitingCount));
   await expect(canvas).toHaveAttribute("data-agents-out", "");
-  expect(await windowsLit(canvas, approvalDeskHouse)).toBe(1);
-  expect(await doorStandsOpen(canvas, approvalDeskHouse)).toBe(false);
+  expect(await windowsLit(canvas, teamHouse)).toBe(3);
+  expect(await doorStandsOpen(canvas, teamHouse)).toBe(false);
 });
 
 test("H12: the urgent walk's words on the page are plain: no rule codes, and the owner's two lines are still his own", async ({

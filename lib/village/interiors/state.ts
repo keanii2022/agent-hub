@@ -6,7 +6,7 @@ import type { BuildName } from "../houses/builds";
 import type { PlacedHouse } from "../houses/place";
 import type { SignStyleName } from "../houses/signs";
 import { NO_NEWS_NOTE, type VillageNews } from "../state/house-status";
-import type { ProjectState, VillageState } from "../state/village-state";
+import type { VillageState } from "../state/village-state";
 import { pagerHasNews } from "../street/places";
 import type { StreetDoor } from "./doors";
 import { lookInWords, lookOf, lookOfPlace, type HouseLook } from "./looks";
@@ -55,8 +55,6 @@ export type InsideState = {
   readonly build: BuildName;
   /** The style of the house's neon sign; null when it is for sale. */
   readonly sign: SignStyleName | null;
-  /** Its activity is scripted, so the inside says DEMO too (H10). */
-  readonly isDemo: boolean;
   /** One per agent living here, in the order the village's state gives them. Empty unless agents are home. */
   readonly agents: readonly InsideAgent[];
   /** Two or more share the house: they sleep in bunk beds and look worn out. */
@@ -98,14 +96,9 @@ export const insideSentences = {
   comingSoon: "Kept for the next project. Nobody works here yet.",
   nobodyAtWork: "Nobody is at work here right now.",
   nobodyHome: "Nobody is home right now.",
-  noNews: "Nothing has been heard from this house for a while.",
   feedFailed: "This house's news could not be read.",
   hubSilent: "The hub gave no answer, so there is no news from this house.",
 } as const;
-
-function sentenceForDark(project: ProjectState | null): string {
-  return project?.whyDark === "feed_failed" ? insideSentences.feedFailed : insideSentences.noNews;
-}
 
 /** A house, or a place on Main Street with an inside. */
 export type OpenablePlace = PlacedHouse | StreetDoor;
@@ -115,15 +108,13 @@ function isStreetDoor(place: OpenablePlace): place is StreetDoor {
 }
 
 /** The agents of `village` at work in a place on Main Street, in the crew's order, each as its project's feed has it. */
-function agentsAtWorkIn(place: StreetDoor, village: VillageState): { agents: InsideAgent[]; isDemo: boolean } {
-  let isDemo = false;
-  const agents = crew.flatMap((member): InsideAgent[] => {
+function agentsAtWorkIn(place: StreetDoor, village: VillageState): InsideAgent[] {
+  return crew.flatMap((member): InsideAgent[] => {
     const goal = crewGoalOf(member.name, village);
     if (goal.kind !== "life work" || goal.place !== place.street.place) return [];
     const project = village.withoutHouse?.find((state) => state.project === goal.project);
     const agent = project?.agents.find((candidate) => candidate.name === member.name);
     if (!project || !agent) return [];
-    isDemo ||= project.isDemo;
     return [
       {
         name: agent.name,
@@ -135,7 +126,6 @@ function agentsAtWorkIn(place: StreetDoor, village: VillageState): { agents: Ins
       },
     ];
   });
-  return { agents, isDemo };
 }
 
 function streetInsideOf(place: StreetDoor, news: VillageNews): InsideState {
@@ -151,17 +141,16 @@ function streetInsideOf(place: StreetDoor, news: VillageNews): InsideState {
     agents: [],
     isWornOut: false,
   };
-  if (news === "loading") return { ...empty, kind: "not known yet", isDemo: false, sentence: "" };
-  if (news === "unreachable") return { ...empty, kind: "no news", isDemo: false, sentence: insideSentences.hubSilent };
+  if (news === "loading") return { ...empty, kind: "not known yet", sentence: "" };
+  if (news === "unreachable") return { ...empty, kind: "no news", sentence: insideSentences.hubSilent };
   const pagerIsLit = place.street.place === "post office" && pagerHasNews(news);
-  const { agents, isDemo } = agentsAtWorkIn(place, news);
+  const agents = agentsAtWorkIn(place, news);
   if (agents.length === 0) {
-    return { ...empty, kind: "nobody home", isDemo, pagerIsLit, sentence: insideSentences.nobodyAtWork };
+    return { ...empty, kind: "nobody home", pagerIsLit, sentence: insideSentences.nobodyAtWork };
   }
   return {
     ...empty,
     kind: "agents home",
-    isDemo,
     pagerIsLit,
     agents,
     isWornOut: agents.length >= AGENTS_SHARING_BUNKS_FROM,
@@ -183,34 +172,28 @@ export function insideOf(place: OpenablePlace, news: VillageNews, options: Insid
     isWornOut: false,
   };
   if (house.isComingSoon) {
-    return { ...empty, kind: "coming soon", isDemo: false, sentence: insideSentences.comingSoon };
+    return { ...empty, kind: "coming soon", sentence: insideSentences.comingSoon };
   }
   if (house.isForSale) {
-    return { ...empty, kind: "for sale", isDemo: false, sentence: insideSentences.forSale };
+    return { ...empty, kind: "for sale", sentence: insideSentences.forSale };
   }
-  const listedAsDemo = house.data === "demo";
-  if (news === "loading") return { ...empty, kind: "not known yet", isDemo: listedAsDemo, sentence: "" };
-  if (news === "unreachable") {
-    return { ...empty, kind: "no news", isDemo: listedAsDemo, sentence: insideSentences.hubSilent };
-  }
+  if (news === "loading") return { ...empty, kind: "not known yet", sentence: "" };
+  if (news === "unreachable") return { ...empty, kind: "no news", sentence: insideSentences.hubSilent };
 
   const whiteboard = news.whiteboards?.find((board) => board.project === house.project);
   const withBoard = { ...empty, ...(whiteboard ? { whiteboard: whiteboard.lines } : {}) };
   const project = news.projects.find((state) => state.project === house.project) ?? null;
-  // H10: the list calling a house demo is enough, and so is any scripted line in it.
-  const isDemo = listedAsDemo || project?.isDemo === true;
   if (project === null || project.isDark) {
-    return { ...withBoard, kind: "no news", isDemo, sentence: sentenceForDark(project) };
+    return { ...withBoard, kind: "no news", sentence: insideSentences.feedFailed };
   }
   if (project.agents.length === 0) {
-    return { ...withBoard, kind: "nobody home", isDemo, sentence: insideSentences.nobodyHome };
+    return { ...withBoard, kind: "nobody home", sentence: insideSentences.nobodyHome };
   }
 
   const away = options.awayAgents ?? [];
   return {
     ...withBoard,
     kind: "agents home",
-    isDemo,
     agents: project.agents.map((agent) => ({
       name: agent.name,
       step: agent.latest.step,
@@ -284,7 +267,7 @@ export function describeInside(inside: InsideState): string {
   }
 
   const where = inside.isStreetPlace ? inside.houseName : `${inside.houseName} house`;
-  const parts = [`Inside the ${where}${inside.isDemo ? " (demo)" : ""}.`];
+  const parts = [`Inside the ${where}.`];
   const hasBeds = (inside.look?.furniture ?? "beds") === "beds";
   if (inside.kind === "not known yet") parts.push("Its news has not arrived yet.");
   else if (inside.kind === "no news") parts.push(`The room is dark: ${NO_NEWS_NOTE}.`, inside.sentence);

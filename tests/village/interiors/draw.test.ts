@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { colourAt, type ColourName, type Surface } from "../../../lib/village/engine";
-import { DEMO_TAG, FOR_SALE_WORDS, plateSizeFor } from "../../../lib/village/houses";
+import { FOR_SALE_WORDS, plateSizeFor, signStyles } from "../../../lib/village/houses";
 import {
   AWAY_WORDS,
   STATIONS_AT_MOST,
@@ -10,7 +10,6 @@ import {
   KEY_PRESS_MS,
   agentColours,
   backButtonBounds,
-  demoTagBounds,
   insideOf,
   insideSentences,
   layoutInside,
@@ -20,10 +19,9 @@ import {
   type StationPlace,
 } from "../../../lib/village/interiors";
 import type { Rect } from "../../../lib/village/plaza";
-import { NO_NEWS_NOTE } from "../../../lib/village/state";
+import { NO_NEWS_NOTE, projectStateOf } from "../../../lib/village/state";
 import { SCREENSHOT_MS, coloursIn, contains, findWords, grownBy, pixelsIn, pixelsThatDiffer, wholeScreen } from "../houses/helpers";
 import {
-  approvalDeskHouse,
   frozenVillage,
   houseForSale,
   insideWith,
@@ -65,8 +63,9 @@ function expectOpenBubblesToShowTheirAgents(inside: InsideState): void {
 }
 
 describe("the picture of a room with agents in it", () => {
-  it("approval-desk, one agent at work and asking nothing: no bubble, a pencil over its head for its summary", () => {
-    const inside = insideOf(approvalDeskHouse, frozenVillage);
+  it("one agent at work and asking nothing: no bubble, a pencil over its head for its plan", () => {
+    const [, , planner] = projectStateOf(frozenVillage, "boxcutter")!.agents;
+    const inside = insideOf(teamHouse, withProject("boxcutter", { agents: [planner], workingCount: 1 }));
     const [place] = layoutInside(inside.agents).stations;
     const picture = pictureOfInside(inside);
     expect(wordsInBubble(picture, place.bubble, place.bubble.lines[0])).toBe(false);
@@ -259,11 +258,11 @@ describe("rooms with nobody at a station", () => {
   });
 
   it("a dark house has its lamps out and hangs the plain no-news note", () => {
-    const dark = withProject(teamHouse.project!, { isDark: true, whyDark: "no_news", agents: [], workingCount: 0 });
+    const dark = withProject(teamHouse.project!, { isDark: true, whyDark: "feed_failed", agents: [], workingCount: 0 });
     const picture = pictureOfInside(insideOf(teamHouse, dark));
     const room: Rect = { x: 0, y: 15, width: wholeScreen.width, height: wholeScreen.height - 15 };
     expect(findWords(picture, NO_NEWS_NOTE, "slate", room)).not.toBeNull();
-    expect(findWords(picture, "Nothing has been heard from this house for a", "cloud", room)).not.toBeNull();
+    expect(findWords(picture, insideSentences.feedFailed, "cloud", room)).not.toBeNull();
     const colours = coloursIn(picture, room);
     expect(colours).not.toContain("lamp");
     expect(colours).not.toContain(EYE_LIT);
@@ -292,30 +291,15 @@ describe("rooms with nobody at a station", () => {
 
 describe("the header", () => {
   it("names the house", () => {
-    expect(findWords(pictureOfInside(insideOf(approvalDeskHouse, frozenVillage)), "approval-desk", "lime", wholeScreen)).not.toBeNull();
+    expect(findWords(pictureOfInside(insideOf(teamHouse, frozenVillage)), "boxcutter", signStyles[teamHouse.sign!.style].letters, wholeScreen)).not.toBeNull();
     expect(findWords(pictureOfInside(insideOf(houseForSale, frozenVillage)), "House for sale", "cream", wholeScreen)).not.toBeNull();
   });
 
-  it("H10: the DEMO tag stays in sight inside every house on demo data, lit or dark", () => {
-    const tag = demoTagBounds();
-    expect(tag).toMatchObject(plateSizeFor(DEMO_TAG));
+  it("H10: no house carries a DEMO tag, lit, dark or for sale", () => {
     const dark = withProject(teamHouse.project!, { isDark: true, whyDark: "feed_failed", agents: [], workingCount: 0 });
-    for (const inside of [
-      insideOf(approvalDeskHouse, frozenVillage),
-      insideOf(teamHouse, frozenVillage),
-      insideOf(teamHouse, dark),
-      insideOf(approvalDeskHouse, "unreachable"),
-      insideOf(approvalDeskHouse, "loading"),
-    ]) {
-      expect(inside.isDemo).toBe(true);
-      expect(findWords(pictureOfInside(inside), DEMO_TAG, "ember", tag), inside.kind).not.toBeNull();
+    for (const inside of [insideOf(teamHouse, frozenVillage), insideOf(teamHouse, dark), insideOf(houseForSale, frozenVillage)]) {
+      expect(findWords(pictureOfInside(inside), "DEMO", "ember", wholeScreen), inside.kind).toBeNull();
     }
-  });
-
-  it("H10: a house that isn't on demo data carries no tag, and neither does a house for sale", () => {
-    const tag = grownBy(demoTagBounds(), 2);
-    expect(findWords(pictureOfInside(insideWith(inventedAgents(3), { isDemo: false })), DEMO_TAG, "ember", tag)).toBeNull();
-    expect(findWords(pictureOfInside(insideOf(houseForSale, frozenVillage)), DEMO_TAG, "ember", tag)).toBeNull();
   });
 
   it("the back button is painted exactly where its real button lies", () => {

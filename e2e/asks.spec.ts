@@ -1,4 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { DESK_DECISIONS_ROUTE, type DeskDecisions } from "../lib/decisions/words";
+import { noDoorWordsFor } from "../lib/village/asks/words";
 import { villageHouses } from "../lib/village/houses";
 import { expectTheFrozenVillage } from "./frozen-hub";
 
@@ -7,7 +9,15 @@ const TEAM_PROJECT = villageHouses[1].project as string;
 // Step 46: an agent with an ask stands outside its door with a yellow "!",
 // walks up when picked, and asks in an RPG dialog with big stamps.
 
-async function openPlaza(page: Page): Promise<Locator> {
+async function openPlaza(page: Page, { houseTakesAnswers = true } = {}): Promise<Locator> {
+  // No house in the test village can take answers, so the page alone is told the team house can, to show its stamps.
+  if (houseTakesAnswers) {
+    await page.route(`**${DESK_DECISIONS_ROUTE}`, async (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      const real = (await (await route.fetch()).json()) as DeskDecisions;
+      return route.fulfill({ json: { ...real, canAnswer: [TEAM_PROJECT] } });
+    });
+  }
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/?time=4200&scale=2");
   // The development server adds its own floating badge, which is not part of the page.
@@ -48,12 +58,20 @@ test("picking an agent opens its dialog over the dimmed village, and Escape clos
   expect(await stamps.count()).toBeGreaterThanOrEqual(2);
   await expect(box.locator("[data-stamp=go]")).toHaveCount(1);
   await expect(box.locator("[data-stamp=no]")).toHaveCount(1);
-  await expect(box.getByText("DEMO")).toBeAttached();
+  await expect(box.getByText("DEMO")).toHaveCount(0);
   await expect(page).toHaveScreenshot("ask-dialog.png", { maxDiffPixelRatio: 0.01 });
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(asker).toBeFocused();
+});
+
+test("an ask from a house that can't take answers says so, and offers no stamps", async ({ page }) => {
+  await openPlaza(page, { houseTakesAnswers: false });
+  await teamAsker(page).click();
+  const box = dialog(page);
+  await expect(box.getByText(noDoorWordsFor(TEAM_PROJECT))).toBeVisible();
+  await expect(box.locator(".ask-stamp")).toHaveCount(0);
 });
 
 test("the preview unrolls the whole letter with the same stamps", async ({ page }) => {
@@ -135,13 +153,14 @@ test("a no from the project shows in the village, short and in its own words", a
   await projectWillSay(page, "refused_by_project", "The printer is closed on Sundays.", 200);
   const asker = teamAsker(page);
   const name = (await asker.getAttribute("data-asker")) as string;
+  await expect(asker).toHaveAccessibleName(/has 2 asks for you$/);
   await asker.click();
   await dialog(page).locator("[data-stamp=go]").click();
   await expect(dialog(page).getByRole("status")).toHaveText(`${TEAM_PROJECT} said no: The printer is closed on Sundays.`);
   await dialog(page).getByRole("button", { name: "OK" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  // It had its one answer (H6): that ask is no longer brought to the owner.
-  await expect(page.locator(`button[data-asker="${name}"]`)).toHaveCount(0);
+  // It had its one answer (H6): that ask is no longer brought to the owner, and the agent's other ask still is.
+  await expect(page.locator(`button[data-asker="${name}"]`)).toHaveAccessibleName(/has an ask for you$/);
 });
 
 test("a door that doesn't open shows in the village, and says nothing was sent", async ({ page }) => {

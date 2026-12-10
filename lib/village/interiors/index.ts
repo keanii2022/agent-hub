@@ -1,4 +1,4 @@
-export { AWAY_WORDS, BACK_PLATE_WORDS, demoTagBounds, drawInside, type InsideInput } from "./draw";
+export { AWAY_WORDS, BACK_PLATE_WORDS, drawInside, type InsideInput } from "./draw";
 export {
   AGENTS_PER_BUNK,
   BED_SIZE,

@@ -581,3 +581,16 @@ Template:
 - A `tick` status line is only the one right under the step's head, before its first blank line or sub-heading, and needs its colon.
 **Left for later:**
 - A one-shot run (the widget's refresh) starts fresh each time, so it never sees two answers in a row: an ask the project drops is closed by the running web hub, or stays until it is answered at the desk.
+
+## Step 48: cut the demo village (2026-12-10)
+
+**Built:** The scripted demo village is gone: approval-desk's house and its door, every scripted agent, walker, ask and news line, the demo player and the DEMO tag, from the web hub, the widget and the MCP tools. The village shows only real activity, from each house's own commands and the build-board crew file. With nothing going on, a small wooden "all quiet" sign stands by the desk.
+**Decided:**
+- H10 now reads "only real activity". The feed keeps its `demo` field so old lines still parse, but the checker refuses `demo: true`, and the store never reads back a demo line an older hub left in its record.
+- Silence no longer darkens a house. After an hour with no news nobody is shown home, and the house stays lit as a house with a project. Only a feed the hub can't read goes dark with the "no news" note (H9).
+- approval-desk's lot is a house for sale again, first in the list, so `house:add` fills it first.
+- The lab's invented inside (`/lab/inside`) is gone: it showed made-up agents in the app.
+- The manager's round and the owner at his desk stay as the village's life; neither claims any news.
+- Tests make up their lines in fixtures only. The browser tests' hubs start from an invented boxcutter written into their own record (`e2e/fixture-village.ts`). No house in it can take answers, so a door taking or refusing one is checked in Vitest with an invented door, not in the browser.
+**Left for later:**
+- The rooms (step 50) and the desk screen (step 51) stay for now; the desk shows only real asks.

@@ -1,16 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { decideAtTheDesk, readDecisionRequest, type DecisionDesk } from "../../lib/decisions/decide";
-import {
-  STAND_IN_DOORS,
-  approvalDeskDoor,
-  doorLineIdFor,
-  teamHouseDoor,
-  type DecisionDoor,
-  type DoorDelivery,
-} from "../../lib/decisions/doors";
+import type { DecisionDoor, DoorDelivery } from "../../lib/decisions/doors";
+import { feedTimeOf } from "../../lib/feed/format";
 import { markSeenAtTheDesk, withoutSeenResults } from "../../lib/decisions/seen";
 import type { DecisionOutcome } from "../../lib/decisions/words";
-import { TEAM_HOUSE_PROJECT } from "../../lib/demo/scripts/team-house";
 import { openRequestsFrom } from "../../lib/feed/requests";
 import { IN_MEMORY_DATABASE, openHubStore, type HubStore } from "../../lib/store";
 import type { VillageState } from "../../lib/village/state/village-state";
@@ -21,7 +14,7 @@ const choices = [
   { id: "reject", label: "Reject" },
 ];
 
-function asking(id: string, request: string, amount: number, project = "approval-desk") {
+function asking(id: string, request: string, amount: number, project = "garden") {
   return {
     project,
     agent: "refund-agent",
@@ -33,16 +26,16 @@ function asking(id: string, request: string, amount: number, project = "approval
     id,
     choices,
     details: { amount },
-    demo: true,
+    demo: false,
   };
 }
 
 const small = asking("41", "REQ-1", 95);
 const big = asking("42", "REQ-2", 410);
-const teamAsk = { ...asking("43", "JOB-1", 12, TEAM_HOUSE_PROJECT), agent: "builder" };
-const realAsk = { ...asking("44", "REQ-3", 50), demo: false };
+const teamAsk = { ...asking("43", "JOB-1", 12, "boxcutter"), agent: "builder" };
+const realAsk = { ...asking("44", "REQ-3", 50) };
 const result = {
-  project: "approval-desk",
+  project: "garden",
   agent: "refund-agent",
   request: "REQ-4",
   step: "report",
@@ -50,10 +43,40 @@ const result = {
   status: "result_ready",
   when: "2026-10-05T14:02:00Z",
   id: "45",
-  demo: true,
+  demo: false,
 };
 
 const now = new Date("2026-10-05T14:10:00Z");
+
+const answerLineIdFor = (askId: string) => `answer-${askId}`;
+
+/** An invented door for these tests: yes to a refund up to 400, and one line of its own closing the request. */
+const inventedDoor: DecisionDoor = {
+  project: "garden",
+  knock({ ask, choice, at }: DoorDelivery) {
+    const { amount } = ask.details as { amount: number };
+    if (choice.id === "approve" && amount > 400) {
+      return { accepted: false, reason: "A refund over €400 has to be approved in garden itself." };
+    }
+    return {
+      accepted: true,
+      says: [
+        {
+          project: ask.project,
+          agent: ask.agent,
+          request: ask.request,
+          step: "answered",
+          what: `Took the answer: ${choice.label}`,
+          status: "working",
+          when: feedTimeOf(at),
+          id: answerLineIdFor(ask.id),
+          refers_to: ask.id,
+          demo: false,
+        },
+      ],
+    };
+  },
+};
 const stores: HubStore[] = [];
 
 afterEach(() => {
@@ -74,8 +97,7 @@ function hub(overrides: Partial<DecisionDesk> = {}) {
   });
   const desk: DecisionDesk = {
     store,
-    doors: STAND_IN_DOORS.map(watched),
-    realProjects: [],
+    doors: [inventedDoor].map(watched),
     now,
     ...overrides,
   };
@@ -95,30 +117,26 @@ describe.each([
   { way: "at the web desk", decide: decideAtTheDesk as Decider },
   { way: "by the one-shot command", decide: byTheCommand },
 ])("deciding $way", ({ decide }) => {
-  it("an approval the stand-in takes is on record, and the project's own new line closes the request", async () => {
+  it("an approval the door takes is on record, and the project's own new line closes the request", async () => {
     const { store, desk, knocks, linesOf } = hub();
     const outcome = await decide(desk, { ...about(small), choice: "approve" });
 
     expect(outcome).toMatchObject({ outcome: "accepted", answer: { choice: "approve", projectSaid: "accepted" } });
     expect(knocks).toHaveLength(1);
-    expect(store.findDecision("approval-desk", "41")?.doorAnswer?.answer).toBe("accepted");
-    const said = store.findLine("approval-desk", doorLineIdFor("41"))?.line;
-    expect(said).toMatchObject({ refers_to: "41", request: "REQ-1", demo: true, status: "working" });
-    expect(openRequestsFrom(linesOf("approval-desk")).map((open) => open.id)).not.toContain("41");
-  });
-
-  it("the stand-in's line id can never clash with a scripted day's numbered ids", () => {
-    expect(doorLineIdFor("41")).not.toMatch(/^\d+(-\d+)?$/);
+    expect(store.findDecision("garden", "41")?.doorAnswer?.answer).toBe("accepted");
+    const said = store.findLine("garden", answerLineIdFor("41"))?.line;
+    expect(said).toMatchObject({ refers_to: "41", request: "REQ-1", demo: false, status: "working" });
+    expect(openRequestsFrom(linesOf("garden")).map((open) => open.id)).not.toContain("41");
   });
 
   it("H5: the decision is written to the hub's record before the door is knocked", async () => {
     const { store, desk } = hub();
     let onRecordWhenKnocked: unknown = "not knocked";
     const door: DecisionDoor = {
-      project: "approval-desk",
+      project: "garden",
       knock(delivery) {
         onRecordWhenKnocked = store.findDecision(delivery.ask.project, delivery.ask.id);
-        return approvalDeskDoor.knock(delivery);
+        return inventedDoor.knock(delivery);
       },
     };
     await decide({ ...desk, doors: [door] }, { ...about(small), choice: "approve" });
@@ -127,7 +145,7 @@ describe.each([
 
   it("H5: a decision that can't be written is not sent", async () => {
     const { store, desk, knocks, linesOf } = hub();
-    const linesBefore = linesOf("approval-desk");
+    const linesBefore = linesOf("garden");
     const failingStore = {
       ...store,
       recordDecision: () => {
@@ -138,11 +156,11 @@ describe.each([
 
     expect(outcome.outcome).toBe("not_recorded");
     expect(outcome.words).toBe(
-      "The hub couldn't write your answer to its own record, so nothing was sent to approval-desk. Nothing has changed.",
+      "The hub couldn't write your answer to its own record, so nothing was sent to garden. Nothing has changed.",
     );
     expect(knocks).toHaveLength(0);
-    expect(store.findDecision("approval-desk", "41")).toBeNull();
-    expect(linesOf("approval-desk")).toEqual(linesBefore);
+    expect(store.findDecision("garden", "41")).toBeNull();
+    expect(linesOf("garden")).toEqual(linesBefore);
   });
 
   it("H7: a reject needs a note; without one nothing is written and nothing is sent", async () => {
@@ -152,36 +170,26 @@ describe.each([
       expect(outcome).toEqual({ outcome: "note_needed", words: "Reject needs a note saying why. Nothing was sent." });
     }
     expect(knocks).toHaveLength(0);
-    expect(store.findDecision("approval-desk", "41")).toBeNull();
+    expect(store.findDecision("garden", "41")).toBeNull();
 
     const withNote = await decide(desk, { ...about(small), choice: "reject", note: "  Too late.  " });
     expect(withNote).toMatchObject({ outcome: "accepted", answer: { choice: "reject", note: "Too late." } });
   });
 
-  it("H2: the stand-in refuses with its own reason, the refusal is on record, and nothing changes in its feed", async () => {
+  it("H2: the door refuses with its own reason, the refusal is on record, and nothing changes in its feed", async () => {
     const { store, desk, knocks, linesOf } = hub();
-    const linesBefore = linesOf("approval-desk");
+    const linesBefore = linesOf("garden");
     const outcome = await decide(desk, { ...about(big), choice: "approve" });
 
     expect(outcome).toMatchObject({
       outcome: "refused_by_project",
-      answer: { projectSaid: "refused", reason: "A refund over €400 has to be approved in approval-desk itself." },
+      answer: { projectSaid: "refused", reason: "A refund over €400 has to be approved in garden itself." },
     });
-    expect(outcome.words).toContain("approval-desk said no: A refund over €400");
+    expect(outcome.words).toContain("garden said no: A refund over €400");
     expect(outcome.words).not.toMatch(/\b[HQ]\d+\b/);
     expect(knocks).toHaveLength(1);
-    expect(store.findDecision("approval-desk", "42")?.doorAnswer).toMatchObject({ answer: "refused" });
-    expect(linesOf("approval-desk")).toEqual(linesBefore);
-  });
-
-  it("H2: the team house's stand-in refuses a yes to spending over its limit", () => {
-    const delivery = (amount: number, choice = choices[0]): DoorDelivery => {
-      const ask = { ...teamAsk, details: { amount } } as DoorDelivery["ask"];
-      return { ask, choice, note: null, at: now, linesOfRequest: [ask] };
-    };
-    expect(teamHouseDoor.knock(delivery(35))).toMatchObject({ accepted: false });
-    expect(teamHouseDoor.knock(delivery(12))).toMatchObject({ accepted: true });
-    expect(teamHouseDoor.knock({ ...delivery(35, choices[1]), note: "No." })).toMatchObject({ accepted: true });
+    expect(store.findDecision("garden", "42")?.doorAnswer).toMatchObject({ answer: "refused" });
+    expect(linesOf("garden")).toEqual(linesBefore);
   });
 
   it("H6: a second decision on the same request is refused, whatever the project said to the first, and is never sent", async () => {
@@ -198,7 +206,7 @@ describe.each([
     const { store, desk, knocks } = hub();
     await decide(desk, { ...about(big), choice: "approve" });
     store.addLines([{ ...big, id: "46", when: "2026-10-05T14:05:00Z" }]);
-    const again = await decide(desk, { project: "approval-desk", lineId: "46", choice: "approve" });
+    const again = await decide(desk, { project: "garden", lineId: "46", choice: "approve" });
     expect(again.outcome).toBe("already_decided");
     expect(knocks).toHaveLength(1);
   });
@@ -215,7 +223,7 @@ describe.each([
       { ...about(small), choice: "approve", extra: true },
       { ...about(small), choice: "maybe" },
       { ...about(result), choice: "approve" },
-      { project: "approval-desk", lineId: "no-such-line", choice: "approve" },
+      { project: "garden", lineId: "no-such-line", choice: "approve" },
     ];
     for (const sent of notFromAButton) {
       expect(["not_understood", "not_offered", "not_waiting"]).toContain((await decide(desk, sent)).outcome);
@@ -225,12 +233,10 @@ describe.each([
     expect(store.readDecisions()).toHaveLength(0);
   });
 
-  it("H3: a house with no door, or one on its own data, gets nothing written and nothing sent", async () => {
+  it("H3: a house with no door gets nothing written and nothing sent", async () => {
     const { store, desk, knocks } = hub();
-    expect((await decide(desk, { ...about(realAsk), choice: "approve" })).outcome).toBe("no_door");
-    const real = { ...desk, realProjects: ["approval-desk"] };
-    expect((await decide(real, { ...about(small), choice: "approve" })).outcome).toBe("no_door");
-    expect((await decide({ ...desk, doors: [] }, { ...about(teamAsk), choice: "approve" })).outcome).toBe("no_door");
+    expect((await decide(desk, { ...about(teamAsk), choice: "approve" })).outcome).toBe("no_door");
+    expect((await decide({ ...desk, doors: [] }, { ...about(realAsk), choice: "approve" })).outcome).toBe("no_door");
     expect(knocks).toHaveLength(0);
     expect(store.readDecisions()).toHaveLength(0);
   });
@@ -239,7 +245,7 @@ describe.each([
     const { store, desk } = hub();
     let knocked = 0;
     const silent: DecisionDoor = {
-      project: "approval-desk",
+      project: "garden",
       knock() {
         knocked += 1;
         throw new Error("no one home");
@@ -249,7 +255,7 @@ describe.each([
     expect(outcome).toMatchObject({ outcome: "no_answer", answer: { projectSaid: "no_answer" } });
     await decide({ ...desk, doors: [silent] }, { ...about(small), choice: "approve" });
     expect(knocked).toBe(1);
-    expect(store.findDecision("approval-desk", "41")?.doorAnswer?.answer).toBe("no_answer");
+    expect(store.findDecision("garden", "41")?.doorAnswer?.answer).toBe("no_answer");
   });
 });
 
@@ -298,10 +304,10 @@ describe("marking a result as seen", () => {
   it("takes a seen result off the desk and the stack, and leaves the rest", () => {
     const item = (line: object) => ({ line, waitedMs: 0, isUrgent: false });
     const village = {
-      projects: [{ project: "approval-desk", waiting: [item(small)], ready: [item(result)] }],
+      projects: [{ project: "garden", waiting: [item(small)], ready: [item(result)] }],
       waitingCount: 2,
     } as unknown as VillageState;
-    const after = withoutSeenResults(village, [{ project: "approval-desk", resultLineId: "45" }]);
+    const after = withoutSeenResults(village, [{ project: "garden", resultLineId: "45" }]);
     expect(after.projects[0].ready).toHaveLength(0);
     expect(after.projects[0].waiting).toHaveLength(1);
     expect(after.waitingCount).toBe(1);

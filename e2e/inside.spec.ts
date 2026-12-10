@@ -1,5 +1,4 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { INVENTED_AWAY_AGENT, INVENTED_HOUSE_NAME, inventedInside } from "../app/lab/inside/inventedInside";
 import { SCREEN_HEIGHT, SCREEN_WIDTH, palette, type ColourName } from "../lib/village/engine";
 import { houses } from "../config/houses";
 import type { FeedLine } from "../lib/feed/format";
@@ -10,7 +9,6 @@ import {
   openablePlaces,
   type OpenablePlace,
   backButtonBounds,
-  demoTagBounds,
   describeInside,
   openHouseWords,
   stepInPlainWords,
@@ -25,8 +23,8 @@ const FIXED_TIME_MS = 4200;
 const COMPUTER_NAME = "The computer on the desk";
 const RULE_CODE = /\b[HQ]\d{1,2}\b/;
 
-const [approvalDeskHouse, teamHouse, comingSoonHouse, houseForSale] = villageHouses;
-const projectHouses = [approvalDeskHouse, teamHouse];
+const [upperHouseForSale, teamHouse, comingSoonHouse, houseForSale] = villageHouses;
+const projectHouses = [teamHouse];
 const postOffice = openablePlaces.find((place) => place.name === "post office")!;
 
 async function openPlaza(page: Page): Promise<Locator> {
@@ -111,16 +109,14 @@ async function villageStateFrom(request: Page["request"]): Promise<VillageState>
   return response.json();
 }
 
-test("clicking the approval-desk house opens its own inside: the blue room, one agent at its station", async ({ page }) => {
+test("clicking the boxcutter house opens its own inside, with the plan on its whiteboard", async ({ page }) => {
   const canvas = await openPlaza(page);
-  await door(page, approvalDeskHouse).click();
+  await door(page, teamHouse).click();
 
-  await expectInside(canvas, approvalDeskHouse);
-  await expect(canvas).toHaveAccessibleDescription(/One agent lives here, with a bed of its own\..*In the room: a window, pipes along the wall, a crammed bookshelf/);
+  await expectInside(canvas, teamHouse);
   // Step 37: the whiteboard, read from the invented plan in e2e/plans.
-  await expect(canvas).toHaveAccessibleDescription(/The whiteboard lists what is still to do: step 3, Sorting trays \(now\); step 4, Weekly scoreboard;/);
+  await expect(canvas).toHaveAccessibleDescription(/The whiteboard lists what is still to do: step 2, Parcel labels \(now\); step 3, Tape gun/);
   await expect(backButton(page)).toBeVisible();
-  await expect(canvas).toHaveScreenshot("inside-approval-desk-2x.png", { maxDiffPixels: 0, threshold: 0 });
 });
 
 test("the inside works by keyboard: Tab to a house, Enter opens it, Esc returns to that house", async ({ page }) => {
@@ -131,11 +127,11 @@ test("the inside works by keyboard: Tab to a house, Enter opens it, Esc returns 
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: COMPUTER_NAME })).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(door(page, approvalDeskHouse)).toBeFocused();
+  await expect(door(page, upperHouseForSale)).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(door(page, teamHouse)).toBeFocused();
   await expect.poll(() => hasFocusMark(canvas, teamHouse.clickBounds)).toBe(true);
-  expect(await hasFocusMark(canvas, approvalDeskHouse.clickBounds)).toBe(false);
+  expect(await hasFocusMark(canvas, upperHouseForSale.clickBounds)).toBe(false);
 
   await page.keyboard.press("Enter");
   await expectInside(canvas, teamHouse);
@@ -153,14 +149,14 @@ test("the inside works by keyboard: Tab to a house, Enter opens it, Esc returns 
 
 test("Space opens a house too, and the back button returns with Enter", async ({ page }) => {
   const canvas = await openPlaza(page);
-  await door(page, approvalDeskHouse).focus();
+  await door(page, teamHouse).focus();
   await page.keyboard.press("Space");
-  await expectInside(canvas, approvalDeskHouse);
+  await expectInside(canvas, teamHouse);
   await expect(backButton(page)).toBeFocused();
 
   await page.keyboard.press("Enter");
   await expectThePlaza(canvas);
-  await expect(door(page, approvalDeskHouse)).toBeFocused();
+  await expect(door(page, teamHouse)).toBeFocused();
 });
 
 test("the back button returns to the plaza with a click, and the plaza is as it was", async ({ page }) => {
@@ -180,8 +176,8 @@ test("the back button returns to the plaza with a click, and the plaza is as it 
 
 test("the back button lies exactly over its painted plate", async ({ page }) => {
   const canvas = await openPlaza(page);
-  await door(page, approvalDeskHouse).click();
-  await expectInside(canvas, approvalDeskHouse);
+  await door(page, teamHouse).click();
+  await expectInside(canvas, teamHouse);
 
   const canvasBox = await canvas.boundingBox();
   const buttonBox = await backButton(page).boundingBox();
@@ -224,11 +220,11 @@ test("while a house is open the plaza's own controls are out of reach, and Esc o
   await page.keyboard.press("Escape");
   await expectThePlaza(canvas);
 
-  await door(page, approvalDeskHouse).click();
-  await expectInside(canvas, approvalDeskHouse);
-  // The way back, its one agent, and pause and speed, which work inside a house too.
-  await expect(page.getByRole("button")).toHaveCount(4);
-  await expect(page.getByRole("button", { name: /^refund-agent / })).toHaveCount(1);
+  await door(page, teamHouse).click();
+  await expectInside(canvas, teamHouse);
+  // The way back, its three agents, and pause and speed, which work inside a house too.
+  await expect(page.getByRole("button")).toHaveCount(6);
+  await expect(page.getByRole("button", { name: /^(builder|checker|planner) / })).toHaveCount(3);
   await expect(backButton(page)).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Play", exact: true })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Speed: normal", exact: true })).toHaveCount(1);
@@ -291,26 +287,26 @@ test("when the feed moves an agent to a new step, the open room shows the new st
   await page.route(`**${VILLAGE_STATE_ROUTE}`, (route) => route.fulfill({ json: village }));
 
   const canvas = await openPlaza(page);
-  await door(page, approvalDeskHouse).click();
-  await expectInside(canvas, approvalDeskHouse);
-  await expect(canvas).toHaveAccessibleDescription(/refund-agent is working at its station\. Step: summary\./);
+  await door(page, teamHouse).click();
+  await expectInside(canvas, teamHouse);
+  await expect(canvas).toHaveAccessibleDescription(/builder is working at its station\. Step: fix\./);
   const roomBefore = await pictureOf(canvas, { x: 0, y: 15, width: SCREEN_WIDTH, height: SCREEN_HEIGHT - 15 });
 
   village = {
     ...frozen,
     projects: frozen.projects.map((project) =>
-      project.project !== "approval-desk"
+      project.project !== teamHouse.project
         ? project
         : {
             ...project,
             agents: project.agents.map((agent) => ({
               ...agent,
-              latest: { ...agent.latest, step: "payout", what: "Paying back the morning's refunds" },
+              latest: { ...agent.latest, step: "payout", what: "Packing the morning's orders" },
             })),
           },
     ),
   };
-  await expect(canvas).toHaveAccessibleDescription(/Step: payout\. Paying back the morning's refunds\./, {
+  await expect(canvas).toHaveAccessibleDescription(/Step: payout\. Packing the morning's orders\./, {
     timeout: 10_000,
   });
   await expect.poll(() => pictureOf(canvas, { x: 0, y: 15, width: SCREEN_WIDTH, height: SCREEN_HEIGHT - 15 })).not.toBe(roomBefore);
@@ -326,7 +322,7 @@ test("a house for sale is empty inside", async ({ page }) => {
 
 });
 
-test("the house coming soon is kept for the next project: a sunny room, nobody in it, no demo tag", async ({ page }) => {
+test("the house coming soon is kept for the next project: a sunny room, nobody in it", async ({ page }) => {
   const canvas = await openPlaza(page);
   await door(page, comingSoonHouse).click();
 
@@ -334,7 +330,6 @@ test("the house coming soon is kept for the next project: a sunny room, nobody i
   await expect(canvas).toHaveAccessibleDescription(
     startingWith("Inside the house coming soon. Kept for the next project. Nobody works here yet. In the room: a window, a radiator"),
   );
-  expect(await coloursIn(canvas, demoTagBounds()), "nothing here is data to mark").not.toContain(hex("ember"));
   await expect(canvas).toHaveScreenshot("inside-coming-soon-2x.png", { maxDiffPixels: 0, threshold: 0 });
 });
 
@@ -371,20 +366,7 @@ test("the post office opens onto Big Bro's mailroom, with whoever comes there fo
   await expect(canvas).toHaveScreenshot("inside-post-office-2x.png", { maxDiffPixels: 0, threshold: 0 });
 });
 
-test("ten agents lay out in one room", async ({ page }) => {
-  const tenAgents = inventedInside(10);
-  expect(tenAgents.agents).toHaveLength(10);
-  expect(tenAgents.agents[INVENTED_AWAY_AGENT].isAway).toBe(true);
-
-  await page.goto(`/lab/inside?agents=10&time=${FIXED_TIME_MS}&scale=2`);
-  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
-  const canvas = page.getByRole("img", { name: new RegExp(`^Inside the ${INVENTED_HOUSE_NAME} house`) });
-  await expect(canvas).toHaveAttribute("data-pixel-scale", "2");
-  await expect(canvas).toHaveAttribute("aria-label", describeInside(tenAgents));
-  await expect(canvas).toHaveScreenshot("inside-10-agents-2x.png", { maxDiffPixels: 0, threshold: 0 });
-});
-
-test("H9: a house whose feed fails is dark inside with a plain note, and the others are as they were", async ({ page }) => {
+test("H9: a house whose feed fails is dark inside with a plain note, and the way back still works", async ({ page }) => {
   const healthy = await villageStateFrom(page.request);
   const teamFeedFailed: VillageState = {
     ...healthy,
@@ -400,7 +382,7 @@ test("H9: a house whose feed fails is dark inside with a plain note, and the oth
   await door(page, teamHouse).click();
   await expectInside(canvas, teamHouse);
   await expect(canvas).toHaveAccessibleDescription(
-    startingWith(`Inside the ${teamHouse.name} house (demo). The room is dark: no news. This house's news could not be read.`),
+    startingWith(`Inside the ${teamHouse.name} house. The room is dark: no news. This house's news could not be read.`),
   );
   const room = await coloursIn(canvas, { x: 0, y: 15, width: SCREEN_WIDTH, height: SCREEN_HEIGHT - 15 });
   expect(room, "no lamp is lit").not.toContain(hex("lamp"));
@@ -408,30 +390,6 @@ test("H9: a house whose feed fails is dark inside with a plain note, and the oth
 
   await page.keyboard.press("Escape");
   await expectThePlaza(canvas);
-  await door(page, approvalDeskHouse).click();
-  await expectInside(canvas, approvalDeskHouse);
-  await expect(canvas).toHaveAccessibleDescription(/refund-agent is working at its station\./);
-  expect(await coloursIn(canvas, { x: 0, y: 15, width: SCREEN_WIDTH, height: SCREEN_HEIGHT - 15 }), "its lamps are lit").toContain(
-    hex("lamp"),
-  );
-});
-
-test("H10: the DEMO tag stays in sight inside every house on demo data", async ({ page }) => {
-  const canvas = await openPlaza(page);
-  for (const house of projectHouses) {
-    await door(page, house).click();
-    await expectInside(canvas, house);
-    await expect(canvas).toHaveAttribute("aria-label", new RegExp(`^Inside the ${house.name} house \\(demo\\)\\.`));
-    const tag = await coloursIn(canvas, demoTagBounds());
-    expect(tag, `${house.name}: tag plate`).toContain(hex("sand"));
-    expect(tag, `${house.name}: tag words`).toContain(hex("ember"));
-    await page.keyboard.press("Escape");
-    await expectThePlaza(canvas);
-  }
-
-  await door(page, houseForSale).click();
-  await expectInside(canvas, houseForSale);
-  expect(await coloursIn(canvas, demoTagBounds()), "a house for sale has no data to mark").not.toContain(hex("ember"));
 });
 
 test("H12: inside a house everything is told in plain words, with no rule codes or feed words", async ({ page }) => {

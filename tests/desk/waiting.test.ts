@@ -12,9 +12,9 @@ import { villageStateAt, type VillageProject, type VillageState } from "../../li
 import { feedLine, momentAt } from "../feed/lines";
 
 const projects: VillageProject[] = [
-  { project: "garden", data: "demo" },
-  { project: "bakery", data: "demo" },
-  { project: "ledger", data: "real" },
+  { project: "garden" },
+  { project: "bakery" },
+  { project: "ledger" },
 ];
 
 const NOW = momentAt("10:00");
@@ -28,8 +28,8 @@ const threeHouses = (): VillageState =>
     feedLine({ at: "02:00", project: "garden", agent: "helper", request: "TASK-1", status: "needs_human", what: "Buy more seeds?", id: "garden-ask" }),
     feedLine({ at: "01:00", project: "garden", agent: "digger", request: "TASK-2", status: "result_ready", what: "The beds are dug", id: "garden-result" }),
     feedLine({ at: "06:00", project: "bakery", agent: "baker", request: "ORDER-7", status: "needs_human", what: "Bake a second batch?", id: "bakery-ask" }),
-    feedLine({ at: "09:00", project: "ledger", agent: "clerk", request: "BILL-3", status: "needs_human", what: "Pay the flour bill today?", id: "ledger-ask", urgent: true, demo: false }),
-    feedLine({ at: "09:30", project: "ledger", agent: "clerk", request: "BILL-4", status: "working", what: "Adding up the week", id: "ledger-work", demo: false }),
+    feedLine({ at: "09:00", project: "ledger", agent: "clerk", request: "BILL-3", status: "needs_human", what: "Pay the flour bill today?", id: "ledger-ask", urgent: true }),
+    feedLine({ at: "09:30", project: "ledger", agent: "clerk", request: "BILL-4", status: "working", what: "Adding up the week", id: "ledger-work" }),
   ]);
 
 describe("what lies on the desk", () => {
@@ -72,13 +72,6 @@ describe("what lies on the desk", () => {
     expect(items.map((item) => item.key).sort()).toEqual(waitingPapersOf(village).map((paper) => paper.key).sort());
   });
 
-  it("H10: marks an item demo when its line is scripted or its whole house is, and never a real one", () => {
-    const items = deskItemsFrom(threeHouses());
-
-    expect(items.filter((item) => item.isDemo).map((item) => item.project)).toEqual(["garden", "bakery", "garden"]);
-    expect(items.find((item) => item.project === "ledger")?.isDemo).toBe(false);
-  });
-
   it("is empty when nothing waits", () => {
     expect(deskItemsFrom(villageWith([]))).toEqual([]);
   });
@@ -87,7 +80,7 @@ describe("what lies on the desk", () => {
     const village = villageWith(
       [
         feedLine({ at: "06:00", project: "bakery", status: "needs_human", id: "bakery-ask" }),
-        feedLine({ at: "09:00", project: "ledger", status: "needs_human", id: "ledger-ask", demo: false }),
+        feedLine({ at: "09:00", project: "ledger", status: "needs_human", id: "ledger-ask" }),
       ],
       ["garden"],
     );
@@ -98,18 +91,15 @@ describe("what lies on the desk", () => {
     ]);
   });
 
-  it("H9: a silent project keeps what it asked before, and the desk says it has gone quiet", () => {
+  it("H9: a silent project keeps what it asked before, and silence alone is not a broken feed", () => {
     const village = villageWith([
       feedLine({ at: "02:00", project: "garden", status: "needs_human", id: "garden-ask" }),
       feedLine({ at: "09:00", project: "bakery", status: "working", id: "bakery-work" }),
-      feedLine({ at: "09:00", project: "ledger", status: "working", id: "ledger-work", demo: false }),
+      feedLine({ at: "09:00", project: "ledger", status: "working", id: "ledger-work" }),
     ]);
 
     expect(deskItemsFrom(village).map((item) => item.project)).toEqual(["garden"]);
-    expect(housesWithNoNews(village).map((house) => [house.project, house.why])).toEqual([["garden", "no_news"]]);
-    expect(housesWithNoNews(village)[0].note).toBe(
-      "No news from garden for a while. What it sent before is still listed.",
-    );
+    expect(housesWithNoNews(village)).toEqual([]);
   });
 
   it("H12: the notes carry no rule codes", () => {

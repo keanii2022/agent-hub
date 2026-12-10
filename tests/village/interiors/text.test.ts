@@ -1,18 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { DEMO_SCRIPTS } from "../../../lib/demo/scripts";
 import { hasGlyph, measureText } from "../../../lib/village/engine";
 import { CUT_SHORT_MARK, cutToFit, lettersThatFit, wrapWords, writable } from "../../../lib/village/interiors";
+import { inventedJobs } from "./helpers";
 
-const everythingTheDemoSays = DEMO_SCRIPTS.flatMap((script) => [
-  script.project,
-  ...script.agents.flatMap((agent) => [agent.name, agent.arrivesSaying, agent.leavesSaying]),
-  ...script.requests.flatMap((request) => request.flatMap((line) => [line.step, line.what])),
-]);
+const everythingAgentsSay = ["boxcutter", "refund-agent", "gate_decision", "OK to send it to the printer?", ...inventedJobs];
 
 describe("writing a feed's words in the pixel font", () => {
-  it("every word of the scripted days can be written: no letter comes out as a hollow box", () => {
-    expect(everythingTheDemoSays.length).toBeGreaterThan(50);
-    for (const words of everythingTheDemoSays) {
+  it("every word agents say can be written: no letter comes out as a hollow box", () => {
+    expect(everythingAgentsSay.length).toBeGreaterThan(10);
+    for (const words of everythingAgentsSay) {
       const missing = [...writable(words)].filter((letter) => !hasGlyph(letter));
       expect(missing, words).toEqual([]);
     }
@@ -52,7 +48,7 @@ describe("breaking words into lines", () => {
   });
 
   it("keeps every word, in order, when there is room for them all", () => {
-    for (const words of everythingTheDemoSays.map(writable)) {
+    for (const words of everythingAgentsSay.map(writable)) {
       expect(wrapWords(words, 12, 100).join(" ").replaceAll(" ", ""), words).toBe(words.replaceAll(" ", ""));
     }
   });

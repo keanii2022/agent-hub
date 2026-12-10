@@ -5,17 +5,15 @@ import { GET } from "../../app/api/events/route";
 import * as eventsRoute from "../../app/api/events/route";
 import {
   DEFAULT_EVENTS_LIMIT,
-  DEMO_SCRIPTS,
   MOST_EVENTS_AT_ONCE,
   RECENT_EVENTS_ROUTE,
-  closeDemoHub,
-  createDemoPlayer,
-  demoHub,
+  closeRunningHub,
   readRecentEvents,
+  runningHub,
   type RecentEvents,
   type RecentEventsAnswer,
-} from "../../lib/demo";
-import { A_MOMENT_IN_THE_DEMO, handTimer, unixSeconds } from "./helpers";
+} from "../../lib/hub";
+import { A_MOMENT, INVENTED_PROJECTS, handTimer, inventedLines, unixSeconds } from "./helpers";
 import { keepTheNetworkOff } from "./network-off";
 
 keepTheNetworkOff();
@@ -24,16 +22,16 @@ let store: HubStore;
 
 beforeEach(() => {
   store = openHubStore(IN_MEMORY_DATABASE);
-  createDemoPlayer({ store, now: () => A_MOMENT_IN_THE_DEMO }).playDueLines();
+  store.addLines(inventedLines(MOST_EVENTS_AT_ONCE));
 });
 
 afterEach(() => {
   store.close();
-  closeDemoHub();
+  closeRunningHub();
 });
 
 const ask = (question = ""): RecentEventsAnswer =>
-  readRecentEvents(store, new URLSearchParams(question), A_MOMENT_IN_THE_DEMO);
+  readRecentEvents(store, new URLSearchParams(question), A_MOMENT);
 
 function eventsOf(answer: RecentEventsAnswer): RecentEvents {
   if (answer.status !== 200) throw new Error(answer.body.problem);
@@ -64,22 +62,16 @@ describe("the list of recent events", () => {
     expect(JSON.parse(JSON.stringify(answer))).toEqual(answer);
   });
 
-  it("H10: every event it lists is marked demo", () => {
-    const { events } = eventsOf(ask(`limit=${MOST_EVENTS_AT_ONCE}`));
-    expect(events.length).toBeGreaterThan(DEFAULT_EVENTS_LIMIT);
-    for (const event of events) expect(event.line.demo).toBe(true);
-  });
-
   it("gives as many events as asked for", () => {
     expect(eventsOf(ask("limit=1")).events).toHaveLength(1);
     expect(eventsOf(ask("limit=7")).events).toHaveLength(7);
   });
 
   it("gives one project's events when a project is named", () => {
-    for (const script of DEMO_SCRIPTS) {
-      const { events } = eventsOf(ask(`project=${encodeURIComponent(script.project)}`));
+    for (const project of INVENTED_PROJECTS) {
+      const { events } = eventsOf(ask(`project=${encodeURIComponent(project)}`));
       expect(events.length).toBeGreaterThan(0);
-      for (const event of events) expect(event.line.project).toBe(script.project);
+      for (const event of events) expect(event.line.project).toBe(project);
     }
     expect(eventsOf(ask("project=nobody-lives-here")).events).toEqual([]);
   });
@@ -119,11 +111,11 @@ describe("the list of recent events", () => {
       "",
       "limit=5",
       "after=0",
-      "project=approval-desk",
+      "project=boxcutter",
       "add=1&status=done&delete=all",
-      `line=${encodeURIComponent('{"project":"approval-desk","id":"1"}')}`,
+      `line=${encodeURIComponent('{"project":"boxcutter","id":"1"}')}`,
     ]) {
-      readRecentEvents(readOnly, new URLSearchParams(question), A_MOMENT_IN_THE_DEMO);
+      readRecentEvents(readOnly, new URLSearchParams(question), A_MOMENT);
     }
 
     expect(store.readLines({ order: "stored" })).toEqual(before);
@@ -131,12 +123,11 @@ describe("the list of recent events", () => {
 });
 
 describe("the route", () => {
-  const startHub = () =>
-    demoHub({
-      databasePath: IN_MEMORY_DATABASE,
-      now: () => A_MOMENT_IN_THE_DEMO,
-      timer: handTimer().timer,
-    });
+  const startHub = () => {
+    const hub = runningHub({ databasePath: IN_MEMORY_DATABASE, now: () => A_MOMENT, realFeeds: [], timer: handTimer().timer });
+    hub.store.addLines(inventedLines(10));
+    return hub;
+  };
 
   it("answers a GET with the hub's recent events", async () => {
     const hub = startHub();
@@ -162,7 +153,7 @@ describe("the route", () => {
     const hub = startHub();
     const before = hub.store.readLines({ order: "stored" });
 
-    GET(new Request(`http://hub.test${RECENT_EVENTS_ROUTE}?add=1&project=approval-desk`));
+    GET(new Request(`http://hub.test${RECENT_EVENTS_ROUTE}?add=1&project=boxcutter`));
     GET(new Request(`http://hub.test${RECENT_EVENTS_ROUTE}`));
 
     expect(hub.store.readLines({ order: "stored" })).toEqual(before);

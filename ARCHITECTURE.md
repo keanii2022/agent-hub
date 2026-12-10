@@ -12,11 +12,11 @@ add-only logbook and its own rules. The hub never decides anything by itself.
 | 3 | Feed | The shared format every project is translated into | No | No | 2 |
 | 4 | Feed checker | Accepts good lines, refuses bad ones with a plain reason | No | No | 2 |
 | 5 | Hub store | The hub's own add-only record of feed lines and decisions | No | No | 3, 12 |
-| 6 | Demo player | Plays scripted, invented feeds into the store | No | No | 4 |
+| 6 | Real feeds | Read each project's own commands and the crew file into the store. (The demo player of step 4 was cut in step 48) | No | Read only | 4, 48 |
 | 7 | Village | The pixel-art plaza, houses, insides and characters | No | No | 5 to 10, 13, 14 |
 | 8 | Desk screen | Lists everything waiting from all projects, plus the log | No | No | 11 |
 | 9 | Decision writer | Writes the owner's decision to the store first, then sends it | No | No | 12 |
-| 10 | Decision door | Each project's own entrance for decisions. It re-checks with its own rules and may refuse | No | Only the project's own door | 12 (stand-in), Stage 2 (real) |
+| 10 | Decision door | Each project's own entrance for decisions. It re-checks with its own rules and may refuse | No | Only the project's own door | 12, Stage 2 (real) |
 | 11 | Floating widget | An Übersicht widget that draws the village on the desktop as a small island over the wallpaper. Every 5 seconds it runs the catch-up and village-state commands; in between it animates on its own clock. A failed run shows every house with "no news" | No | No | 21 |
 
 ## Flow
@@ -44,7 +44,7 @@ Translator ──► Feed line ──► Feed checker ──► Hub store (add-o
 ```
 
 1. A project writes to its own logbook, as it always did.
-2. A translator reads that logbook (read only) and turns each line into a feed line. Stage 1 has no real translators: the scripted demo data is already in feed format.
+2. A translator reads that logbook (read only) and turns each line into a feed line.
 3. The checker refuses any line that doesn't match the format. The store keeps the good ones, add-only.
 4. The village reads the store and shows what is happening. Nothing in the village invents status.
 5. When something needs the owner, it goes to the desk (see "What you see" below). The owner opens the desk screen.
@@ -59,8 +59,8 @@ One line per step. It says which project, which agent, which request, what step,
 
 | Field | Type | Needed | Says | Example |
 |-------|------|--------|------|---------|
-| project | text | always | Which project | `"approval-desk"` |
-| agent | text | always | Which agent did it (`system` for plain code, like a gate) | `"refund-agent"` |
+| project | text | always | Which project | `"boxcutter"` |
+| agent | text | always | Which agent did it (`system` for plain code, like a gate) | `"builder"` |
 | request | text | always | Which request or job | `"REQ-014"` |
 | step | text, one word | always | What step, in one short word | `"gate_decision"` |
 | what | text | always | What happened, in one plain sentence | `"Over the limit, sent to a person"` |
@@ -71,7 +71,7 @@ One line per step. It says which project, which agent, which request, what step,
 | choices | list of `{ id, label }` | waiting lines only | What the owner may do. A `needs_human` line must list at least one; no other line may | `[{"id":"approve","label":"Approve"},{"id":"reject","label":"Reject"}]` |
 | urgent | true or false | optional | The project marks it urgent | `true` |
 | details | any JSON | optional | Extra information for the desk screen | `{"amount":250}` |
-| demo | true or false | always | `true` on scripted data, `false` on real | `true` |
+| demo | true or false | always | Always `false`: the hub takes only real activity, and refuses a line marked `true` (H10) | `false` |
 
 **Status values**
 
@@ -90,7 +90,7 @@ One line per step. It says which project, which agent, which request, what step,
 
 **Where a feed lives.** Either a plain text file the project adds to, one JSON line per feed line, or a translator that reads the project's own logbook read-only. Both give the same lines to the same checker. (Settled in step 2, Q1.)
 
-**How approval-desk fits.** Its logbook has `id`, `logged_at`, `kind`, `request_id`, `refers_to` and `details`. A translator maps them to `id`, `when`, `step`, `request`, `refers_to` and `details` (the two line numbers become text), and fills in what the logbook doesn't say: `project`, `agent`, `what`, `status`, `demo`, and the `choices` on a waiting line. Its four kinds map like this: `gate_decision` (send to a human becomes `needs_human`, block becomes `blocked`, allow becomes `working`), `human_decision` (`working`), `refund_done` (`done`), and `refund_refused` (`blocked`). A kind or gate outcome the translator doesn't know is refused, never guessed. approval-desk is not changed. Step 2 proves this with invented rows in that shape (`lib/feed/sample-translator.ts`); the real logbook is first read in Stage 2.
+**How a project's logbook fits (example).** A logbook like this one has `id`, `logged_at`, `kind`, `request_id`, `refers_to` and `details`. A translator maps them to `id`, `when`, `step`, `request`, `refers_to` and `details` (the two line numbers become text), and fills in what the logbook doesn't say: `project`, `agent`, `what`, `status`, `demo`, and the `choices` on a waiting line. Its four kinds map like this: `gate_decision` (send to a human becomes `needs_human`, block becomes `blocked`, allow becomes `working`), `human_decision` (`working`), `refund_done` (`done`), and `refund_refused` (`blocked`). A kind or gate outcome the translator doesn't know is refused, never guessed. The project is not changed. Step 2 proves this with invented rows in that shape (`lib/feed/sample-translator.ts`); the real logbook is first read in Stage 2.
 
 **A request's life.** A `needs_human` line opens it. It is closed by a later line for the same request, in the same project, that is either a decision (its `refers_to` points at the `needs_human` line) or a finish (its status is `done`, `blocked` or `failed`). If a request asks again with a new `needs_human` line, the newest one is the open one. The desk shows the open ones. (Settled in step 2, Q3.)
 
@@ -105,9 +105,10 @@ One line per step. It says which project, which agent, which request, what step,
 | `done` | A small celebration; the paperwork is stamped |
 | `blocked` | A red alert emote over the house |
 | `failed` | Sparks and smoke from the house |
-| No news for a while | The house goes dark with a plain "no news" note |
+| A feed the hub can't read | The house goes dark with a plain "no news" note |
+| No news for an hour | Nobody is shown home; the house stays lit as a house with a project |
 | No project in the house | A for-sale sign |
-| Scripted data | A DEMO tag |
+| Nothing going on anywhere | A small "all quiet" sign by the desk |
 
 ## Planned folders
 
@@ -115,10 +116,10 @@ One line per step. It says which project, which agent, which request, what step,
 app/                 pages: the village (home), the desk screen, a few read-only routes
 lib/feed/            the format and the checker
 lib/store/           the add-only record
-lib/demo/            scripted feeds and the player
+lib/hub/             the running hub: real feeds, the record, the clock
 lib/village/         pixel engine, plaza, houses, characters, insides
 lib/desk/            what the desk screen shows
-lib/decisions/       the decision writer and the stand-in doors
+lib/decisions/       the decision writer and the project doors
 lib/translators/     one per project (Stage 2)
 widget/              the floating widget's island and its install command
 config/              the list of projects and houses
@@ -138,7 +139,7 @@ The floating widget is installed with `npm run widget:install` (optionally follo
 Feed checker, store, decisions, the desk screen, and the village's state (what the village believes is happening).
 
 - Ordinary tests: Vitest, plus Playwright for the village page and the desk screen.
-- Stage 1 uses scripted data only: no AI calls and no network, so tests are fast, free and give the same result every time.
+- Tests make up their own lines in fixtures, never shown in the app: no AI calls and no network, so tests are fast, free and give the same result every time.
 - Each test names the rule it checks by ID (see `RULES.md`), for example "H5: a decision that can't be written is not sent".
 
 ### Looked at by the owner

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { HouseWake, WakeableHouseEntry } from "../../config/houses";
-import { hubDatabasePath } from "../../lib/demo";
+import { hubDatabasePath } from "../../lib/hub";
 import { isForSale } from "../../lib/village/houses/list";
 
 // What `npm run hub:run` does, kept apart from the command so tests can hand

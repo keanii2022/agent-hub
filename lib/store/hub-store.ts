@@ -130,6 +130,8 @@ export function openHubStore(databasePath: string): HubStore {
     onlyNamed("request", filter.request);
     only("happened_at >= ?", storedTimeOf(filter.happenedSince));
     only("seq > ?", filter.storedAfter);
+    // H10: a line marked demo, left by an older hub that played invented days, is never read again.
+    conditions.push("json_extract(line_json, '$.demo') IS NOT 1");
 
     const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
     const direction = filter.newestFirst ? "DESC" : "ASC";

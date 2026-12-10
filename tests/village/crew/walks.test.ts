@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { houses } from "../../../config/houses";
-import { TEAM_HOUSE_PROJECT } from "../../../lib/demo/scripts/team-house";
 import { translateCrewFile } from "../../../lib/feed/translators/build-board-crew";
 import { CREW_PACE, crewPlaceAt, signBoardOf, type CrewMember } from "../../../lib/village/crew";
 import {
@@ -22,11 +21,11 @@ import { projectsOf, villageStateAt, type VillageState } from "../../../lib/vill
 
 const NOW = new Date("2026-12-08T12:00:00.000Z");
 const secondsAgo = (seconds: number) => Math.floor(NOW.getTime() / 1000) - seconds;
-const APPROVAL_DESK = "approval-desk";
+const JIGS_HOUSE = "boxcutter";
 
-const hexxAtWork = { id: "run-1", who: "hexx", project: TEAM_HOUSE_PROJECT, status: "working", started: secondsAgo(60) };
+const hexxAtWork = { id: "run-1", who: "hexx", project: "boxcutter", status: "working", started: secondsAgo(60) };
 const hexxDone = { ...hexxAtWork, status: "done", ended: secondsAgo(10) };
-const jigStuck = { id: "run-2", who: "jig", project: APPROVAL_DESK, status: "stuck", started: secondsAgo(90) };
+const jigStuck = { id: "run-2", who: "jig", project: JIGS_HOUSE, status: "stuck", started: secondsAgo(90) };
 const melloElsewhere = { id: "run-3", who: "mello", project: "a-project-with-no-house", status: "working", started: secondsAgo(30) };
 
 function crewFile(open: object[], history: Record<string, object[]> = {}) {
@@ -92,7 +91,7 @@ describe("the walk to work", () => {
   const crewNewsAt = 5000;
   const settled = deliveryFollowing(deliveryStartingAt(0), firstNewsAt, nobodyAtWork);
   const toWork = deliveryFollowing(settled, crewNewsAt, hexxGoesToWork);
-  const walkToWorkMs = msToWalk(routeBetween(cottageOf("hexx").doorstep, houseOf(TEAM_HOUSE_PROJECT).doorstep), CREW_PACE);
+  const walkToWorkMs = msToWalk(routeBetween(cottageOf("hexx").doorstep, houseOf("boxcutter").doorstep), CREW_PACE);
 
   it("leaves everyone home, lamps on, while nobody on the crew is working", () => {
     expect(deliverySceneOf(settled).crewAtHome).toEqual(plazaLayout.cottages.map((cottage) => cottage.name));
@@ -102,19 +101,19 @@ describe("the walk to work", () => {
 
   it("sends a crew member working in a project from their cottage door to that project's house", () => {
     expect(placeOf(toWork, "hexx").at).toEqual(cottageOf("hexx").doorstep);
-    expect(memberOf(toWork, "hexx").goal).toEqual({ kind: "at work", project: TEAM_HOUSE_PROJECT });
+    expect(memberOf(toWork, "hexx").goal).toEqual({ kind: "at work", project: "boxcutter" });
     expect(deliverySceneOf(toWork).crewAtHome).not.toContain("hexx");
 
     const halfway = deliveryFollowing(toWork, crewNewsAt + walkToWorkMs / 2, hexxGoesToWork);
     expect(deliverySceneOf(halfway).crewOut.map((figure) => figure.name)).toContain("hexx");
-    expect(agentsAwayFrom(halfway, TEAM_HOUSE_PROJECT)).toContain("hexx");
-    expect(describeDelivery(halfway)).toContain(`Hexx is walking to ${houseOf(TEAM_HOUSE_PROJECT).name}.`);
+    expect(agentsAwayFrom(halfway, "boxcutter")).toContain("hexx");
+    expect(describeDelivery(halfway)).toContain(`Hexx is walking to ${houseOf("boxcutter").name}.`);
 
     const arrived = deliveryFollowing(halfway, crewNewsAt + walkToWorkMs + 1, hexxGoesToWork);
-    expect(placeOf(arrived, "hexx").at).toEqual(houseOf(TEAM_HOUSE_PROJECT).doorstep);
+    expect(placeOf(arrived, "hexx").at).toEqual(houseOf("boxcutter").doorstep);
     expect(deliverySceneOf(arrived).crewOut.map((figure) => figure.name)).not.toContain("hexx");
-    expect(agentsAwayFrom(arrived, TEAM_HOUSE_PROJECT)).not.toContain("hexx");
-    expect(describeDelivery(arrived)).toContain(`Hexx is at work in ${houseOf(TEAM_HOUSE_PROJECT).name}.`);
+    expect(agentsAwayFrom(arrived, "boxcutter")).not.toContain("hexx");
+    expect(describeDelivery(arrived)).toContain(`Hexx is at work in ${houseOf("boxcutter").name}.`);
   });
 
   it("walks them home from the house when the job ends, and puts their lamps back on", () => {
@@ -122,7 +121,7 @@ describe("the walk to work", () => {
     const doneAt = atWork.atMs + 2000;
     const goingHome = deliveryFollowing(atWork, doneAt, hexxFinishes);
     expect(memberOf(goingHome, "hexx").goal).toEqual({ kind: "home" });
-    expect(placeOf(goingHome, "hexx").at).toEqual(houseOf(TEAM_HOUSE_PROJECT).doorstep);
+    expect(placeOf(goingHome, "hexx").at).toEqual(houseOf("boxcutter").doorstep);
     expect(describeDelivery(goingHome)).toContain("Hexx is walking home.");
 
     const home = deliveryFollowing(goingHome, doneAt + walkToWorkMs + 1, hexxFinishes);
@@ -134,12 +133,12 @@ describe("the walk to work", () => {
   it("has a stuck one wait outside the house, worn out, and away from its station", () => {
     const outside = deliveryFollowing(toWork, crewNewsAt + 60_000, hexxGoesToWork);
     const jig = deliverySceneOf(outside).crewOut.find((figure) => figure.name === "jig");
-    const door = houseOf(APPROVAL_DESK).doorstep;
+    const door = houseOf(JIGS_HOUSE).doorstep;
     expect(jig?.at).toEqual({ x: door.x - 24, y: door.y + 5 });
     expect(jig?.stride).toBeNull();
     expect(jig?.look.isWornOut).toBe(true);
-    expect(agentsAwayFrom(outside, APPROVAL_DESK)).toContain("jig");
-    expect(describeDelivery(outside)).toContain(`Jig is waiting outside ${houseOf(APPROVAL_DESK).name}.`);
+    expect(agentsAwayFrom(outside, JIGS_HOUSE)).toContain("jig");
+    expect(describeDelivery(outside)).toContain(`Jig is waiting outside ${houseOf(JIGS_HOUSE).name}.`);
   });
 
   it("leaves a crew member home when their job is in a project with no house", () => {
@@ -154,7 +153,7 @@ describe("the walk to work", () => {
   it("puts whoever is already at work when the page opens straight in the house: nobody saw them walk", () => {
     const opened = deliveryFollowing(deliveryStartingAt(0), firstNewsAt, hexxGoesToWork);
     expect(memberOf(opened, "hexx").walk).toBeNull();
-    expect(placeOf(opened, "hexx").at).toEqual(houseOf(TEAM_HOUSE_PROJECT).doorstep);
+    expect(placeOf(opened, "hexx").at).toEqual(houseOf("boxcutter").doorstep);
     expect(deliverySceneOf(opened).crewOut.map((figure) => figure.name)).toEqual(["jig"]);
   });
 });

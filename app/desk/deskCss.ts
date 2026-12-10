@@ -93,7 +93,6 @@ html:has(.desk) body { margin: 0; background: ${palette.ink}; }
 .desk-tag-urgent { border-color: ${palette.sunset}; background: ${palette.sunset}; color: ${palette.ink}; font-weight: 700; }
 .desk-tag-decision { border-color: ${palette.lamp}; color: ${palette.lamp}; }
 .desk-tag-result { border-color: ${palette.cyan}; color: ${palette.cyan}; }
-.desk-tag-demo { border-style: dashed; }
 .desk-item h3 { margin: 0 0 10px; font-size: 18px; line-height: 1.35; }
 .desk-facts { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 0; }
 .desk-facts div { display: flex; gap: 8px; }

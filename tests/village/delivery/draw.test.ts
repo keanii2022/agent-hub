@@ -8,6 +8,7 @@ import {
   type ManagerState,
 } from "../../../lib/village/characters/manager";
 import {
+  allQuietSignBounds,
   DOOR_AGENT_HEIGHT,
   DOOR_AGENT_WIDTH,
   HANDOVER_WORDS,
@@ -46,9 +47,9 @@ import { drawVillage, villageHouses } from "../../../lib/village/houses";
 import { HORIZON_Y, desk, plazaStateAt, type Point, type Rect } from "../../../lib/village/plaza";
 import { coloursIn, contains, findWords, pixelsIn, pixelsThatDiffer, wholeScreen } from "../houses/helpers";
 import {
-  APPROVAL_DESK,
+  TEAM_PROJECT,
   anOpenPageWithAnEmptyDesk,
-  approvalDeskHouse,
+  teamHouse,
   invented,
   playedTo,
 } from "./helpers";
@@ -91,7 +92,7 @@ function openedWith(count: number, atMs: number = 4200, urgent: readonly number[
   return deliveryAfter(deliveryStartingAt(atMs), {
     type: "news",
     atMs,
-    waiting: invented(count, APPROVAL_DESK, urgent),
+    waiting: invented(count, TEAM_PROJECT, urgent),
   });
 }
 
@@ -193,7 +194,9 @@ describe("the stack of paperwork", () => {
     const empty = pictureOf(openedWith(0));
     for (const count of [1, 3, 8, STACK_PAPERS_SHOWN_AT_MOST]) {
       const changed = pixelsThatDiffer(pictureOf(openedWith(count)), empty);
-      const inTheStack = changed.filter((pixel) => !contains(markArea, { ...pixel, width: 1, height: 1 }));
+      // With nothing waiting the all quiet sign stands by the desk; a stack takes it away.
+      const notTheSign = (pixel: Point) => !contains(allQuietSignBounds(), { ...pixel, width: 1, height: 1 });
+      const inTheStack = changed.filter((pixel) => !contains(markArea, { ...pixel, width: 1, height: 1 }) && notTheSign(pixel));
       expect(inTheStack.length, `${count} papers`).toBeGreaterThan(0);
       for (const pixel of inTheStack) {
         expect(contains(stackArea, { ...pixel, width: 1, height: 1 }), `${count} papers, ${pixel.x},${pixel.y}`).toBe(true);
@@ -299,7 +302,7 @@ describe("the handover in the village's picture", () => {
   const heard = deliveryAfter(anOpenPageWithAnEmptyDesk(), {
     type: "news",
     atMs: 100,
-    waiting: invented(2, APPROVAL_DESK, [1]),
+    waiting: invented(2, TEAM_PROJECT, [1]),
   });
   const states = [heard, ...playedTo(heard, 60_000, 100)];
   const doing = (state: DeliveryState): string => deliverySceneOf(state).manager.doing;
@@ -309,7 +312,7 @@ describe("the handover in the village's picture", () => {
     return found;
   };
 
-  const house = approvalDeskHouse;
+  const house = teamHouse;
   const agentBox: Rect = {
     x: house.doorstep.x - 15 - doorAgentFeet.x,
     y: house.doorstep.y - doorAgentFeet.y,

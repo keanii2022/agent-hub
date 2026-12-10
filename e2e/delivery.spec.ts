@@ -11,8 +11,7 @@ import { FROZEN_HUB_MOMENT, expectTheFrozenVillage } from "./frozen-hub";
 const FIXED_TIME_MS = 4200;
 const COMPUTER_NAME = "The computer on the desk";
 
-const [approvalDeskHouse, teamHouse] = villageHouses;
-const APPROVAL_DESK = approvalDeskHouse.project as string;
+const teamHouse = villageHouses.find((house) => house.project === "boxcutter")!;
 const TEAM_PROJECT = teamHouse.project as string;
 
 async function openVillage(page: Page, query: string): Promise<Locator> {
@@ -143,7 +142,7 @@ function scriptedLine(project: string, agent: string, id: string, status: "needs
     what: status === "needs_human" ? "Needs the owner's answer" : "The report is ready to read",
     when: "2026-10-05T14:07:00Z",
     id,
-    demo: true,
+    demo: false,
   };
   return status === "needs_human"
     ? { ...line, status, choices: [{ id: "approve", label: "Approve" }, { id: "reject", label: "Reject" }] }
@@ -168,7 +167,7 @@ async function runTheClockFor(page: Page, steps: number): Promise<void> {
   for (let step = 0; step < steps; step += 1) await page.clock.runFor(CLOCK_STEP_MS);
 }
 
-test("scripted \"needs a decision\" and \"result ready\" events play the whole handover, one house after the other", async ({
+test("scripted \"needs a decision\" and \"result ready\" events play the whole handover, carried over together", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -183,7 +182,7 @@ test("scripted \"needs a decision\" and \"result ready\" events play the whole h
   };
   const decision: WaitingItem = {
     kind: "decision",
-    line: scriptedLine(APPROVAL_DESK, "refund-agent", "scripted-ask", "needs_human"),
+    line: scriptedLine(TEAM_PROJECT, "checker", "scripted-ask", "needs_human"),
     waitedMs: 30_000,
     isUrgent: false,
   };
@@ -196,11 +195,7 @@ test("scripted \"needs a decision\" and \"result ready\" events play the whole h
   const twoWaiting: VillageState = {
     ...nothingWaiting,
     projects: nothingWaiting.projects.map((project) =>
-      project.project === APPROVAL_DESK
-        ? { ...project, waiting: [decision] }
-        : project.project === TEAM_PROJECT
-          ? { ...project, ready: [result] }
-          : project,
+      project.project === TEAM_PROJECT ? { ...project, waiting: [decision], ready: [result] } : project,
     ),
     waitingCount: 2,
   };
@@ -250,21 +245,17 @@ test("scripted \"needs a decision\" and \"result ready\" events play the whole h
   hubAnswers = twoWaiting;
   await runTheClockUntil(
     page,
-    "hearing of the paperwork at both houses",
-    has(
-      "data-delivery",
-      new RegExp(`1 paper waits at ${APPROVAL_DESK} for his next call\\. 1 paper waits at ${TEAM_PROJECT} for his next call\\.`),
-    ),
+    "hearing of the paperwork at the house",
+    has("data-delivery", new RegExp(`2 papers wait at ${TEAM_PROJECT} for his next call\\.`)),
   );
   await expect(canvas).toHaveAttribute("data-desk-papers", "0");
-  await expect(canvas).toHaveAttribute("data-delivery", new RegExp(`^The manager is walking to ${APPROVAL_DESK}\\.`));
+  await expect(canvas).toHaveAttribute("data-delivery", new RegExp(`^The manager is walking to ${TEAM_PROJECT}\\.`));
 
-  // The request to decide comes over first: approval-desk is the first door of his round.
-  await runTheClockUntil(page, "the handover at the door", isDoing(`being handed paperwork at ${APPROVAL_DESK}`));
+  await runTheClockUntil(page, "the handover at the door", isDoing(`being handed paperwork at ${TEAM_PROJECT}`));
   await runTheClockFor(page, 10);
   await expect(canvas).toHaveScreenshot("handover-at-the-door-2x.png", { maxDiffPixels: 0, threshold: 0 });
 
-  await runTheClockUntil(page, "the walk to the desk", isDoing(`carrying paperwork from ${APPROVAL_DESK} to the desk`));
+  await runTheClockUntil(page, "the walk to the desk", isDoing(`carrying paperwork from ${TEAM_PROJECT} to the desk`));
   await runTheClockFor(page, 30);
   await expect(canvas).toHaveScreenshot("carrying-paperwork-2x.png", { maxDiffPixels: 0, threshold: 0 });
 
@@ -274,9 +265,9 @@ test("scripted \"needs a decision\" and \"result ready\" events play the whole h
   await expect(canvas).toHaveAttribute("data-desk-papers", "0");
   expect(await markIsPainted(canvas)).toBe(false);
 
-  // The stack and the mark appear with the drop, not before.
+  // The stack and the mark appear with the drop, not before: both papers come over in one trip.
   await runTheClockUntil(page, "the drop", isDoing("standing back from the desk"));
-  await expect(canvas).toHaveAttribute("data-desk-papers", "1");
+  await expect(canvas).toHaveAttribute("data-desk-papers", "2");
   await expect(canvas).toHaveAttribute("data-desk-mark", "showing");
   expect(await stackIsPainted(canvas)).toBe(true);
   expect(await markIsPainted(canvas)).toBe(true);
@@ -289,19 +280,7 @@ test("scripted \"needs a decision\" and \"result ready\" events play the whole h
   expect(await markIsPainted(canvas)).toBe(false);
   expect(await stackIsPainted(canvas)).toBe(true);
 
-  // Then the result, from the team house, the same way, and the mark comes back.
-  await runTheClockUntil(page, "the second handover", isDoing(`being handed paperwork at ${TEAM_PROJECT}`));
-  await expect(canvas).toHaveAttribute("data-desk-papers", "1");
-  await expect(canvas).toHaveAttribute("data-desk-mark", "cleared");
-  await runTheClockUntil(page, "the second drop", has("data-desk-papers", "2"));
-  await expect(canvas).toHaveAttribute("data-desk-mark", "showing");
-  expect(await markIsPainted(canvas)).toBe(true);
-
   const told = await story();
-  expect(toldFrom(told, [`The manager is knocking at ${APPROVAL_DESK}.`, ...handoverAt(APPROVAL_DESK)])).toEqual([
-    `The manager is knocking at ${APPROVAL_DESK}.`,
-    ...handoverAt(APPROVAL_DESK),
-  ]);
   expect(toldFrom(told, [`The manager is walking to ${TEAM_PROJECT}.`, `The manager is knocking at ${TEAM_PROJECT}.`, ...handoverAt(TEAM_PROJECT)])).toEqual([
     `The manager is walking to ${TEAM_PROJECT}.`,
     `The manager is knocking at ${TEAM_PROJECT}.`,
@@ -312,7 +291,7 @@ test("scripted \"needs a decision\" and \"result ready\" events play the whole h
   hubAnswers = {
     ...twoWaiting,
     projects: twoWaiting.projects.map((project) =>
-      project.project === APPROVAL_DESK ? { ...project, waiting: [] } : project,
+      project.project === TEAM_PROJECT ? { ...project, waiting: [] } : project,
     ),
     waitingCount: 1,
   };
@@ -329,7 +308,7 @@ test("the handover also plays by itself, on the page's own running clock", async
   };
   const decision: WaitingItem = {
     kind: "decision",
-    line: scriptedLine(APPROVAL_DESK, "refund-agent", "scripted-ask", "needs_human"),
+    line: scriptedLine(TEAM_PROJECT, "checker", "scripted-ask", "needs_human"),
     waitedMs: 30_000,
     isUrgent: false,
   };
@@ -341,7 +320,7 @@ test("the handover also plays by itself, on the page's own running clock", async
   hubAnswers = {
     ...nothingWaiting,
     projects: nothingWaiting.projects.map((project) =>
-      project.project === APPROVAL_DESK ? { ...project, waiting: [decision] } : project,
+      project.project === TEAM_PROJECT ? { ...project, waiting: [decision] } : project,
     ),
     waitingCount: 1,
   };
@@ -349,7 +328,7 @@ test("the handover also plays by itself, on the page's own running clock", async
   test.setTimeout(150_000);
   await expect(canvas).toHaveAttribute(
     "data-delivery",
-    new RegExp(`^The manager is (being handed paperwork|taking the paperwork) at ${APPROVAL_DESK}\\.`),
+    new RegExp(`^The manager is (being handed paperwork|taking the paperwork) at ${TEAM_PROJECT}\\.`),
     { timeout: 100_000 },
   );
   await expect(canvas).toHaveAttribute("data-delivery", /^The manager is carrying paperwork from /, { timeout: 10_000 });

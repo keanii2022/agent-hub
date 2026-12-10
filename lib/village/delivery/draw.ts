@@ -13,8 +13,10 @@ import { crewDrawables } from "../crew/walks";
 import { pagerDrawables } from "../street/draw";
 import type { PlacedHouse } from "../houses/place";
 import type { Drawable } from "../plaza/draw";
-import { desk, plazaLayout, type Point } from "../plaza/layout";
+import { desk, plazaLayout, type Point, type Rect } from "../plaza/layout";
+import { drawPlate, plateSizeFor, type PlateColours } from "../houses/signs";
 import type { AgentAtTheDoor, DeliveryScene, SpeechBubble } from "./scene";
+import { ALL_QUIET_WORDS } from "./state";
 import { deskMark, doorAgentFeet, doorAgentPictures } from "./sprites";
 
 /** What drawing needs to know of one paper in the stack. */
@@ -196,7 +198,25 @@ export function deliveryDrawables(scene: DeliveryScene): Drawable[] {
     { footY: desk.footY, draw: (surface: Surface) => drawStack(surface, scene.stack) },
     ...crewDrawables(scene.crewAtHome, scene.crewOut),
     ...pagerDrawables(scene.pagerHasNews, scene.atMs, plazaLayout.mainStreet),
+    ...(scene.isAllQuiet ? [{ footY: desk.allQuietSignFoot.y, draw: (surface: Surface) => drawAllQuietSign(surface) }] : []),
   ];
+}
+
+const ALL_QUIET_POST_ROWS = 4;
+const allQuietColours: PlateColours = { paper: "wood", words: "cream" };
+
+/** Where the all quiet sign stands: its board and post together. */
+export function allQuietSignBounds(foot: Point = desk.allQuietSignFoot): Rect {
+  const plate = plateSizeFor(ALL_QUIET_WORDS);
+  const top = foot.y - ALL_QUIET_POST_ROWS + 1 - plate.height;
+  return { x: foot.x - Math.floor(plate.width / 2), y: top, width: plate.width, height: foot.y - top + 1 };
+}
+
+/** A small board on a post in front of the desk, saying nothing is going on. */
+export function drawAllQuietSign(surface: Surface, foot: Point = desk.allQuietSignFoot): void {
+  const board = allQuietSignBounds(foot);
+  fillRect(surface, foot.x, foot.y - ALL_QUIET_POST_ROWS + 1, 1, ALL_QUIET_POST_ROWS, "bark");
+  drawPlate(surface, ALL_QUIET_WORDS, board.x, board.y, allQuietColours);
 }
 
 /** What floats over the whole village: smoke, the mark over the computer and anything being said. Draw it last. */

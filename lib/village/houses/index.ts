@@ -1,6 +1,6 @@
 export { BODY_HEIGHT, BODY_WIDTH, buildNames, glassOfWindow, type BuildName } from "./builds";
 export { drawHouse, drawVillage, houseDrawables } from "./draw";
-export { isForSale, type HouseData, type HouseEntry, type HouseForSale, type ProjectHouse } from "./list";
+export { isForSale, type HouseEntry, type HouseForSale, type ProjectHouse } from "./list";
 export {
   COMING_SOON_WORDS,
   FOR_SALE_WORDS,
@@ -29,7 +29,6 @@ export {
   type SignStyleName,
 } from "./signs";
 export {
-  DEMO_TAG,
   defaultHouseStatus,
   houseStateAt,
   type HouseState,

@@ -19,7 +19,7 @@ const workingLine = {
   status: "working",
   when: "2026-10-05T14:03:11Z",
   id: "40",
-  demo: true,
+  demo: false,
 };
 
 const waitingLine = {
@@ -69,9 +69,16 @@ describe("feed checker: good lines", () => {
   );
 
   it("accepts a real line, marked as not demo", () => {
-    expect(checkFeedLine({ ...workingLine, demo: false })).toEqual({
+    expect(checkFeedLine({ ...workingLine })).toEqual({
       ok: true,
-      line: { ...workingLine, demo: false },
+      line: { ...workingLine },
+    });
+  });
+
+  it("H10: refuses a line marked demo: the hub only takes real activity", () => {
+    expect(checkFeedLine({ ...workingLine, demo: true })).toEqual({
+      ok: false,
+      problems: [{ field: "demo", reason: "This line is marked demo, and the hub only takes real activity." }],
     });
   });
 
@@ -546,7 +553,7 @@ describe("feed format: one agent or ten", () => {
         status: "working",
         when: `2026-10-05T09:${String(index).padStart(2, "0")}:00Z`,
         id: `${index * 2 + 1}`,
-        demo: true,
+        demo: false,
       },
       {
         project,
@@ -558,7 +565,7 @@ describe("feed format: one agent or ten", () => {
         when: `2026-10-05T10:${String(index).padStart(2, "0")}:00Z`,
         id: `${index * 2 + 2}`,
         refers_to: `${index * 2 + 1}`,
-        demo: true,
+        demo: false,
       },
     ]);
   }

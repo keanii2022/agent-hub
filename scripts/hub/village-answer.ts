@@ -1,12 +1,11 @@
 // What the village should show right now, as one line of JSON: the web hub's
 // /api/village answer, plus `runs` when a house can be woken (step 24),
-// which projects the widget's desk can answer (`canAnswer`, `canAnswerReal`,
-// as the web desk gets them), so a project with no door shows no buttons,
+// which projects the widget's desk can answer (`canAnswer`, as the web desk
+// gets it), so a project with no door shows no buttons,
 // and, for the widget, the ledger under the village (step 44).
 // Shared by village-state.ts and refresh.ts.
 
-import { hubFrozenAt, type RunningRealFeeds } from "../../lib/demo";
-import { villageNow } from "../../lib/hub";
+import { hubFrozenAt, villageNow, type RunningRealFeeds } from "../../lib/hub";
 import { houses } from "../../config/houses";
 import { deskDoors } from "../../lib/decisions/desk-doors";
 import { answerableProjects } from "../../lib/decisions/read";
@@ -18,7 +17,7 @@ import type { openHubStore } from "../../lib/store";
 import { hubRunsFolder, runStatus } from "./run-house";
 
 /**
- * `realFeeds`: which projects are real and which can't be read, from feeds that already have a fresh answer.
+ * `realFeeds`: which projects have feeds and which can't be read, from feeds that already have a fresh answer.
  * `withLedger`: the widget's refresh adds the ledger; the web hub's answer has none.
  */
 export function villageAnswer(
@@ -38,7 +37,7 @@ export function villageAnswer(
         otherProjects: now.withoutHouse?.map(({ project }) => project),
       }),
     }),
-    ...answerableProjects(deskDoors(), realFeeds.projects),
+    ...answerableProjects(deskDoors()),
   };
   const runs = runStatus(houses, hubRunsFolder());
   return JSON.stringify(runs.length === 0 ? village : { ...village, runs });

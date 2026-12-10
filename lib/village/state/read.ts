@@ -15,7 +15,7 @@ export type VillageReading = {
   projects: readonly VillageProject[];
   now: Date;
   looksBackMs?: number;
-  noNewsAfterMs?: number;
+  quietAfterMs?: number;
 };
 
 /**
@@ -24,7 +24,7 @@ export type VillageReading = {
  * the others are still read (H9).
  */
 export function readVillageState(reading: VillageReading): VillageState {
-  const { store, projects, now, looksBackMs = VILLAGE_LOOKS_BACK_MS, noNewsAfterMs } = reading;
+  const { store, projects, now, looksBackMs = VILLAGE_LOOKS_BACK_MS, quietAfterMs } = reading;
   const happenedSince = new Date(now.getTime() - looksBackMs);
   const lines: FeedLine[] = [];
   const unreadable: string[] = [];
@@ -36,5 +36,5 @@ export function readVillageState(reading: VillageReading): VillageState {
       unreadable.push(project);
     }
   }
-  return villageStateAt({ projects, lines, unreadable, now, noNewsAfterMs });
+  return villageStateAt({ projects, lines, unreadable, now, quietAfterMs });
 }

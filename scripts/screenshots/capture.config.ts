@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { defineConfig } from "@playwright/test";
 import hubTests from "../../playwright.config";
 
@@ -10,5 +11,6 @@ export default defineConfig({
   testDir: ".",
   testMatch: "readme.capture.ts",
   projects: [hubTests.projects![0]],
-  webServer: { ...frozenHub, reuseExistingServer: false },
+  // The hub's command seeds its record by paths from the repo's root.
+  webServer: { ...frozenHub, cwd: resolve(__dirname, "../.."), reuseExistingServer: false },
 });

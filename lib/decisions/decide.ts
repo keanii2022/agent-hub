@@ -30,8 +30,6 @@ export type DecisionDesk = {
     "findLine" | "readLines" | "addLines" | "findDecision" | "recordDecision" | "recordDoorAnswer"
   >;
   doors: readonly DecisionDoor[];
-  /** The projects on their own data right now. A stand-in never answers for one of those. */
-  realProjects: readonly string[];
   now: Date;
 };
 
@@ -69,15 +67,9 @@ export function deskAnswerOf(decision: RecordedDecision): DeskAnswer {
 }
 
 /** The door a decision about this line goes to, or null when its project can't take answers from the hub. */
-export function doorFor(
-  desk: Pick<DecisionDesk, "doors" | "realProjects">,
-  ask: Pick<FeedLine, "project" | "demo">,
-): DecisionDoor | null {
-  // A stand-in answers scripted lines of a scripted house only; a real line goes
-  // only to the project's own door (H3).
-  const isReal = desk.realProjects.includes(ask.project);
-  if (ask.demo === isReal) return null;
-  return desk.doors.find((door) => door.project === ask.project && (door.takesRealLines === true) === isReal) ?? null;
+export function doorFor(desk: Pick<DecisionDesk, "doors">, ask: Pick<FeedLine, "project">): DecisionDoor | null {
+  // H3: only the project's own door.
+  return desk.doors.find((door) => door.project === ask.project) ?? null;
 }
 
 async function knockOnce(door: DecisionDoor, delivery: DoorDelivery): Promise<DoorAnswer | typeof DOOR_DOWN | "no_answer"> {
@@ -101,7 +93,7 @@ export async function decideAtTheDesk(desk: DecisionDesk, sent: unknown): Promis
   if (request === null) return { outcome: "not_understood", words: NOT_UNDERSTOOD_WORDS };
 
   const onRecord = store.findLine(request.project, request.lineId)?.line;
-  if (onRecord === undefined || onRecord.status !== WAITING_STATUS) {
+  if (onRecord === undefined || onRecord.demo || onRecord.status !== WAITING_STATUS) {
     return { outcome: "not_waiting", words: NOT_WAITING_WORDS };
   }
   const ask: WaitingFeedLine = onRecord;
@@ -134,13 +126,6 @@ export async function decideAtTheDesk(desk: DecisionDesk, sent: unknown): Promis
   }
   const noteOrNone = needsNote ? note : null;
 
-  // Read before the write, so a record that can't be read never leaves a decision half carried.
-  const nowMs = now.getTime();
-  const linesOfRequest = store
-    .readLines({ project: ask.project, request: ask.request })
-    .map((stored) => stored.line)
-    .filter((line) => line.demo && Date.parse(line.when) <= nowMs);
-
   // H5: the hub's own record first. If that can't be written, nothing is sent.
   let decision: RecordedDecision;
   try {
@@ -158,7 +143,7 @@ export async function decideAtTheDesk(desk: DecisionDesk, sent: unknown): Promis
   }
 
   // H2, H6: handed over once. Whatever comes back is the answer; there is no second try and no other way in.
-  const said = await knockOnce(door, { ask, choice, note: noteOrNone, at: now, linesOfRequest });
+  const said = await knockOnce(door, { ask, choice, note: noteOrNone, at: now });
   // No door answer is written, so the record never says this was sent.
   if (said === DOOR_DOWN) return { outcome: "door_down", words: doorDownWords(ask.project), answer: deskAnswerOf(decision) };
 

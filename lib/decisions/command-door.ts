@@ -1,13 +1,12 @@
-import { feedTimeOf } from "../demo/script";
 import type { HouseCommands, MainStreetEntry, WakeableHouseEntry } from "../../config/houses";
-import { projectsWithCommands } from "../demo/real-feeds";
+import { feedTimeOf } from "../feed/format";
+import { projectsWithCommands } from "../hub/real-feeds";
 import {
   ASKS_STEP,
   PROJECT_COMMAND_TIMEOUT_MS,
   runProjectCommand,
   type ProjectCommandRunner,
 } from "../feed/translators/project-commands";
-import { readPrintedAnswer } from "./approval-desk-door";
 import { DOOR_DOWN, type DecisionDoor } from "./doors";
 
 // The door of a project whose house names its own commands (step 38, Q6): its
@@ -15,6 +14,22 @@ import { DOOR_DOWN, type DecisionDoor } from "./doors";
 // on its standard input, {"id", "choice", "note"}. Never as an argument: npm
 // hands a script's arguments to a shell. The project checks the pick with its
 // own rules and prints {"accepted", "reason"}; the hub only reads that (H2, H3).
+
+export type PrintedAnswer = { accepted: boolean; reason: string };
+
+/** The command's last printed line, if it is exactly the answer a project's decide command promises. */
+export function readPrintedAnswer(stdout: string): PrintedAnswer | null {
+  const last = stdout.trim().split("\n").at(-1) ?? "";
+  try {
+    const printed: unknown = JSON.parse(last);
+    if (typeof printed !== "object" || printed === null) return null;
+    const { accepted, reason } = printed as Record<string, unknown>;
+    if (typeof accepted !== "boolean" || typeof reason !== "string" || reason.trim() === "") return null;
+    return { accepted, reason };
+  } catch {
+    return null;
+  }
+}
 
 export type CommandDoorSetup = {
   project: string;
@@ -31,7 +46,6 @@ export function projectCommandDoor({
 }: CommandDoorSetup): DecisionDoor {
   return {
     project,
-    takesRealLines: true,
     async knock({ ask, choice, note, at }) {
       const pick = JSON.stringify({ id: ask.request, choice: choice.id, note });
       const ran = await run({ folder: commands.folder, args: commands.decide, timeoutMs, input: `${pick}\n` });

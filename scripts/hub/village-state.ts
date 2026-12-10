@@ -6,7 +6,7 @@
 // buttons. It also says which projects the widget's desk can answer.
 // Each project's asks command is run to the end first, so its state is fresh.
 
-import { configuredRealFeeds, hubDatabasePath, refreshRealFeeds } from "../../lib/demo";
+import { configuredRealFeeds, hubDatabasePath, refreshRealFeeds } from "../../lib/hub";
 import { lookAtRealFeeds } from "../../lib/hub";
 import { openHubStore } from "../../lib/store";
 import { villageAnswer } from "./village-answer";

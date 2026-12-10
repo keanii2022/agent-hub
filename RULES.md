@@ -15,13 +15,13 @@ plain words (H12).
 | H6 | A request gets one decision from the owner, sent once. | Refuse the second | Decision writer | Decision writer |
 | H7 | A reject needs a note saying why. | Refuse | Decision writer | Decision writer, desk screen |
 | H8 | A feed line that doesn't match the format is refused and shown as a problem. The hub never guesses missing parts. | Refuse | Feed | Feed checker |
-| H9 | One broken or silent project never stops the village. Its house goes dark with a plain "no news" note and the others keep running. | Keep running | Village, store | Village state |
-| H10 | Scripted data is always marked demo, and the screen says so. Demo data never looks like real activity. | Mark it | Demo player, village, desk screen | Demo player, village, desk screen |
+| H9 | One broken or silent project never stops the village. A house whose feed can't be read goes dark with a plain "no news" note and the others keep running. | Keep running | Village, store | Village state |
+| H10 | The app shows only real activity. Invented data lives only in tests; a feed line marked demo is refused. With nothing going on the village says "all quiet". | Refuse | Feed, village, desk screen | Feed checker, store, village |
 | H11 | Stage 1 makes no paid AI calls and no network calls. | Block | The whole app | Tests run with the network off; no AI package installed |
 | H12 | The screen speaks plain words. Rule codes and ids never show. | Fix before done | Every screen | Playwright text scan |
 | H13 | Nothing secret or private is committed: no keys, no company, client or employer names, no personal data. | Block | Every tracked file | `.gitignore`, the public check |
 
-**H10, a real house with no lines (step 25):** a house listed real whose lines haven't come in, or whose news hasn't arrived, shows no DEMO tag and nothing lit. It shows nothing scripted, so there is nothing to mark. Once it plays its scripted day, it says DEMO.
+**H10, real activity only (step 48):** the scripted demo village is gone. A house with no lines shows nobody home and nothing lit; a quiet hour empties it without darkening it. A line marked demo is refused by the checker, and old demo lines already in a record are never read back. Tests make up their own lines in fixtures, and none of them reach the app.
 
 **H3, the owner's tick from chat (step 45):** the MCP server's `tick` writes one thing outside the hub: a step's box and status line in a project's own `PLAN.md` (or `docs/PLAN.md`), plus handing "current" to the next open step, exactly as build-board's tick did. It runs only when the owner asks for it in chat, so it is the owner ticking their own plan, not the hub deciding or touching a project's logbook, database or code. It refuses an unknown project or step, a name that isn't one project's exact name, a "Later" idea, a plan that is a link or whose folder leads outside the plans folder, and a step it can't mark, and writes nothing then.
 

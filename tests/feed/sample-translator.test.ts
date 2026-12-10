@@ -11,7 +11,7 @@ import {
 const inventedSource: SampleLogbookSource = {
   project: "approval-desk",
   agent: "refund-agent",
-  demo: true,
+  demo: false,
 };
 
 const inventedRows: SampleLogbookRow[] = [
@@ -126,7 +126,7 @@ describe("sample translator: invented rows shaped like approval-desk's logbook",
         { id: "reject", label: "Reject" },
       ],
       details: { outcome: "send_to_human", amount: 250 },
-      demo: true,
+      demo: false,
     });
   });
 
@@ -176,9 +176,9 @@ describe("sample translator: invented rows shaped like approval-desk's logbook",
     }
   });
 
-  it("H10: invented rows are marked demo on every line", () => {
+  it("H10: every line carries the source's own demo mark", () => {
     expect(inventedRows.map((row) => translated(row).demo)).toEqual(
-      inventedRows.map(() => true),
+      inventedRows.map(() => false),
     );
   });
 

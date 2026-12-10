@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { houses } from "../../../config/houses";
-import { TEAM_HOUSE_PROJECT } from "../../../lib/demo/scripts/team-house";
 import {
   PROPS_AT_MOST,
   housesToVisit,
@@ -22,7 +21,6 @@ const aProject: ProjectHouse = {
   build: "plaster cottage",
   sign: "pink star",
   props: [],
-  data: "demo",
 };
 
 describe("where the houses stand", () => {
@@ -34,16 +32,10 @@ describe("where the houses stand", () => {
   });
 
   it("knows which houses have a project and which are for sale", () => {
-    expect(villageHouses.map((house) => house.project)).toEqual(["approval-desk", TEAM_HOUSE_PROJECT, null, null]);
-    expect(villageHouses.map((house) => house.isForSale)).toEqual([false, false, true, true]);
-    expect(villageHouses.map((house) => house.data)).toEqual(["demo", "real", null, null]);
+    expect(villageHouses.map((house) => house.project)).toEqual([null, "boxcutter", null, null]);
+    expect(villageHouses.map((house) => house.isForSale)).toEqual([true, false, true, true]);
     expect(villageHouses.map((house) => house.isComingSoon)).toEqual([false, false, true, false]);
-    expect(villageHouses.map((house) => house.name)).toEqual([
-      "approval-desk",
-      TEAM_HOUSE_PROJECT,
-      "House coming soon",
-      "House for sale",
-    ]);
+    expect(villageHouses.map((house) => house.name)).toEqual(["House for sale", "boxcutter", "House coming soon", "House for sale"]);
   });
 
   it("stands every house inside its lot from side to side, with its foot on the lot's last row", () => {
@@ -130,15 +122,11 @@ describe("the door and the way to it", () => {
   });
 
   it("visits the houses with a project in list order and skips the ones for sale", () => {
-    expect(housesToVisit(villageHouses).map((house) => house.project)).toEqual([
-      "approval-desk",
-      TEAM_HOUSE_PROJECT,
-    ]);
-    const forSaleFirst = placeHouses([houses[2], houses[1], houses[3], houses[0]]);
-    expect(housesToVisit(forSaleFirst).map((house) => house.project)).toEqual([
-      TEAM_HOUSE_PROJECT,
-      "approval-desk",
-    ]);
+    expect(housesToVisit(villageHouses).map((house) => house.project)).toEqual(["boxcutter"]);
+    const twoProjects = placeHouses([{ ...aProject, lot: houses[0].lot }, houses[1], houses[2], houses[3]]);
+    expect(housesToVisit(twoProjects).map((house) => house.project)).toEqual([aProject.project, "boxcutter"]);
+    const reordered = placeHouses([houses[2], houses[1], houses[3], { ...aProject, lot: houses[0].lot }]);
+    expect(housesToVisit(reordered).map((house) => house.project)).toEqual(["boxcutter", aProject.project]);
   });
 });
 
@@ -168,12 +156,10 @@ describe("the spots later steps use", () => {
     });
   });
 
-  it("keeps the tag and the note on the screen, the tag above the sign and the note below it", () => {
+  it("keeps the note on the screen, below the sign", () => {
     for (const house of villageHouses.filter((candidate) => candidate.sign)) {
       const board = house.sign!.board;
-      expect(isInside(wholeScreen, house.tagSpot), house.name).toBe(true);
       expect(isInside(wholeScreen, house.noteSpot), house.name).toBe(true);
-      expect(house.tagSpot.y, house.name).toBeLessThanOrEqual(board.y);
       expect(house.noteSpot.y, house.name).toBeGreaterThanOrEqual(board.y + board.height);
       expect(house.noteSpot.x, house.name).toBe(house.doorstep.x);
     }
@@ -234,8 +220,8 @@ describe("a list that cannot be built", () => {
   });
 
   it("is refused when a project is listed twice", () => {
-    expect(() => placeHouses(withEntry({ ...aProject, project: "approval-desk" }))).toThrow(
-      /"approval-desk" is in the house list twice/,
+    expect(() => placeHouses(withEntry({ ...aProject, project: "boxcutter" }))).toThrow(
+      /"boxcutter" is in the house list twice/,
     );
   });
 
@@ -257,14 +243,10 @@ describe("a list that cannot be built", () => {
     expect(() => placeHouses(withEntry({ ...aProject, props: tooMany }))).toThrow(/there is room for 4/);
   });
 
-  it("is refused when a project does not say whether its data is demo or real", () => {
-    expect(() => placeHouses(withEntry({ ...aProject, data: "maybe" as never }))).toThrow(/"demo" or "real"/);
-  });
-
   it("never names a rule code in what it says", () => {
     const refusals = [
       () => placeHouses(withEntry({ ...aProject, lot: "on the moon" })),
-      () => placeHouses(withEntry({ ...aProject, project: "approval-desk" })),
+      () => placeHouses(withEntry({ ...aProject, project: "boxcutter" })),
       () => placeHouses(withEntry({ ...aProject, project: "averyveryverylongprojectname" })),
     ];
     for (const refusal of refusals) {

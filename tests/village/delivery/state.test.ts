@@ -28,11 +28,9 @@ import { houses as houseList } from "../../../config/houses";
 import { desk } from "../../../lib/village/plaza";
 import { canBeWalkedOn } from "../../../lib/village/routes";
 import {
-  APPROVAL_DESK,
   STEP_MS,
   TEAM_PROJECT,
   anOpenPageWithAnEmptyDesk,
-  approvalDeskHouse,
   decided,
   decisionNeeded,
   invented,
@@ -70,7 +68,7 @@ const THREE_ROUNDS_MS = 3 * round.lastsMs + 60_000;
 
 describe("a scripted \"needs a decision\" event plays the whole handover", () => {
   const asked = decisionNeeded("01:00", "ask-1");
-  const key = `${APPROVAL_DESK}/ask-1`;
+  const key = `${TEAM_PROJECT}/ask-1`;
   const heard = deliveryAfter(anOpenPageWithAnEmptyDesk(), newsOf([asked], "01:01", 1000));
   const states = [heard, ...playedTo(heard, THREE_ROUNDS_MS)];
 
@@ -91,19 +89,19 @@ describe("a scripted \"needs a decision\" event plays the whole handover", () =>
 
   it("has the manager do every part of it in order, then go on with his round", () => {
     const story = storyOf(states, managerDoing);
-    const from = story.indexOf(`knocking at ${APPROVAL_DESK}`);
+    const from = story.indexOf(`knocking at ${TEAM_PROJECT}`);
     expect(story.slice(from, from + 11)).toEqual([
-      `knocking at ${APPROVAL_DESK}`,
-      `being handed paperwork at ${APPROVAL_DESK}`,
-      `taking the paperwork at ${APPROVAL_DESK}`,
-      `carrying paperwork from ${APPROVAL_DESK} to the desk`,
+      `knocking at ${TEAM_PROJECT}`,
+      `being handed paperwork at ${TEAM_PROJECT}`,
+      `taking the paperwork at ${TEAM_PROJECT}`,
+      `carrying paperwork from ${TEAM_PROJECT} to the desk`,
       "tapping the owner on the shoulder",
       "walking round the desk with the paperwork",
       "putting the paperwork on the desk",
       "standing back from the desk",
+      "walking back to the desk",
+      "standing at the desk",
       `walking to ${TEAM_PROJECT}`,
-      `knocking at ${TEAM_PROJECT}`,
-      `waiting at ${TEAM_PROJECT}`,
     ]);
   });
 
@@ -113,7 +111,7 @@ describe("a scripted \"needs a decision\" event plays the whole handover", () =>
     expect(storyOf(states, whatIsSaid)).toEqual([[], [HANDOVER_WORDS], [], [SHOULDER_TAP_WORDS], []]);
 
     const atTheDoor = states.find((state) => whatIsSaid(state).includes(HANDOVER_WORDS))!;
-    expect(managerDoing(atTheDoor)).toBe(`being handed paperwork at ${APPROVAL_DESK}`);
+    expect(managerDoing(atTheDoor)).toBe(`being handed paperwork at ${TEAM_PROJECT}`);
     const atTheShoulder = states.find((state) => whatIsSaid(state).includes(SHOULDER_TAP_WORDS))!;
     expect(managerDoing(atTheShoulder)).toBe("tapping the owner on the shoulder");
   });
@@ -124,8 +122,8 @@ describe("a scripted \"needs a decision\" event plays the whole handover", () =>
       const atTheDoor = ["being handed paperwork", "taking paperwork"].includes(scene.manager.activity);
       expect(scene.agentsAtTheDoor.length, scene.manager.doing).toBe(atTheDoor ? 1 : 0);
       if (atTheDoor) {
-        expect(scene.agentsAtTheDoor[0].house).toBe(approvalDeskHouse);
-        expect(scene.manager.at).toEqual(approvalDeskHouse.doorstep);
+        expect(scene.agentsAtTheDoor[0].house).toBe(teamHouse);
+        expect(scene.manager.at).toEqual(teamHouse.doorstep);
         expect(scene.agentsAtTheDoor[0].holdsPaperwork).toBe(scene.manager.activity === "being handed paperwork");
       }
     }
@@ -204,12 +202,9 @@ describe("a scripted \"result ready\" event plays the same handover", () => {
     expect(storyOf(states, whatIsSaid)).toEqual([[], [HANDOVER_WORDS], [], [SHOULDER_TAP_WORDS], []]);
   });
 
-  it("is handed over at its own house's door, after the manager has called at the houses before it", () => {
+  it("is handed over at its own house's door on the manager's first call there", () => {
     const story = storyOf(states, managerDoing);
     expect(story.slice(0, story.indexOf(`taking the paperwork at ${TEAM_PROJECT}`) + 1)).toEqual([
-      `walking to ${APPROVAL_DESK}`,
-      `knocking at ${APPROVAL_DESK}`,
-      `waiting at ${APPROVAL_DESK}`,
       `walking to ${TEAM_PROJECT}`,
       `knocking at ${TEAM_PROJECT}`,
       `being handed paperwork at ${TEAM_PROJECT}`,
@@ -226,14 +221,14 @@ describe("a scripted \"result ready\" event plays the same handover", () => {
       "standing back from the desk",
       "walking back to the desk",
       "standing at the desk",
-      `walking to ${APPROVAL_DESK}`,
+      `walking to ${TEAM_PROJECT}`,
     ]);
   });
 });
 
 describe("the stack follows the number of things waiting", () => {
   const first = decisionNeeded("01:00", "ask-1");
-  const second = decisionNeeded("01:10", "ask-2", APPROVAL_DESK, true);
+  const second = decisionNeeded("01:10", "ask-2", TEAM_PROJECT, true);
   const report = resultReady("01:20", "report-1");
 
   const heard = deliveryAfter(anOpenPageWithAnEmptyDesk(), newsOf([first, second, report], "01:30", 500));
@@ -243,8 +238,7 @@ describe("the stack follows the number of things waiting", () => {
   it("grows as each house's paperwork lands: a house's papers are carried together", () => {
     expect(storyOf(states, (state) => paperworkOnTheDesk(state).map((paper) => paper.key))).toEqual([
       [],
-      [`${APPROVAL_DESK}/ask-1`, `${APPROVAL_DESK}/ask-2`],
-      [`${APPROVAL_DESK}/ask-1`, `${APPROVAL_DESK}/ask-2`, `${TEAM_PROJECT}/report-1`],
+      [`${TEAM_PROJECT}/ask-1`, `${TEAM_PROJECT}/ask-2`, `${TEAM_PROJECT}/report-1`],
     ]);
   });
 
@@ -259,8 +253,8 @@ describe("the stack follows the number of things waiting", () => {
 
   it("keeps what it knows of each paper: who sent it, what kind it is, and whether it is urgent", () => {
     expect(deliverySceneOf(allCarried).stack.map((paper) => [paper.kind, paper.isUrgent, paper.from])).toEqual([
-      ["decision", false, "refund-agent"],
-      ["decision", true, "refund-agent"],
+      ["decision", false, "builder"],
+      ["decision", true, "builder"],
       ["result", false, "builder"],
     ]);
   });
@@ -271,7 +265,7 @@ describe("the stack follows the number of things waiting", () => {
       newsOf([first, second, report, decided("09:00", first)], "09:01", allCarried.atMs + 100),
     );
     expect(paperworkOnTheDesk(oneAnswered).map((paper) => paper.key)).toEqual([
-      `${APPROVAL_DESK}/ask-2`,
+      `${TEAM_PROJECT}/ask-2`,
       `${TEAM_PROJECT}/report-1`,
     ]);
 
@@ -358,14 +352,14 @@ describe("what is already waiting when the page opens", () => {
   it("lies oldest at the bottom", () => {
     const opened = deliveryFollowing(deliveryStartingAt(0), 0, village);
     expect(paperworkOnTheDesk(opened).map((paper) => paper.key)).toEqual([
-      `${APPROVAL_DESK}/ask-1`,
-      `${APPROVAL_DESK}/ask-2`,
+      `${TEAM_PROJECT}/ask-1`,
+      `${TEAM_PROJECT}/ask-2`,
       `${TEAM_PROJECT}/report-1`,
     ]);
   });
 
   it("leaves the manager exactly where his round has him, at any moment the page is opened on", () => {
-    for (const timeMs of [0, 4200, roundStartOf(`knocking at ${APPROVAL_DESK}`) + 60, round.lastsMs * 3 + 12345]) {
+    for (const timeMs of [0, 4200, roundStartOf(`knocking at ${TEAM_PROJECT}`) + 60, round.lastsMs * 3 + 12345]) {
       const opened = deliveryFollowing(deliveryStartingAt(timeMs), timeMs, village);
       expect(deliverySceneOf(opened).manager, `at ${timeMs}`).toEqual(managerStateAt(timeMs, villageHouses));
     }
@@ -389,9 +383,9 @@ describe("what is already waiting when the page opens", () => {
     const allSeen = deliveryStartingAt(0, waitingPapersOf(village).map((paper) => paper.key));
     expect(markIsShowing(deliveryFollowing(allSeen, 0, village))).toBe(false);
 
-    const oneSeen = deliveryFollowing(deliveryStartingAt(0, [`${APPROVAL_DESK}/ask-1`]), 0, village);
+    const oneSeen = deliveryFollowing(deliveryStartingAt(0, [`${TEAM_PROJECT}/ask-1`]), 0, village);
     expect(markIsShowing(oneSeen)).toBe(true);
-    expect(seenAtTheDesk(oneSeen)).toEqual([`${APPROVAL_DESK}/ask-1`]);
+    expect(seenAtTheDesk(oneSeen)).toEqual([`${TEAM_PROJECT}/ask-1`]);
     const opened = deliveryAfter(oneSeen, { type: "desk opened", atMs: 0 });
     expect(seenAtTheDesk(opened).length).toBe(3);
   });
@@ -433,45 +427,44 @@ describe("the sequence is worked out from what happened, and from nothing else",
   });
 
   it("hands over at once when the news comes while he is already waiting at that door", () => {
-    const waitingAtTheDoor = roundStartOf(`waiting at ${APPROVAL_DESK}`) + 500;
+    const waitingAtTheDoor = roundStartOf(`waiting at ${TEAM_PROJECT}`) + 500;
     const there = deliveryAfter(anOpenPageWithAnEmptyDesk(), { type: "time passed", atMs: waitingAtTheDoor });
-    expect(managerDoing(there)).toBe(`waiting at ${APPROVAL_DESK}`);
+    expect(managerDoing(there)).toBe(`waiting at ${TEAM_PROJECT}`);
 
     const heard = deliveryAfter(there, newsOf([lines[0]], "01:30", waitingAtTheDoor));
-    expect(managerDoing(heard)).toBe(`being handed paperwork at ${APPROVAL_DESK}`);
-    expect(placeOf(heard, `${APPROVAL_DESK}/ask-1`)).toBe("being handed over");
+    expect(managerDoing(heard)).toBe(`being handed paperwork at ${TEAM_PROJECT}`);
+    expect(placeOf(heard, `${TEAM_PROJECT}/ask-1`)).toBe("being handed over");
   });
 
   it("leaves it at the house until his next call when the news comes just after he has left", () => {
-    const justLeft = roundStartOf(`walking to ${TEAM_PROJECT}`) + 100;
+    const justLeft = roundStartOf("walking back to the desk") + 100;
     const gone = deliveryAfter(anOpenPageWithAnEmptyDesk(), { type: "time passed", atMs: justLeft });
     const heard = deliveryAfter(gone, newsOf([lines[0]], "01:30", justLeft));
-    expect(placeOf(heard, `${APPROVAL_DESK}/ask-1`)).toBe("at the house");
+    expect(placeOf(heard, `${TEAM_PROJECT}/ask-1`)).toBe("at the house");
 
-    const untilHeIsBack = playedTo(heard, round.lastsMs + roundStartOf(`waiting at ${APPROVAL_DESK}`) + 100);
-    expect(storyOf(untilHeIsBack, (state) => placeOf(state, `${APPROVAL_DESK}/ask-1`))).toEqual([
+    const untilHeIsBack = playedTo(heard, round.lastsMs + roundStartOf(`waiting at ${TEAM_PROJECT}`) + 100);
+    expect(storyOf(untilHeIsBack, (state) => placeOf(state, `${TEAM_PROJECT}/ask-1`))).toEqual([
       "at the house",
       "being handed over",
     ]);
     const handover = untilHeIsBack.at(-1)!;
-    expect(tripOf(handover, MANAGER)?.legStartedAtMs).toBe(round.lastsMs + roundStartOf(`waiting at ${APPROVAL_DESK}`));
+    expect(tripOf(handover, MANAGER)?.legStartedAtMs).toBe(round.lastsMs + roundStartOf(`waiting at ${TEAM_PROJECT}`));
   });
 
   it("takes paperwork that arrives during a handover on his next call, not this one", () => {
     const handingOver = deliveryAfter(start, {
       type: "time passed",
-      atMs: roundStartOf(`waiting at ${APPROVAL_DESK}`) + 1000,
+      atMs: roundStartOf(`waiting at ${TEAM_PROJECT}`) + 1000,
     });
-    expect(managerDoing(handingOver)).toBe(`being handed paperwork at ${APPROVAL_DESK}`);
+    expect(managerDoing(handingOver)).toBe(`being handed paperwork at ${TEAM_PROJECT}`);
     const more = deliveryAfter(handingOver, newsOf([...lines, decisionNeeded("01:40", "ask-late")], "01:41", handingOver.atMs));
-    expect(placeOf(more, `${APPROVAL_DESK}/ask-late`)).toBe("at the house");
+    expect(placeOf(more, `${TEAM_PROJECT}/ask-late`)).toBe("at the house");
 
     const after = playedTo(more, more.atMs + THREE_ROUNDS_MS);
     expect(storyOf(after, (state) => paperworkOnTheDesk(state).map((paper) => paper.key))).toEqual([
       [],
-      [`${APPROVAL_DESK}/ask-1`],
-      [`${APPROVAL_DESK}/ask-1`, `${TEAM_PROJECT}/report-1`],
-      [`${APPROVAL_DESK}/ask-1`, `${TEAM_PROJECT}/report-1`, `${APPROVAL_DESK}/ask-late`],
+      [`${TEAM_PROJECT}/ask-1`, `${TEAM_PROJECT}/report-1`],
+      [`${TEAM_PROJECT}/ask-1`, `${TEAM_PROJECT}/report-1`, `${TEAM_PROJECT}/ask-late`],
     ]);
   });
 
@@ -506,7 +499,7 @@ describe("the sequence is worked out from what happened, and from nothing else",
     });
     const after = playedTo(heard, THREE_ROUNDS_MS).at(-1)!;
     expect(placeOf(after, stray.key)).toBe("at the house");
-    expect(paperworkOnTheDesk(after).map((paper) => paper.project)).toEqual([APPROVAL_DESK]);
+    expect(paperworkOnTheDesk(after).map((paper) => paper.project)).toEqual([TEAM_PROJECT]);
   });
 });
 
@@ -517,9 +510,9 @@ describe("the hub's answer, as paperwork", () => {
       "02:00",
     );
     expect(waitingPapersOf(village)).toEqual([
-      { key: `${APPROVAL_DESK}/ask-1`, project: APPROVAL_DESK, kind: "decision", isUrgent: false, from: "refund-agent" },
+      { key: `${TEAM_PROJECT}/ask-1`, project: TEAM_PROJECT, kind: "decision", isUrgent: false, from: "builder" },
       { key: `${TEAM_PROJECT}/report-1`, project: TEAM_PROJECT, kind: "result", isUrgent: false, from: "builder" },
-      { key: `${TEAM_PROJECT}/ask-2`, project: TEAM_PROJECT, kind: "decision", isUrgent: true, from: "refund-agent" },
+      { key: `${TEAM_PROJECT}/ask-2`, project: TEAM_PROJECT, kind: "decision", isUrgent: true, from: "builder" },
     ]);
     expect(waitingPapersOf(village).length).toBe(village.waitingCount);
   });
@@ -534,7 +527,7 @@ describe("another carrier", () => {
   // drop, the stack and the mark are the same ones the manager uses.
   const itsOwnLegs: TripLeg[] = [
     {
-      ...walkLeg(approvalDeskHouse.doorstep, desk.dropOffSpot, "running to the desk", null),
+      ...walkLeg(teamHouse.doorstep, desk.dropOffSpot, "running to the desk", null),
       paperworkIs: "being carried",
       smokes: true,
       says: null,
@@ -551,20 +544,20 @@ describe("another carrier", () => {
       says: null,
     },
   ];
-  const [urgent, ordinary] = invented(2, APPROVAL_DESK, [0]);
+  const [urgent, ordinary] = invented(2, TEAM_PROJECT, [0]);
   const heard = deliveryAfter(anOpenPageWithAnEmptyDesk(), { type: "news", atMs: 100, waiting: [urgent, ordinary] });
   const setOff = deliveryAfter(heard, {
     type: "carrier sets off",
     atMs: 200,
-    carrier: "refund-agent",
-    project: APPROVAL_DESK,
+    carrier: "builder",
+    project: TEAM_PROJECT,
     legs: itsOwnLegs,
     keys: [urgent.key],
   });
 
   it("takes only the paperwork it was sent with, and the manager still comes for the rest", () => {
     expect(setOff.paperwork.map((paper) => [paper.place, paper.carrier])).toEqual([
-      ["being carried", "refund-agent"],
+      ["being carried", "builder"],
       ["at the house", null],
     ]);
     const states = playedTo(setOff, THREE_ROUNDS_MS);
@@ -580,7 +573,7 @@ describe("another carrier", () => {
     const landed = playedTo(setOff, 200 + itsOwnLegs[0].lastsMs + 100).at(-1)!;
     expect(deliverySceneOf(landed).stack.map((paper) => paper.key)).toEqual([urgent.key]);
     expect(markIsShowing(landed)).toBe(true);
-    expect(tripOf(landed, "refund-agent")?.onLeg).toBe(1);
+    expect(tripOf(landed, "builder")?.onLeg).toBe(1);
   });
 
   it("does not stop the manager's round", () => {
@@ -594,8 +587,8 @@ describe("another carrier", () => {
     const again = deliveryAfter(setOff, {
       type: "carrier sets off",
       atMs: 300,
-      carrier: "refund-agent",
-      project: APPROVAL_DESK,
+      carrier: "builder",
+      project: TEAM_PROJECT,
       legs: itsOwnLegs,
       keys: [ordinary.key],
     });
@@ -611,7 +604,6 @@ describe("a village with another house in it", () => {
     build: "plaster cottage",
     sign: "pink star",
     props: [],
-    data: "demo",
   };
   const placed = placeHouses([...houseList, newEntry]);
 
@@ -639,7 +631,7 @@ describe("the handover in plain words", () => {
 
   it("tells what the manager is doing, what waits where, and whether the mark is up", () => {
     expect(describeDelivery(heard)).toBe(
-      `The manager is walking to ${APPROVAL_DESK}. 1 paper waits at ${APPROVAL_DESK} for his next call. Nothing is waiting on the desk.`,
+      `The manager is walking to ${TEAM_PROJECT}. 1 paper waits at ${TEAM_PROJECT} for his next call. Nothing is waiting on the desk.`,
     );
     const landed = states.at(-1)!;
     expect(describeDelivery(landed)).toMatch(
@@ -652,8 +644,8 @@ describe("the handover in plain words", () => {
   it("follows every part of the handover", () => {
     const told = storyOf(states, describeDelivery).join(" ");
     for (const part of [
-      `being handed paperwork at ${APPROVAL_DESK}`,
-      `carrying paperwork from ${APPROVAL_DESK} to the desk`,
+      `being handed paperwork at ${TEAM_PROJECT}`,
+      `carrying paperwork from ${TEAM_PROJECT} to the desk`,
       "tapping the owner on the shoulder",
       "putting the paperwork on the desk",
     ]) {

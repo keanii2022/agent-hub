@@ -56,7 +56,7 @@ describe("npm run house:add", () => {
 
     expect(ran.status, ran.stderr).toBe(0);
     const after = readFileSync(listCopy, "utf8");
-    const emptyLot = '  { forSale: true, lot: "right of the lower street" },\n';
+    const emptyLot = '  { forSale: true, lot: "left of the upper street" },\n';
     const [head, tail] = before.split(emptyLot);
     expect(after.startsWith(head) && after.endsWith(tail)).toBe(true);
     const entry = after.slice(head.length, after.length - tail.length);
@@ -64,11 +64,10 @@ describe("npm run house:add", () => {
       [
         "  {",
         '    project: "Invented Shop",',
-        '    lot: "right of the lower street",',
+        '    lot: "left of the upper street",',
         '    build: "plaster cottage",',
         '    sign: "pink star",',
         "    props: [],",
-        '    data: "real",',
         `    folders: [${JSON.stringify(project)}, "/srv/invented-a", "/srv/invented-b"],`,
         "  },",
         "",

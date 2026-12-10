@@ -7,11 +7,7 @@
 /** The one file that runs against the decisions hub. Its tests run one after another, in one worker. */
 export const DECISION_TESTS = /decisions\.spec\.ts$/;
 
-/**
- * Twelve and a half minutes into both scripted days, when the most requests
- * are open at once: three at approval-desk (€410 urgent, €95 and €275) and
- * two at the team house (the poster and the urgent honey price).
- */
+/** A few minutes after the invented test village's last line, with both of its asks open. */
 export const DECISIONS_HUB_MOMENT = "2026-10-05T14:12:30Z";
 
 export const DEFAULT_HUB_PORT = "4040";

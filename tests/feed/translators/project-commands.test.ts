@@ -15,7 +15,7 @@ import {
   refreshRealFeeds,
   type RealFeed,
   type RealFeedReport,
-} from "../../../lib/demo/real-feeds";
+} from "../../../lib/hub/real-feeds";
 import { deskItemsFrom } from "../../../lib/desk/waiting";
 import { choiceNeedsNote } from "../../../lib/feed/format";
 import { openRequestsFrom } from "../../../lib/feed/requests";
@@ -39,7 +39,6 @@ function house(project: string, asks: string, decide = "yes"): WakeableHouseEntr
     build: "plaster cottage",
     sign: "pink star",
     props: [],
-    data: "real",
     commands: { folder: FIXTURES, asks: ["node", "asks.mjs", asks], decide: ["node", "decide.mjs", decide] },
   };
 }
@@ -93,7 +92,7 @@ async function catchUp(store: HubStore, list: readonly WakeableHouseEntry[], at:
 
 async function catchUpWith(store: HubStore, feeds: readonly RealFeed[], at: Date = NOW): Promise<RealFeedReport[]> {
   await refreshRealFeeds(feeds);
-  return catchUpHub({ store, now: () => at, scripts: [], realFeeds: feeds }).realFeeds;
+  return catchUpHub({ store, realFeeds: feeds }).realFeeds;
 }
 
 async function freshLook(feeds: readonly RealFeed[]) {
@@ -105,7 +104,7 @@ const linesOf = (store: HubStore, project: string) => store.readLines({ project 
 const openOf = (store: HubStore, project: string) => openRequestsFrom(linesOf(store, project));
 
 function deskOf(store: HubStore, list: readonly WakeableHouseEntry[]): DecisionDesk {
-  return { store, doors: deskDoors({}, list), realProjects: list.map((entry) => ("project" in entry ? entry.project : "")), now: NOW };
+  return { store, doors: deskDoors(list), now: NOW };
 }
 
 function pick(store: HubStore, list: readonly WakeableHouseEntry[], request: string, choice: string, note?: string) {
@@ -192,7 +191,7 @@ describe("a project's asks command", () => {
     project.clock = new Date("2026-12-09T10:09:00Z");
     await catchUpWith(store, [project.feed]);
     const back = openOf(store, "pager").find((open) => open.request === "lead-1");
-    expect(back).toMatchObject({ status: "needs_human", when: "2026-12-09T10:09:00Z", demo: false });
+    expect(back).toMatchObject({ status: "needs_human", when: "2026-12-09T10:09:00Z" });
     expect(back?.id).toMatch(/-again-2026-12-09T10:09:00Z$/);
   });
 
@@ -237,8 +236,8 @@ describe("a project's asks command", () => {
     const village = readVillageOfHub({
       store,
       projects: [
-        { project: "pager", data: "real" },
-        { project: "post", data: "real" },
+        { project: "pager" },
+        { project: "post" },
       ],
       now: NOW,
       realFeeds: await freshLook(configuredRealFeeds(NO_SETTINGS, { houses: list })),
@@ -266,15 +265,14 @@ describe("a project's asks command", () => {
     await catchUp(store, list);
     const village = readVillageOfHub({
       store,
-      // Listed demo on purpose: having its own commands is what makes it real.
-      projects: [{ project: "pager", data: "demo" }],
+      projects: [{ project: "pager" }],
       now: NOW,
       realFeeds: await freshLook(configuredRealFeeds(NO_SETTINGS, { houses: list })),
     });
 
-    expect(village.projects[0]).toMatchObject({ isDemo: false, isDark: false });
+    expect(village.projects[0]).toMatchObject({ isDark: false });
     expect(village.projects[0].waiting.map((item) => item.line.request)).toEqual(["lead-1", "lead-2"]);
-    expect(readDeskDecisions({ ...deskOf(store, list), store }).canAnswerReal).toEqual(["pager"]);
+    expect(readDeskDecisions({ ...deskOf(store, list), store }).canAnswer).toEqual(["pager"]);
   });
 
   it("H9: a command that runs too long is stopped with everything it started", async () => {
@@ -454,7 +452,7 @@ describe("a Main Street place that names commands (step 39)", () => {
     return feeds;
   }
 
-  it("H10: brings its back room's asks to the desk and lights the pager, real, with no house", async () => {
+  it("brings its back room's asks to the desk and lights the pager, with no house", async () => {
     const store = emptyStore();
     const places = [postOffice("two")];
     const feeds = await catchUpPlaces(store, places);
@@ -464,10 +462,7 @@ describe("a Main Street place that names commands (step 39)", () => {
     expect(village.withoutHouse?.map((state) => [state.project, state.waiting.length])).toEqual([[BACK_ROOM, 2]]);
     expect(pagerHasNews(village)).toBe(true);
     const items = deskItemsFrom(village);
-    expect(items.map((item) => [item.line.request, item.isDemo])).toEqual([
-      ["lead-1", false],
-      ["lead-2", false],
-    ]);
+    expect(items.map((item) => item.line.request)).toEqual(["lead-1", "lead-2"]);
   });
 
   it("H2: carries a pick, with its note, through the place's own door", async () => {
@@ -475,9 +470,9 @@ describe("a Main Street place that names commands (step 39)", () => {
     const places = [postOffice("two", "yes")];
     await catchUpPlaces(store, places);
     const [ask] = openOf(store, BACK_ROOM);
-    const desk: DecisionDesk = { store, doors: deskDoors({}, [], places), realProjects: [BACK_ROOM], now: NOW };
+    const desk: DecisionDesk = { store, doors: deskDoors([], places), now: NOW };
 
-    expect(readDeskDecisions({ ...desk, store }).canAnswerReal).toEqual([BACK_ROOM]);
+    expect(readDeskDecisions({ ...desk, store }).canAnswer).toEqual([BACK_ROOM]);
     const outcome = await decideAtTheDesk(desk, { project: BACK_ROOM, lineId: ask.id, choice: "changes", note: "Shorter." });
     expect(outcome).toMatchObject({ outcome: "accepted", answer: { choice: "changes", note: "Shorter." } });
     expect(openOf(store, BACK_ROOM).map((open) => open.request)).toEqual(["lead-2"]);

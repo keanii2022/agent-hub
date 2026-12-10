@@ -14,7 +14,6 @@ import {
 import type { BuildName } from "../houses/builds";
 import { COMING_SOON_WORDS, FOR_SALE_WORDS } from "../houses/place";
 import { drawPlate, plateSizeFor, signStyles, type PlateColours } from "../houses/signs";
-import { DEMO_TAG } from "../houses/state";
 import { drawFocusMark } from "../plaza/draw";
 import { grain } from "../plaza/grain";
 import type { Rect } from "../plaza/layout";
@@ -533,16 +532,9 @@ const HEADER_TEXT_TOP = 3;
 const HEADER_PLATE_TOP = 2;
 const HEADER_SIDE_MARGIN = 3;
 const backColours: PlateColours = { paper: "cloud", words: "night" };
-const tagColours: PlateColours = { paper: "sand", words: "ember" };
 const noteColours: PlateColours = { paper: "cloud", words: "slate" };
 
-/** Where the DEMO tag sits in the header. */
-export function demoTagBounds(): Rect {
-  const plate = plateSizeFor(DEMO_TAG);
-  return { x: SCREEN_WIDTH - HEADER_SIDE_MARGIN - plate.width, y: HEADER_PLATE_TOP, ...plate };
-}
-
-/** Agents the room has no station for are counted here, in plain words, beside the tag. */
+/** Agents the room has no station for are counted here, in plain words, at the header's right end. */
 function moreAgentsWords(agentsWithoutStation: number): string {
   return `+${agentsWithoutStation} more`;
 }
@@ -555,12 +547,10 @@ function drawHeader(surface: Surface, layout: InsideLayout, inside: InsideState)
   fillRect(surface, header.x, header.y + header.height - 1, header.width, 1, "slate");
   drawPlate(surface, BACK_PLATE_WORDS, backButtonBounds.x, backButtonBounds.y, backColours);
 
-  const tag = demoTagBounds();
-  if (inside.isDemo) drawPlate(surface, DEMO_TAG, tag.x, tag.y, tagColours);
-  let platesStartAt = tag.x;
+  let platesStartAt = SCREEN_WIDTH - HEADER_SIDE_MARGIN;
   if (layout.agentsWithoutStation > 0) {
     const words = moreAgentsWords(layout.agentsWithoutStation);
-    platesStartAt -= plateSizeFor(words).width + 3;
+    platesStartAt -= plateSizeFor(words).width;
     drawPlate(surface, words, platesStartAt, HEADER_PLATE_TOP, noteColours);
   }
 

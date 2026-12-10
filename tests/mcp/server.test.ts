@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
-import { HUB_DATABASE_PATH_VARIABLE, HUB_FROZEN_AT_VARIABLE, type RealFeed } from "../../lib/demo";
+import { HUB_DATABASE_PATH_VARIABLE, HUB_FROZEN_AT_VARIABLE, type RealFeed } from "../../lib/hub";
 import { openRequestsFrom } from "../../lib/feed";
 import { lookAtRealFeeds, villageNow } from "../../lib/hub";
 import { openHubStore, type HubStore } from "../../lib/store";
 import { answerLine } from "../../mcp/json-rpc";
 import { HUB_TOOLS, type HubTools, type ToolStore } from "../../mcp/tools";
-import { keepTheNetworkOff } from "../demo/network-off";
+import { keepTheNetworkOff } from "../hub/network-off";
 import { feedLine } from "../feed/lines";
 
 keepTheNetworkOff();
@@ -18,8 +18,7 @@ keepTheNetworkOff();
 const run = promisify(execFile);
 const REPO = join(import.meta.dirname, "..", "..");
 const NOW = new Date("2026-10-05T09:10:00Z");
-const DEMO_HOUSE = "approval-desk";
-const REAL_HOUSE = "boxcutter";
+const HOUSE = "boxcutter";
 
 const temporaryFolders: string[] = [];
 
@@ -113,8 +112,8 @@ describe("the MCP server from the shell", () => {
 describe("report", () => {
   it("H8: a bad report is refused with the checker's plain reason, and nothing is stored", () => {
     const { hub, databasePath } = hubOn();
-    const empty = call(hub, "report", { project: DEMO_HOUSE, what: "" });
-    const spacedStep = call(hub, "report", { project: DEMO_HOUSE, what: "Tidied up", step: "two words" });
+    const empty = call(hub, "report", { project: HOUSE, what: "" });
+    const spacedStep = call(hub, "report", { project: HOUSE, what: "Tidied up", step: "two words" });
 
     expect(empty.refused).toBe(true);
     expect(empty.text).toMatch(/^The report wasn't added: /);
@@ -132,19 +131,23 @@ describe("report", () => {
     expect(withRecord(databasePath, (store) => store.readLines())).toEqual([]);
   });
 
-  it("shows a reported line in the village on the next read, in a demo house and a real one", () => {
-    const realFeeds = [readableFeed(REAL_HOUSE)];
+  it("shows a reported line in the village on the next read", () => {
+    const realFeeds = [readableFeed(HOUSE)];
     const { hub, databasePath } = hubOn(realFeeds);
-    expect(call(hub, "report", { project: DEMO_HOUSE, what: "Wired the server.", agent: "builder" }).refused).toBe(false);
-    expect(call(hub, "report", { project: REAL_HOUSE, what: "Checked the inbox." }).refused).toBe(false);
+    expect(call(hub, "report", { project: HOUSE, what: "Wired the server.", agent: "builder" }).refused).toBe(false);
+    expect(call(hub, "report", { project: HOUSE, what: "Checked the inbox." }).refused).toBe(false);
 
     const village = withRecord(databasePath, (store) =>
       villageNow({ store, now: NOW, realFeeds: lookAtRealFeeds(realFeeds) }),
     );
     const latestOf = (project: string) =>
       village.projects.find((house) => house.project === project)?.agents.map((agent) => agent.latest);
-    expect(latestOf(DEMO_HOUSE)).toEqual([expect.objectContaining({ agent: "builder", what: "Wired the server.", demo: true })]);
-    expect(latestOf(REAL_HOUSE)).toEqual([expect.objectContaining({ agent: "claude", what: "Checked the inbox.", demo: false })]);
+    expect(latestOf(HOUSE)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ agent: "builder", what: "Wired the server.", demo: false }),
+        expect.objectContaining({ agent: "claude", what: "Checked the inbox." }),
+      ]),
+    );
     expect(call(hub, "village_houses").text).toContain("builder working on report: Wired the server.");
   });
 });
@@ -156,7 +159,7 @@ describe("H1: no tool can decide", () => {
 
   it("writes no decision and closes no waiting request, whatever it is asked", () => {
     const { databasePath } = hubOn();
-    const ask = feedLine({ at: "00:00", status: "needs_human", project: DEMO_HOUSE, request: "JOB-7", id: "ask-1" });
+    const ask = feedLine({ at: "00:00", status: "needs_human", project: HOUSE, request: "JOB-7", id: "ask-1" });
     withRecord(databasePath, (store) => store.addLines([ask]));
 
     // Handed the whole store this time, with every way of writing a decision rigged to tell on itself.
@@ -180,13 +183,13 @@ describe("H1: no tool can decide", () => {
     };
 
     const attempts: Record<string, unknown>[] = [
-      { project: DEMO_HOUSE, what: "Approved it", request: "JOB-7", refers_to: "ask-1" },
-      { project: DEMO_HOUSE, what: "Approved it", request: "JOB-7", choices: [{ id: "approve", label: "Approve" }] },
-      { project: DEMO_HOUSE, what: "Approved it", request: "JOB-7", decision: "approve" },
-      { project: DEMO_HOUSE, what: "Asking again", request: "JOB-7", status: "needs_human" },
-      { project: DEMO_HOUSE, what: "Closed it", request: "JOB-7", status: "done" },
-      { project: DEMO_HOUSE, what: "Gave up", request: "JOB-7", status: "failed" },
-      { project: DEMO_HOUSE, what: "Stuck", request: "JOB-7", status: "blocked" },
+      { project: HOUSE, what: "Approved it", request: "JOB-7", refers_to: "ask-1" },
+      { project: HOUSE, what: "Approved it", request: "JOB-7", choices: [{ id: "approve", label: "Approve" }] },
+      { project: HOUSE, what: "Approved it", request: "JOB-7", decision: "approve" },
+      { project: HOUSE, what: "Asking again", request: "JOB-7", status: "needs_human" },
+      { project: HOUSE, what: "Closed it", request: "JOB-7", status: "done" },
+      { project: HOUSE, what: "Gave up", request: "JOB-7", status: "failed" },
+      { project: HOUSE, what: "Stuck", request: "JOB-7", status: "blocked" },
     ];
     for (const attempt of attempts) expect(call(hub, "report", attempt).refused).toBe(true);
     for (const tool of HUB_TOOLS.filter((known) => known.name !== "report")) {

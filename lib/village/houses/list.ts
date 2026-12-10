@@ -6,9 +6,6 @@ import type { SignStyleName } from "./signs";
 // about a house that a person chooses is here; where its pixels go is worked
 // out from this by `placeHouses`.
 
-/** Scripted, invented activity, or the project's own. */
-export type HouseData = "demo" | "real";
-
 export type ProjectHouse = {
   /** The project's name, exactly as its neon sign spells it. */
   readonly project: string;
@@ -18,7 +15,6 @@ export type ProjectHouse = {
   readonly sign: SignStyleName;
   /** Left outside, set out from the door: two to its right, nearest first, then two to its left. */
   readonly props: readonly PropName[];
-  readonly data: HouseData;
 };
 
 export type HouseForSale = {

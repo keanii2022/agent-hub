@@ -4,7 +4,15 @@ import {
   managerStateAt,
   type ManagerRound,
 } from "../characters/manager";
-import { crewAfterNews, crewAwayFrom, crewIsWalking, crewStartingAtHome, describeCrew, type CrewMember } from "../crew/walks";
+import {
+  crewAfterNews,
+  crewAtHome,
+  crewAwayFrom,
+  crewIsWalking,
+  crewStartingAtHome,
+  describeCrew,
+  type CrewMember,
+} from "../crew/walks";
 import { housesToVisit, type PlacedHouse } from "../houses/place";
 import { villageHouses } from "../houses/village";
 import { AGENTS_SHARING_BUNKS_FROM } from "../interiors/state";
@@ -616,7 +624,27 @@ function counted(count: number, one: string, many: string): string {
 }
 
 /** What is happening with the paperwork, in plain sentences, for whoever cannot see the picture. */
+/** The words on the sign the village puts up when nothing is going on. */
+export const ALL_QUIET_WORDS = "all quiet";
+
+/**
+ * Nothing is going on: the hub has answered, nobody is at work in any house,
+ * the whole crew is home, nothing waits for the owner and the pager is dark.
+ * The village then says so with a small sign instead of showing invented life.
+ */
+export function isAllQuiet(state: DeliveryState): boolean {
+  return (
+    state.hasHeardNews &&
+    state.paperwork.length === 0 &&
+    state.trips.length === 0 &&
+    !state.pagerHasNews &&
+    [...state.agentsAtHome.values()].every((agents) => agents.length === 0) &&
+    crewAtHome(state.crew, state.atMs).length === state.crew.length
+  );
+}
+
 export function describeDelivery(state: DeliveryState, houses: readonly PlacedHouse[] = villageHouses): string {
+  if (isAllQuiet(state)) return `All quiet: nobody is at work and nothing is waiting for you. A small sign by the desk says ${ALL_QUIET_WORDS}.`;
   const trip = tripOf(state, MANAGER);
   const doing = trip ? trip.legs[trip.onLeg].doing : managerStateAt(managersRoundMsOf(state), houses).doing;
   const sentences = [`The manager is ${doing}.`];
@@ -655,18 +683,27 @@ export function describeDelivery(state: DeliveryState, houses: readonly PlacedHo
 
 /**
  * The same, as marks for the page to hang on its canvas (`data-desk-papers`,
- * `data-desk-mark`, `data-delivery`, `data-agents-out`, `data-crew-out`), so a
+ * `data-desk-mark`, `data-delivery`, `data-agents-out`, `data-crew-out`,
+ * `data-all-quiet`), so a
  * browser test can follow the sequence without reading pixels.
  */
 export function deliveryMarksOf(
   state: DeliveryState,
   houses: readonly PlacedHouse[] = villageHouses,
-): { deskPapers: string; deskMark: "showing" | "cleared"; delivery: string; agentsOut: string; crewOut: string } {
+): {
+  deskPapers: string;
+  deskMark: "showing" | "cleared";
+  delivery: string;
+  agentsOut: string;
+  crewOut: string;
+  allQuiet: "yes" | "no";
+} {
   return {
     deskPapers: String(paperworkOnTheDesk(state).length),
     deskMark: markIsShowing(state) ? "showing" : "cleared",
     delivery: describeDelivery(state, houses),
     agentsOut: describeAgentsOut(state),
     crewOut: describeCrew(state.crew, state.atMs, houses),
+    allQuiet: isAllQuiet(state) ? "yes" : "no",
   };
 }

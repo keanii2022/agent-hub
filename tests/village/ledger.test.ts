@@ -53,7 +53,7 @@ function repoWithCommits(folder: string, count: number): void {
 }
 
 const house = (project: string, folders: string[]): WakeableHouseEntry =>
-  ({ project, lot: "a lot", build: "brick office", sign: "blue arrow", props: [], data: "demo", folders }) as unknown as WakeableHouseEntry;
+  ({ project, lot: "a lot", build: "brick office", sign: "blue arrow", props: [], folders }) as unknown as WakeableHouseEntry;
 
 describe("the ledger's rows, read from disk", () => {
   it("gives every project its step bar, leaving out the Later list, and counts today's commits in its repo", () => {

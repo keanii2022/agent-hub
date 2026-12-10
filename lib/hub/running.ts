@@ -1,8 +1,7 @@
-import { neverTicks, startHubFeeding } from "../hub";
 import { HUB_DATABASE_PATH, openHubStore, type HubStore } from "../store";
-import type { DemoClock, DemoTimer, RunningDemoPlayer } from "./player";
+import { neverTicks, type HubClock, type HubTimer } from "./clock";
+import { startHubFeeding } from "./feeding";
 import { configuredRealFeeds, type RealFeed, type RunningRealFeeds } from "./real-feeds";
-import type { DemoScript } from "./script";
 
 export const HUB_DATABASE_PATH_VARIABLE = "HUB_DATABASE_PATH";
 
@@ -20,8 +19,8 @@ const UTC_MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 
 /**
  * The moment the hub is frozen at, or null when it runs live. A frozen hub
- * plays the demo up to that moment once and then never moves on, so a browser
- * test sees the very same village on every run.
+ * reads its feeds once and its clock never moves on, so a browser test sees
+ * the very same village on every run.
  */
 export function hubFrozenAt(environment: Environment = process.env): Date | null {
   const chosen = environment[HUB_FROZEN_AT_VARIABLE];
@@ -35,40 +34,37 @@ export function hubFrozenAt(environment: Environment = process.env): Date | null
   return moment;
 }
 
-export type DemoHub = {
+export type RunningHub = {
   databasePath: string;
   store: HubStore;
-  player: RunningDemoPlayer;
-  /** The projects on their own data. None unless the hub was told where a project's records are. */
+  /** The projects' own feeds and the crew feed. */
   realFeeds: RunningRealFeeds;
   /** The hub's own clock: the real time, or the one frozen moment. Everything that answers "as of now" asks here. */
-  now: DemoClock;
+  now: HubClock;
   isFrozen: boolean;
 };
 
-export type DemoHubOptions = {
+export type RunningHubOptions = {
   databasePath?: string;
-  scripts?: readonly DemoScript[];
   realFeeds?: readonly RealFeed[];
-  now?: DemoClock;
-  timer?: DemoTimer;
+  now?: HubClock;
+  timer?: HubTimer;
 };
 
 // `next dev` loads this file again on every hot reload, which would forget a
-// plain variable and start a second player. A slot on the process itself lasts
+// plain variable and start the feeds twice. A slot on the process itself lasts
 // as long as the server does.
-const RUNNING_HUB = Symbol.for("agent-hub.demo-hub");
-type HubHolder = { [RUNNING_HUB]?: DemoHub };
+const RUNNING_HUB = Symbol.for("agent-hub.running-hub");
+type HubHolder = { [RUNNING_HUB]?: RunningHub };
 const holder = globalThis as HubHolder;
 
 /**
- * The one hub of this server process. The first call opens the record, fills
- * in the recent past and starts the player; every later call gets the same hub
- * back, and its options are ignored. With `HUB_FROZEN_AT` set, the clock stays
- * on that moment and the player never ticks. A project with a real feed is
- * read from its own records, and its scripted day is not played.
+ * The one hub of this server process. The first call opens the record and
+ * starts asking the feeds; every later call gets the same hub back, and its
+ * options are ignored. With `HUB_FROZEN_AT` set, the clock stays on that
+ * moment and the feeds are asked once.
  */
-export function demoHub(options: DemoHubOptions = {}): DemoHub {
+export function runningHub(options: RunningHubOptions = {}): RunningHub {
   const running = holder[RUNNING_HUB];
   if (running !== undefined) return running;
 
@@ -80,14 +76,8 @@ export function demoHub(options: DemoHubOptions = {}): DemoHub {
   const timer = options.timer ?? (isFrozen ? neverTicks : undefined);
   const store = openHubStore(databasePath);
   try {
-    const { player, realFeeds } = startHubFeeding({
-      store,
-      now,
-      scripts: options.scripts,
-      realFeeds: feeds,
-      timer,
-    });
-    const hub = { databasePath, store, player, realFeeds, now, isFrozen };
+    const realFeeds = startHubFeeding({ store, realFeeds: feeds, timer });
+    const hub = { databasePath, store, realFeeds, now, isFrozen };
     holder[RUNNING_HUB] = hub;
     return hub;
   } catch (problem) {
@@ -96,10 +86,9 @@ export function demoHub(options: DemoHubOptions = {}): DemoHub {
   }
 }
 
-export function closeDemoHub(): void {
+export function closeRunningHub(): void {
   const running = holder[RUNNING_HUB];
   if (running === undefined) return;
-  running.player.stop();
   running.realFeeds.stop();
   running.store.close();
   delete holder[RUNNING_HUB];

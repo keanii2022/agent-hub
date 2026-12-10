@@ -14,6 +14,7 @@ import { DOOR_AGENT_HEIGHT } from "./sprites";
 import {
   MANAGER,
   managersRoundMsOf,
+  isAllQuiet,
   markIsShowing,
   paperworkOf,
   paperworkOnTheDesk,
@@ -62,6 +63,8 @@ export type DeliveryScene = {
   readonly pagerHasNews: boolean;
   /** The village time, for the pager's blink. */
   readonly atMs: number;
+  /** Nothing is going on, so the "all quiet" sign stands by the desk. */
+  readonly isAllQuiet: boolean;
 };
 
 const MARK_BOB_MS = 500;
@@ -164,5 +167,6 @@ export function deliverySceneOf(
     crewOut: crewFiguresAt(state.crew, state.atMs, houses),
     pagerHasNews: state.pagerHasNews,
     atMs: state.atMs,
+    isAllQuiet: isAllQuiet(state),
   };
 }

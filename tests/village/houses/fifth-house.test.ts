@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { houses } from "../../../config/houses";
 import {
-  DEMO_TAG,
   defaultHouseStatus,
   describeHouses,
   glassOfWindow,
@@ -34,7 +33,6 @@ const fifthEntry: HouseEntry = {
   build: "plaster cottage",
   sign: "pink star",
   props: ["cardboard box"],
-  data: "demo",
 };
 
 const fiveHouses = placeHouses([...houses, fifthEntry]);
@@ -62,7 +60,7 @@ describe("adding a fifth house by adding one entry to the list", () => {
     }
   });
 
-  it("draws it: a house appears on its lot, with a lit window, its prop and its DEMO tag", () => {
+  it("draws it: a house appears on its lot, with a lit window and its prop", () => {
     const appeared = pixelsThatDiffer(withFive, withFour);
     expect(pixelsThatDiffer(withFive, withFour, fifth.body).length).toBeGreaterThan(
       fifth.body.width * fifth.body.height * 0.8,
@@ -79,11 +77,6 @@ describe("adding a fifth house by adding one entry to the list", () => {
     const [box] = fifth.props;
     expect(box.kind).toBe("cardboard box");
     expect(coloursIn(withFive, { x: box.at.x - 9, y: box.at.y - 12, width: 19, height: 13 })).toContain("sand");
-
-    expect(defaultHouseStatus(fifth).tag).toBe(DEMO_TAG);
-    const board = fifth.sign!.board;
-    const aboveTheSign: Rect = { x: board.x, y: board.y - 14, width: board.width, height: 14 };
-    expect(findWords(withFive, DEMO_TAG, "ember", aboveTheSign)).not.toBeNull();
   });
 
   it("names it: its neon sign spells the project's name, letter for letter", () => {
@@ -91,7 +84,7 @@ describe("adding a fifth house by adding one entry to the list", () => {
     expect(sign.lines).toEqual(["pixel-bakery"]);
     expect(findWords(withFive, "pixel-bakery", signStyles[sign.style].letters, sign.board)).toEqual(sign.lineAt[0]);
     expect(findWords(withFour, "pixel-bakery", signStyles[sign.style].letters, sign.board)).toBeNull();
-    expect(describeHouses(fiveHouses)).toContain("pixel-bakery (demo)");
+    expect(describeHouses(fiveHouses)).toContain("pixel-bakery");
   });
 
   it("joins it to the desk: its doorstep is on a path that can be walked from the desk", () => {

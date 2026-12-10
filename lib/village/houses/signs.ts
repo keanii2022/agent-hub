@@ -170,7 +170,7 @@ const TEXT_INSET_BOTTOM_WITH_TAILS = 3;
 /** Wide enough for a topper and a tag side by side, however short the name. */
 const NARROWEST_BOARD = 47;
 
-/** The plate a tag is written on ("DEMO"), which rides on the right of the board's top edge. */
+/** The plate short words are written on, such as the note hung under a sign. */
 export const TAG_PLATE_PADDING = 2;
 const WIDEST_TAG_PLATE = 27;
 

@@ -12,7 +12,6 @@ Each folder is one project; the hub reads only the `PLAN.md` at its top.
 | `paper-boats` | A plan with no step marked as the one being worked on. |
 | `scrambled-notes` | A `PLAN.md` with no steps in it. |
 | `tide-tables` | A project with no `PLAN.md`. |
-| `approval-desk` | The whiteboard inside the approval-desk house: more steps to do than the board lists. |
 | `boxcutter` | The whiteboard inside the boxcutter house: numbered headings, two steps to do. |
 
 This file sits loose in the folder, so it is not a project and is never read by the hub.

@@ -15,8 +15,6 @@ export type HouseStatus = {
   readonly isDark: boolean;
   /** Plain words hung under the sign, for example "no news"; null for none. */
   readonly note: string | null;
-  /** A short tag riding on the sign, for example "DEMO"; null for none. */
-  readonly tag: string | null;
   /**
    * How many of its agents are out walking to the desk. Their windows are off
    * until they are back. Left out while everyone at home is in.
@@ -29,23 +27,15 @@ export type HouseState = HouseStatus & {
   readonly sign: SignState | null;
 };
 
-export const DEMO_TAG = "DEMO";
-
 /**
  * What a house shows when it is drawn without any news of its project: someone
- * home behind one window, and a tag if its activity is scripted. A house for
+ * home behind one window. A house for
  * sale is dark. The home page never shows this: its houses follow the feed
  * (`lib/village/state`).
  */
 export function defaultHouseStatus(house: PlacedHouse): HouseStatus {
-  if (house.isForSale) return { litWindows: 0, softWindows: 0, isDark: true, note: null, tag: null };
-  return {
-    litWindows: 1,
-    softWindows: 0,
-    isDark: false,
-    note: null,
-    tag: house.data === "demo" ? DEMO_TAG : null,
-  };
+  if (house.isForSale) return { litWindows: 0, softWindows: 0, isDark: true, note: null };
+  return { litWindows: 1, softWindows: 0, isDark: false, note: null };
 }
 
 export type StatusOf = (house: PlacedHouse) => HouseStatus;

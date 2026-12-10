@@ -75,7 +75,6 @@ function deskWith(store: HubStore, run: ProjectCommandRunner): DecisionDesk {
   return {
     store,
     doors: [projectCommandDoor({ project: "pager", commands: COMMANDS, run })],
-    realProjects: ["pager"],
     now: NOW,
   };
 }
@@ -151,7 +150,6 @@ describe("the decide door hands the note over byte for byte", () => {
     const desk: DecisionDesk = {
       store,
       doors: [projectCommandDoor({ project: "pager", commands: { folder, asks: ["x"], decide }, timeoutMs: 10_000 })],
-      realProjects: ["pager"],
       now: NOW,
     };
 

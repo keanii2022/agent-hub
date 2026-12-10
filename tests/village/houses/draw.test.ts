@@ -3,7 +3,6 @@ import { houses } from "../../../config/houses";
 import type { VillageState } from "../../../lib/village/state";
 import { colourAt, createSurface, type ColourName, type Surface } from "../../../lib/village/engine";
 import {
-  DEMO_TAG,
   COMING_SOON_WORDS,
   FOR_SALE_WORDS,
   defaultHouseStatus,
@@ -33,8 +32,9 @@ import {
 const NEON: ColourName[] = ["lime", "cyan", "pink", "violet"];
 const WINDOW_LIGHT: ColourName = "lamp";
 
-const [approvalDesk, teamHouse, ...forSale] = villageHouses;
-const projectHouses = [approvalDesk, teamHouse];
+const teamHouse = villageHouses.find((house) => house.project === "boxcutter")!;
+const projectHouses = [teamHouse];
+const forSale = villageHouses.filter((house) => house.isForSale);
 
 const village = villageAt(SCREENSHOT_MS, villageHouses);
 
@@ -56,11 +56,6 @@ function reachOf(house: PlacedHouse): Rect[] {
   // The COMING SOON board is wider than the yard beside the door, so it stands out on the grass towards the square.
   const board = house.isComingSoon && house.forSaleBoard ? [grownBy(house.forSaleBoard, 2)] : [];
   return house.sign ? [lot, grownBy(house.sign.bounds, 6)] : [lot, ...board];
-}
-
-function aboveTheSign(house: PlacedHouse): Rect {
-  const board = house.sign!.board;
-  return { x: board.x, y: board.y - 14, width: board.width, height: 14 };
 }
 
 const looks: Record<BuildName, { roof: ColourName; wall: ColourName; door: ColourName }> = {
@@ -118,13 +113,6 @@ describe("a house with a project in it", () => {
       expect(coloursIn(village, house.door), house.name).toContain("lamp");
       expect(house.windows.some((window) => window.x < house.door.x), house.name).toBe(true);
       expect(house.windows.some((window) => window.x > house.door.x + house.door.width), house.name).toBe(true);
-    }
-  });
-
-  it("does not look like the other one: different walls, roof and door", () => {
-    expect(looks[approvalDesk.build]).not.toEqual(looks[teamHouse.build]);
-    for (const part of ["roof", "wall", "door"] as const) {
-      expect(looks[approvalDesk.build][part], part).not.toBe(looks[teamHouse.build][part]);
     }
   });
 
@@ -220,33 +208,7 @@ describe("a house with a project in it", () => {
   });
 });
 
-describe("the DEMO tag", () => {
-  it("H10: a house on demo data wears a DEMO tag from the start, riding on its sign", () => {
-    for (const house of projectHouses.filter((listed) => listed.data === "demo")) {
-      expect(defaultHouseStatus(house).tag).toBe(DEMO_TAG);
-      const tag = findWords(village, DEMO_TAG, "ember", aboveTheSign(house));
-      expect(tag, house.name).not.toBeNull();
-      expect(tag!.x, house.name).toBeGreaterThan(house.doorstep.x);
-      expect(tag!.x + 23, house.name).toBeLessThanOrEqual(house.tagSpot.x);
-    }
-  });
-
-  it("H10: the tag stays on when the house goes dark", () => {
-    for (const house of projectHouses.filter((listed) => listed.data === "demo")) {
-      const picture = withStatus(house, { isDark: true, note: "no news" });
-      expect(findWords(picture, DEMO_TAG, "ember", aboveTheSign(house)), house.name).not.toBeNull();
-    }
-  });
-
-  it("H10: a house on real data wears no tag, so the tag always means scripted", () => {
-    const real = placeHouses(houses.map((entry) => ("project" in entry ? { ...entry, data: "real" as const } : entry)));
-    const picture = villageAt(SCREENSHOT_MS, real);
-    for (const house of real.filter((candidate) => candidate.sign)) {
-      expect(defaultHouseStatus(house).tag).toBeNull();
-      expect(findWords(picture, DEMO_TAG, "ember", aboveTheSign(house)), house.name).toBeNull();
-    }
-  });
-
+describe("the sign", () => {
   it("does not hide the sign's topper or its name", () => {
     for (const house of projectHouses) {
       const sign = house.sign!;
@@ -259,14 +221,13 @@ describe("the DEMO tag", () => {
 
 describe("a house for sale", () => {
   it("is dark and empty: no lit window, no neon, no props", () => {
-    expect(forSale).toHaveLength(2);
+    expect(forSale).toHaveLength(3);
     for (const house of forSale) {
       expect(defaultHouseStatus(house)).toEqual({
         litWindows: 0,
         softWindows: 0,
         isDark: true,
         note: null,
-        tag: null,
       });
       for (const window of house.windows.filter((candidate) => !contains(house.forSaleBoard!, candidate))) {
         expect(coloursIn(village, glassOfWindow(house.build, window)), house.name).not.toContain(WINDOW_LIGHT);
@@ -286,7 +247,7 @@ describe("a house for sale", () => {
   it("says FOR SALE on a board in its yard, or COMING SOON on the one kept for the next project, in plain capitals", () => {
     expect(FOR_SALE_WORDS.join(" ")).toBe("FOR SALE");
     expect(COMING_SOON_WORDS.join(" ")).toBe("COMING SOON");
-    expect(forSale.map((house) => house.boardWords)).toEqual([COMING_SOON_WORDS, FOR_SALE_WORDS]);
+    expect(forSale.map((house) => house.boardWords)).toEqual([FOR_SALE_WORDS, COMING_SOON_WORDS, FOR_SALE_WORDS]);
     for (const house of forSale) {
       const board = house.forSaleBoard!;
       const found = house.boardWords.map((word) => findWords(village, word, "ember", board));
@@ -304,7 +265,7 @@ describe("a house for sale", () => {
         house.body.width * house.body.height * 0.8,
       );
       const livedIn = placeHouses([
-        { project: "lit-cottage", lot: house.lot.name, build: house.build, sign: "pink star", props: [], data: "real" },
+        { project: "lit-cottage", lot: house.lot.name, build: house.build, sign: "pink star", props: [] },
       ]);
       const wallPixels = pixelsIn(house.body).filter(
         (pixel) => !contains(grownBy(house.forSaleBoard!, 2), { ...pixel, width: 1, height: 1 }),
@@ -327,15 +288,6 @@ describe("what is left outside", () => {
     for (const needed of ["lamp", "cloud", "mist"] as const) expect(cutterColours, needed).toContain(needed);
   });
 
-  it("leaves a rubber stamp and ticked paperwork outside approval-desk", () => {
-    expect(approvalDesk.props.map((prop) => prop.kind)).toEqual(["rubber stamp", "stamped papers"]);
-    const [stamp, papers] = approvalDesk.props;
-    const stampColours = coloursIn(village, { x: stamp.at.x - 5, y: stamp.at.y - 12, width: 11, height: 13 });
-    for (const needed of ["clay", "ember"] as const) expect(stampColours, needed).toContain(needed);
-    const paperColours = coloursIn(village, { x: papers.at.x - 8, y: papers.at.y - 11, width: 17, height: 12 });
-    for (const needed of ["cream", "leaf"] as const) expect(paperColours, needed).toContain(needed);
-  });
-
   it("draws the props in front of the wall, not behind it", () => {
     const bare = villageAt(
       SCREENSHOT_MS,
@@ -356,26 +308,16 @@ describe("the words the houses put on the screen", () => {
       ...villageHouses.map((house) => house.name),
       ...villageHouses.flatMap((house) => house.sign?.lines ?? []),
       ...FOR_SALE_WORDS,
-      DEMO_TAG,
       describeHouses(),
     ];
     for (const word of words) expect(word).not.toMatch(/\bH\d{1,2}\b/);
   });
 
-  it("describe the houses in one sentence for whoever cannot see them, demo houses marked", () => {
-    expect(describeHouses()).toBe(
-      `Around the plaza stand the houses of approval-desk (demo) and ${teamHouse.project}, one house coming soon, and one house for sale.`,
-    );
+  it("describe the houses in one sentence for whoever cannot see them", () => {
+    expect(describeHouses()).toBe(`Around the plaza stand the house of ${teamHouse.project}, one house coming soon, and 2 houses for sale.`);
     expect(describeHouses([])).toBe("No houses stand around the plaza yet.");
-    expect(describeHouses([forSale[1]])).toBe("Around the plaza stands one house for sale.");
-    expect(describeHouses([forSale[0]])).toBe("Around the plaza stands one house coming soon.");
-  });
-
-  it("H10: a house listed real that shows scripted lines is described as demo", () => {
-    const scripted = { project: teamHouse.project!, isDemo: true } as VillageState["projects"][number];
-    const news = { asOf: "2026-10-05T14:07:30Z", projects: [scripted], waitingCount: 0 } as VillageState;
-    expect(teamHouse.data).toBe("real");
-    expect(describeHouses(villageHouses, news)).toContain(`${teamHouse.project} (demo)`);
-    expect(describeHouses(villageHouses, "loading")).not.toContain(`${teamHouse.project} (demo)`);
+    expect(describeHouses([forSale[2]])).toBe("Around the plaza stands one house for sale.");
+    expect(describeHouses([forSale[1]])).toBe("Around the plaza stands one house coming soon.");
+    expect(describeHouses()).not.toContain("demo");
   });
 });

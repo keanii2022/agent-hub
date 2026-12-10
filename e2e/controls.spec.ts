@@ -8,7 +8,7 @@ import { expectPlainWordsOnScreen } from "./plain-words";
 import { sceneWords } from "./scene-words";
 
 const FIXED_PLAZA = "/?time=4200&scale=2";
-const [approvalDeskHouse] = villageHouses;
+const boxcutterHouse = villageHouses.find((house) => house.project === "boxcutter")!;
 const houseForSale = villageHouses.find((house) => house.isForSale)!;
 
 async function hideTheDevBadge(page: Page): Promise<void> {
@@ -126,9 +126,9 @@ test("the pause button does the same as the key, and pausing holds the inside of
   page,
 }) => {
   const canvas = await openPlazaOnAHandClock(page);
-  await door(page, approvalDeskHouse).click();
+  await door(page, boxcutterHouse).click();
   await page.clock.runFor(STEP_MS);
-  await expect(canvas).toHaveAttribute("data-inside-of", approvalDeskHouse.name);
+  await expect(canvas).toHaveAttribute("data-inside-of", boxcutterHouse.name);
 
   await pauseButton(page).click();
   await expect(pauseButton(page)).toHaveText("Play");
@@ -203,14 +203,14 @@ test("the plaza: every clickable place is reached by Tab and worked by Enter, pi
   ]);
 });
 
-for (const house of [approvalDeskHouse, houseForSale]) {
+for (const house of [boxcutterHouse, houseForSale]) {
   test(`inside ${house.name}: every clickable place is reached by Tab and worked by Enter`, async ({ page }) => {
     const canvas = await openPlaza(page);
     await door(page, house).click();
     await expect(canvas).toHaveAttribute("data-inside-of", house.name);
     const stops = await expectEveryClickableWorkedByKeyboard(page);
     // Each agent at home is a stop of its own, named with its whole line.
-    const agents = house === approvalDeskHouse ? [expect.stringMatching(/^refund-agent /)] : [];
+    const agents = house === boxcutterHouse ? Array.from({ length: 3 }, () => expect.stringMatching(/^(builder|checker|planner) /)) : [];
     expect(stops.map((stop) => stop.name)).toEqual(["Back to the plaza", ...agents, "Play", "Speed: normal", "Open the desk"]);
   });
 }
@@ -238,13 +238,6 @@ test("the lab: every clickable place is reached by Tab and worked by Enter", asy
   await expect(page.getByRole("img", { name: /Test picture/ })).toHaveAttribute("data-pixel-scale", "2");
   const stops = await expectEveryClickableWorkedByKeyboard(page);
   expect(stops.length).toBeGreaterThan(0);
-});
-
-test("the lab's inside: every clickable place is reached by Tab and worked by Enter", async ({ page }) => {
-  await page.goto("/lab/inside?scale=2");
-  await hideTheDevBadge(page);
-  await expect(page.locator("canvas")).toHaveAttribute("data-pixel-scale", "2");
-  await expectEveryClickableWorkedByKeyboard(page);
 });
 
 test("a control only a mouse can use fails the keyboard check", async ({ page }) => {
@@ -305,7 +298,7 @@ test("H12: no rule codes or ids on the clipboard", async ({ page }) => {
 });
 
 test("H12: no rule codes or ids on the lab pages", async ({ page }) => {
-  for (const address of ["/lab?time=4200", "/lab/inside"]) {
+  for (const address of ["/lab?time=4200"]) {
     await page.goto(address);
     await hideTheDevBadge(page);
     await expect(page.locator("canvas")).toHaveAttribute("data-pixel-scale", /\d/);

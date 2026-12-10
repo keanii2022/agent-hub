@@ -44,11 +44,10 @@ function hex(colour: ColourName): string {
   return palette[colour];
 }
 
-test("the home page shows the approval-desk house, the team house and two houses for sale", async ({ page }) => {
+test("the home page shows the boxcutter house and the empty lots around it", async ({ page }) => {
   const canvas = await openVillage(page, `?time=${FIXED_TIME_MS}&scale=2`);
-  expect(projectHouses.map((house) => house.project)).toContain("approval-desk");
-  expect(projectHouses).toHaveLength(2);
-  expect(housesForSale).toHaveLength(2);
+  expect(projectHouses.map((house) => house.project)).toEqual(["boxcutter"]);
+  expect(housesForSale).toHaveLength(villageHouses.length - 1);
 
   for (const house of projectHouses) {
     const style = signStyles[house.sign!.style];
@@ -90,21 +89,14 @@ test("the picture's description names every house, for whoever cannot see it", a
   const canvas = await openVillage(page, `?time=${FIXED_TIME_MS}&scale=2`);
   const description = await sceneWords(canvas);
   for (const house of projectHouses) expect(description).toContain(house.project!);
-  expect(description).toContain("one house coming soon, and one house for sale");
+  expect(description).toContain("one house coming soon, and 2 houses for sale");
 });
 
-test("H10: a house on demo data is marked DEMO, on its sign and in the picture's description", async ({ page }) => {
+test("H10: no house is marked as demo, on its sign or in the picture's description", async ({ page }) => {
   const canvas = await openVillage(page, `?time=${FIXED_TIME_MS}&scale=2`);
   const description = await sceneWords(canvas);
-  // The tests' hub has only scripted lines, so every house is on demo data,
-  // even one listed as real: with no real lines of its own it is read as demo.
-  for (const house of projectHouses) {
-    expect(description).toContain(`${house.project} (demo)`);
-    const whereTheTagRides: Rect = { x: house.tagSpot.x - 26, y: house.tagSpot.y - 10, width: 27, height: 10 };
-    const tag = await coloursIn(canvas, whereTheTagRides);
-    expect(tag, `${house.name}: tag plate`).toContain(hex("sand"));
-    expect(tag, `${house.name}: tag words`).toContain(hex("ember"));
-  }
+  for (const house of projectHouses) expect(description).not.toContain(`${house.project} (demo)`);
+  expect(description).not.toMatch(/\bDEMO\b/);
 });
 
 test("H12: nothing the houses add to the page is a rule code", async ({ page }) => {

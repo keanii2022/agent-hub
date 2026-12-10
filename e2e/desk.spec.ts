@@ -23,10 +23,10 @@ import { expectPlainWordsOnScreen } from "./plain-words";
 const COMPUTER_NAME = "The computer on the desk";
 const FIXED_PLAZA = "/?time=4200&scale=2";
 
-const [approvalDeskHouse, teamHouse] = villageHouses;
-const APPROVAL_DESK = approvalDeskHouse.project as string;
+const teamHouse = villageHouses.find((house) => house.project === "boxcutter")!;
 const TEAM_PROJECT = teamHouse.project as string;
-// Invented for these tests only: a third house on its own data, and a fourth the hub can't read.
+// Invented for these tests only: a house that can take answers, one that can't, and one the hub can't read.
+const TEA_SHOP = "tea-shop";
 const GARDEN_CLUB = "garden-club";
 const PRINT_SHOP = "print-shop";
 
@@ -200,7 +200,7 @@ test("Escape inside a filter belongs to the filter, and does not leave the desk"
   await expect(page).toHaveURL(/\/desk$/);
 });
 
-// ---- The real frozen hub: the two scripted houses ----
+// ---- The frozen hub: the test village's one house ----
 
 test("the desk lists everything the hub says is waiting: who sent it, what it is, how long it has waited", async ({
   page,
@@ -208,7 +208,7 @@ test("the desk lists everything the hub says is waiting: who sent it, what it is
   const village = await frozenVillage(page);
   const items = deskItemsFrom(village);
   expect(items.length).toBe(village.waitingCount);
-  expect(new Set(items.map((item) => item.project))).toEqual(new Set([APPROVAL_DESK, TEAM_PROJECT]));
+  expect(new Set(items.map((item) => item.project))).toEqual(new Set([TEAM_PROJECT]));
 
   await openDesk(page);
 
@@ -240,6 +240,12 @@ test("each request offers its own choices as buttons, and a ready result offers 
   page,
 }) => {
   const items = deskItemsFrom(await frozenVillage(page));
+  // No house in the test village can take answers, so the page alone is told this one can, to show its buttons.
+  await page.route(`**${DESK_DECISIONS_ROUTE}`, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const real = (await (await route.fetch()).json()) as DeskDecisions;
+    return route.fulfill({ json: { ...real, canAnswer: [TEAM_PROJECT] } });
+  });
   await openDesk(page);
 
   const decisions = items.filter((item) => item.kind === "decision");
@@ -259,25 +265,19 @@ test("each request offers its own choices as buttons, and a ready result offers 
   }
 });
 
-test("H10: everything scripted on the desk is marked DEMO, and the desk says what that means", async ({ page }) => {
-  const items = deskItemsFrom(await frozenVillage(page));
+test("H10: nothing on the desk is marked as a scripted example: it shows only real activity", async ({ page }) => {
   await openDesk(page);
-
-  expect(items.every((item) => item.isDemo)).toBe(true);
-  for (const card of await waitingCards(page).all()) {
-    await expect(card.getByText("DEMO", { exact: true })).toBeVisible();
-  }
-  const rows = logRows(page);
-  expect(await rows.count()).toBeGreaterThan(0);
-  await expect(rows.filter({ hasText: "DEMO" })).toHaveCount(await rows.count());
-  await expect(page.getByText("marks a scripted example. It is not real activity.")).toBeVisible();
+  expect(await waitingCards(page).count()).toBeGreaterThan(0);
+  const words = await page.locator("body").innerText();
+  expect(words).not.toMatch(/\bDEMO\b/);
+  expect(words).not.toContain("scripted example");
 });
 
 test("the log shows every event the hub has, in order, newest first", async ({ page }) => {
   const log = await frozenLog(page);
   const expected = logShownFor(log, EVERYTHING).entries;
-  expect(expected.length).toBeGreaterThan(10);
-  expect(new Set(expected.map((entry) => entry.project))).toEqual(new Set([APPROVAL_DESK, TEAM_PROJECT]));
+  expect(expected.length).toBeGreaterThan(3);
+  expect(new Set(expected.map((entry) => entry.project))).toEqual(new Set([TEAM_PROJECT]));
 
   await openDesk(page);
 
@@ -298,7 +298,7 @@ test("the log shows every event the hub has, in order, newest first", async ({ p
   }
 });
 
-test("the log's filters by project and by agent work, alone and together", async ({ page }) => {
+test("the log's filters by project and by agent work on the hub's own lines", async ({ page }) => {
   const log = await frozenLog(page);
   await openDesk(page);
   const rows = logRows(page);
@@ -307,7 +307,8 @@ test("the log's filters by project and by agent work, alone and together", async
   const ofTeam = logShownFor(log, { project: TEAM_PROJECT, agent: null }).entries;
   await page.getByLabel("Project").selectOption(TEAM_PROJECT);
   await expect(rows).toHaveCount(ofTeam.length);
-  expect(ofTeam.length).toBeLessThan(everything);
+  // The test village has one house; filtering across several is checked on the scripted log below.
+  expect(ofTeam.length).toBe(everything);
   await expect(logRegion(page).locator(`tbody tr:not([data-project="${TEAM_PROJECT}"])`)).toHaveCount(0);
   await expect(logRegion(page)).toContainText(`${ofTeam.length} events from ${TEAM_PROJECT}, newest first.`);
 
@@ -326,12 +327,6 @@ test("the log's filters by project and by agent work, alone and together", async
   ).toHaveCount(ofAgent.length);
   const times = await rows.locator("time").evaluateAll((marks) => marks.map((mark) => mark.getAttribute("datetime")));
   expect(times).toEqual(ofAgent.map((entry) => entry.when));
-
-  // Another project lets go of an agent it doesn't have.
-  await page.getByLabel("Project").selectOption(APPROVAL_DESK);
-  await expect(page.getByLabel("Agent")).toHaveValue("");
-  await expect(logRegion(page).locator(`tbody tr:not([data-project="${APPROVAL_DESK}"])`)).toHaveCount(0);
-  await expect(rows).toHaveCount(logShownFor(log, { project: APPROVAL_DESK, agent: null }).entries.length);
 
   await page.getByRole("button", { name: "Show everything" }).click();
   await expect(rows).toHaveCount(everything);
@@ -363,7 +358,7 @@ test("the desk's own route for the log is read-only", async ({ request }) => {
   }
 });
 
-// ---- A scripted hub: more houses than the demo has ----
+// ---- A scripted hub: more houses than the test village has ----
 
 function scriptedLine(
   project: string,
@@ -371,7 +366,7 @@ function scriptedLine(
   id: string,
   status: FeedLine["status"],
   what: string,
-  more: { when?: string; demo?: boolean; urgent?: boolean; choices?: { id: string; label: string }[] } = {},
+  more: { when?: string; urgent?: boolean; choices?: { id: string; label: string }[] } = {},
 ): FeedLine {
   const line = {
     project,
@@ -381,7 +376,7 @@ function scriptedLine(
     what,
     when: more.when ?? "2026-10-05T14:07:00Z",
     id: `line-${id}`,
-    demo: more.demo ?? true,
+    demo: false,
     ...(more.urgent && { urgent: true }),
   };
   return status === "needs_human"
@@ -408,7 +403,6 @@ function waiting(line: FeedLine, waitedMs: number): WaitingItem {
 function scriptedProject(project: string, more: Partial<ProjectState> = {}): ProjectState {
   return {
     project,
-    isDemo: true,
     isDark: false,
     whyDark: null,
     lastNewsAt: "2026-10-05T14:07:00Z",
@@ -420,13 +414,12 @@ function scriptedProject(project: string, more: Partial<ProjectState> = {}): Pro
   };
 }
 
-const refundAsk = scriptedLine(APPROVAL_DESK, "refund-agent", "refund", "needs_human", "Refund €410 for the wedding flowers?", {
+const refundAsk = scriptedLine(TEA_SHOP, "refund-agent", "refund", "needs_human", "Refund €410 for the wedding flowers?", {
   urgent: true,
 });
 const posterAsk = scriptedLine(TEAM_PROJECT, "checker", "poster", "needs_human", "Send the poster to the printer?");
 const letterResult = scriptedLine(TEAM_PROJECT, "builder", "letter", "result_ready", "The welcome letter is ready to read");
 const seedsAsk = scriptedLine(GARDEN_CLUB, "treasurer", "seeds", "needs_human", "Order the spring seeds now or wait for the sale?", {
-  demo: false,
   choices: [
     { id: "now", label: "Order now" },
     { id: "wait", label: "Wait for the sale" },
@@ -437,14 +430,14 @@ const seedsAsk = scriptedLine(GARDEN_CLUB, "treasurer", "seeds", "needs_human", 
 const fourHouses: VillageState = {
   asOf: FROZEN_HUB_MOMENT,
   projects: [
-    scriptedProject(APPROVAL_DESK, { waiting: [waiting(refundAsk, 60_000)] }),
+    scriptedProject(TEA_SHOP, { waiting: [waiting(refundAsk, 60_000)] }),
     scriptedProject(TEAM_PROJECT, {
       waiting: [waiting(posterAsk, 3 * 60_000 + 20_000)],
       ready: [waiting(letterResult, 65 * 60_000)],
     }),
-    scriptedProject(GARDEN_CLUB, { isDemo: false, waiting: [waiting(seedsAsk, 12 * 60_000)] }),
+    scriptedProject(GARDEN_CLUB, { waiting: [waiting(seedsAsk, 12 * 60_000)] }),
     // H9: the hub can't read this one at all.
-    scriptedProject(PRINT_SHOP, { isDemo: false, isDark: true, whyDark: "feed_failed", lastNewsAt: null }),
+    scriptedProject(PRINT_SHOP, { isDark: true, whyDark: "feed_failed", lastNewsAt: null }),
   ],
   waitingCount: 4,
 };
@@ -454,17 +447,11 @@ const scriptedLog: DeskLog = {
   // Handed over out of order on purpose: the desk puts them in order itself.
   events: [
     scriptedLine(TEAM_PROJECT, "builder", "t1", "working", "Sketching the poster", { when: "2026-10-05T14:01:00Z" }),
-    scriptedLine(GARDEN_CLUB, "treasurer", "g2", "needs_human", "Order the spring seeds now or wait for the sale?", {
-      when: "2026-10-05T13:55:00Z",
-      demo: false,
-    }),
-    scriptedLine(APPROVAL_DESK, "refund-agent", "a2", "done", "Paid back €18 for the teapot", { when: "2026-10-05T14:05:00Z" }),
+    scriptedLine(GARDEN_CLUB, "treasurer", "g2", "needs_human", "Order the spring seeds now or wait for the sale?", { when: "2026-10-05T13:55:00Z" }),
+    scriptedLine(TEA_SHOP, "refund-agent", "a2", "done", "Paid back €18 for the teapot", { when: "2026-10-05T14:05:00Z" }),
     scriptedLine(TEAM_PROJECT, "checker", "t2", "working", "Reading the small print", { when: "2026-10-05T14:03:00Z" }),
-    scriptedLine(GARDEN_CLUB, "gardener", "g1", "working", "Counting the seed packets", {
-      when: "2026-10-05T13:50:00Z",
-      demo: false,
-    }),
-    scriptedLine(APPROVAL_DESK, "refund-agent", "a1", "blocked", "Stopped a gift card refund", { when: "2026-10-05T14:02:00Z" }),
+    scriptedLine(GARDEN_CLUB, "gardener", "g1", "working", "Counting the seed packets", { when: "2026-10-05T13:50:00Z" }),
+    scriptedLine(TEA_SHOP, "refund-agent", "a1", "blocked", "Stopped a gift card refund", { when: "2026-10-05T14:02:00Z" }),
     scriptedLine(TEAM_PROJECT, "builder", "t3", "result_ready", "The welcome letter is ready to read", {
       when: "2026-10-05T13:02:00Z",
     }),
@@ -475,7 +462,17 @@ const scriptedLog: DeskLog = {
 
 const newestFirstInTheScript = ["a2", "t2", "a1", "t1", "g2", "g1", "t3"].map((id) => `line-${id}`);
 
-async function openScriptedDesk(page: Page, village: VillageState = fourHouses, log: DeskLog = scriptedLog): Promise<void> {
+async function openScriptedDesk(
+  page: Page,
+  village: VillageState = fourHouses,
+  log: DeskLog = scriptedLog,
+  canAnswer: string[] = [TEA_SHOP],
+): Promise<void> {
+  await page.route(`**${DESK_DECISIONS_ROUTE}`, (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const decisions: DeskDecisions = { answers: [], canAnswer };
+    return route.fulfill({ json: decisions });
+  });
   await page.route(`**${VILLAGE_STATE_ROUTE}`, (route) => route.fulfill({ json: village }));
   await page.route(`**${DESK_LOG_ROUTE}`, (route) => route.fulfill({ json: log }));
   await openDesk(page);
@@ -489,13 +486,13 @@ test("the desk lists waiting items from three projects at once, urgent first, th
   const cards = waitingCards(page);
   await expect(cards).toHaveCount(4);
   const projects = await cards.evaluateAll((all) => all.map((card) => (card as HTMLElement).dataset.project));
-  expect(projects).toEqual([APPROVAL_DESK, GARDEN_CLUB, TEAM_PROJECT, TEAM_PROJECT]);
+  expect(projects).toEqual([TEA_SHOP, GARDEN_CLUB, TEAM_PROJECT, TEAM_PROJECT]);
   expect(new Set(projects).size).toBe(3);
 
   // Urgent leads though it has waited the shortest.
   await expect(cards.nth(0)).toContainText("URGENT");
   await expect(cards.nth(0)).toContainText("Refund €410 for the wedding flowers?");
-  await expect(cards.nth(0)).toContainText(`refund-agent at ${APPROVAL_DESK}`);
+  await expect(cards.nth(0)).toContainText(`refund-agent at ${TEA_SHOP}`);
   await expect(cards.nth(0)).toContainText("Waiting1 minute");
   await expect(cards.nth(0)).toContainText("Needs your answer");
 
@@ -515,24 +512,11 @@ test("the desk lists waiting items from three projects at once, urgent first, th
   await expect(cards.nth(3)).not.toContainText("You can answer");
 
   await expect(cards.getByText("URGENT", { exact: true })).toHaveCount(1);
-  // A house with a stand-in door offers the request's own choices; one the hub can't answer offers none.
+  // A house with a door offers the request's own choices; one the hub can't answer offers none.
   await expect(cards.nth(0).getByRole("button")).toHaveText(["Approve", "Reject"]);
   await expect(cards.nth(1).getByRole("button")).toHaveCount(0);
   await expect(cards.nth(1)).toContainText("This project can't take answers from the hub yet, so you can't answer it here.");
   await expect(cards.nth(3).getByRole("button")).toHaveText(["Mark as seen"]);
-});
-
-test("H10: with a real house beside the scripted ones, only the scripted items and lines say DEMO", async ({ page }) => {
-  await openScriptedDesk(page);
-
-  const realCard = waitingList(page).locator(`[data-project="${GARDEN_CLUB}"]`);
-  await expect(realCard).toHaveCount(1);
-  await expect(realCard.getByText("DEMO", { exact: true })).toHaveCount(0);
-  await expect(waitingList(page).locator(`article:not([data-project="${GARDEN_CLUB}"])`).getByText("DEMO", { exact: true })).toHaveCount(3);
-
-  await expect(logRegion(page).locator(`tbody tr[data-project="${GARDEN_CLUB}"]`)).toHaveCount(2);
-  await expect(logRegion(page).locator(`tbody tr[data-project="${GARDEN_CLUB}"]`).getByText("DEMO")).toHaveCount(0);
-  await expect(logRows(page).getByText("DEMO", { exact: true })).toHaveCount(5);
 });
 
 test("H9: a house the hub can't read is named in plain words, and the rest of the desk is all there", async ({
@@ -548,18 +532,18 @@ test("H9: a house the hub can't read is named in plain words, and the rest of th
   await expectPlainWordsOnly(page, scriptedLog.events.map((event) => event.line.id));
 });
 
-test("H9: a house that has gone quiet keeps what it asked, and the desk says it is quiet", async ({ page }) => {
+test("H9: a house whose feed can't be read keeps what it asked, and the desk says so", async ({ page }) => {
   const quietTeam: VillageState = {
     ...fourHouses,
     projects: fourHouses.projects.map((project) =>
-      project.project === TEAM_PROJECT ? { ...project, isDark: true, whyDark: "no_news" } : project,
+      project.project === TEAM_PROJECT ? { ...project, isDark: true, whyDark: "feed_failed" } : project,
     ),
   };
   await openScriptedDesk(page, quietTeam);
 
   await expect(waitingCards(page)).toHaveCount(4);
   await expect(waitingList(page)).toContainText(
-    `No news from ${TEAM_PROJECT} for a while. What it sent before is still listed.`,
+    `No news from ${TEAM_PROJECT}: the hub can't read what it sends right now`,
   );
 });
 
@@ -577,7 +561,7 @@ test("the scripted log is put in order, and its filters work together down to a 
   await expect(logRegion(page)).toContainText("7 events, newest first.");
   await expect(page.getByLabel("Project").locator("option")).toHaveText([
     "All projects",
-    APPROVAL_DESK,
+    TEA_SHOP,
     TEAM_PROJECT,
     GARDEN_CLUB,
     PRINT_SHOP,
@@ -624,7 +608,6 @@ test("a choice that needs a note opens the note box, and its note is what is sen
   // Invented for this test only: a back room ask with the project's own "Make changes" (step 39).
   const draftAsk: FeedLine = {
     ...scriptedLine(GARDEN_CLUB, "system", "draft", "needs_human", "Cover letter: the draft is ready", {
-      demo: false,
       choices: [
         { id: "approve", label: "Approve" },
         { id: "changes", label: "Make changes" },
@@ -635,18 +618,17 @@ test("a choice that needs a note opens the note box, and its note is what is sen
   };
   const village: VillageState = {
     ...fourHouses,
-    projects: [scriptedProject(GARDEN_CLUB, { isDemo: false, waiting: [waiting(draftAsk, 60_000)] })],
+    projects: [scriptedProject(GARDEN_CLUB, { waiting: [waiting(draftAsk, 60_000)] })],
     waitingCount: 1,
   };
   const sent: unknown[] = [];
-  const decisions: DeskDecisions = { answers: [], canAnswer: [], canAnswerReal: [GARDEN_CLUB] };
   await page.route(`**${DESK_DECISIONS_ROUTE}`, (route) => {
-    if (route.request().method() !== "POST") return route.fulfill({ json: decisions });
+    if (route.request().method() !== "POST") return route.fallback();
     sent.push(route.request().postDataJSON());
     const outcome: DecisionOutcome = { outcome: "not_understood", words: "Stopped here by the test." };
     return route.fulfill({ status: 400, json: outcome });
   });
-  await openScriptedDesk(page, village);
+  await openScriptedDesk(page, village, scriptedLog, [GARDEN_CLUB]);
   const card = waitingCards(page).first();
 
   await card.getByRole("button", { name: "Make changes", exact: true }).click();
@@ -725,12 +707,12 @@ test("the plaza's mark stays away for papers already seen at the desk, and shows
     ...frozen,
     projects: frozen.projects.map((project) => ({
       ...project,
-      waiting: project.project === APPROVAL_DESK ? items.filter((item) => item.line.project === APPROVAL_DESK) : [],
-      ready: project.project === TEAM_PROJECT ? items.filter((item) => item.line.project === TEAM_PROJECT) : [],
+      waiting: project.project === TEAM_PROJECT ? items.filter((item) => item.kind === "decision") : [],
+      ready: project.project === TEAM_PROJECT ? items.filter((item) => item.kind === "result") : [],
     })),
     waitingCount: items.length,
   });
-  const seen = waiting(refundAsk, 60_000);
+  const seen = waiting(posterAsk, 60_000);
   const neverSeen = waiting(letterResult, 30_000);
   let hubAnswers = withOnly([seen]);
   await page.route(`**${VILLAGE_STATE_ROUTE}`, (route) => route.fulfill({ json: hubAnswers }));

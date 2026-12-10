@@ -1,7 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { houses } from "../config/houses";
 import type { FeedLine } from "../lib/feed/format";
-import { TEAM_HOUSE_PROJECT } from "../lib/demo/scripts/team-house";
 import { translateCrewFile } from "../lib/feed/translators/build-board-crew";
 import { palette } from "../lib/village/engine";
 import { panesOf } from "../lib/village/crew";
@@ -16,15 +15,13 @@ import { FROZEN_HUB_MOMENT, expectTheFrozenVillage } from "./frozen-hub";
 // adds them: through the crew translator and the village's state. Every run,
 // id and time in the file is invented.
 
-const APPROVAL_DESK = "approval-desk";
-const TEAM_HOUSE = villageHouses.find((house) => house.project === TEAM_HOUSE_PROJECT)!.name;
-const APPROVAL_DESK_HOUSE = villageHouses.find((house) => house.project === APPROVAL_DESK)!.name;
+const TEAM_HOUSE = villageHouses.find((house) => house.project === "boxcutter")!.name;
 const RULE_CODE = /\b[HQ]\d{1,2}\b/;
 
 const frozenSeconds = Date.parse(FROZEN_HUB_MOMENT) / 1000;
-const hexxAtWork = { id: "run-1", who: "hexx", project: TEAM_HOUSE_PROJECT, status: "working", started: frozenSeconds - 60 };
+const hexxAtWork = { id: "run-1", who: "hexx", project: "boxcutter", status: "working", started: frozenSeconds - 60 };
 const hexxDone = { ...hexxAtWork, status: "done", ended: frozenSeconds - 10 };
-const jigStuck = { id: "run-2", who: "jig", project: APPROVAL_DESK, status: "stuck", started: frozenSeconds - 90 };
+const jigStuck = { id: "run-2", who: "jig", project: "boxcutter", status: "stuck", started: frozenSeconds - 90 };
 const melloElsewhere = { id: "run-3", who: "mello", project: "a-project-with-no-house", status: "working", started: frozenSeconds - 30 };
 
 function crewFile(open: object[], history: Record<string, object[]> = {}) {
@@ -165,7 +162,7 @@ test("a scripted crew file walks Hexx from his cottage to work and home again, a
   const story = (): Promise<string[]> => page.evaluate(() => (window as unknown as { crewStory: string[] }).crewStory);
 
   await answerNext(atWork);
-  const bothWalking = `Hexx is walking to ${TEAM_HOUSE}. Jig is walking to ${APPROVAL_DESK_HOUSE}.`;
+  const bothWalking = `Hexx is walking to ${TEAM_HOUSE}. Jig is walking to ${TEAM_HOUSE}.`;
   await runTheClockUntil(page, "the crew setting off", crewOutIs(bothWalking));
   await runTheClockFor(page, 20);
   // Clear of his door by now: his lamps are off, and Mello's, whose job has no house, are still on.
@@ -173,23 +170,23 @@ test("a scripted crew file walks Hexx from his cottage to work and home again, a
   expect(await lampsAreOn(canvas, "mello")).toBe(true);
   await expect(canvas).toHaveScreenshot("crew-walking-to-work-2x.png", { maxDiffPixels: 0, threshold: 0 });
 
-  const hexxAtWorkJigOutside = `Hexx is at work in ${TEAM_HOUSE}. Jig is waiting outside ${APPROVAL_DESK_HOUSE}.`;
+  const hexxAtWorkJigOutside = `Hexx is at work in ${TEAM_HOUSE}. Jig is waiting outside ${TEAM_HOUSE}.`;
   await runTheClockUntil(page, "Hexx at work and Jig outside", crewOutIs(hexxAtWorkJigOutside));
   await runTheClockFor(page, 2);
   await expect(canvas).toHaveScreenshot("crew-at-work-and-stuck-2x.png", { maxDiffPixels: 0, threshold: 0 });
 
   await answerNext(finished);
-  await runTheClockUntil(page, "Hexx setting off home", crewOutIs(`Hexx is walking home. Jig is waiting outside ${APPROVAL_DESK_HOUSE}.`));
+  await runTheClockUntil(page, "Hexx setting off home", crewOutIs(`Hexx is walking home. Jig is waiting outside ${TEAM_HOUSE}.`));
   await runTheClockFor(page, 40);
   await expect(canvas).toHaveScreenshot("crew-walking-home-2x.png", { maxDiffPixels: 0, threshold: 0 });
 
-  await runTheClockUntil(page, "Hexx home again", crewOutIs(`Jig is waiting outside ${APPROVAL_DESK_HOUSE}.`));
+  await runTheClockUntil(page, "Hexx home again", crewOutIs(`Jig is waiting outside ${TEAM_HOUSE}.`));
   expect(await lampsAreOn(canvas, "hexx")).toBe(true);
   const told = await story();
   expect(told[0]).toBe("");
   expect(told).toContain(bothWalking);
   expect(told).toContain(hexxAtWorkJigOutside);
-  expect(told.at(-1)).toBe(`Jig is waiting outside ${APPROVAL_DESK_HOUSE}.`);
+  expect(told.at(-1)).toBe(`Jig is waiting outside ${TEAM_HOUSE}.`);
   for (const words of told) {
     expect(words).not.toMatch(/Mello/);
     expect(words).not.toMatch(RULE_CODE);

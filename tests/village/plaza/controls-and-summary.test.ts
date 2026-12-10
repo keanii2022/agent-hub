@@ -14,7 +14,7 @@ import {
 import { announcementBetween, describeScene, type SceneNow } from "../../../lib/village/plaza/summary";
 import { describeVillageNews } from "../../../lib/village/state";
 import {
-  APPROVAL_DESK,
+  TEAM_PROJECT,
   anOpenPageWithAnEmptyDesk,
   decisionNeeded,
   newsOf,
@@ -89,9 +89,9 @@ describe("the scene in plain words", () => {
 
   it("tells who lives where, who is home and working, the manager's round and what he is doing now", () => {
     const words = describeScene(onThePlaza).sentences.join(" ");
-    expect(words).toContain(describeHouses(villageHouses, news));
+    expect(words).toContain(describeHouses(villageHouses));
     expect(words).toContain(describeVillageNews(news));
-    expect(words).toContain(`${APPROVAL_DESK}: 1 agent home`);
+    expect(words).toContain(`${TEAM_PROJECT}: 1 agent home`);
     expect(words).toContain(describeDelivery(heard));
     expect(words).toContain(describeManagersRound(villageHouses));
     expect(words).toMatch(/The manager is [^.]+\./);

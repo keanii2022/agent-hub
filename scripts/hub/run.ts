@@ -3,7 +3,7 @@
 // the outcome as one line of JSON. Run it with `npm run hub:run -- approval-desk`.
 
 import { houses } from "../../config/houses";
-import { hubFrozenAt } from "../../lib/demo";
+import { hubFrozenAt } from "../../lib/hub";
 import { carryingLauncher, hubRunsFolder, startRun, type RunOutcome } from "./run-house";
 
 try {

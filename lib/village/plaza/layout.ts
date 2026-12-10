@@ -100,6 +100,8 @@ export const desk = {
   markSpot: fromDeskCorner(39, -3),
   /** The middle of the bottom of something small lying at the front of the desk. */
   clipboardSpot: fromDeskCorner(31, 17),
+  /** Where the post of the "all quiet" sign stands: on the paving, in front of the desk. */
+  allQuietSignFoot: fromDeskCorner(31, 36),
 } as const;
 
 const LOT_WIDTH = 80;

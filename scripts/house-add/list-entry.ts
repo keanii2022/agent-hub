@@ -67,7 +67,6 @@ export function withHouseAdded(source: string, house: NewHouse, takenNames: read
     `build: ${JSON.stringify(NEW_HOUSE_BUILD)},`,
     `sign: ${JSON.stringify(house.sign)},`,
     "props: [],",
-    'data: "real",',
     `folders: [${folders.join(", ")}],`,
   ];
   const entry = [`${indent}{`, ...fields.map((field) => `${indent}  ${field}`), `${indent}},`, ""].join("\n");

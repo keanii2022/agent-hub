@@ -36,7 +36,7 @@ Ask before adding anything outside this list.
 - **Public repo.** Real project names are fine. No company, client or employer names, no keys, no personal data. See H13.
 - **Other projects are never changed from here.** A change to another project needs the owner's OK and its own session in that project.
 - **The hub never decides by itself.** It only carries the owner's decision to a project's own door (H1 to H3).
-- **Stage 1 uses scripted, invented data.** No paid AI calls, no network. Scripted data is marked demo.
+- **Real activity only.** The app never shows invented data; made-up lines live only in test fixtures (H10). No paid AI calls, no network.
 - **Hard rules are fixed.** Never loosen a rule in `RULES.md` to make something pass. Changing one needs the owner's OK and a `DECISIONS.md` entry.
 - **Plain words on screen.** Rule IDs live in docs, code and tests only.
 - **API keys and `.env` never committed.** `.env.example` stays without a value.

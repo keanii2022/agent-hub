@@ -2,9 +2,8 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { CREW_FILE_IN_HOME, CREW_FILE_VARIABLE, houses, type WakeableHouseEntry } from "../../../config/houses";
-import { LEAVE_STEP } from "../../demo/script";
 import { checkFeedLine, type FeedProblem } from "../checker";
-import type { FeedLine, FeedStatus, JsonValue } from "../format";
+import { LEAVE_STEP, type FeedLine, type FeedStatus, type JsonValue } from "../format";
 import { houseOfFolder } from "./house-folders";
 
 // build-board's crew file, read and never written (H3), turned into feed
@@ -20,7 +19,7 @@ import { houseOfFolder } from "./house-folders";
 /** The name the crew feed goes by among the hub's real feeds. No house has it. */
 export const CREW_FEED_NAME = "build-board crew list";
 
-/** Every crew line carries this in its details, so a scripted house can tell it apart. */
+/** Every crew line carries this in its details, so it can be told apart from a project's own lines. */
 export const CREW_LINE_DETAILS = { from: CREW_FEED_NAME } as const;
 
 type Environment = Record<string, string | undefined>;

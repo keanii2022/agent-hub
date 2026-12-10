@@ -12,8 +12,7 @@ import { villageHouses } from "../../../lib/village/houses";
 import { projectsOf, villageStateAt, type VillageState } from "../../../lib/village/state";
 import { feedLine, momentAt } from "../../feed/lines";
 
-export const [approvalDeskHouse, teamHouse] = villageHouses;
-export const APPROVAL_DESK = approvalDeskHouse.project as string;
+export const teamHouse = villageHouses.find((house) => house.project === "boxcutter")!;
 export const TEAM_PROJECT = teamHouse.project as string;
 
 export const STEP_MS = 20;
@@ -29,12 +28,12 @@ export function newsOf(lines: readonly FeedLine[], at: string, atMs: number): De
 }
 
 /** A scripted "needs a decision" line. */
-export function decisionNeeded(at: string, id: string, project: string = APPROVAL_DESK, urgent?: boolean): FeedLine {
+export function decisionNeeded(at: string, id: string, project: string = TEAM_PROJECT, urgent?: boolean): FeedLine {
   return feedLine({
     at,
     id,
     project,
-    agent: "refund-agent",
+    agent: "builder",
     request: `REQUEST-${id}`,
     step: "gate",
     what: "Needs the owner's answer",
@@ -96,7 +95,7 @@ export function storyOf<Told>(states: readonly DeliveryState[], read: (state: De
   return story;
 }
 
-export function invented(count: number, project: string = APPROVAL_DESK, urgent: readonly number[] = []): WaitingPaper[] {
+export function invented(count: number, project: string = TEAM_PROJECT, urgent: readonly number[] = []): WaitingPaper[] {
   return Array.from({ length: count }, (_, index) => ({
     key: `${project}/invented-${index}`,
     project,

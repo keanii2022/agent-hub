@@ -4,7 +4,7 @@ A pixel-art village that shows my AI agents and what their workflows are doing.
 Each project is a house, each agent lives in one, and I sit at a desk in the
 middle where everything that needs me ends up.
 
-![The plaza at dusk: two project houses with neon signs on the upper street, two houses for sale on the lower street, and the owner typing at his desk in the middle while the manager walks his round.](docs/screenshots/plaza.png)
+![The plaza at dusk: the boxcutter house with its neon sign on the upper street, empty lots for sale and coming soon around it, the owner typing at his desk in the middle, and the crew's cottages along the streets below.](docs/screenshots/plaza.png)
 
 Everything you see right now is scripted demo data, marked DEMO on screen.
 Nothing calls an AI and nothing goes out to the network.

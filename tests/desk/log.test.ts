@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { GET } from "../../app/api/desk/log/route";
 import * as deskLogRoute from "../../app/api/desk/log/route";
 import { houses } from "../../config/houses";
-import { DEMO_SCRIPTS, closeDemoHub, createDemoPlayer, demoHub, projectsAsRead } from "../../lib/demo";
+import { closeRunningHub, runningHub } from "../../lib/hub";
 import {
   DESK_LOG_LINES_PER_PROJECT,
   DESK_LOG_ROUTE,
@@ -21,8 +21,8 @@ import { readDeskLog } from "../../lib/desk/read-log";
 import { FEED_STATUSES, type FeedLine } from "../../lib/feed";
 import { IN_MEMORY_DATABASE, openHubStore, type HubStore, type LineFilter } from "../../lib/store";
 import { projectsOf, type VillageProject } from "../../lib/village/state";
-import { A_MOMENT_IN_THE_DEMO, handTimer } from "../demo/helpers";
-import { keepTheNetworkOff } from "../demo/network-off";
+import { handTimer } from "../hub/helpers";
+import { keepTheNetworkOff } from "../hub/network-off";
 import { feedLine, momentAt } from "../feed/lines";
 
 keepTheNetworkOff();
@@ -39,14 +39,14 @@ function storeOf(lines: readonly FeedLine[]): HubStore {
 }
 
 afterEach(() => {
-  closeDemoHub();
+  closeRunningHub();
   for (const store of openStores.splice(0)) store.close();
 });
 
 const projects: VillageProject[] = [
-  { project: "garden", data: "demo" },
-  { project: "bakery", data: "demo" },
-  { project: "ledger", data: "real" },
+  { project: "garden" },
+  { project: "bakery" },
+  { project: "ledger" },
 ];
 const NOW = momentAt("10:00");
 
@@ -70,7 +70,7 @@ function logOf(lines: readonly FeedLine[], more: Partial<DeskLog> = {}): DeskLog
 
 describe("reading the desk's log from the record", () => {
   it("gives every project's lines, newest first, with the hub's own time", () => {
-    const log = readDeskLog({ store: storeOf(gardenAndBakery()), projects, realProjects: [], now: NOW });
+    const log = readDeskLog({ store: storeOf(gardenAndBakery()), projects, now: NOW });
 
     expect(log.asOf).toBe("2026-10-05T09:10:00Z");
     expect(log.events.map((event) => event.line.id)).toEqual(["g3", "b2", "g2", "b1", "g1"]);
@@ -85,27 +85,10 @@ describe("reading the desk's log from the record", () => {
         feedLine({ at: "01:00", project: "bakery", id: "second" }),
       ]),
       projects,
-      realProjects: [],
       now: NOW,
     });
 
     expect(log.events.map((event) => event.line.id)).toEqual(["second", "first"]);
-  });
-
-  it("H10: a demo house's log is its scripted lines only, and a real house's its real lines only", () => {
-    const store = storeOf([
-      feedLine({ at: "01:00", project: "garden", id: "garden-scripted", demo: true }),
-      feedLine({ at: "02:00", project: "garden", id: "garden-real", demo: false }),
-      feedLine({ at: "03:00", project: "ledger", id: "ledger-scripted", demo: true }),
-      feedLine({ at: "04:00", project: "ledger", id: "ledger-real", demo: false }),
-    ]);
-
-    const log = readDeskLog({ store, projects, realProjects: [], now: NOW });
-    expect(log.events.map((event) => event.line.id)).toEqual(["ledger-real", "garden-scripted"]);
-
-    // A project the hub reads from its own records is real, whatever the house list still says.
-    const gardenGoneReal = readDeskLog({ store, projects, realProjects: ["garden"], now: NOW });
-    expect(gardenGoneReal.events.map((event) => event.line.id)).toEqual(["ledger-real", "garden-real"]);
   });
 
   it("leaves out a project that has no house, and a line that has not happened yet", () => {
@@ -116,7 +99,6 @@ describe("reading the desk's log from the record", () => {
         feedLine({ at: "01:00", project: "stranger", id: "no-house" }),
       ]),
       projects,
-      realProjects: [],
       now: NOW,
     });
 
@@ -133,7 +115,6 @@ describe("reading the desk's log from the record", () => {
         },
       },
       projects,
-      realProjects: [],
       now: NOW,
     });
 
@@ -147,7 +128,7 @@ describe("reading the desk's log from the record", () => {
       feedLine({ at: "00:30", project: "bakery", id: "b1" }),
     ]);
 
-    const log = readDeskLog({ store, projects, realProjects: [], now: NOW, linesPerProject: 2 });
+    const log = readDeskLog({ store, projects, now: NOW, linesPerProject: 2 });
     expect(log.cutShort).toEqual(["garden"]);
     expect(log.events.map((event) => event.line.id)).toEqual(["g4", "g3", "b1"]);
     expect(DESK_LOG_LINES_PER_PROJECT).toBeGreaterThanOrEqual(100);
@@ -156,7 +137,7 @@ describe("reading the desk's log from the record", () => {
   it("H4: only ever reads the record", () => {
     const store = storeOf(gardenAndBakery());
     const before = store.readLines({ order: "stored" });
-    readDeskLog({ store, projects, realProjects: [], now: NOW });
+    readDeskLog({ store, projects, now: NOW });
     expect(store.readLines({ order: "stored" })).toEqual(before);
   });
 });
@@ -184,7 +165,6 @@ describe("the log on the desk", () => {
       when: "2026-10-05T09:05:00Z",
       status: "done",
       request: "TASK-1",
-      isDemo: true,
     });
   });
 
@@ -277,29 +257,24 @@ describe("the log on the desk", () => {
 });
 
 describe("the hub's route for the desk's log", () => {
-  function startTheHub(): void {
-    demoHub({ databasePath: IN_MEMORY_DATABASE, now: () => A_MOMENT_IN_THE_DEMO, timer: handTimer().timer });
-  }
-
-  it("answers with the demo's log as JSON, the same as reading the record directly", async () => {
-    startTheHub();
+  it("answers with the record's log as JSON, the same as reading the record directly", async () => {
+    const hub = runningHub({ databasePath: IN_MEMORY_DATABASE, now: () => NOW, realFeeds: [], timer: handTimer().timer });
+    hub.store.addLines([feedLine({ at: "01:00", project: "boxcutter", id: "box-1" }), feedLine({ at: "02:00", project: "boxcutter", id: "box-2" })]);
     const response = GET();
     expect(response.status).toBe(200);
     const log: DeskLog = await response.json();
 
-    const store = openHubStore(IN_MEMORY_DATABASE);
-    openStores.push(store);
-    createDemoPlayer({ store, scripts: DEMO_SCRIPTS, now: () => A_MOMENT_IN_THE_DEMO }).playDueLines();
-    const projects = projectsAsRead({ store, projects: projectsOf(houses), now: A_MOMENT_IN_THE_DEMO, realFeeds: { projects: [] } });
-    const expected = readDeskLog({ store, projects, realProjects: [], now: A_MOMENT_IN_THE_DEMO });
-
+    const expected = readDeskLog({ store: hub.store, projects: projectsOf(houses), now: NOW });
     expect(Object.keys(log)).toEqual(["asOf", "events", "unreadable", "cutShort"]);
-    expect(log.asOf).toBe("2026-10-05T14:07:00Z");
+    expect(log.asOf).toBe("2026-10-05T09:10:00Z");
     expect(log.events.map((event) => event.line)).toEqual(expected.events.map((event) => event.line));
-    expect(new Set(log.events.map((event) => event.line.project))).toEqual(
-      new Set(DEMO_SCRIPTS.map((script) => script.project)),
-    );
-    for (const event of log.events) expect(event.line.demo).toBe(true);
+    expect(log.events.map((event) => event.line.id)).toEqual(["box-2", "box-1"]);
+  });
+
+  it("H10: with nothing in the record the log is empty: nothing is made up", async () => {
+    runningHub({ databasePath: IN_MEMORY_DATABASE, now: () => NOW, realFeeds: [], timer: handTimer().timer });
+    const log: DeskLog = await GET().json();
+    expect(log.events).toEqual([]);
   });
 
   it("is read-only: it answers GET and nothing else", () => {

@@ -1,4 +1,4 @@
-import { demoHub } from "../../../../lib/demo";
+import { runningHub } from "../../../../lib/hub";
 import { readDeskRequest } from "../../../../lib/decisions/from-the-desk";
 import { markSeenAtTheDesk } from "../../../../lib/decisions/seen";
 import { STATUS_OF_SEEN_OUTCOME, type SeenOutcome } from "../../../../lib/decisions/words";
@@ -15,7 +15,7 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json(body, { status: reading.status });
   }
   try {
-    const { store, now } = demoHub();
+    const { store, now } = runningHub();
     const outcome = markSeenAtTheDesk({ store, now: now() }, reading.sent);
     return Response.json(outcome, { status: STATUS_OF_SEEN_OUTCOME[outcome.outcome] });
   } catch (problem) {

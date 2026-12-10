@@ -19,7 +19,7 @@ const askLine = {
     { id: "reject", label: "Reject" },
   ],
   details: { amount: 250 },
-  demo: true,
+  demo: false,
 };
 const askedAgain = { ...askLine, id: "45", when: "2026-10-05T14:09:00Z" };
 const otherAsk = { ...askLine, request: "REQ-015", id: "50" };
@@ -32,7 +32,7 @@ const resultLine = {
   status: "result_ready",
   when: "2026-10-05T14:04:00Z",
   id: "60",
-  demo: true,
+  demo: false,
 };
 
 const decidedAt = new Date("2026-10-05T14:10:00Z");

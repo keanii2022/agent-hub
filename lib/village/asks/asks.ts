@@ -135,14 +135,9 @@ function askOf(item: DeskItem): Ask {
   };
 }
 
-/**
- * Every decision waiting for the owner, in the desk's order. Scripted asks
- * step aside the moment a real one is waiting (H10: demo never sits beside
- * real work as if it were real).
- */
+/** Every decision waiting for the owner, in the desk's order. */
 export function asksFrom(village: VillageState): Ask[] {
-  const asks = deskItemsFrom(village)
+  return deskItemsFrom(village)
     .filter((item) => item.kind === "decision")
     .map(askOf);
-  return asks.some((ask) => !ask.isDemo) ? asks.filter((ask) => !ask.isDemo) : asks;
 }

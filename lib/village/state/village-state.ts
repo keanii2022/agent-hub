@@ -1,26 +1,22 @@
-import { feedTimeOf, LEAVE_STEP } from "../../demo/script";
-import { SYSTEM_AGENT, type FeedLine } from "../../feed/format";
+import { feedTimeOf, LEAVE_STEP, SYSTEM_AGENT, type FeedLine } from "../../feed/format";
 import { inOrderHappened, openRequestsFrom, readyResultsFrom } from "../../feed/requests";
 import type { HouseWhiteboard } from "../clipboard";
-import { isForSale, type HouseData, type HouseEntry } from "../houses/list";
+import { isForSale, type HouseEntry } from "../houses/list";
 
 // What the village believes is happening, worked out from feed lines and one
 // moment and from nothing else: no clock is read and nothing is fetched here.
 // The same lines and the same moment always give the same state.
 
 /**
- * How long a project may stay silent before its house goes dark with the
- * "no news" note: five minutes after its newest line. The scripted demo days
- * never go quiet for longer than three minutes ten, so a demo house only goes
- * dark when its feed has really stopped. A real project that is rightly quiet
- * for longer will want its own, longer wait (`noNewsAfterMs`).
+ * How long after its newest line a house counts as quiet: nobody home, and
+ * nothing claimed about who might be. Real work comes in bursts with a person
+ * in between, so silence is never a fault; only a feed that can't be read
+ * darkens a house. An agent's `leave` line sends it home sooner.
  */
-export const NO_NEWS_AFTER_MS = 5 * 60 * 1000;
+export const QUIET_AFTER_MS = 60 * 60 * 1000;
 
 export type VillageProject = {
   readonly project: string;
-  /** What the house list says about the project's activity: scripted, or its own. */
-  readonly data: HouseData;
 };
 
 export type AgentAtHome = {
@@ -43,24 +39,20 @@ export type WaitingItem = {
   isUrgent: boolean;
 };
 
-export type WhyDark = "no_news" | "feed_failed";
+/** Its lines could not be read or made no sense. Silence alone never darkens a house. */
+export type WhyDark = "feed_failed";
 
 export type ProjectState = {
   project: string;
-  /** True when the house list says its data is scripted, or any of its lines is marked demo. */
-  isDemo: boolean;
   isDark: boolean;
-  /**
-   * "no_news": no line at all, or none for `NO_NEWS_AFTER_MS`. "feed_failed":
-   * its lines could not be read or made no sense. null while the house is lit.
-   */
+  /** Why the house is dark; null while it is lit. */
   whyDark: WhyDark | null;
   /** The time of its newest line; null when it has none. */
   lastNewsAt: string | null;
   /**
    * Who is home, by name. An agent is home from its first line until its
-   * `leave` line. Empty while the house is dark: without news, nobody is known
-   * to be home.
+   * `leave` line, or until the house has been quiet for `QUIET_AFTER_MS`.
+   * Empty while the house is dark: without news, nobody is known to be home.
    */
   agents: AgentAtHome[];
   /** How many of the agents at home are working. */
@@ -97,18 +89,18 @@ export type VillageInput = {
   /** Projects whose lines could not be read at all. */
   unreadable?: readonly string[];
   now: Date;
-  noNewsAfterMs?: number;
+  quietAfterMs?: number;
 };
 
 /** The projects that have a house, in list order. */
 export function projectsOf(houseList: readonly HouseEntry[]): VillageProject[] {
   return houseList.flatMap((entry) =>
-    isForSale(entry) ? [] : [{ project: entry.project, data: entry.data }],
+    isForSale(entry) ? [] : [{ project: entry.project }],
   );
 }
 
 export function villageStateAt(input: VillageInput): VillageState {
-  const { projects, lines, unreadable = [], now, noNewsAfterMs = NO_NEWS_AFTER_MS } = input;
+  const { projects, lines, unreadable = [], now, quietAfterMs = QUIET_AFTER_MS } = input;
   const linesOf = new Map<string, FeedLine[]>();
   for (const line of lines) {
     const ofProject = linesOf.get(line.project);
@@ -119,7 +111,7 @@ export function villageStateAt(input: VillageInput): VillageState {
   const states = projects.map((project) => {
     if (unreadable.includes(project.project)) return projectWithBrokenFeed(project);
     try {
-      return projectStateAt(project, linesOf.get(project.project) ?? [], now, noNewsAfterMs);
+      return projectStateAt(project, linesOf.get(project.project) ?? [], now, quietAfterMs);
     } catch {
       // H9: whatever is wrong with one project's lines stays in its own house.
       return projectWithBrokenFeed(project);
@@ -130,7 +122,7 @@ export function villageStateAt(input: VillageInput): VillageState {
   const withoutHouse = [...linesOf].flatMap(([project, ofProject]) => {
     if (listed.has(project)) return [];
     try {
-      return [projectStateAt({ project, data: "real" }, ofProject, now, Number.POSITIVE_INFINITY)];
+      return [projectStateAt({ project }, ofProject, now, Number.POSITIVE_INFINITY)];
     } catch {
       // H9: lines that make no sense about a project without a house leave the rest of the village as it is.
       return [];
@@ -168,7 +160,7 @@ export function projectStateAt(
   project: VillageProject,
   lines: readonly FeedLine[],
   now: Date,
-  noNewsAfterMs: number = NO_NEWS_AFTER_MS,
+  quietAfterMs: number = QUIET_AFTER_MS,
 ): ProjectState {
   const nowMs = now.getTime();
   const happenedAtMs = (line: FeedLine): number => {
@@ -184,7 +176,7 @@ export function projectStateAt(
   const happened = inOrderHappened(lines.filter((line) => happenedAtMs(line) <= nowMs));
 
   const newest = happened.at(-1);
-  const isDark = newest === undefined || nowMs - happenedAtMs(newest) > noNewsAfterMs;
+  const isQuiet = newest === undefined || nowMs - happenedAtMs(newest) > quietAfterMs;
 
   const home = new Map<string, { homeSince: string; latest: FeedLine }>();
   for (const line of happened) {
@@ -195,7 +187,7 @@ export function projectStateAt(
     }
     home.set(line.agent, { homeSince: home.get(line.agent)?.homeSince ?? line.when, latest: line });
   }
-  const agents: AgentAtHome[] = isDark
+  const agents: AgentAtHome[] = isQuiet
     ? []
     : [...home]
         .map(([name, stay]) => ({ name, isWorking: stay.latest.status === "working", ...stay }))
@@ -212,9 +204,8 @@ export function projectStateAt(
 
   return {
     project: project.project,
-    isDemo: project.data === "demo" || happened.some((line) => line.demo),
-    isDark,
-    whyDark: isDark ? "no_news" : null,
+    isDark: false,
+    whyDark: null,
     lastNewsAt: newest?.when ?? null,
     agents,
     workingCount: agents.filter((agent) => agent.isWorking).length,
@@ -226,7 +217,6 @@ export function projectStateAt(
 function projectWithBrokenFeed(project: VillageProject): ProjectState {
   return {
     project: project.project,
-    isDemo: project.data === "demo",
     isDark: true,
     whyDark: "feed_failed",
     lastNewsAt: null,

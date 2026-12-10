@@ -64,7 +64,7 @@ export function describeScene(scene: SceneNow): SceneSummary {
   const activity = plazaStateAt(scene.timeMs).human.activity;
   const sentences = [
     `The human sits at his desk in the middle, ${activity}.`,
-    describeHouses(houses, scene.news),
+    describeHouses(houses),
     newsWords,
     describeDelivery(scene.delivery, houses),
     describeManagersRound(houses),

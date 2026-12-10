@@ -6,8 +6,6 @@ import {
   readyResultsFrom,
   type FeedLine,
 } from "../../lib/feed";
-import { approvalDeskScript, teamHouseScript } from "../../lib/demo/scripts";
-import { A_MOMENT_IN_THE_DEMO, dayStartOf, oneDayOf } from "../demo/helpers";
 import { feedLine } from "./lines";
 
 const whatIsOpen = (lines: readonly FeedLine[]): string[] => openRequestsFrom(lines).map((line) => line.id);
@@ -108,29 +106,6 @@ describe("which requests are waiting for the owner", () => {
     openRequestsFrom(lines);
     readyResultsFrom(lines);
     expect(lines).toEqual(before);
-  });
-
-  it("Q3: every scripted day closes every request it opens", () => {
-    for (const script of [approvalDeskScript, teamHouseScript]) {
-      const day = oneDayOf(script);
-      expect(day.some((line) => line.status === "needs_human"), script.project).toBe(true);
-      expect(openRequestsFrom(day), script.project).toEqual([]);
-    }
-  });
-
-  it("Q3: part of the way through a scripted day, the requests asked and not yet answered are open", () => {
-    const day = oneDayOf(approvalDeskScript, A_MOMENT_IN_THE_DEMO);
-    const dayStarts = dayStartOf(approvalDeskScript, A_MOMENT_IN_THE_DEMO).getTime();
-    const upTo = (minutes: number, seconds: number): FeedLine[] =>
-      day.filter((line) => Date.parse(line.when) <= dayStarts + (minutes * 60 + seconds) * 1000);
-    const amounts = (lines: FeedLine[]): unknown[] =>
-      openRequestsFrom(lines).map((line) => (line.details as { amount: number }).amount);
-
-    expect(amounts(upTo(2, 24))).toEqual([]);
-    expect(amounts(upTo(2, 25))).toEqual([340]);
-    expect(amounts(upTo(9, 29))).toEqual([340, 410, 95]);
-    expect(amounts(upTo(9, 30))).toEqual([410, 95]);
-    expect(amounts(upTo(13, 10))).toEqual([410, 275]);
   });
 });
 

@@ -1,9 +1,9 @@
 // Carries one answer from the desk, the way the web desk's button does, and
 // prints the outcome as one line of JSON. Run it with
-// `npm run hub:decide -- '{"project":"approval-desk","lineId":"7","choice":"approve"}'`.
+// `npm run hub:decide -- '{"project":"boxcutter","lineId":"7","choice":"approve"}'`.
 // A reject needs its note: `..."choice":"reject","note":"Too late."}'`.
 
-import { configuredRealFeeds, hubDatabasePath, hubFrozenAt } from "../../lib/demo";
+import { hubDatabasePath, hubFrozenAt } from "../../lib/hub";
 import { deskDoors } from "../../lib/decisions/desk-doors";
 import type { DecisionOutcome } from "../../lib/decisions/words";
 import { openHubStore, type HubStore } from "../../lib/store";
@@ -17,7 +17,6 @@ async function decide(): Promise<void> {
       {
         store,
         doors: deskDoors(),
-        realProjects: configuredRealFeeds().map((feed) => feed.project),
         now: hubFrozenAt() ?? new Date(),
       },
       process.argv.slice(2),

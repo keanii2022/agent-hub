@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { houses as houseList } from "../../../config/houses";
-import { approvalDeskScript } from "../../../lib/demo/scripts";
 import { AGENT_PACE } from "../../../lib/village/characters/agent";
 import {
   MANAGER_PACE,
@@ -38,13 +37,10 @@ import { agentColours, describeInside, insideOf } from "../../../lib/village/int
 import { desk } from "../../../lib/village/plaza";
 import { canBeWalkedOn } from "../../../lib/village/routes";
 import { houseStatusFrom, projectsOf, villageStateAt } from "../../../lib/village/state";
-import { dayStartOf, daysOf } from "../../demo/helpers";
 import { feedLine } from "../../feed/lines";
 import {
-  APPROVAL_DESK,
   STEP_MS,
   TEAM_PROJECT,
-  approvalDeskHouse,
   decisionNeeded,
   playedTo,
   resultReady,
@@ -62,14 +58,11 @@ function roundStartOf(doing: string): number {
   return legStarts[legNumber];
 }
 
-const REFUND_AGENT = "refund-agent";
 const TEAM = ["builder", "checker", "planner"] as const;
-const AT_HOME: AgentsAtHome = new Map<string, readonly string[]>([
-  [APPROVAL_DESK, [REFUND_AGENT]],
-  [TEAM_PROJECT, TEAM],
-]);
+const [REFUND_AGENT] = TEAM;
+const AT_HOME: AgentsAtHome = new Map<string, readonly string[]>([[TEAM_PROJECT, TEAM]]);
 
-function paper(id: string, from: string = REFUND_AGENT, project: string = APPROVAL_DESK, isUrgent = true): WaitingPaper {
+function paper(id: string, from: string = REFUND_AGENT, project: string = TEAM_PROJECT, isUrgent = true): WaitingPaper {
   return { key: `${project}/${id}`, project, kind: "decision", isUrgent, from };
 }
 
@@ -96,11 +89,11 @@ function onTheDesk(state: DeliveryState): string[] {
   return paperworkOnTheDesk(state).map((found) => found.key);
 }
 
-/** The manager has just walked away from approval-desk's door: nobody is at any door. */
+/** The manager has just set off for boxcutter's door: nobody is at any door. */
 const NOBODY_AT_A_DOOR_MS = roundStartOf(`walking to ${TEAM_PROJECT}`) + 100;
 /** He has just made the last call of his round: he is not at any door again before a walk to the desk is over. */
 const AFTER_HIS_LAST_CALL_MS = roundStartOf("walking back to the desk") + 100;
-const WALK_AND_BACK_MS = legsOfAnAgentsWalk(approvalDeskHouse).reduce((total, leg) => total + leg.lastsMs, 0);
+const WALK_AND_BACK_MS = legsOfAnAgentsWalk(teamHouse).reduce((total, leg) => total + leg.lastsMs, 0);
 const THREE_ROUNDS_MS = 3 * round.lastsMs + 60_000;
 
 function walkOf(house: string): string[] {
@@ -118,24 +111,24 @@ function walkOf(house: string): string[] {
 
 describe("a scripted urgent event sends its own agent to the desk", () => {
   const urgent = paper("ask-1");
-  const carrier = carrierNameOf(APPROVAL_DESK, REFUND_AGENT);
+  const carrier = carrierNameOf(TEAM_PROJECT, REFUND_AGENT);
   const setOff = heard(openPage, 1000, [urgent]);
   const states = [setOff, ...playedTo(setOff, 1000 + WALK_AND_BACK_MS + 2000)];
   const out = states.filter((state) => deliverySceneOf(state).walkers.length > 0);
   const walker = (state: DeliveryState) => deliverySceneOf(state).walkers[0];
   const during = (doing: string): DeliveryState[] => out.filter((state) => walker(state).doing === doing);
   const [steppingOut, walkingOver, tapping, goingRound, puttingDown, standingBack, walkingBack, goingIn] =
-    walkOf(APPROVAL_DESK).map(during);
+    walkOf(TEAM_PROJECT).map(during);
 
   it("sets off the moment the hub says so, without waiting for the manager", () => {
-    expect(tripOf(setOff, carrier)).toMatchObject({ legStartedAtMs: 1000, onLeg: 0, project: APPROVAL_DESK });
+    expect(tripOf(setOff, carrier)).toMatchObject({ legStartedAtMs: 1000, onLeg: 0, project: TEAM_PROJECT });
     expect(tripOf(setOff, carrier)?.agent?.name).toBe(REFUND_AGENT);
     expect(setOff.paperwork).toMatchObject([{ key: urgent.key, place: "being carried", carrier }]);
     expect(tripOf(setOff, MANAGER)).toBeNull();
   });
 
   it("does every part of the walk in order, and is home again at the end of it", () => {
-    expect(storyOf(states, (state) => walker(state)?.doing ?? "home")).toEqual([...walkOf(APPROVAL_DESK), "home"]);
+    expect(storyOf(states, (state) => walker(state)?.doing ?? "home")).toEqual([...walkOf(TEAM_PROJECT), "home"]);
     expect(storyOf(states, (state) => walker(state)?.activity ?? "home")).toEqual([
       "stepping out",
       "walking",
@@ -167,12 +160,12 @@ describe("a scripted urgent event sends its own agent to the desk", () => {
 
   it("comes out of its own door and goes back in at it", () => {
     for (const state of [...steppingOut, ...goingIn]) {
-      expect(walker(state).at).toEqual(approvalDeskHouse.doorstep);
+      expect(walker(state).at).toEqual(teamHouse.doorstep);
     }
     expect(steppingOut[0].atMs).toBe(1000);
     expect(walker(steppingOut[0]).facing).toBe("down");
     expect(walker(goingIn[0]).facing).toBe("up");
-    for (const state of out) expect(walker(state).home).toBe(approvalDeskHouse);
+    for (const state of out) expect(walker(state).home).toBe(teamHouse);
   });
 
   it("says the agent's line at its door and its own at the owner's shoulder, and nothing else", () => {
@@ -203,9 +196,9 @@ describe("a scripted urgent event sends its own agent to the desk", () => {
       expect(leg.some((state) => walker(state).smoke.length >= 3)).toBe(true);
     }
     // Whoever walks leaves a trail: puffs born earlier hang where it was then, behind it.
-    const midWalk = walkingOver.find((state) => walker(state).facing === "right" && walker(state).smoke.length >= 3)!;
+    const midWalk = walkingOver.find((state) => walker(state).facing === "left" && walker(state).smoke.length >= 3)!;
     const xs = walker(midWalk).smoke.map((puff) => puff.at.x);
-    expect(Math.min(...xs)).toBeLessThan(Math.round(walker(midWalk).at.x));
+    expect(Math.max(...xs)).toBeGreaterThan(Math.round(walker(midWalk).at.x));
   });
 
   it("walks home with empty hands and no cigarette", () => {
@@ -271,10 +264,10 @@ describe("a scripted urgent event sends its own agent to the desk", () => {
     expect(new Set(walkingOver.map((state) => walker(state).stride))).toEqual(new Set([0, 1, 2, 3]));
   });
 
-  it("is the same agent it is inside its house: its own colour, and worn out only if it shares the house", () => {
+  it("is the same agent it is inside its house: its own colour, and worn out because it shares the house", () => {
     for (const state of out) {
       expect(walker(state).name).toBe(REFUND_AGENT);
-      expect(walker(state).look).toMatchObject({ stripe: agentColours[0], isWornOut: false });
+      expect(walker(state).look).toMatchObject({ stripe: agentColours[0], isWornOut: true });
     }
     const fromTheTeam = heard(openPage, NOBODY_AT_A_DOOR_MS, [paper("ask-2", "planner", TEAM_PROJECT)]);
     expect(deliverySceneOf(fromTheTeam).walkers).toMatchObject([
@@ -284,12 +277,12 @@ describe("a scripted urgent event sends its own agent to the desk", () => {
 });
 
 describe("a house shows that its agent is away while it walks", () => {
-  const asked = decisionNeeded("01:00", "ask-1", APPROVAL_DESK, true);
+  const asked = decisionNeeded("01:00", "ask-1", TEAM_PROJECT, true);
   const village = villageWith([asked], "01:01");
   const start = deliveryFollowing(deliveryStartingAt(0), 0, villageWith([], "00:30"));
   const setOff = deliveryFollowing(start, 1000, village);
   const states = [setOff, ...playedTo(setOff, 1000 + WALK_AND_BACK_MS + 2000)];
-  const away = (state: DeliveryState): string[] => agentsAwayFrom(state, APPROVAL_DESK);
+  const away = (state: DeliveryState): string[] => agentsAwayFrom(state, TEAM_PROJECT);
 
   it("is away from the moment it steps out of the door until it has gone back in", () => {
     expect(away(start)).toEqual([]);
@@ -297,44 +290,42 @@ describe("a house shows that its agent is away while it walks", () => {
     for (const state of states) {
       const isOut = deliverySceneOf(state).walkers.length === 1;
       expect(away(state)).toEqual(isOut ? [REFUND_AGENT] : []);
-      expect(agentsAwayFrom(state, TEAM_PROJECT)).toEqual([]);
     }
     expect(storyOf(states, away)).toEqual([[REFUND_AGENT], []]);
     expect(states.findLast((state) => away(state).length === 1)!.atMs).toBe(1000 + WALK_AND_BACK_MS - STEP_MS);
   });
 
   it("turns that agent's window off on the outside of its house, and says how many are out", () => {
-    const everyoneIn = houseStatusFrom(approvalDeskHouse, village, away(start));
-    expect(everyoneIn).toEqual(houseStatusFrom(approvalDeskHouse, village));
+    const everyoneIn = houseStatusFrom(teamHouse, village, away(start));
+    expect(everyoneIn).toEqual(houseStatusFrom(teamHouse, village));
     expect(everyoneIn).toMatchObject({ litWindows: 0, softWindows: 1, isDark: false });
     expect(everyoneIn.agentsAway).toBeUndefined();
 
-    const whileOut = houseStatusFrom(approvalDeskHouse, village, away(setOff));
+    const whileOut = houseStatusFrom(teamHouse, village, away(setOff));
     expect(whileOut).toMatchObject({ litWindows: 0, softWindows: 0, isDark: false, note: null, agentsAway: 1 });
 
-    const backIn = houseStatusFrom(approvalDeskHouse, village, away(states.at(-1)!));
+    const backIn = houseStatusFrom(teamHouse, village, away(states.at(-1)!));
     expect(backIn).toEqual(everyoneIn);
   });
 
   it("shows its station empty inside its house, and says so in words", () => {
-    const whileOut = insideOf(approvalDeskHouse, village, { awayAgents: away(setOff) });
+    const whileOut = insideOf(teamHouse, village, { awayAgents: away(setOff) });
     expect(whileOut.agents).toMatchObject([{ name: REFUND_AGENT, isAway: true }]);
     expect(describeInside(whileOut)).toContain(`${REFUND_AGENT} is away from its station`);
 
-    const backIn = insideOf(approvalDeskHouse, village, { awayAgents: away(states.at(-1)!) });
+    const backIn = insideOf(teamHouse, village, { awayAgents: away(states.at(-1)!) });
     expect(backIn.agents).toMatchObject([{ name: REFUND_AGENT, isAway: false }]);
   });
 
   it("only empties the station of the one who is out", () => {
     const fromTheTeam = heard(openPage, NOBODY_AT_A_DOOR_MS, [paper("ask-2", "checker", TEAM_PROJECT)]);
     expect(agentsAwayFrom(fromTheTeam, TEAM_PROJECT)).toEqual(["checker"]);
-    expect(agentsAwayFrom(fromTheTeam, APPROVAL_DESK)).toEqual([]);
   });
 });
 
 describe("everything that is not urgent still goes through the manager", () => {
   it("leaves an ordinary request at its house until his call, and no agent walks", () => {
-    const ordinary = paper("ask-1", REFUND_AGENT, APPROVAL_DESK, false);
+    const ordinary = paper("ask-1", REFUND_AGENT, TEAM_PROJECT, false);
     const waiting = heard(openPage, 1000, [ordinary]);
     expect(placeOf(waiting, ordinary.key)).toBe("at the house");
     const states = playedTo(waiting, THREE_ROUNDS_MS);
@@ -349,11 +340,11 @@ describe("everything that is not urgent still goes through the manager", () => {
 
   it("walks the urgent one over at once and leaves the ordinary one for his call", () => {
     const urgent = paper("ask-urgent");
-    const ordinary = paper("ask-ordinary", REFUND_AGENT, APPROVAL_DESK, false);
+    const ordinary = paper("ask-ordinary", REFUND_AGENT, TEAM_PROJECT, false);
     const setOff = heard(openPage, NOBODY_AT_A_DOOR_MS, [ordinary, urgent]);
     expect(setOff.paperwork.map((found) => [found.key, found.place, found.carrier])).toEqual([
       [ordinary.key, "at the house", null],
-      [urgent.key, "being carried", carrierNameOf(APPROVAL_DESK, REFUND_AGENT)],
+      [urgent.key, "being carried", carrierNameOf(TEAM_PROJECT, REFUND_AGENT)],
     ]);
     const states = playedTo(setOff, THREE_ROUNDS_MS);
     expect(storyOf(states, onTheDesk)).toEqual([[], [urgent.key], [urgent.key, ordinary.key]]);
@@ -379,23 +370,24 @@ describe("everything that is not urgent still goes through the manager", () => {
     const unknown = deliveryAfter(deliveryStartingAt(0), { type: "news", atMs: 0, waiting: [] });
     const waiting = deliveryAfter(unknown, { type: "news", atMs: 1000, waiting: [paper("ask-1")] });
     expect(agentTripsOf(waiting)).toEqual([]);
-    expect(placeOf(waiting, `${APPROVAL_DESK}/ask-1`)).toBe("at the house");
+    expect(placeOf(waiting, `${TEAM_PROJECT}/ask-1`)).toBe("at the house");
   });
 
   it("gets nothing handed over at a door whose only agent is out: he calls again next round", () => {
+    const aloneAtHome: AgentsAtHome = new Map([[TEAM_PROJECT, [REFUND_AGENT]]]);
+    const hearAlone = (state: DeliveryState, atMs: number, waiting: readonly WaitingPaper[]) =>
+      deliveryAfter(state, { type: "news", atMs, waiting, agentsAtHome: aloneAtHome });
     const urgent = paper("ask-urgent");
-    const ordinary = paper("ask-ordinary", REFUND_AGENT, APPROVAL_DESK, false);
-    const waitStarts = roundStartOf(`waiting at ${APPROVAL_DESK}`);
-    const setOff = heard(openPage, waitStarts - 5000, [urgent, ordinary]);
-    expect(agentsAwayFrom(setOff, APPROVAL_DESK)).toEqual([REFUND_AGENT]);
+    const ordinary = paper("ask-ordinary", REFUND_AGENT, TEAM_PROJECT, false);
+    const waitStarts = roundStartOf(`waiting at ${TEAM_PROJECT}`);
+    const open = hearAlone(deliveryStartingAt(0), 0, []);
+    const setOff = hearAlone(open, waitStarts - 5000, [urgent, ordinary]);
+    expect(agentsAwayFrom(setOff, TEAM_PROJECT)).toEqual([REFUND_AGENT]);
 
-    const hisCall = playedTo(setOff, roundStartOf(`walking to ${TEAM_PROJECT}`) + 100);
-    expect(storyOf(hisCall, managerDoing)).toEqual([
-      `walking to ${APPROVAL_DESK}`,
-      `knocking at ${APPROVAL_DESK}`,
-      `waiting at ${APPROVAL_DESK}`,
-      `walking to ${TEAM_PROJECT}`,
-    ]);
+    const hisCall = playedTo(setOff, roundStartOf("walking back to the desk") + 100);
+    const story = storyOf(hisCall, managerDoing);
+    expect(story).toContain(`waiting at ${TEAM_PROJECT}`);
+    expect(story.at(-1)).toBe("walking back to the desk");
     expect(hisCall.every((state) => deliverySceneOf(state).agentsAtTheDoor.length === 0)).toBe(true);
     expect(placeOf(hisCall.at(-1)!, ordinary.key)).toBe("at the house");
 
@@ -408,9 +400,9 @@ describe("when the manager is at that very door", () => {
   const urgent = paper("ask-1");
 
   it("he takes it himself while he waits there: nobody is quicker, and the agent stays in", () => {
-    const waitingThere = roundStartOf(`waiting at ${APPROVAL_DESK}`) + 500;
+    const waitingThere = roundStartOf(`waiting at ${TEAM_PROJECT}`) + 500;
     const handed = heard(openPage, waitingThere, [urgent]);
-    expect(managerDoing(handed)).toBe(`being handed paperwork at ${APPROVAL_DESK}`);
+    expect(managerDoing(handed)).toBe(`being handed paperwork at ${TEAM_PROJECT}`);
     expect(placeOf(handed, urgent.key)).toBe("being handed over");
     const states = playedTo(handed, waitingThere + 40_000);
     expect(states.every((state) => agentTripsOf(state).length === 0)).toBe(true);
@@ -418,9 +410,9 @@ describe("when the manager is at that very door", () => {
   });
 
   it("the agent waits out his knock and hands it over as he stops knocking", () => {
-    const knocking = roundStartOf(`knocking at ${APPROVAL_DESK}`) + 300;
+    const knocking = roundStartOf(`knocking at ${TEAM_PROJECT}`) + 300;
     const waiting = heard(openPage, knocking, [urgent]);
-    expect(managerDoing(waiting)).toBe(`knocking at ${APPROVAL_DESK}`);
+    expect(managerDoing(waiting)).toBe(`knocking at ${TEAM_PROJECT}`);
     expect(agentTripsOf(waiting)).toEqual([]);
     expect(placeOf(waiting, urgent.key)).toBe("at the house");
 
@@ -432,13 +424,13 @@ describe("when the manager is at that very door", () => {
       "on the desk",
     ]);
     expect(tripOf(states.find((state) => tripOf(state, MANAGER))!, MANAGER)?.legStartedAtMs).toBe(
-      roundStartOf(`waiting at ${APPROVAL_DESK}`),
+      roundStartOf(`waiting at ${TEAM_PROJECT}`),
     );
     expect(states.every((state) => agentTripsOf(state).length === 0)).toBe(true);
   });
 
   it("urgent paperwork heard while he is being handed the rest goes into his arms with it", () => {
-    const ordinary = paper("ask-ordinary", REFUND_AGENT, APPROVAL_DESK, false);
+    const ordinary = paper("ask-ordinary", REFUND_AGENT, TEAM_PROJECT, false);
     const played = playedTo(heard(openPage, 1000, [ordinary]), THREE_ROUNDS_MS);
     for (const [doing, place] of [
       ["being handed paperwork", "being handed over"],
@@ -458,8 +450,8 @@ describe("when the manager is at that very door", () => {
   });
 
   it("an ordinary paper heard during a handover still waits for his next call, as it always did", () => {
-    const first = paper("ask-first", REFUND_AGENT, APPROVAL_DESK, false);
-    const late = paper("ask-late", REFUND_AGENT, APPROVAL_DESK, false);
+    const first = paper("ask-first", REFUND_AGENT, TEAM_PROJECT, false);
+    const late = paper("ask-late", REFUND_AGENT, TEAM_PROJECT, false);
     const handingOver = playedTo(heard(openPage, 1000, [first]), THREE_ROUNDS_MS).find((state) =>
       managerDoing(state).startsWith("being handed paperwork"),
     )!;
@@ -468,12 +460,12 @@ describe("when the manager is at that very door", () => {
   });
 
   it("once he has walked off with his load, the agent walks the next urgent thing over itself", () => {
-    const ordinary = paper("ask-ordinary", REFUND_AGENT, APPROVAL_DESK, false);
+    const ordinary = paper("ask-ordinary", REFUND_AGENT, TEAM_PROJECT, false);
     const carrying = playedTo(heard(openPage, 1000, [ordinary]), THREE_ROUNDS_MS).find((state) =>
       managerDoing(state).startsWith("carrying paperwork"),
     )!;
     const more = heard(carrying, carrying.atMs + 300, [ordinary, urgent]);
-    expect(agentsAwayFrom(more, APPROVAL_DESK)).toEqual([REFUND_AGENT]);
+    expect(agentsAwayFrom(more, TEAM_PROJECT)).toEqual([REFUND_AGENT]);
     expect(placeOf(more, urgent.key)).toBe("being carried");
     expect(placeOf(more, ordinary.key)).toBe("being carried");
     const states = playedTo(more, more.atMs + 40_000);
@@ -485,7 +477,7 @@ describe("when the manager is at that very door", () => {
 describe("an agent with more than one urgent thing", () => {
   const first = paper("ask-1");
   const second = paper("ask-2");
-  const carrier = carrierNameOf(APPROVAL_DESK, REFUND_AGENT);
+  const carrier = carrierNameOf(TEAM_PROJECT, REFUND_AGENT);
 
   it("carries everything urgent of its own in the one walk", () => {
     const setOff = heard(openPage, NOBODY_AT_A_DOOR_MS, [first, second]);
@@ -497,9 +489,15 @@ describe("an agent with more than one urgent thing", () => {
   });
 
   it("goes out again for one that turns up while it is out, as soon as it is back", () => {
-    const setOff = heard(openPage, NOBODY_AT_A_DOOR_MS, [first]);
-    const midWalk = deliveryAfter(setOff, { type: "time passed", atMs: NOBODY_AT_A_DOOR_MS + 4000 });
-    const more = heard(midWalk, midWalk.atMs, [first, second]);
+    // Alone in the house, so a manager calling meanwhile finds nobody to hand it over; and both walks
+    // fall between his calls at its door.
+    const SETS_OFF_AT_MS = 1000;
+    const aloneAtHome: AgentsAtHome = new Map([[TEAM_PROJECT, [REFUND_AGENT]]]);
+    const hearAlone = (state: DeliveryState, atMs: number, waiting: readonly WaitingPaper[]) =>
+      deliveryAfter(state, { type: "news", atMs, waiting, agentsAtHome: aloneAtHome });
+    const setOff = hearAlone(hearAlone(deliveryStartingAt(0), 0, []), SETS_OFF_AT_MS, [first]);
+    const midWalk = deliveryAfter(setOff, { type: "time passed", atMs: SETS_OFF_AT_MS + 4000 });
+    const more = hearAlone(midWalk, midWalk.atMs, [first, second]);
     expect(placeOf(more, second.key)).toBe("at the house");
     expect(agentTripsOf(more).length).toBe(1);
 
@@ -510,7 +508,7 @@ describe("an agent with more than one urgent thing", () => {
       "on the desk",
     ]);
     const secondWalk = states.find((state) => placeOf(state, second.key) === "being carried")!;
-    expect(tripOf(secondWalk, carrier)?.legStartedAtMs).toBe(NOBODY_AT_A_DOOR_MS + WALK_AND_BACK_MS);
+    expect(tripOf(secondWalk, carrier)?.legStartedAtMs).toBe(SETS_OFF_AT_MS + WALK_AND_BACK_MS);
     expect(storyOf(states, onTheDesk)).toEqual([[], [first.key], [first.key, second.key]]);
     expect(states.at(-1)!.trips).toEqual([]);
   });
@@ -523,9 +521,9 @@ describe("an agent with more than one urgent thing", () => {
 });
 
 describe("two agents with something urgent at once", () => {
-  const fromApprovalDesk = paper("ask-1");
+  const fromTheBuilder = paper("ask-1");
   const fromTheTeam = paper("ask-2", "checker", TEAM_PROJECT);
-  const both = heard(openPage, AFTER_HIS_LAST_CALL_MS, [fromTheTeam, fromApprovalDesk]);
+  const both = heard(openPage, AFTER_HIS_LAST_CALL_MS, [fromTheTeam, fromTheBuilder]);
   const states = [both, ...playedTo(both, AFTER_HIS_LAST_CALL_MS + 2 * WALK_AND_BACK_MS + 4000)];
   const carrying = (state: DeliveryState): string[] =>
     deliverySceneOf(state)
@@ -534,7 +532,7 @@ describe("two agents with something urgent at once", () => {
 
   it("go one at a time, the first heard of first, so only one is ever on its way to the desk", () => {
     expect(carrying(both)).toEqual(["checker"]);
-    expect(placeOf(both, fromApprovalDesk.key)).toBe("at the house");
+    expect(placeOf(both, fromTheBuilder.key)).toBe("at the house");
     for (const state of states) expect(carrying(state).length).toBeLessThanOrEqual(1);
     expect(storyOf(states, carrying)).toEqual([["checker"], [REFUND_AGENT], []]);
   });
@@ -548,23 +546,23 @@ describe("two agents with something urgent at once", () => {
     expect(onTheDesk(secondSetsOff)).toEqual([fromTheTeam.key]);
   });
 
-  it("both land on the one stack, and both houses show their agent away meanwhile", () => {
+  it("both land on the one stack, and the house shows each agent away meanwhile", () => {
     expect(storyOf(states, onTheDesk)).toEqual([
       [],
       [fromTheTeam.key],
-      [fromTheTeam.key, fromApprovalDesk.key],
+      [fromTheTeam.key, fromTheBuilder.key],
     ]);
-    expect(storyOf(states, (state) => [agentsAwayFrom(state, TEAM_PROJECT), agentsAwayFrom(state, APPROVAL_DESK)])).toEqual([
-      [["checker"], []],
-      [["checker"], [REFUND_AGENT]],
-      [[], [REFUND_AGENT]],
-      [[], []],
+    expect(storyOf(states, (state) => [...agentsAwayFrom(state, TEAM_PROJECT)].sort())).toEqual([
+      ["checker"],
+      [REFUND_AGENT, "checker"],
+      [REFUND_AGENT],
+      [],
     ]);
   });
 
   it("one still waiting its turn goes with the manager instead, if he calls at its door first", () => {
-    // Heard as he leaves approval-desk: its agent walks, and his very next call is at the team's door.
-    const heardOnHisWay = heard(openPage, NOBODY_AT_A_DOOR_MS, [fromApprovalDesk, fromTheTeam]);
+    // Heard as he sets off for boxcutter: the builder walks, and his very next call is at that door.
+    const heardOnHisWay = heard(openPage, NOBODY_AT_A_DOOR_MS, [fromTheBuilder, fromTheTeam]);
     expect(carrying(heardOnHisWay)).toEqual([REFUND_AGENT]);
     const played = playedTo(heardOnHisWay, NOBODY_AT_A_DOOR_MS + 2 * WALK_AND_BACK_MS);
     expect(storyOf(played, (state) => placeOf(state, fromTheTeam.key))).toEqual([
@@ -573,8 +571,8 @@ describe("two agents with something urgent at once", () => {
       "being carried",
       "on the desk",
     ]);
-    expect(played.every((state) => agentsAwayFrom(state, TEAM_PROJECT).length === 0)).toBe(true);
-    expect(new Set(onTheDesk(played.at(-1)!))).toEqual(new Set([fromApprovalDesk.key, fromTheTeam.key]));
+    expect(played.every((state) => !agentsAwayFrom(state, TEAM_PROJECT).includes("checker"))).toBe(true);
+    expect(new Set(onTheDesk(played.at(-1)!))).toEqual(new Set([fromTheBuilder.key, fromTheTeam.key]));
   });
 
   it("two agents of one house take their turns the same way", () => {
@@ -602,7 +600,7 @@ describe("what is already waiting when the page opens", () => {
     for (const state of states) {
       expect(state.trips).toEqual([]);
       expect(deliverySceneOf(state).walkers).toEqual([]);
-      expect(agentsAwayFrom(state, APPROVAL_DESK)).toEqual([]);
+      expect(agentsAwayFrom(state, TEAM_PROJECT)).toEqual([]);
     }
   });
 });
@@ -644,18 +642,18 @@ describe("the urgent walk is worked out from what happened, and from nothing els
     const rest = playedTo(answered, 1000 + WALK_AND_BACK_MS + 1000);
     expect(rest.every((state) => whatIsSaid(state).length === 0)).toBe(true);
     expect(rest.every((state) => onTheDesk(state).length === 0 && !markIsShowing(state))).toBe(true);
-    expect(storyOf(rest, (state) => agentsAwayFrom(state, APPROVAL_DESK))).toEqual([[REFUND_AGENT], []]);
+    expect(storyOf(rest, (state) => agentsAwayFrom(state, TEAM_PROJECT))).toEqual([[REFUND_AGENT], []]);
     expect(rest.at(-1)!.trips).toEqual([]);
   });
 
   it("H9: a hub that stops answering mid-walk does not stop the agent: it finishes and goes home", () => {
-    const village = villageWith([decisionNeeded("01:00", "ask-1", APPROVAL_DESK, true)], "01:01");
+    const village = villageWith([decisionNeeded("01:00", "ask-1", TEAM_PROJECT, true)], "01:01");
     let state = deliveryFollowing(deliveryFollowing(deliveryStartingAt(0), 0, villageWith([], "00:30")), 1000, village);
-    expect(agentsAwayFrom(state, APPROVAL_DESK)).toEqual([REFUND_AGENT]);
+    expect(agentsAwayFrom(state, TEAM_PROJECT)).toEqual([REFUND_AGENT]);
     for (let atMs = 1000 + STEP_MS; atMs <= 1000 + WALK_AND_BACK_MS + 1000; atMs += STEP_MS) {
       state = deliveryFollowing(state, atMs, "unreachable");
     }
-    expect(onTheDesk(state)).toEqual([`${APPROVAL_DESK}/ask-1`]);
+    expect(onTheDesk(state)).toEqual([`${TEAM_PROJECT}/ask-1`]);
     expect(state.trips).toEqual([]);
   });
 
@@ -684,42 +682,41 @@ describe("the hub's own answer, played as the page plays it", () => {
     );
     expect(agentsAtHomeOf(village)).toEqual(
       new Map([
-        [APPROVAL_DESK, [REFUND_AGENT]],
+        [TEAM_PROJECT, [REFUND_AGENT]],
         [TEAM_PROJECT, ["builder", "checker"]],
       ]),
     );
     expect(agentsAtHomeOf(village)).toBe(agentsAtHomeOf(village));
   });
 
-  it("the approval-desk demo day's own urgent refund sends its refund agent walking, and its ordinary one waits", () => {
-    const dayStarts = dayStartOf(approvalDeskScript);
-    const lines = daysOf(approvalDeskScript, 1, dayStarts);
-    const at = (minutes: number, seconds: number) =>
-      villageStateAt({
-        projects: projectsOf(houseList),
-        lines,
-        now: new Date(dayStarts.getTime() + (minutes * 60 + seconds) * 1000),
-      });
-    const before = at(6, 0);
-    const after = at(6, 11);
-    const urgentLine = after.projects[0].waiting.find((item) => item.isUrgent)!;
-    expect(urgentLine.line.what).toContain("flower refund");
-    expect(before.projects[0].waiting.some((item) => item.isUrgent)).toBe(false);
+  it("an urgent line arriving on an open page sends its agent walking, and the ordinary one already there waits", () => {
+    const ordinary = decisionNeeded("01:00", "ask-ordinary", TEAM_PROJECT);
+    const urgentLine = feedLine({
+      at: "01:05",
+      id: "ask-urgent",
+      project: TEAM_PROJECT,
+      agent: "checker",
+      request: "REQUEST-urgent",
+      step: "gate",
+      what: "Needs the owner's answer now",
+      status: "needs_human",
+      urgent: true,
+    });
+    const before = villageWith([ordinary], "01:04");
+    const after = villageWith([ordinary, urgentLine], "01:05");
 
-    // The page opens at six minutes into the day; eleven seconds on, the urgent line arrives.
     const opened = deliveryFollowing(deliveryStartingAt(NOBODY_AT_A_DOOR_MS), NOBODY_AT_A_DOOR_MS, before);
     const alreadyThere = onTheDesk(opened);
     const heardIt = deliveryFollowing(opened, NOBODY_AT_A_DOOR_MS + 11_000, after);
-    const agent = urgentLine.line.agent;
-    expect(agentsAwayFrom(heardIt, APPROVAL_DESK)).toEqual([agent]);
-    expect(describeAgentsOut(heardIt)).toBe(`${agent} is stepping out of ${APPROVAL_DESK} with urgent paperwork.`);
+    expect(agentsAwayFrom(heardIt, TEAM_PROJECT)).toEqual(["checker"]);
+    expect(describeAgentsOut(heardIt)).toBe(`checker is stepping out of ${TEAM_PROJECT} with urgent paperwork.`);
 
     let state = heardIt;
     for (let atMs = heardIt.atMs + STEP_MS; atMs <= heardIt.atMs + WALK_AND_BACK_MS + 1000; atMs += STEP_MS) {
       state = deliveryFollowing(state, atMs, after);
     }
-    expect(onTheDesk(state)).toEqual([...alreadyThere, `${APPROVAL_DESK}/${urgentLine.line.id}`]);
-    expect(agentsAwayFrom(state, APPROVAL_DESK)).toEqual([]);
+    expect(onTheDesk(state)).toEqual([...alreadyThere, `${TEAM_PROJECT}/ask-urgent`]);
+    expect(agentsAwayFrom(state, TEAM_PROJECT)).toEqual([]);
   });
 });
 
@@ -736,7 +733,7 @@ describe("the urgent walk in plain words", () => {
 
   it("tells what each agent out of its house is doing, one sentence each, in the order they set off", () => {
     expect(storyOf(states, describeAgentsOut)).toEqual([
-      ...walkOf(APPROVAL_DESK).map((doing) => `${REFUND_AGENT} is ${doing}.`),
+      ...walkOf(TEAM_PROJECT).map((doing) => `${REFUND_AGENT} is ${doing}.`),
       "",
     ]);
     const two = heard(openPage, AFTER_HIS_LAST_CALL_MS, [urgent, paper("ask-2", "checker", TEAM_PROJECT)]);
@@ -748,10 +745,10 @@ describe("the urgent walk in plain words", () => {
 
   it("is part of the whole handover's words, between the manager and what waits", () => {
     expect(describeDelivery(setOff)).toBe(
-      `The manager is walking to ${APPROVAL_DESK}. ${REFUND_AGENT} is stepping out of ${APPROVAL_DESK} with urgent paperwork. Nothing is waiting on the desk.`,
+      `The manager is walking to ${TEAM_PROJECT}. ${REFUND_AGENT} is stepping out of ${TEAM_PROJECT} with urgent paperwork. Nothing is waiting on the desk.`,
     );
     expect(deliveryMarksOf(setOff)).toMatchObject({
-      agentsOut: `${REFUND_AGENT} is stepping out of ${APPROVAL_DESK} with urgent paperwork.`,
+      agentsOut: `${REFUND_AGENT} is stepping out of ${TEAM_PROJECT} with urgent paperwork.`,
       deskPapers: "0",
       deskMark: "cleared",
     });

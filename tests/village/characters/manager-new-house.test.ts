@@ -19,7 +19,6 @@ const newEntry: HouseEntry = {
   build: "plaster cottage",
   sign: "pink star",
   props: ["cardboard box"],
-  data: "demo",
 };
 
 const STEP_MS = 20;
@@ -107,9 +106,9 @@ describe("a new house joins the manager's round by adding one entry to the list"
   });
 
   it("joins wherever it is put in the list: the round follows the list's order", () => {
-    const placed = placeHouses([houses[0], newEntry, ...houses.slice(1)]);
-    const [first, ...others] = doorsKnockedAt(before);
-    expect(doorsKnockedAt(oneRoundOf(placed))).toEqual([first, "pixel-bakery", ...others]);
+    const firstOccupied = houses.findIndex((entry) => "project" in entry);
+    const placed = placeHouses([...houses.slice(0, firstOccupied), newEntry, ...houses.slice(firstOccupied)]);
+    expect(doorsKnockedAt(oneRoundOf(placed))).toEqual(["pixel-bakery", ...doorsKnockedAt(before)]);
   });
 
   it("joins on any free lot, the lower street's too, where the way leads round the desk", () => {

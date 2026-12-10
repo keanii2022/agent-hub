@@ -5,6 +5,8 @@ export {
   STACK_WIDTH,
   bubbleBoxFor,
   deliveryDrawables,
+  allQuietSignBounds,
+  drawAllQuietSign,
   drawDeliveryAir,
   drawDeskMark,
   drawSpeechBubble,
@@ -23,6 +25,7 @@ export {
 export { DOOR_AGENT_HEIGHT, DOOR_AGENT_WIDTH, deskMark, doorAgentFeet, doorAgentPictures } from "./sprites";
 export { characterAt, drawNameOver } from "./names";
 export {
+  ALL_QUIET_WORDS,
   MANAGER,
   agentTripsOf,
   agentsAtHomeOf,
@@ -35,6 +38,7 @@ export {
   deliveryStartingAt,
   describeAgentsOut,
   describeDelivery,
+  isAllQuiet,
   managersRoundMsOf,
   markIsShowing,
   paperworkOf,

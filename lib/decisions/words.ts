@@ -46,10 +46,8 @@ export type DeskAnswer = {
 export type DeskDecisions = {
   /** The recent decisions on record, in the order they were made. */
   answers: DeskAnswer[];
-  /** The projects whose door can take an answer to a scripted line right now. */
+  /** The projects whose own door can take an answer right now. */
   canAnswer: string[];
-  /** The projects whose own door can take an answer to a real line right now. */
-  canAnswerReal: string[];
 };
 
 /**

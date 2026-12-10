@@ -1,10 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { houses } from "../config/houses";
-import { feedTimeOf } from "../lib/demo/script";
-import type { RealFeed } from "../lib/demo/real-feeds";
 import { houseOfFolder } from "../lib/feed/translators/house-folders";
-import { FINISH_STATUSES, openRequestsFrom, type FeedLine, type FeedStatus } from "../lib/feed";
-import { lookAtRealFeeds, villageNow } from "../lib/hub";
+import { FINISH_STATUSES, feedTimeOf, openRequestsFrom, type FeedLine, type FeedStatus } from "../lib/feed";
+import { lookAtRealFeeds, villageNow, type RealFeed } from "../lib/hub";
 import type { HubStore } from "../lib/store/hub-store";
 import { boardTool, stepsTool, tickTool, type PlanToolHub } from "./plan-tools";
 import { projectsOf, type ProjectState, type VillageState } from "../lib/village/state/village-state";
@@ -73,12 +71,8 @@ function minutesSince(waitedMs: number): string {
 }
 
 function describeHouse(house: ProjectState): string {
-  const name = house.isDemo ? `${house.project} (demo)` : house.project;
-  if (house.isDark) {
-    return house.whyDark === "feed_failed"
-      ? `${name}: dark, its news couldn't be read.`
-      : `${name}: dark, no news.`;
-  }
+  const name = house.project;
+  if (house.isDark) return `${name}: dark, its news couldn't be read.`;
   const lines = [`${name}: ${house.agents.length} at home, ${house.workingCount} working.`];
   for (const agent of house.agents) {
     const doing = agent.isWorking ? "working on" : "last did";
@@ -118,10 +112,6 @@ const waitingForOwner: Tool = {
     return answer(`${waiting.join("\n")}\n\nOnly the owner decides these, at the hub's desk.`);
   },
 };
-
-function isRealProject(hub: HubTools, project: string): boolean {
-  return hub.realFeeds().some((feed) => feed.project === project);
-}
 
 function isStillWaiting(store: ToolStore, project: string, request: string): boolean {
   const lines: FeedLine[] = store.readLines({ project }).map((stored) => stored.line);
@@ -174,7 +164,6 @@ const report: Tool = {
       );
     }
 
-    const isDemo = house.data === "demo" && !isRealProject(hub, house.project);
     const line = {
       project: house.project,
       agent,
@@ -184,9 +173,7 @@ const report: Tool = {
       status,
       when: feedTimeOf(hub.now()),
       id: `report-${randomUUID()}`,
-      // A demo house shows scripted lines only (H10), so a report there wears
-      // the demo mark too; that way it can never make a demo house look real.
-      demo: isDemo,
+      demo: false,
     };
 
     try {

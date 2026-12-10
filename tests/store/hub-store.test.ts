@@ -21,7 +21,7 @@ const workingLine = {
   status: "working",
   when: "2026-10-05T14:03:11Z",
   id: "40",
-  demo: true,
+  demo: false,
 };
 
 const waitingLine = {
@@ -49,7 +49,7 @@ const teamLine = {
   status: "working",
   when: "2026-10-05T14:03:11.5Z",
   id: "40",
-  demo: true,
+  demo: false,
 };
 
 const openStores: HubStore[] = [];
@@ -600,5 +600,23 @@ describe("where the record lives", () => {
 
     expect(everyRow(rawDatabase(databasePath))).toEqual([]);
     expect(store.addLine(workingLine)).toMatchObject({ ok: true, added: true });
+  });
+});
+
+describe("demo lines from before step 48", () => {
+  it("H10: refuses a new line marked demo", () => {
+    expect(reasonsOf(memoryStore().addLine({ ...workingLine, demo: true }))).toEqual([
+      "This line is marked demo, and the hub only takes real activity.",
+    ]);
+  });
+
+  it("H10: never reads back a demo line an older hub left in the record", () => {
+    const databasePath = join(temporaryFolder(), "hub.sqlite");
+    storeInFile(databasePath).addLine(workingLine);
+    rawDatabase(databasePath)
+      .prepare("INSERT INTO feed_lines (line_json) VALUES (?)")
+      .run(JSON.stringify({ ...workingLine, id: "old-demo", demo: true }));
+
+    expect(idsOf(storeInFile(databasePath).readLines())).toEqual([`${workingLine.project}/${workingLine.id}`]);
   });
 });

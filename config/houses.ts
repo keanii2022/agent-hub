@@ -1,4 +1,3 @@
-import { TEAM_HOUSE_PROJECT } from "../lib/demo/scripts/team-house";
 import type { ColourName } from "../lib/village/engine/palette";
 import type { HouseEntry } from "../lib/village/houses/list";
 import type { HouseLook } from "../lib/village/interiors/looks";
@@ -56,11 +55,6 @@ export type LookedHouseEntry = WakeableHouseEntry & { readonly look?: HouseLook 
 //   props    up to four things left outside: "rubber stamp", "stamped papers",
 //            "cardboard box", "box cutter". A new kind of prop needs a picture
 //            first, in lib/village/houses/props.ts.
-//   data     "demo" while its activity is scripted, "real" once it is the
-//            project's own. A demo house always says DEMO. A real house with
-//            no feed of its own is real only while crew runs or session
-//            reports in its folders have come in over the last day; until
-//            then it plays its scripted day, if it has one, and says DEMO.
 //   folders  optional: the folders on this computer that count as the house,
 //            and everything under them ("~" is the home folder). A crew run
 //            or a session report from one of them lights this house. The hub
@@ -85,13 +79,8 @@ export type LookedHouseEntry = WakeableHouseEntry & { readonly look?: HouseLook 
 //            Each command sees only PATH, HOME, USER, LANG and TMPDIR from
 //            the hub's settings. An ask stays on the desk until two answers
 //            in a row leave it out.
-//            A house with commands is the project's own: give it data "real".
 //            A command that fails, times out or prints junk darkens only its
 //            own house.
-//
-// approval-desk is real only while the hub is started with
-// APPROVAL_DESK_DATABASE naming that project's own database file. Without it,
-// it plays its scripted day and says DEMO.
 //
 // A crew agent working in a project shows as a resident at work in that
 // project's house, read (never written) from build-board's crew file. Where
@@ -104,36 +93,10 @@ export type LookedHouseEntry = WakeableHouseEntry & { readonly look?: HouseLook 
 //
 // The order of the list is the order the houses are visited in.
 export const houses: readonly LookedHouseEntry[] = [
+  // Free for the owner's next project.
+  { forSale: true, lot: "left of the upper street" },
   {
-    project: "approval-desk",
-    lot: "left of the upper street",
-    build: "brick office",
-    sign: "green tick marquee",
-    props: ["rubber stamp", "stamped papers"],
-    look: {
-      vibe: "blue daylight",
-      furniture: "beds",
-      props: [
-        "window",
-        "pipes",
-        "bookshelf",
-        "corkboard",
-        "coat rack",
-        "ceiling lamp",
-        "rug",
-        "duffel bag",
-        "clothes on the floor",
-        "bottles",
-      ],
-    },
-    // Set in next.config.ts. Spelled out in full so the page, which can't
-    // read the server's settings, gets the same word built in.
-    data: process.env.HUB_APPROVAL_DESK_DATA === "real" ? "real" : "demo",
-    folders: ["~/Projects/Agents/approval-desk"],
-  },
-  {
-    // The team house. Its name is kept in one place until the owner confirms it.
-    project: TEAM_HOUSE_PROJECT,
+    project: "boxcutter",
     lot: "right of the upper street",
     build: "timber workshop",
     sign: "blue arrow",
@@ -143,9 +106,7 @@ export const houses: readonly LookedHouseEntry[] = [
       furniture: "nothing",
       props: ["window", "band posters", "corkboard", "movie poster", "skateboard", "old tv", "pizza box", "cans", "boom box"],
     },
-    // Real: the crew's work in these folders is its own activity. See `data` above.
-    data: "real",
-    folders: [`~/Projects/${TEAM_HOUSE_PROJECT}`, `~/Ventures/${TEAM_HOUSE_PROJECT}-business`],
+    folders: ["~/Projects/boxcutter", "~/Ventures/boxcutter-business"],
   },
   {
     // Kept for the owner's next project: its sign says coming soon, and nobody works here yet.

@@ -10,7 +10,6 @@ import {
 import type { VillageState } from "../../../lib/village/state";
 import { coloursIn, findWords, overlap } from "../houses/helpers";
 import {
-  approvalDeskHouse,
   frozenVillage,
   houseForSale,
   insideWith,
@@ -26,14 +25,8 @@ const inventedLines: WhiteboardLine[] = [
   { number: "4", name: "Weekly scoreboard", isCurrent: false },
 ];
 
-function withWhiteboards(village: VillageState): VillageState {
-  return {
-    ...village,
-    whiteboards: [
-      { project: approvalDeskHouse.project!, lines: inventedLines },
-      { project: teamHouse.project!, lines: null },
-    ],
-  };
+function withWhiteboards(village: VillageState, lines: typeof inventedLines | null = inventedLines): VillageState {
+  return { ...village, whiteboards: [{ project: teamHouse.project!, lines }] };
 }
 
 /** The board on the back wall, with its marker tray along the bottom. */
@@ -45,27 +38,27 @@ function boardWithTray(agentCount: number) {
 describe("the whiteboard inside each house", () => {
   it("takes each house's own lines from the hub's answer, in every state the room can be in", () => {
     const village = withWhiteboards(frozenVillage);
-    expect(insideOf(approvalDeskHouse, village).whiteboard).toEqual(inventedLines);
-    expect(insideOf(teamHouse, village).whiteboard).toBeNull();
-    const dark = withWhiteboards(withProject(approvalDeskHouse.project!, { isDark: true, whyDark: "no_news" }));
-    expect(insideOf(approvalDeskHouse, dark).whiteboard).toEqual(inventedLines);
+    expect(insideOf(teamHouse, village).whiteboard).toEqual(inventedLines);
+    expect(insideOf(teamHouse, withWhiteboards(frozenVillage, null)).whiteboard).toBeNull();
+    const dark = withWhiteboards(withProject(teamHouse.project!, { isDark: true, whyDark: "feed_failed" }));
+    expect(insideOf(teamHouse, dark).whiteboard).toEqual(inventedLines);
   });
 
   it("has none before the hub has said, in a house for sale, or from a hub that reads no plans", () => {
-    expect(insideOf(approvalDeskHouse, "loading").whiteboard).toBeUndefined();
-    expect(insideOf(approvalDeskHouse, "unreachable").whiteboard).toBeUndefined();
+    expect(insideOf(teamHouse, "loading").whiteboard).toBeUndefined();
+    expect(insideOf(teamHouse, "unreachable").whiteboard).toBeUndefined();
     expect(insideOf(houseForSale, withWhiteboards(frozenVillage)).whiteboard).toBeUndefined();
-    expect(insideOf(approvalDeskHouse, frozenVillage).whiteboard).toBeUndefined();
+    expect(insideOf(teamHouse, frozenVillage).whiteboard).toBeUndefined();
   });
 
   it("is read out: the steps to do with the current one marked, or no plan yet", () => {
     const village = withWhiteboards(frozenVillage);
-    expect(describeInside(insideOf(approvalDeskHouse, village))).toContain(
+    expect(describeInside(insideOf(teamHouse, village))).toContain(
       "The whiteboard lists what is still to do: step 3, Sorting trays (now); step 4, Weekly scoreboard.",
     );
-    expect(describeInside(insideOf(teamHouse, village))).toContain("The whiteboard says: No plan yet.");
+    expect(describeInside(insideOf(teamHouse, withWhiteboards(frozenVillage, null)))).toContain("The whiteboard says: No plan yet.");
     expect(describeInside(insideWith([], { whiteboard: [] }))).toContain("The whiteboard says: Every step is done.");
-    expect(describeInside(insideOf(approvalDeskHouse, frozenVillage))).not.toContain("whiteboard");
+    expect(describeInside(insideOf(teamHouse, frozenVillage))).not.toContain("whiteboard");
   });
 
   it("shows its lines on the board, the current one in red, with a mark where the board is roomy", () => {

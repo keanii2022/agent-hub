@@ -1,5 +1,4 @@
 import { houses } from "../../../config/houses";
-import { approvalDeskScript, teamHouseScript } from "../../../lib/demo/scripts";
 import { createSurface, type Surface } from "../../../lib/village/engine";
 import { villageHouses } from "../../../lib/village/houses";
 import {
@@ -10,19 +9,21 @@ import {
   type InsideState,
 } from "../../../lib/village/interiors";
 import { projectsOf, villageStateAt, type ProjectState, type VillageState } from "../../../lib/village/state";
-import { A_MOMENT_IN_THE_DEMO, dayStartOf, daysOf } from "../../demo/helpers";
+import { feedLine, momentAt } from "../../feed/lines";
 import { SCREENSHOT_MS } from "../houses/helpers";
 
-export const [approvalDeskHouse, teamHouse, comingSoonHouse, houseForSale] = villageHouses;
+export const [upperHouseForSale, teamHouse, comingSoonHouse, houseForSale] = villageHouses;
 
-/** Both scripted days at the moment the browser tests freeze the hub at: one agent in approval-desk, three in the team house. */
-export const FROZEN_MOMENT = new Date(A_MOMENT_IN_THE_DEMO.getTime() + 30_000);
+export const FROZEN_MOMENT = momentAt("08:00");
 
+/** Invented lines: three agents in boxcutter, two working and one asking. */
 export const frozenVillage: VillageState = villageStateAt({
   projects: projectsOf(houses),
-  lines: [approvalDeskScript, teamHouseScript].flatMap((script) =>
-    daysOf(script, 2, new Date(dayStartOf(script, FROZEN_MOMENT).getTime() - 1)),
-  ),
+  lines: [
+    feedLine({ at: "01:00", project: "boxcutter", agent: "builder", step: "fix", what: "Fixed the date on the poster" }),
+    feedLine({ at: "02:00", project: "boxcutter", agent: "checker", step: "ask", what: "OK to send it?", status: "needs_human" }),
+    feedLine({ at: "03:00", project: "boxcutter", agent: "planner", step: "plan", what: "Writing a to-do list", request: "TASK-2" }),
+  ],
   now: FROZEN_MOMENT,
 });
 
@@ -33,7 +34,8 @@ export function withProject(project: string, change: Partial<ProjectState>): Vil
   };
 }
 
-const inventedJobs = [
+/** Invented things an agent might say. Only ever used in tests. */
+export const inventedJobs = [
   "Sorting letters",
   "Reading the long letter about the missing garden gnome, twice, to be sure of every word in it",
   "Is the price right? The list says 12.",
@@ -64,7 +66,6 @@ export function insideWith(agents: readonly InsideAgent[], change: Partial<Insid
     project: "test house",
     build: "brick office",
     sign: "blue arrow",
-    isDemo: false,
     agents,
     isWornOut: agents.length >= AGENTS_SHARING_BUNKS_FROM,
     sentence: "",

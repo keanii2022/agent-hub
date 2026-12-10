@@ -87,7 +87,7 @@ describe("the feed table in ARCHITECTURE.md matches the code", () => {
       when: "2026-10-05T14:03:11Z",
       id: "41",
       ...(choices !== undefined && { choices }),
-      demo: true,
+      demo: false,
     });
 
     expect(checkFeedLine(lineWith("needs_human", exampleChoices)).ok).toBe(true);

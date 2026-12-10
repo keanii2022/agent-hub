@@ -1,11 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { APPROVAL_DESK_DATABASE_VARIABLE, HUB_DATABASE_PATH_VARIABLE, HUB_FROZEN_AT_VARIABLE } from "../lib/demo";
-import { NO_DOOR_NOTE, notRecordedWords } from "../lib/decisions/words";
+import { HUB_DATABASE_PATH_VARIABLE, HUB_FROZEN_AT_VARIABLE } from "../lib/hub";
+import { NO_DOOR_NOTE } from "../lib/decisions/words";
+import { seedFixtureRecord } from "./fixture-village";
 import { CREW_FEED_NAME } from "../lib/feed/translators/build-board-crew";
 import { openHubStore } from "../lib/store";
 import { WIDGET_PACKAGE_FOLDER, buildWidgetPackage } from "../scripts/widget-build/package";
@@ -130,7 +130,6 @@ function environmentFor(databasePath: string): NodeJS.ProcessEnv {
     // Nor the owner's own plans: the whiteboards read the invented ones.
     [HUB_PLANS_FOLDER_VARIABLE]: SCRIPTED_PLANS_FOLDER,
   };
-  delete environment[APPROVAL_DESK_DATABASE_VARIABLE];
   return environment;
 }
 
@@ -248,9 +247,11 @@ async function canvasLook(page: Page): Promise<{ colours: number; middleAlpha: n
   });
 }
 
+/** A record of the test's own, holding only the invented test village. */
 function recordIn(folder: string): string {
-  mkdirSync(folder, { recursive: true });
-  return join(folder, "hub.sqlite");
+  const record = join(folder, "hub.sqlite");
+  seedFixtureRecord(record);
+  return record;
 }
 
 // The floating widget (step 21), in this file so the package above is built
@@ -329,7 +330,7 @@ test.describe("the floating widget", () => {
         step: "sort",
         what: "Sorting the late parcels",
         id: "widget-new-line",
-        demo: true,
+        demo: false,
         status: "working",
         when: new Date(Date.parse(FROZEN_HUB_MOMENT) - 60_000).toISOString().replace(/\.000Z$/, "Z"),
       });
@@ -382,7 +383,7 @@ test.describe("the floating widget", () => {
         step: "sort",
         what: "Sorting the early parcels",
         id: "widget-wake-line",
-        demo: true,
+        demo: false,
         status: "working",
         when: new Date(Date.parse(FROZEN_HUB_MOMENT) - 30_000).toISOString().replace(/\.000Z$/, "Z"),
       });
@@ -420,8 +421,7 @@ test.describe("the desk in the widget", () => {
   // A held record makes the hub wait for it before it gives up.
   test.setTimeout(60_000);
 
-  const TOBIAS = /Tobias's missing standing desk/;
-  const POSTER = /spring market poster/;
+  const POSTER = /poster to the printer/;
 
   async function openWidgetOn(page: Page, record: string): Promise<void> {
     await openHarness(page, { wallpaper: true, record });
@@ -435,19 +435,6 @@ test.describe("the desk in the widget", () => {
 
   function card(page: Page, what: RegExp) {
     return desk(page).locator("article", { has: page.getByRole("heading", { name: what }) });
-  }
-
-  function whatTheDeskSaid(page: Page) {
-    return desk(page).locator("[data-desk-said]");
-  }
-
-  function decisionsOnRecord(record: string) {
-    const store = openHubStore(record);
-    try {
-      return store.readDecisions();
-    } finally {
-      store.close();
-    }
   }
 
   type AgentNow = { name: string; isWorking: boolean; latest: { request: string; status: string } | null };
@@ -464,7 +451,7 @@ test.describe("the desk in the widget", () => {
     return JSON.parse((await widgetRefresh(record)).output) as VillageJson;
   }
 
-  test("the paperwork and the computer both open the desk: everything waiting, urgent first, demo marked", async ({ page }, testInfo) => {
+  test("the paperwork and the computer both open the desk: everything waiting, urgent first", async ({ page }, testInfo) => {
     const record = recordIn(testInfo.outputPath("record"));
     await openWidgetOn(page, record);
     await expect(desk(page)).toBeHidden();
@@ -472,17 +459,18 @@ test.describe("the desk in the widget", () => {
     await page.getByRole("button", { name: "The paperwork on the desk" }).click();
     await expect(desk(page)).toBeVisible();
     await expect(desk(page).getByRole("heading", { name: "Your desk", level: 1 })).toBeFocused();
-    await expect(desk(page).getByRole("heading", { name: /Waiting for you \(8\)/ })).toBeVisible();
+    await expect(desk(page).getByRole("heading", { name: /Waiting for you \(3\)/ })).toBeVisible();
     await expect(desk(page)).toContainText("Urgent first. Then what needs your answer, then what is ready to read.");
-    await expect(desk(page)).toContainText("DEMO marks a scripted example. It is not real activity.");
+    await expect(desk(page)).not.toContainText("DEMO");
 
     const cards = desk(page).locator("article");
-    await expect(cards).toHaveCount(8);
+    await expect(cards).toHaveCount(3);
     await expect(cards.first()).toContainText("URGENT");
-    await expect(cards.first()).toContainText("Pilar's €410 flower refund");
+    await expect(cards.first()).toContainText("Raise the price of the big box?");
     await expect(cards.nth(1)).not.toContainText("URGENT");
-    for (const each of await cards.all()) await expect(each).toContainText("DEMO");
-    await expect(card(page, TOBIAS).getByRole("button")).toHaveText(["Approve", "Reject"]);
+    // No house in the test village can take answers, so none has buttons.
+    await expect(card(page, POSTER)).toContainText(NO_DOOR_NOTE);
+    await expect(card(page, POSTER).getByRole("button")).toHaveCount(0);
     await expect(card(page, /welcome letter/).getByRole("button")).toHaveCount(0);
 
     // H12: plain words only, and no line id standing alone.
@@ -528,85 +516,11 @@ test.describe("the desk in the widget", () => {
     const noDoor = card(page, /Which notebook/);
     await expect(noDoor).toContainText(NO_DOOR_NOTE);
     await expect(noDoor.getByRole("button")).toHaveCount(0);
-    await expect(card(page, TOBIAS).getByRole("button")).toHaveText(["Approve", "Reject"]);
   });
 
-  test("approving in the widget sends the house back to work within one refresh", async ({ page }, testInfo) => {
-    const record = recordIn(testInfo.outputPath("record"));
-    await openWidgetOn(page, record);
-    const before = (await villageJson(record)).projects.find((project) => project.project === "approval-desk");
-    const tobias = before?.waiting.find((item) => TOBIAS.test(item.line.what))?.line;
-    if (tobias === undefined) throw new Error("Tobias's refund isn't waiting");
-    await expect(village(page)).toHaveAttribute("aria-label", /approval-desk: [^.]*, 2 waiting for your answer\./);
-
-    await page.getByRole("button", { name: "The computer on the desk" }).click();
-    await card(page, TOBIAS).getByRole("button", { name: "Approve", exact: true }).click();
-    await expect(whatTheDeskSaid(page)).toHaveText("approval-desk took your answer: Approve.");
-    await expect(card(page, TOBIAS)).toContainText("approval-desk took your answer: Approve.");
-    expect(decisionsOnRecord(record)).toMatchObject([{ project: "approval-desk", choice: "approve", note: null }]);
-
-    await showRefresh(page, await widgetRefresh(record));
-    await expect(card(page, TOBIAS)).toHaveCount(0);
-    await expect(desk(page).getByRole("heading", { name: /Waiting for you \(7\)/ })).toBeVisible();
-    await expect(village(page)).toHaveAttribute("aria-label", /approval-desk: 1 agent home, 1 working, 1 waiting for your answer\./);
-    // The house's agent is back at work on the very request that was answered.
-    const after = (await villageJson(record)).projects.find((project) => project.project === "approval-desk");
-    expect(after?.agents).toMatchObject([{ isWorking: true, latest: { request: tobias.request, status: "working" } }]);
-  });
-
-  test("H7: reject without a note is refused, and the note is carried exactly as written", async ({ page }, testInfo) => {
-    const record = recordIn(testInfo.outputPath("record"));
-    await openWidgetOn(page, record);
-    await page.getByRole("button", { name: "The computer on the desk" }).click();
-
-    await card(page, POSTER).getByRole("button", { name: "Reject", exact: true }).click();
-    const note = card(page, POSTER).getByLabel("Your note saying why (needed)");
-    await expect(note).toBeFocused();
-    await card(page, POSTER).getByRole("button", { name: "Reject with this note" }).click();
-    await expect(card(page, POSTER)).toContainText("Reject needs a note saying why. Nothing was sent.");
-    await expect(note).toHaveAttribute("aria-invalid", "true");
-    await note.fill("   ");
-    await card(page, POSTER).getByRole("button", { name: "Reject with this note" }).click();
-    await expect(card(page, POSTER)).toContainText("Reject needs a note saying why. Nothing was sent.");
-    expect(decisionsOnRecord(record)).toHaveLength(0);
-
-    // A refresh while the note is open never wipes it.
-    await note.fill("Not yet");
-    await showRefresh(page, await widgetRefresh(record));
-    await expect(note).toHaveValue("Not yet");
-
-    const written = `It's "too loud" — $(say no) \`now\`; try again`;
-    await note.fill(written);
-    await card(page, POSTER).getByRole("button", { name: "Reject with this note" }).click();
-    await expect(whatTheDeskSaid(page)).toHaveText("boxcutter took your answer: Reject.");
-    expect(decisionsOnRecord(record)).toMatchObject([{ project: "boxcutter", choice: "reject", note: written }]);
-  });
-
-  test("H5: a decision that can't be written is not sent", async ({ page }, testInfo) => {
-    const record = recordIn(testInfo.outputPath("record"));
-    await openWidgetOn(page, record);
-    await page.getByRole("button", { name: "The computer on the desk" }).click();
-    const approve = card(page, TOBIAS).getByRole("button", { name: "Approve", exact: true });
-
-    // Another writer holds the record, so the command's own write fails after its wait.
-    const otherWriter = new DatabaseSync(record);
-    try {
-      otherWriter.exec("BEGIN IMMEDIATE");
-      await approve.click();
-      await expect(whatTheDeskSaid(page)).toHaveText(notRecordedWords("approval-desk"), { timeout: 30_000 });
-    } finally {
-      if (otherWriter.isTransaction) otherWriter.exec("ROLLBACK");
-      otherWriter.close();
-    }
-
-    expect(decisionsOnRecord(record)).toHaveLength(0);
-    await showRefresh(page, await widgetRefresh(record));
-    await expect(card(page, TOBIAS).getByRole("button", { name: "Approve", exact: true })).toBeVisible();
-    await expect(desk(page).getByRole("heading", { name: /Waiting for you \(8\)/ })).toBeVisible();
-  });
 });
 
-// Step 24. No real house can be woken yet, so the test gives approval-desk a
+// Step 24. No real house can be woken yet, so the test gives boxcutter a
 // way to wake an invented stand-in agent (tests/hub/stand-in-agent.mjs) that
 // reports through the hub's MCP server. It plays the run command's part with
 // that list, the way the other tests play Übersicht's run().
@@ -614,7 +528,7 @@ test.describe("the run button in the widget", () => {
   test.use({ deviceScaleFactor: 2, reducedMotion: "reduce", viewport: { width: 760, height: 470 } });
   test.setTimeout(60_000);
 
-  const HOUSE = "approval-desk";
+  const HOUSE = "boxcutter";
   const STAND_IN = join(REPO, "tests", "hub", "stand-in-agent.mjs");
 
   test("one press wakes the stand-in once, a press during the run does nothing, and the village shows its report", async ({ page }, testInfo) => {
@@ -685,33 +599,31 @@ test.describe("inside a house in the widget", () => {
     await openHarness(page, { wallpaper: true });
     await showRefresh(page, await widgetRefresh(recordIn(testInfo.outputPath("record"))));
     const place = page.locator(".agent-hub-place");
-    const approvalDeskDoor = page.getByRole("button", { name: "Open the approval-desk house", exact: true });
-    await expect(approvalDeskDoor).toBeHidden();
+    const boxcutterDoor = page.getByRole("button", { name: "Open the boxcutter house", exact: true });
+    await expect(boxcutterDoor).toBeHidden();
 
     await village(page).click();
     await expect(place).toHaveAttribute("data-zoomed", "yes");
-    await approvalDeskDoor.click();
-    await expect(village(page)).toHaveAttribute("aria-label", /^Inside the approval-desk house \(demo\)\..*pipes along the wall/);
+    await boxcutterDoor.click();
+    await expect(village(page)).toHaveAttribute("aria-label", /^Inside the boxcutter house\..*an old TV with a games console/);
     // Step 37: the whiteboard, read from the invented plan in e2e/plans.
-    await expect(village(page)).toHaveAttribute("aria-label", /The whiteboard lists what is still to do: step 3, Sorting trays \(now\); step 4/);
-    // The middle of the duffel bag on the floor, in the widget's own picture.
-    await expect.poll(() => widgetColourAt(page, 34, 290)).toBe("#f0875a");
+    await expect(village(page)).toHaveAttribute("aria-label", /The whiteboard lists what is still to do/);
+    // The lit display of the boom box on the floor.
+    await expect.poll(() => widgetColourAt(page, 346, 201)).toBe("#3ddcf0");
     await expect(page.getByRole("button", { name: "The computer on the desk" })).toBeHidden();
 
     await page.keyboard.press("Escape");
     await expect(village(page)).not.toHaveAttribute("aria-label", /^Inside/);
     await expect(place).toHaveAttribute("data-zoomed", "yes");
 
-    await page.getByRole("button", { name: "Open the boxcutter house", exact: true }).click();
-    await expect(village(page)).toHaveAttribute("aria-label", /^Inside the boxcutter house \(demo\)\..*an old TV with a games console/);
-    // The lit display of the boom box on the floor.
-    await expect.poll(() => widgetColourAt(page, 346, 201)).toBe("#3ddcf0");
+    await boxcutterDoor.click();
+    await expect(village(page)).toHaveAttribute("aria-label", /^Inside the boxcutter house\./);
     await page.getByRole("button", { name: "Back to the plaza", exact: true }).click();
     await expect(village(page)).not.toHaveAttribute("aria-label", /^Inside/);
 
     await page.keyboard.press("Escape");
     await expect(place).toHaveAttribute("data-zoomed", "no");
-    await expect(approvalDeskDoor).toBeHidden();
+    await expect(boxcutterDoor).toBeHidden();
   });
 
   // Step 43: the close look used to crop the picture, cutting off boxcutter and the signs.
@@ -730,6 +642,6 @@ test.describe("inside a house in the widget", () => {
     await page.setViewportSize({ width: 760, height: 470 });
     await page.screenshot({ path: testInfo.outputPath("zoomed-widget.png") });
     await page.getByRole("button", { name: "Open the boxcutter house", exact: true }).click();
-    await expect(village(page)).toHaveAttribute("aria-label", /^Inside the boxcutter house \(demo\)\./);
+    await expect(village(page)).toHaveAttribute("aria-label", /^Inside the boxcutter house\./);
   });
 });

@@ -1,5 +1,5 @@
 import type { HubStore, StoredFeedLine } from "../store";
-import { feedTimeOf } from "./script";
+import { feedTimeOf } from "../feed/format";
 
 export const RECENT_EVENTS_ROUTE = "/api/events";
 export const DEFAULT_EVENTS_LIMIT = 50;

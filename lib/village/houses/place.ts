@@ -1,7 +1,7 @@
 import { SCREEN_WIDTH } from "../engine";
 import { plazaLayout, type HouseLot, type Point, type Rect } from "../plaza/layout";
 import { BODY_HEIGHT, BODY_WIDTH, DOOR, buildNames, windowsOf, type BuildName } from "./builds";
-import { isForSale, type HouseData, type HouseEntry } from "./list";
+import { isForSale, type HouseEntry } from "./list";
 import { propNames, propSprites, type PropName } from "./props";
 import { placeSign, signStyleNames, type PlacedSign } from "./signs";
 
@@ -42,8 +42,6 @@ export type PlacedHouse = {
   readonly isForSale: boolean;
   /** Empty, but kept for a project still to come: its yard board says coming soon. */
   readonly isComingSoon: boolean;
-  /** Whether the project's activity is scripted or its own; null when the house is for sale. */
-  readonly data: HouseData | null;
   /** Plain words for a label or a screen reader. */
   readonly name: string;
   readonly lot: HouseLot;
@@ -68,8 +66,6 @@ export type PlacedHouse = {
   /** What that board says, a line each; empty when a project lives here. */
   readonly boardWords: readonly string[];
   readonly props: readonly PlacedProp[];
-  /** The bottom right corner of a tag such as "DEMO", riding on the sign's top edge. */
-  readonly tagSpot: Point;
   /** The middle of the top of a note such as "no news", hung under the sign. */
   readonly noteSpot: Point;
   /** The area a click or the keyboard reaches: the house and its sign. */
@@ -129,7 +125,6 @@ function placeHouse(entry: HouseEntry, listOrder: number, lot: HouseLot): Placed
     project: forSale ? null : entry.project,
     isForSale: forSale,
     isComingSoon: comingSoon,
-    data: forSale ? null : entry.data,
     name: comingSoon ? "House coming soon" : forSale ? "House for sale" : entry.project,
     lot,
     build,
@@ -149,9 +144,6 @@ function placeHouse(entry: HouseEntry, listOrder: number, lot: HouseLot): Placed
           kind,
           at: { x: doorstep.x + propOffsets[index], y: yardFoot },
         })),
-    tagSpot: sign
-      ? { x: sign.board.x + sign.board.width - 1, y: sign.board.y }
-      : { x: body.x + body.width - 1, y: body.y },
     noteSpot: { x: doorstep.x, y: signBottom + 2 },
     clickBounds: sign ? union(body, sign.board) : body,
   };
@@ -198,9 +190,6 @@ export function placeHouses(list: readonly HouseEntry[]): PlacedHouse[] {
       }
       if (entry.props.length > PROPS_AT_MOST) {
         throw new Error(`${who} has ${entry.props.length} props outside; there is room for ${PROPS_AT_MOST}`);
-      }
-      if (entry.data !== "demo" && entry.data !== "real") {
-        throw new Error(`${who} must say whether its data is "demo" or "real"`);
       }
     }
     return placeHouse(entry, listOrder, lot);

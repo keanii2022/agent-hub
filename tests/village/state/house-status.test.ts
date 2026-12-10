@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 import { houses } from "../../../config/houses";
 import type { ColourName, Surface } from "../../../lib/village/engine";
 import {
-  DEMO_TAG,
   glassOfWindow,
   houseStateAt,
-  placeHouses,
   signStyles,
   villageHouses,
   type PlacedHouse,
@@ -22,25 +20,27 @@ import {
   type VillageNews,
   type VillageState,
 } from "../../../lib/village/state";
-import { approvalDeskScript, teamHouseScript } from "../../../lib/demo/scripts";
-import { A_MOMENT_IN_THE_DEMO, dayStartOf, daysOf } from "../../demo/helpers";
-import { SCREENSHOT_MS, coloursIn, findWords, pixelsThatDiffer, villageAt } from "../houses/helpers";
+import { feedLine, momentAt } from "../../feed/lines";
+import { SCREENSHOT_MS, coloursIn, findWords, villageAt } from "../houses/helpers";
 
-const [approvalDeskHouse, teamHouse, ...forSale] = villageHouses;
-const projectHouses = [approvalDeskHouse, teamHouse];
+const boxcutterHouse = villageHouses.find((house) => house.project === "boxcutter")!;
+const forSale = villageHouses.filter((house) => house.isForSale);
+const projectHouses = [boxcutterHouse];
 
 const BRIGHT: ColourName = "lamp";
 const SOFT: ColourName = "sunset";
 const NEON: ColourName[] = ["lime", "cyan", "pink", "violet"];
 
-/** Both scripted days, half a minute after `A_MOMENT_IN_THE_DEMO`: the moment the browser tests freeze the hub at. */
-const NOW = new Date(A_MOMENT_IN_THE_DEMO.getTime() + 30_000);
+// Invented lines: three agents home in boxcutter, two working and one asking.
+const inBoxcutter = (line: Parameters<typeof feedLine>[0]) => feedLine({ project: "boxcutter", ...line });
 const village: VillageState = villageStateAt({
   projects: projectsOf(houses),
-  lines: [approvalDeskScript, teamHouseScript].flatMap((script) =>
-    daysOf(script, 2, new Date(dayStartOf(script, NOW).getTime() - 1)),
-  ),
-  now: NOW,
+  lines: [
+    inBoxcutter({ at: "01:00", agent: "builder", what: "Fixing the date" }),
+    inBoxcutter({ at: "02:00", agent: "checker", step: "ask", what: "OK to send it?", status: "needs_human" }),
+    inBoxcutter({ at: "03:00", agent: "planner", what: "Writing a to-do list", request: "TASK-2" }),
+  ],
+  now: momentAt("04:00"),
 });
 
 function withProject(project: string, change: Partial<ProjectState>): VillageState {
@@ -67,107 +67,62 @@ function underTheSign(house: PlacedHouse): Rect {
   return { ...house.body, height: house.door.y - house.body.y };
 }
 
-function aboveTheSign(house: PlacedHouse): Rect {
-  const board = house.sign!.board;
-  return { x: board.x, y: board.y - 14, width: board.width, height: 14 };
-}
-
 describe("what each house shows for the village's state", () => {
   it("lights one window per agent at home: bright for each one working, soft for each one between jobs", () => {
-    expect(village.projects.map((project) => [project.agents.length, project.workingCount])).toEqual([
-      [1, 1],
-      [3, 2],
-    ]);
-    expect(houseStatusFrom(approvalDeskHouse, village)).toEqual({
-      litWindows: 1,
-      softWindows: 0,
-      isDark: false,
-      note: null,
-      tag: DEMO_TAG,
-    });
-    expect(houseStatusFrom(teamHouse, village)).toEqual({
-      litWindows: 2,
-      softWindows: 1,
-      isDark: false,
-      note: null,
-      tag: DEMO_TAG,
-    });
+    expect(village.projects.map((project) => [project.agents.length, project.workingCount])).toEqual([[3, 2]]);
+    expect(houseStatusFrom(boxcutterHouse, village)).toEqual({ litWindows: 2, softWindows: 1, isDark: false, note: null });
   });
 
   it("paints those windows in the picture: the state decides which glow, and how", () => {
-    const picture = pictureOf(village);
-    expect(windowLights(picture, approvalDeskHouse)).toEqual(["bright", "off"]);
-    expect(windowLights(picture, teamHouse)).toEqual(["bright", "bright", "soft"]);
+    expect(windowLights(pictureOf(village), boxcutterHouse)).toEqual(["bright", "bright", "soft"]);
   });
 
   it("a soft window has no bright light in it, so it is never taken for someone working", () => {
-    const everyoneBetweenJobs = withProject(teamHouse.project!, {
-      agents: village.projects[1].agents.map((agent) => ({ ...agent, isWorking: false })),
+    const everyoneBetweenJobs = withProject("boxcutter", {
+      agents: village.projects[0].agents.map((agent) => ({ ...agent, isWorking: false })),
       workingCount: 0,
     });
     const picture = pictureOf(everyoneBetweenJobs);
-    expect(windowLights(picture, teamHouse)).toEqual(["soft", "soft", "soft"]);
-    for (const window of teamHouse.windows) {
-      expect(coloursIn(picture, glassOfWindow(teamHouse.build, window))).not.toContain(BRIGHT);
+    expect(windowLights(picture, boxcutterHouse)).toEqual(["soft", "soft", "soft"]);
+    for (const window of boxcutterHouse.windows) {
+      expect(coloursIn(picture, glassOfWindow(boxcutterHouse.build, window))).not.toContain(BRIGHT);
     }
   });
 
   it("with everyone gone home the windows are off, but the house is not dark: its sign stays on", () => {
-    const nobodyHome = withProject("approval-desk", { agents: [], workingCount: 0 });
-    const status = houseStatusFrom(approvalDeskHouse, nobodyHome);
-    expect(status).toMatchObject({ litWindows: 0, softWindows: 0, isDark: false, note: null });
+    const nobodyHome = withProject("boxcutter", { agents: [], workingCount: 0 });
+    expect(houseStatusFrom(boxcutterHouse, nobodyHome)).toMatchObject({ litWindows: 0, softWindows: 0, isDark: false, note: null });
 
     const picture = pictureOf(nobodyHome);
-    expect(windowLights(picture, approvalDeskHouse)).toEqual(["off", "off"]);
-    const sign = approvalDeskHouse.sign!;
+    expect(windowLights(picture, boxcutterHouse)).toEqual(["off", "off", "off"]);
+    const sign = boxcutterHouse.sign!;
     expect(coloursIn(picture, sign.board)).toContain(signStyles[sign.style].letters);
-    expect(findWords(picture, NO_NEWS_NOTE, "slate", underTheSign(approvalDeskHouse))).toBeNull();
+    expect(findWords(picture, NO_NEWS_NOTE, "slate", underTheSign(boxcutterHouse))).toBeNull();
   });
 
   it("never shows more windows than the house has, bright ones first", () => {
-    const crowded = withProject("approval-desk", {
-      agents: Array.from({ length: 5 }, (_, index) => ({
-        ...village.projects[0].agents[0],
-        name: `agent-${index}`,
-        isWorking: index === 0,
-      })),
+    const crowded = withProject("boxcutter", {
+      agents: Array.from({ length: 5 }, (_, index) => ({ ...village.projects[0].agents[0], name: `agent-${index}`, isWorking: index === 0 })),
       workingCount: 1,
     });
-    expect(houseStatusFrom(approvalDeskHouse, crowded)).toMatchObject({ litWindows: 1, softWindows: 4 });
-    expect(houseStateAt(approvalDeskHouse, 0, houseStatusFrom(approvalDeskHouse, crowded))).toMatchObject({
-      litWindows: 1,
-      softWindows: 1,
-    });
-    expect(windowLights(pictureOf(crowded), approvalDeskHouse)).toEqual(["bright", "soft"]);
+    expect(houseStatusFrom(boxcutterHouse, crowded)).toMatchObject({ litWindows: 1, softWindows: 4 });
+    expect(houseStateAt(boxcutterHouse, 0, houseStatusFrom(boxcutterHouse, crowded))).toMatchObject({ litWindows: 1, softWindows: 2 });
+    expect(windowLights(pictureOf(crowded), boxcutterHouse)).toEqual(["bright", "soft", "soft"]);
   });
 
-  it("H9: a dark project's house is dark with a plain note, and the other house keeps its lights", () => {
-    for (const whyDark of ["no_news", "feed_failed"] as const) {
-      const teamHouseDark = withProject(teamHouse.project!, { isDark: true, whyDark, agents: [], workingCount: 0 });
-      expect(houseStatusFrom(teamHouse, teamHouseDark)).toEqual({
-        litWindows: 0,
-        softWindows: 0,
-        isDark: true,
-        note: "no news",
-        tag: DEMO_TAG,
-      });
+  it("H9: a house whose feed failed is dark with a plain note", () => {
+    const dark = withProject("boxcutter", { isDark: true, whyDark: "feed_failed", agents: [], workingCount: 0 });
+    expect(houseStatusFrom(boxcutterHouse, dark)).toEqual({ litWindows: 0, softWindows: 0, isDark: true, note: "no news" });
 
-      const picture = pictureOf(teamHouseDark);
-      expect(windowLights(picture, teamHouse)).toEqual(["off", "off", "off"]);
-      const signColours = coloursIn(picture, teamHouse.sign!.bounds);
-      for (const neon of NEON) expect(signColours, neon).not.toContain(neon);
-      expect(findWords(picture, "no news", "slate", underTheSign(teamHouse))).not.toBeNull();
-
-      expect(windowLights(picture, approvalDeskHouse)).toEqual(["bright", "off"]);
-      expect(pixelsThatDiffer(picture, pictureOf(village), approvalDeskHouse.lot.area)).toEqual([]);
-      expect(pixelsThatDiffer(picture, pictureOf(village), approvalDeskHouse.sign!.bounds)).toEqual([]);
-    }
+    const picture = pictureOf(dark);
+    expect(windowLights(picture, boxcutterHouse)).toEqual(["off", "off", "off"]);
+    const signColours = coloursIn(picture, boxcutterHouse.sign!.bounds);
+    for (const neon of NEON) expect(signColours, neon).not.toContain(neon);
+    expect(findWords(picture, "no news", "slate", underTheSign(boxcutterHouse))).not.toBeNull();
   });
 
   it("H9: a house the state says nothing about is dark with the note", () => {
-    const withoutTheTeam: VillageState = { ...village, projects: [village.projects[0]] };
-    expect(houseStatusFrom(teamHouse, withoutTheTeam)).toMatchObject({ isDark: true, note: "no news" });
-    expect(houseStatusFrom(approvalDeskHouse, withoutTheTeam)).toMatchObject({ isDark: false, litWindows: 1 });
+    expect(houseStatusFrom(boxcutterHouse, { ...village, projects: [] })).toMatchObject({ isDark: true, note: "no news" });
   });
 
   it("H9: when the hub cannot be reached, every house with a project is dark with the note", () => {
@@ -187,8 +142,6 @@ describe("what each house shows for the village's state", () => {
         softWindows: 0,
         isDark: true,
         note: null,
-        // A house listed real claims nothing before the first answer, not even DEMO.
-        tag: house.data === "demo" ? DEMO_TAG : null,
       });
       expect(findWords(picture, "no news", "slate", underTheSign(house)), house.name).toBeNull();
     }
@@ -202,65 +155,31 @@ describe("what each house shows for the village's state", () => {
           softWindows: 0,
           isDark: true,
           note: null,
-          tag: null,
         });
       }
     }
   });
 });
 
-describe("the DEMO tag, whatever the news", () => {
-  it("H10: every house on demo data shows DEMO: lit, dark, before the first answer, and with the hub unreachable; a house listed real, only while scripted lines show", () => {
-    const teamHouseDark = withProject(teamHouse.project!, { isDark: true, whyDark: "no_news", agents: [], workingCount: 0 });
-    for (const news of [village, teamHouseDark, "loading", "unreachable"] as const) {
-      const picture = pictureOf(news);
-      for (const house of projectHouses) {
-        const showsScripted = house.data === "demo" || typeof news === "object";
-        expect(houseStatusFrom(house, news).tag, house.name).toBe(showsScripted ? DEMO_TAG : null);
-        expect(findWords(picture, DEMO_TAG, "ember", aboveTheSign(house)) !== null, house.name).toBe(showsScripted);
-      }
-    }
-  });
-
-  it("H10: a house listed as real shows DEMO as soon as the state says its lines are scripted", () => {
-    const listedAsReal = placeHouses(
-      houses.map((entry) => ("project" in entry ? { ...entry, data: "real" as const } : entry)),
-    );
-    const scripted = pictureOf(village, listedAsReal);
-    const trulyReal = pictureOf(
-      { ...village, projects: village.projects.map((project) => ({ ...project, isDemo: false })) },
-      listedAsReal,
-    );
-    for (const house of listedAsReal.filter((candidate) => candidate.sign)) {
-      expect(houseStatusFrom(house, village).tag, house.name).toBe(DEMO_TAG);
-      expect(findWords(scripted, DEMO_TAG, "ember", aboveTheSign(house)), house.name).not.toBeNull();
-      expect(findWords(trulyReal, DEMO_TAG, "ember", aboveTheSign(house)), house.name).toBeNull();
-    }
-  });
-});
-
 describe("the village's news in words", () => {
   it("says who is home and working in each house, and what waits for an answer", () => {
-    expect(describeVillageNews(village)).toBe(
-      `approval-desk: 1 agent home, 1 working, 2 waiting for your answer. ${teamHouse.project}: 3 agents home, 2 working, 1 waiting for your answer.`,
-    );
+    expect(describeVillageNews(village)).toBe("boxcutter: 3 agents home, 2 working, 1 waiting for your answer.");
   });
 
   it("H9: says no news for a dark house, in the same words as its note", () => {
-    const dark = withProject(teamHouse.project!, { isDark: true, whyDark: "feed_failed", agents: [], workingCount: 0 });
-    expect(describeVillageNews(dark)).toContain(`${teamHouse.project}: no news.`);
-    expect(describeVillageNews(dark)).toContain("approval-desk: 1 agent home");
+    const dark = withProject("boxcutter", { isDark: true, whyDark: "feed_failed", agents: [], workingCount: 0 });
+    expect(describeVillageNews(dark)).toContain("boxcutter: no news.");
     expect(describeVillageNews("unreachable")).toBe("There is no news from any house.");
   });
 
   it("says nobody is home when everyone has left, and nothing before the first answer", () => {
-    const empty = withProject("approval-desk", { agents: [], workingCount: 0, waiting: [] });
-    expect(describeVillageNews(empty)).toContain("approval-desk: nobody home.");
+    const empty = withProject("boxcutter", { agents: [], workingCount: 0, waiting: [] });
+    expect(describeVillageNews(empty)).toContain("boxcutter: nobody home.");
     expect(describeVillageNews("loading")).toBe("");
   });
 
   it("H12: uses plain words, with no rule codes", () => {
-    const dark = withProject(teamHouse.project!, { isDark: true, whyDark: "no_news", agents: [], workingCount: 0 });
+    const dark = withProject("boxcutter", { isDark: true, whyDark: "feed_failed", agents: [], workingCount: 0 });
     for (const words of [NO_NEWS_NOTE, describeVillageNews(village), describeVillageNews(dark), describeVillageNews("unreachable")]) {
       expect(words).not.toMatch(/\b[HQ]\d{1,2}\b/);
       expect(words).not.toMatch(/no_news|feed_failed|needs_human/);

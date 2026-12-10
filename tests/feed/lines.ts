@@ -36,7 +36,7 @@ export function feedLine(invented: InventedLine): FeedLine {
     step: "water",
     what: "Watering the tomatoes",
     id: `line-${linesMade}`,
-    demo: true,
+    demo: false,
     ...rest,
     status,
     when: momentAt(at).toISOString().replace(/\.000Z$/, "Z"),

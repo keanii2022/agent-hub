@@ -6,11 +6,10 @@ import { setTimeout as wait } from "node:timers/promises";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { houses, type HouseWake, type WakeableHouseEntry } from "../../config/houses";
-import { APPROVAL_DESK_DATABASE_VARIABLE, HUB_DATABASE_PATH_VARIABLE } from "../../lib/demo";
-import { lookAtRealFeeds, villageNow } from "../../lib/hub";
+import { HUB_DATABASE_PATH_VARIABLE, lookAtRealFeeds, villageNow } from "../../lib/hub";
 import { openHubStore } from "../../lib/store";
 import { carryingLauncher, runStatus, startRun, type RunDesk, type RunToLaunch } from "../../scripts/hub/run-house";
-import { keepTheNetworkOff } from "../demo/network-off";
+import { keepTheNetworkOff } from "./network-off";
 
 keepTheNetworkOff();
 
@@ -18,7 +17,7 @@ const run = promisify(execFile);
 const REPO = join(import.meta.dirname, "..", "..");
 const STAND_IN = join(import.meta.dirname, "stand-in-agent.mjs");
 const NOW = new Date("2026-10-05T09:10:00Z");
-const HOUSE = "approval-desk";
+const HOUSE = "boxcutter";
 
 const temporaryFolders: string[] = [];
 
@@ -185,7 +184,6 @@ describe("the whole loop with the stand-in agent", () => {
     const project = temporaryFolder();
     const holdUntil = join(hubFolder, "let-it-report");
     const environment: NodeJS.ProcessEnv = { ...process.env, [HUB_DATABASE_PATH_VARIABLE]: record };
-    delete environment[APPROVAL_DESK_DATABASE_VARIABLE];
     const desk: RunDesk = {
       houses: housesWith(standInWake(project, holdUntil)),
       runsFolder: join(hubFolder, "runs"),
@@ -204,7 +202,7 @@ describe("the whole loop with the stand-in agent", () => {
     try {
       const village = villageNow({ store, now: new Date(), realFeeds: lookAtRealFeeds([]) });
       const standIn = village.projects.find((house) => house.project === HOUSE)?.agents.find((agent) => agent.name === "stand-in");
-      expect(standIn?.latest).toMatchObject({ status: "done", step: "wake", demo: true });
+      expect(standIn?.latest).toMatchObject({ status: "done", step: "wake" });
       expect(standIn?.latest.what).toContain(basename(project));
     } finally {
       store.close();

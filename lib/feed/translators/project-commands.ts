@@ -251,7 +251,7 @@ export function asksAsLines(
   const { project } = setup;
   const when = setup.now().toISOString().replace(/\.000Z$/, "Z");
   const keptIds = new Set(kept.map((line) => line.id));
-  const ownLines = kept.filter((line) => line.project === project && !line.demo);
+  const ownLines = kept.filter((line) => line.project === project);
   const open = openRequestsFrom(ownLines);
   const result: ProjectAsksReading = { lines: [], refused: [...reading.refused], newestRow: null };
 

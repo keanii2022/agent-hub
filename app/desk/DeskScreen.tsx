@@ -77,7 +77,6 @@ function WaitingCard({ item, actions }: WaitingCardProps) {
       <p className="desk-tags">
         {item.isUrgent && <span className="desk-tag desk-tag-urgent">URGENT</span>}
         <span className={`desk-tag desk-tag-${item.kind}`}>{kindInWords(item.kind)}</span>
-        {item.isDemo && <span className="desk-tag desk-tag-demo">DEMO</span>}
       </p>
       <h3 id={headingId}>{item.line.what}</h3>
       <dl className="desk-facts">
@@ -125,7 +124,6 @@ function LogRow({ entry, hubNow }: { entry: LogEntry; hubNow: string }) {
       </td>
       <td className="desk-log-who">
         {entry.project}
-        {entry.isDemo && <span className="desk-tag desk-tag-demo">DEMO</span>}
       </td>
       <td className="desk-log-who">{entry.agent}</td>
       <td>
@@ -243,9 +241,7 @@ export function DeskScreen() {
     decisions.latest?.answers.find((made) => made.project === item.project && made.lineId === item.lineId) ??
     null;
   const canAnswer = (item: DeskItem): boolean | null =>
-    decisions.latest === null
-      ? null
-      : (item.line.demo ? decisions.latest.canAnswer : decisions.latest.canAnswerReal).includes(item.project);
+    decisions.latest === null ? null : decisions.latest.canAnswer.includes(item.project);
   const silentHouses = useMemo(() => (village.latest ? housesWithNoNews(village.latest) : []), [village.latest]);
 
   // Whatever the desk has shown, the owner has seen: the plaza's mark stays away for these.
@@ -261,7 +257,6 @@ export function DeskScreen() {
   const projects = projectsOffered(villageProjects, log.latest);
   const agents = agentsOffered(log.latest, filter.project);
   const isFiltered = filter.project !== null || filter.agent !== null;
-  const showsDemo = (items ?? []).some((item) => item.isDemo) || (shown?.entries ?? []).some((entry) => entry.isDemo);
 
   return (
     <main className="desk" data-desk-as-of={village.latest?.asOf} data-log-as-of={log.latest?.asOf}>
@@ -276,11 +271,6 @@ export function DeskScreen() {
       </h1>
       <p className="desk-lead">Everything your agents are waiting on you for, and everything they have done.</p>
       <p className="desk-hint"><Link href="/clipboard">Open the clipboard</Link> to see how far each project&apos;s plan has got.</p>
-      {showsDemo && (
-        <p className="desk-note">
-          <span className="desk-tag desk-tag-demo">DEMO</span> marks a scripted example. It is not real activity.
-        </p>
-      )}
 
       <section aria-labelledby="desk-waiting-heading">
         <h2 id="desk-waiting-heading">

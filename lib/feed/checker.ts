@@ -406,7 +406,13 @@ function readDemo(record: UnknownRecord, problems: FeedProblem[]): boolean {
     });
     return false;
   }
-  return readOptionalTrueOrFalse(record, "demo", problems) ?? false;
+  const demo = readOptionalTrueOrFalse(record, "demo", problems) ?? false;
+  // H10: the hub shows real activity only. The mark stays in the format so an
+  // older sender's invented lines are turned away, not taken for real.
+  if (demo) {
+    problems.push({ field: "demo", reason: "This line is marked demo, and the hub only takes real activity." });
+  }
+  return demo;
 }
 
 function readDetails(

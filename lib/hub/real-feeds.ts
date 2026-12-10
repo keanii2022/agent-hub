@@ -1,10 +1,5 @@
 import type { FeedLine, FeedProblem } from "../feed";
-import {
-  APPROVAL_DESK_PROJECT,
-  readApprovalDeskFeed,
-  type RefusedLogbookRow,
-} from "../feed/translators/approval-desk";
-import { CREW_FEED_NAME, crewFilePath, isCrewLine, readCrewFeed } from "../feed/translators/build-board-crew";
+import { CREW_FEED_NAME, crewFilePath, isCrewLine, readCrewFeed, type RefusedCrewRun } from "../feed/translators/build-board-crew";
 import {
   askProject,
   asksAsLines,
@@ -21,32 +16,17 @@ import {
 } from "../../config/houses";
 import type { HubStore } from "../store";
 import { readVillageState, VILLAGE_LOOKS_BACK_MS } from "../village/state/read";
-import {
-  projectStateOf,
-  villageStateAt,
-  waitingCountOf,
-  type VillageProject,
-  type VillageState,
-} from "../village/state/village-state";
-import { everyInterval, type DemoTimer } from "./player";
+import { villageStateAt, waitingCountOf, type VillageProject, type VillageState } from "../village/state/village-state";
+import { everyInterval, type HubTimer } from "./clock";
 
-// The houses that show a project's own activity instead of a scripted day.
-// A project is real only while the hub is told where its records are; without
-// that it stays on its scripted day, marked demo (H10).
-
-export const APPROVAL_DESK_DATABASE_VARIABLE = "APPROVAL_DESK_DATABASE";
+// Where the village's activity comes from: the projects' own asks commands and
+// build-board's crew file. Nothing is invented: a house with no news is quiet.
 
 type Environment = Record<string, string | undefined>;
 
-/** Where approval-desk's own database is, or null when the hub wasn't told. */
-export function approvalDeskDatabasePath(environment: Environment = process.env): string | null {
-  const chosen = environment[APPROVAL_DESK_DATABASE_VARIABLE];
-  return chosen === undefined || chosen.trim() === "" ? null : chosen;
-}
-
 export type RealFeedReading = {
   lines: FeedLine[];
-  refused: (RefusedLogbookRow | RefusedAsk)[];
+  refused: (RefusedCrewRun | RefusedAsk)[];
   /** How far this reading got in the project's records; handed back on the next ask. */
   newestRow: number | null;
 };
@@ -70,13 +50,6 @@ export type RealFeed = {
 /** Every feed's fresh answer, for a one-shot run that reads each feed once and stops. */
 export async function refreshRealFeeds(feeds: readonly RealFeed[]): Promise<void> {
   await Promise.all(feeds.map((feed) => feed.refresh?.()));
-}
-
-export function approvalDeskFeed(databasePath: string): RealFeed {
-  return {
-    project: APPROVAL_DESK_PROJECT,
-    read: (afterRow) => readApprovalDeskFeed(databasePath, afterRow === null ? {} : { afterRow }),
-  };
 }
 
 /**
@@ -178,10 +151,8 @@ export function configuredRealFeeds(
     now = () => new Date(),
   }: { houses?: readonly WakeableHouseEntry[]; places?: readonly MainStreetEntry[]; now?: () => Date } = {},
 ): RealFeed[] {
-  const approvalDesk = approvalDeskDatabasePath(environment);
   const crew = crewFilePath(environment);
   return [
-    ...(approvalDesk === null ? [] : [approvalDeskFeed(approvalDesk)]),
     ...projectsWithCommands(houses, places).map(({ project, commands }) => projectCommandsFeed({ project, commands, now })),
     ...(crew === null ? [] : [crewFeed(crew)]),
   ];
@@ -200,7 +171,7 @@ export type RealFeedReport = {
 };
 
 export type RunningRealFeeds = {
-  /** The projects that are on their own data, not on a scripted day. */
+  /** The projects with a feed of their own, and the crew feed's name. */
   projects: readonly string[];
   /** The projects whose own records couldn't be read on the latest ask. */
   unreadable(): string[];
@@ -211,7 +182,7 @@ export type RunningRealFeeds = {
 export type RealFeedsOptions = {
   store: Pick<HubStore, "addLines" | "readLines">;
   feeds: readonly RealFeed[];
-  timer?: DemoTimer;
+  timer?: HubTimer;
   everyMs?: number;
 };
 
@@ -261,14 +232,6 @@ export function startRealFeeds(options: RealFeedsOptions): RunningRealFeeds {
   };
 }
 
-/**
- * How long a real house may stay silent before it goes dark with the "no
- * news" note: one hour after its newest line. A scripted day never pauses for
- * more than a few minutes, but real work comes in bursts with a person in
- * between, and the line's own time is never moved to make it look newer.
- */
-export const REAL_HOUSE_NO_NEWS_AFTER_MS = 60 * 60 * 1000;
-
 export type HubVillageReading = {
   store: Pick<HubStore, "readLines">;
   projects: readonly VillageProject[];
@@ -277,69 +240,29 @@ export type HubVillageReading = {
 };
 
 /**
- * Whether each house is read from its real lines or its scripted ones right
- * now: real with a feed of its own; listed real without one (its activity is
- * crew runs and session reports), real only while it has real lines from the
- * last day. The village and the desk's log both go by this. Only ever reads.
- */
-export function projectsAsRead(reading: Omit<HubVillageReading, "realFeeds"> & {
-  realFeeds: Pick<RunningRealFeeds, "projects">;
-}): VillageProject[] {
-  const { store, now, realFeeds } = reading;
-  const hasRealLines = (project: string) => {
-    try {
-      return store
-        .readLines({ project, happenedSince: new Date(now.getTime() - VILLAGE_LOOKS_BACK_MS) })
-        .some((stored) => !stored.line.demo);
-    } catch {
-      // H9: the house goes dark either way; read as demo, it can't look real (H10).
-      return false;
-    }
-  };
-  return reading.projects.map((project): VillageProject => {
-    if (realFeeds.projects.includes(project.project)) return { ...project, data: "real" };
-    if (project.data === "real" && !hasRealLines(project.project)) return { ...project, data: "demo" };
-    return project;
-  });
-}
-
-/**
- * The village's state, with real and scripted lines kept apart. A real house
- * is read from its real lines only and a demo house from its scripted lines
- * only, so whatever an earlier run left in the record, no house shows a mix
- * of the two (H10). Crew runs in projects without a house come back as
- * `withoutHouse`, for Main Street: they never turn a house real and are no
- * house's residents. So do the asks of a Main Street back room that names
- * its own commands. Which houses are real is `projectsAsRead`'s answer.
- * Only ever reads.
+ * The village's state from the hub's record. A house whose own feed can't be
+ * read right now goes dark (H9). Crew runs in projects without a house come
+ * back as `withoutHouse`, for Main Street: they are no house's residents. So
+ * do the asks of a Main Street back room that names its own commands. Only
+ * ever reads.
  */
 export function readVillageOfHub(reading: HubVillageReading): VillageState {
-  const { store, now, realFeeds } = reading;
-  const projects = projectsAsRead(reading);
+  const { store, projects, now, realFeeds } = reading;
   const unreadable = realFeeds.unreadable();
 
-  const onlyLinesMarked = (demo: boolean): Pick<HubStore, "readLines"> => ({
-    readLines(filter) {
-      // The record's older lines can still be read, but a house whose own
-      // records can't be read right now has no news the hub can stand behind.
-      if (!demo && filter?.project !== undefined && unreadable.includes(filter.project)) {
-        throw new Error(`${filter.project}'s own records can't be read.`);
-      }
-      // A crew resident is real, but may live in a scripted house: the house still says demo.
-      return store.readLines(filter).filter((stored) => stored.line.demo === demo || (demo && isCrewLine(stored.line)));
+  const village = readVillageState({
+    store: {
+      readLines(filter) {
+        // The record's older lines can still be read, but a house whose own
+        // records can't be read right now has no news the hub can stand behind.
+        if (filter?.project !== undefined && unreadable.includes(filter.project)) {
+          throw new Error(`${filter.project}'s own records can't be read.`);
+        }
+        return store.readLines(filter);
+      },
     },
-  });
-
-  const demoVillage = readVillageState({
-    store: onlyLinesMarked(true),
-    projects: projects.filter((project) => project.data === "demo"),
+    projects,
     now,
-  });
-  const realVillage = readVillageState({
-    store: onlyLinesMarked(false),
-    projects: projects.filter((project) => project.data === "real"),
-    now,
-    noNewsAfterMs: REAL_HOUSE_NO_NEWS_AFTER_MS,
   });
 
   const listed = new Set(projects.map((project) => project.project));
@@ -361,7 +284,7 @@ export function readVillageOfHub(reading: HubVillageReading): VillageState {
         return store
           .readLines({ project })
           .map((stored) => stored.line)
-          .filter((line) => !line.demo && !isCrewLine(line));
+          .filter((line) => !isCrewLine(line));
       } catch {
         // H9: as with a house whose records can't be read, nothing of it is claimed.
         return [];
@@ -369,13 +292,9 @@ export function readVillageOfHub(reading: HubVillageReading): VillageState {
     });
   const { withoutHouse } = villageStateAt({ projects: [], lines: [...crewLinesWithoutHouse, ...backRoomLines], now });
 
-  const states = projects.flatMap(
-    (project) => projectStateOf(project.data === "real" ? realVillage : demoVillage, project.project) ?? [],
-  );
   return {
-    asOf: demoVillage.asOf,
-    projects: states,
-    waitingCount: waitingCountOf(states, withoutHouse),
+    ...village,
+    waitingCount: waitingCountOf(village.projects, withoutHouse),
     ...(withoutHouse ? { withoutHouse } : {}),
   };
 }

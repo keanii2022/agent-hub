@@ -4,8 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CREW_FILE_VARIABLE } from "../../../config/houses";
-import { TEAM_HOUSE_PROJECT } from "../../../lib/demo/scripts/team-house";
-import { configuredRealFeeds, crewFeed, type RealFeed } from "../../../lib/demo/real-feeds";
+import { configuredRealFeeds, crewFeed, type RealFeed } from "../../../lib/hub/real-feeds";
 import {
   CREW_FEED_NAME,
   crewFilePath,
@@ -73,7 +72,7 @@ function writtenCrewFile(contents: string): { folder: string; path: string } {
 function villageFedBy(feeds: RealFeed[]): VillageState {
   const store = openHubStore(IN_MEMORY_DATABASE);
   try {
-    catchUpHub({ store, now: () => NOW, realFeeds: feeds });
+    catchUpHub({ store, realFeeds: feeds });
     return villageNow({ store, now: NOW, realFeeds: lookAtRealFeeds(feeds) });
   } finally {
     store.close();
@@ -110,41 +109,36 @@ describe("where the crew file is", () => {
 
 describe("crew residents in the village", () => {
   it("lights the house of the project a crew member is working in, and no other", () => {
-    const village = villageWithCrew(crewFile([run("a1", "hexx", "approval-desk", "working", 60)]));
+    const village = villageWithCrew(
+      crewFile([run("a1", "hexx", "boxcutter", "working", 60), run("m1", "maya", "a-houseless-project", "working", 60)]),
+    );
 
-    expect(crewAtWork(village, "approval-desk")).toEqual(["hexx"]);
-    expect(crewAtHome(village, TEAM_HOUSE_PROJECT)).toEqual([]);
-  });
-
-  it("H10: a crew resident in a scripted house leaves the house saying demo", () => {
-    const village = villageWithCrew(crewFile([run("a1", "hexx", "approval-desk", "working", 60)]));
-    expect(projectStateOf(village, "approval-desk")?.isDemo).toBe(true);
+    expect(crewAtWork(village, "boxcutter")).toEqual(["hexx"]);
+    expect(village.projects.map((project) => project.project)).not.toContain("a-houseless-project");
   });
 
   it("doesn't light a house for a run that is done, failed or stuck", () => {
     const village = villageWithCrew(
       crewFile(
-        [run("s1", "sora", TEAM_HOUSE_PROJECT, "stuck", 600)],
-        [run("d1", "hexx", "approval-desk", "done", 300, 120), run("f1", "mello", "approval-desk", "failed", 300, 60)],
+        [run("s1", "sora", "boxcutter", "stuck", 600)],
+        [run("d1", "hexx", "boxcutter", "done", 300, 120), run("f1", "mello", "boxcutter", "failed", 300, 60)],
       ),
     );
 
-    expect(crewAtWork(village, "approval-desk")).toEqual([]);
-    expect(crewAtWork(village, TEAM_HOUSE_PROJECT)).toEqual([]);
+    expect(crewAtWork(village, "boxcutter")).toEqual([]);
     // A finished run's resident has gone home; a stuck one is still there, just not at work.
-    expect(crewAtHome(village, "approval-desk")).toEqual([]);
-    expect(crewAtHome(village, TEAM_HOUSE_PROJECT)).toEqual(["sora"]);
+    expect(crewAtHome(village, "boxcutter")).toEqual(["sora"]);
   });
 
   it("keeps a crew member at work while another copy of them still works in the same house", () => {
     const village = villageWithCrew(
       crewFile(
-        [run("a2", "hexx", "approval-desk", "working", 200)],
-        [run("a1", "hexx", "approval-desk", "done", 300, 60)],
+        [run("a2", "hexx", "boxcutter", "working", 200)],
+        [run("a1", "hexx", "boxcutter", "done", 300, 60)],
       ),
     );
 
-    expect(crewAtWork(village, "approval-desk")).toEqual(["hexx"]);
+    expect(crewAtWork(village, "boxcutter")).toEqual(["hexx"]);
   });
 
   it("sends a run in a project without a house to Main Street, never into a house", () => {
@@ -171,30 +165,29 @@ describe("crew residents in the village", () => {
       crewFile([
         run("p1", "big-bro", "big-bro-pager", "working", 60),
         run("m1", "maya", "a-houseless-project", "working", 60),
-        run("m2", "maya", "approval-desk", "working", 30),
+        run("m2", "maya", "boxcutter", "working", 30),
       ]),
     );
 
     expect(crewGoalOf("big-bro", village)).toEqual({ kind: "life work", project: "big-bro-pager", place: "post office" });
-    expect(crewGoalOf("maya", village)).toEqual({ kind: "at work", project: "approval-desk" });
+    expect(crewGoalOf("maya", village)).toEqual({ kind: "at work", project: "boxcutter" });
     expect(pagerHasNews(village)).toBe(false);
-    expect(village.projects.find((project) => project.project === "approval-desk")?.isDemo).toBe(true);
   });
 
   it("H8: refuses a run that doesn't say enough, and still shows the others", () => {
     const file = crewFile(
-      [run("a1", "hexx", "approval-desk", "working", 60)],
-      [run("d1", "mello", "approval-desk", "done", 90)],
+      [run("a1", "hexx", "boxcutter", "working", 60)],
+      [run("d1", "mello", "boxcutter", "done", 90)],
     );
     const feed = translateCrewFile(file);
 
     expect(feed.refused).toHaveLength(1);
     expect(feed.refused[0].problems[0].field).toBe("when");
-    expect(crewAtWork(villageWithCrew(file), "approval-desk")).toEqual(["hexx"]);
+    expect(crewAtWork(villageWithCrew(file), "boxcutter")).toEqual(["hexx"]);
   });
 
   it("never copies a run's task into the hub's lines", () => {
-    const feed = translateCrewFile(crewFile([run("a1", "hexx", "approval-desk", "working", 60)]));
+    const feed = translateCrewFile(crewFile([run("a1", "hexx", "boxcutter", "working", 60)]));
 
     expect(JSON.stringify(feed.lines)).not.toContain("invented task");
   });
@@ -218,8 +211,8 @@ describe("H3: the hub never writes the crew file", () => {
     const { folder, path } = writtenCrewFile(
       JSON.stringify(
         crewFile(
-          [run("a1", "hexx", "approval-desk", "working", 60)],
-          [run("d1", "mello", "approval-desk", "done", 90, 30)],
+          [run("a1", "hexx", "boxcutter", "working", 60)],
+          [run("d1", "mello", "boxcutter", "done", 90, 30)],
         ),
       ),
     );
