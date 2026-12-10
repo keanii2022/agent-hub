@@ -156,7 +156,7 @@ Stage 1 makes no paid AI calls and no network calls. All data is scripted and ma
   - **Out of scope:** editing plans from the hub.
 
 - [ ] **Step 18: First real house: approval-desk**
-  - **Status:** not-started
+  - **Status:** dropped (2026-12-09: approval-desk leaves the hub, see step 48)
   - **Waiting on:** approval-desk's own agent (its step 5), which needs API credits. The translator is built and merged; only the proof with ten real logbook entries is missing. Pick this up as soon as approval-desk has entries.
   - **Goal:** A read-only translator that turns approval-desk's logbook into the hub's feed format, so the first house shows a real agent at work.
   - **Done when:** the translator runs against approval-desk's seeded database and the village plays its last ten logbook entries; a test proves the translator never writes.
@@ -272,7 +272,7 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Out of scope:** building anything inside approval-desk from this repo.
 
 - [ ] **Step 28: Stage 2 README and safety check**
-  - **Status:** not-started
+  - **Status:** replaced by step 52
   - **Goal:** The README covers the widget, the MCP hookup and the run button, and says plainly what costs money and when. The safety check also covers the new folders. Fresh pictures.
   - **Done when:** the safety check is clean with the owner's banned-names list in place; the widget installs from the README alone; the owner approves the README.
   - **Scope:** `README.md`, `docs/screenshots/`, `scripts/check-public.ts`.
@@ -320,7 +320,7 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Out of scope:** reading real Gmail or Notion from the widget.
 
 - [ ] **Step 34: A parking lot for parked projects**
-  - **Status:** not-started
+  - **Status:** folded into step 49 (2026-12-10)
   - **Goal:** Parked projects (content pipeline and anything else not active) sit as trailers in a parking lot at the edge of the village. The owner drags a building into the lot to park it, or drags a trailer back onto the street to make it active again, like build-board's chest. Only active projects are buildings. The owner asked on 2026-12-08.
   - **Done when:** parking and unparking take one drag, survive a restart, and the street re-flows with no gaps; a test covers both ways.
   - **Scope:** `lib/village/`, `config/houses.ts`, the hub state file, tests.
@@ -377,7 +377,7 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Out of scope:** copying the references pixel for pixel. They set the mood, the rooms are drawn fresh.
 
 - [ ] **Step 42: One widget only**
-  - **Status:** current
+  - **Status:** waiting on the owner's settings edit
   - **Goal:** build-board folds into agent-hub, and the build-board widget leaves Übersicht. Owner (2026-12-09, via side chat): "the widget gets hidden means you have to start up two widgets for the main widget to work? sounds dumb". Crew data already comes from the crew-hook.py hook; plan progress is read from each project's PLAN.md like the whiteboard does.
   - **Needs the owner:** moving build-board's folder out of Übersicht's widgets folder (proposed `~/Projects/build-board`) means changing the two hook paths in `~/.claude/settings.json`; that edit waits for the owner's yes in the main chat. The repo is never deleted. build-board's uncommitted lock fix and the owner's Nov 21 changes are kept.
   - **Gotcha:** if the lock screen comes over, never use `input type="password"`: a focused password field turns on macOS Secure Event Input, which mutes the owner's Thock key sounds. Use `type="text"` with `-webkit-text-security: disc` (as build-board's index.jsx does), with a one-line why comment.
@@ -406,6 +406,51 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Status:** done
   - **Goal:** Going inside should feel up close and personal, not the same viewing distance as the plaza. Owner on step 41: "the rooms look humongous and the agents look so little". The camera moves in: a smaller, cozier room filling the view, agents and desks several times bigger, clutter packed around them like the references.
   - **Dependencies:** step 41.
+
+## Stage 3: the lean hub
+
+Owner, 2026-12-09: "i think i dove too deep". The hub is for the main projects being worked on. approval-desk, the demo agents (the refund walker, the "jobs done" crowd), the desk screen and seeing inside rooms are cut. What stays: the village, one house per main project, a chat with each house's Claude, the "!" when an agent needs the owner, and the ledger. Cut code is deleted, not hidden; git history keeps it.
+
+- [ ] **Step 48: Cut the demo village**
+  - **Status:** current
+  - **Goal:** approval-desk's house, every demo agent, demo walker and demo ask, and the DEMO tags leave the village, the widget and the MCP tools. The village shows only real activity; with nothing going on it shows a small "all quiet" sign instead of fake life. The "everything is scripted" line in Stage 1 no longer holds.
+  - **Done when:** no demo line reaches the village, widget or MCP; an empty hub shows "all quiet"; tests use invented data only inside tests.
+  - **Scope:** `lib/demo/`, `config/houses.ts`, `lib/village/`, `widget/`, `mcp/`, tests, screenshots.
+  - **Out of scope:** approval-desk's own repo (untouched).
+
+- [ ] **Step 49: The owner picks the houses**
+  - **Status:** not-started
+  - **Goal:** The list of houses isn't fixed. The empty lot gets a "+" sign: click it and pick any project folder from a pixel list (folders under the owner's projects folders, never a scratch folder). Each house gets a "move out" option (right-click or a small sign), which takes it off the street; the street re-flows with no gaps. Moving out never touches the project's folder or repo. The choice is saved in the hub's own state file, survives a restart, and the ledger follows the same list. This folds in the old parking lot idea (step 34) without trailers.
+  - **Starting houses:** agent-hub, boxcutter, big-bro-pager, demo-day, year-2029 (the owner can change them in the widget).
+  - **Done when:** adding and moving out a house each take two clicks, survive a restart, and re-flow the street; a moved-out project keeps its chat history for when it moves back in; tests cover both ways.
+  - **Scope:** `lib/village/`, `config/houses.ts` (looks only, not the list), the hub state file, `widget/`, tests.
+  - **Out of scope:** deleting or moving any project folder (never).
+  - **Dependencies:** step 48.
+
+- [ ] **Step 50: Click a house, talk to its Claude**
+  - **Status:** not-started
+  - **Goal:** Rooms go. Clicking a house opens a small pixel chat box over the village, talking to that project's Claude: the project's plan at the top (steps done of total, current step, next three), then the conversation. Typing sends the message with `claude -p --resume <that house's session> --output-format stream-json`, run in the project's folder with no shell; the reply streams in while the house's agent walks around working. Each house keeps one ongoing conversation; reopening it shows the history. Owner, 2026-12-10: "if im watching them do work i wana be able to talk to them directly in the widget, kinda like a shell for claude".
+  - **Permissions:** the widget can't show approval prompts, so each house runs with a fixed rule: read and edit inside its own project folder only; no push, no deleting, nothing outside the folder. Anything bigger, the reply tells the owner to open the app. The rule is written in `config/houses.ts`, per house.
+  - **History:** saved where every Claude Code chat is saved (`~/.claude/projects/<folder>/<session>.jsonl`), nothing new invented. Each chat box has an "open the full view" button that runs `claude --resume <session>` in a terminal, or opens it in the Claude app if the app can import it (test this first).
+  - **Gotcha:** the chat input is a plain text field, never `type="password"` (Secure Event Input mutes Thock).
+  - **Done when:** from the widget the owner can send a message to a house's Claude, watch the reply stream in, close it, reopen it with the history there, and open the full view; a command that would leave the folder is refused; the interiors code (steps 26, 41, 47 and the room polish) is deleted; tests use a fake `claude` command.
+  - **Scope:** `widget/`, `lib/village/`, `config/houses.ts`, a new `scripts/hub/house-chat.ts`, tests, screenshots.
+  - **Out of scope:** the web hub's chat (it can't start processes); keyboard voice input.
+  - **Dependencies:** step 49.
+
+- [ ] **Step 51: Asks only through the "!"**
+  - **Status:** not-started
+  - **Goal:** The desk screen leaves the web hub and the widget. Clicking a "!" opens the RPG dialog in both (was step 46b). Urgent asks get a red "!". The "!" clears right after an answer instead of waiting up to 20 seconds for the next check. The asking agent is the project's own agent, not "system".
+  - **Done when:** an ask can be read and answered from the widget and the web hub with no desk screen; H6 still holds (never sent twice).
+  - **Dependencies:** step 48.
+
+- [ ] **Step 52: README for the lean hub**
+  - **Status:** not-started
+  - **Goal:** README and screenshots show the lean village, the "!" dialog, the house chat, the ledger and the MCP tools. Replaces step 28; the safety check still runs.
+  - **Done when:** check:public is clean; the owner approves the README.
+  - **Dependencies:** steps 48 to 51.
+
+Still open from before: 39 and 40 (real Big Bro and BoxCutter asks, wait on the Notion connection; they now land on the "!" instead of the desk) and 42 (one widget, waits on the settings edit).
 
 ---
 
