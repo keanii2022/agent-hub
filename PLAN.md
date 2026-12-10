@@ -445,7 +445,7 @@ Owner, 2026-12-09: "i think i dove too deep". The hub is for the main projects b
   - **Dependencies:** step 48.
 
 - [ ] **Step 52: README for the lean hub**
-  - **Status:** current
+  - **Status:** built, waiting on the owner's README approval
   - **Goal:** README and screenshots show the lean village, the "!" dialog, the house chat, the ledger and the MCP tools. Replaces step 28; the safety check still runs.
   - **Done when:** check:public is clean; the owner approves the README.
   - **Dependencies:** steps 48 to 51.
@@ -603,3 +603,4 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 50: default house rule** is Read/Edit/Write in the folder, Grep, Glob, git status/diff/log, `npm test`; blocks git push, rm, curl, wget, web fetch/search. The owner's own Claude allow rules still add on top.
 - **Step 50: "Open the full view" opens Terminal** with `claude --resume`; the Claude app import is untested. The web plan card shows the house's Now/Next lines, no done/total.
 - **Step 50: tested only with a fake claude;** the first real send is the true check. `e2e/decisions.spec.ts:106` flakes on the base branch too.
+- **Step 52: README** opens "A pixel-art village for the projects I'm building with AI agents"; demo and desk lines cut; key list folded into Run it; build-board.png no longer shown; new "house chat: what it can and can't do", MCP tools table and "How it's built". APPROVAL_DESK_DATABASE dropped from settings; HUB_CREW_FILE left out.
