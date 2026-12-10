@@ -14,7 +14,7 @@ add-only logbook and its own rules. The hub never decides anything by itself.
 | 5 | Hub store | The hub's own add-only record of feed lines and decisions | No | No | 3, 12 |
 | 6 | Real feeds | Read each project's own commands and the crew file into the store. (The demo player of step 4 was cut in step 48) | No | Read only | 4, 48 |
 | 7 | Village | The pixel-art plaza, houses, characters and the house chat's words | No | No | 5 to 10, 13, 14 |
-| 8 | Desk screen | Lists everything waiting from all projects, plus the log | No | No | 11 |
+| 8 | Ask dialog | Clicking a "!" opens that ask as an RPG dialog, in the web hub and the widget. (The desk screen of step 11 was cut in step 51) | No | No | 11, 51 |
 | 9 | Decision writer | Writes the owner's decision to the store first, then sends it | No | No | 12 |
 | 10 | Decision door | Each project's own entrance for decisions. It re-checks with its own rules and may refuse | No | Only the project's own door | 12, Stage 2 (real) |
 | 11 | Floating widget | An Übersicht widget that draws the village on the desktop as a small island over the wallpaper. Every 5 seconds it runs the catch-up and village-state commands; in between it animates on its own clock. A failed run shows every house with "no news" | No | No | 21 |
@@ -29,8 +29,8 @@ Translator ──► Feed line ──► Feed checker ──► Hub store (add-o
                                                    │
                               ┌────────────────────┴───────────────┐
                               ▼                                    ▼
-                          Village (pixels)                    Desk screen
-                  houses, manager, walkers, stack        waiting items + log
+                          Village (pixels)                    Ask dialog
+                  houses, manager, walkers, "!"          one ask, opened by its "!"
                                                                │
                                               owner clicks approve / reject
                                                                ▼
@@ -47,7 +47,7 @@ Translator ──► Feed line ──► Feed checker ──► Hub store (add-o
 2. A translator reads that logbook (read only) and turns each line into a feed line.
 3. The checker refuses any line that doesn't match the format. The store keeps the good ones, add-only.
 4. The village reads the store and shows what is happening. Nothing in the village invents status.
-5. When something needs the owner, it goes to the desk (see "What you see" below). The owner opens the desk screen.
+5. When something needs the owner, its house gets a "!" (red when urgent). The owner clicks it and the ask opens as a dialog.
 6. The owner approves, or rejects with a note. The decision is written to the store first. If it can't be written, nothing is sent (H5).
 7. The decision is handed to the project's own door. The project re-checks with its own rules and may refuse. The hub shows the answer.
 
@@ -113,7 +113,7 @@ One line per step. It says which project, which agent, which request, what step,
 ## Planned folders
 
 ```
-app/                 pages: the village (home), the desk screen, a few read-only routes
+app/                 pages: the village (home), the build board, a few routes
 lib/feed/            the format and the checker
 lib/store/           the add-only record
 lib/hub/             the running hub: real feeds, the record, the clock
@@ -128,7 +128,7 @@ data/                the database file (git-ignored)
 private/             the owner's own notes (git-ignored)
 ```
 
-The village is drawn on a plain canvas: no game library. The desk screen is an ordinary web page, so it is easy to test and to reach by keyboard.
+The village is drawn on a plain canvas: no game library. The ask dialog and the build board are ordinary web elements, so they are easy to test and to reach by keyboard.
 
 The floating widget is installed with `npm run widget:install` (optionally followed by `-- <widgets folder>`). It writes a small `agent-hub.widget` into Übersicht's widgets folder holding the command and two links back into this repo: `widget/float.js` (the island) and `dist/widget/` (the drawing code, step 20). So the widget always draws with the repo's current code; after changing the village, `npm run build:widget` updates it.
 
@@ -136,9 +136,9 @@ The floating widget is installed with `npm run widget:install` (optionally follo
 
 ### Never fails
 
-Feed checker, store, decisions, the desk screen, and the village's state (what the village believes is happening).
+Feed checker, store, decisions, the ask dialog, and the village's state (what the village believes is happening).
 
-- Ordinary tests: Vitest, plus Playwright for the village page and the desk screen.
+- Ordinary tests: Vitest, plus Playwright for the village page and the ask dialog.
 - Tests make up their own lines in fixtures, never shown in the app: no AI calls and no network, so tests are fast, free and give the same result every time.
 - Each test names the rule it checks by ID (see `RULES.md`), for example "H5: a decision that can't be written is not sent".
 
