@@ -418,8 +418,8 @@ Owner, 2026-12-09: "i think i dove too deep". The hub is for the main projects b
   - **Scope:** `lib/demo/`, `config/houses.ts`, `lib/village/`, `widget/`, `mcp/`, tests, screenshots.
   - **Out of scope:** approval-desk's own repo (untouched).
 
-- [ ] **Step 49: The owner picks the houses**
-  - **Status:** current
+- [x] **Step 49: The owner picks the houses**
+  - **Status:** done
   - **Goal:** The list of houses isn't fixed. The empty lot gets a "+" sign: click it and pick any project folder from a pixel list (folders under the owner's projects folders, never a scratch folder). Each house gets a "move out" option (right-click or a small sign), which takes it off the street; the street re-flows with no gaps. Moving out never touches the project's folder or repo. The choice is saved in the hub's own state file, survives a restart, and the ledger follows the same list. This folds in the old parking lot idea (step 34) without trailers.
   - **Starting houses:** agent-hub, boxcutter, big-bro-pager, demo-day, year-2029 (the owner can change them in the widget).
   - **Done when:** adding and moving out a house each take two clicks, survive a restart, and re-flow the street; a moved-out project keeps its chat history for when it moves back in; tests cover both ways.
@@ -428,7 +428,7 @@ Owner, 2026-12-09: "i think i dove too deep". The hub is for the main projects b
   - **Dependencies:** step 48.
 
 - [ ] **Step 50: Click a house, talk to its Claude**
-  - **Status:** not-started
+  - **Status:** current
   - **Goal:** Rooms go. Clicking a house opens a small pixel chat box over the village, talking to that project's Claude: the project's plan at the top (steps done of total, current step, next three), then the conversation. Typing sends the message with `claude -p --resume <that house's session> --output-format stream-json`, run in the project's folder with no shell; the reply streams in while the house's agent walks around working. Each house keeps one ongoing conversation; reopening it shows the history. Owner, 2026-12-10: "if im watching them do work i wana be able to talk to them directly in the widget, kinda like a shell for claude".
   - **Permissions:** the widget can't show approval prompts, so each house runs with a fixed rule: read and edit inside its own project folder only; no push, no deleting, nothing outside the folder. Anything bigger, the reply tells the owner to open the app. The rule is written in `config/houses.ts`, per house.
   - **History:** saved where every Claude Code chat is saved (`~/.claude/projects/<folder>/<session>.jsonl`), nothing new invented. Each chat box has an "open the full view" button that runs `claude --resume <session>` in a terminal, or opens it in the Claude app if the app can import it (test this first).
@@ -595,3 +595,7 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 51: a project's own asks are brought by an agent named "Claude"**; step 49/50 may give each house its own resident later.
 - **Step 51: pressing the desk's computer or paperwork opens the first asker's dialog;** the log and seen routes went with the desk, only the decide route stays.
 - **Step 51: the widget dialog draws the asker already standing in front** (no walk-up), laid out at web size and shrunk to fit. README's desk shot is now ask-dialog.png.
+- **Step 49: new houses get a plain brick office with a green tick sign;** boxcutter keeps its workshop, the post office stays. The street holds the plaza's 6 lots; when full the "+" hides and moving in is refused. No second row (would change every saved frame).
+- **Step 49: the "coming soon" lot is gone;** the first empty lot is for sale. `npm run house:add` is removed. Moving out is right-click only (no keyboard way yet); the web hub shows the street read-only.
+- **Step 49: the folder list** comes from HUB_PROJECTS_FOLDERS, else HUB_PLANS_FOLDER, else ~/Projects; skips dot, scratch and group folders. The ledger shows exactly the street.
+- **Step 49: a project's own asks come from "<project> agent".** With every upper lot taken, a busy house may show 1-2 askers instead of 3, extra asks counted on its last figure.
