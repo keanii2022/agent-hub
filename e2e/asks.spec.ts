@@ -153,3 +153,74 @@ test("a door that doesn't open shows in the village, and says nothing was sent",
     `${TEAM_PROJECT}'s door is shut. Nothing was sent; decide it in ${TEAM_PROJECT} itself.`,
   );
 });
+
+// C's break tests (2026-12-09).
+
+test("a double-click on a stamp sends one decision, not two (H6)", async ({ page }) => {
+  await openPlaza(page);
+  let posts = 0;
+  await page.route("**/api/desk/decisions", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts += 1;
+    const sent = route.request().postDataJSON() as { project: string; lineId: string; choice: string };
+    // Slow, so the second click lands while the first is still in flight.
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        outcome: "accepted",
+        words: "Invented for this test.",
+        answer: { ...sent, note: null, decidedAt: "2026-10-05T14:07:31Z", projectSaid: "accepted", reason: null },
+      }),
+    });
+  });
+  await teamAsker(page).click();
+  const go = dialog(page).locator("[data-stamp=go]");
+  await go.dblclick();
+  await go.click({ force: true, timeout: 2000 }).catch(() => {});
+  await expect(dialog(page).getByRole("status")).toBeVisible({ timeout: 15_000 });
+  expect(posts).toBe(1);
+});
+
+test("a note of only spaces and newlines is refused like an empty one, and nothing is sent", async ({ page }) => {
+  await openPlaza(page);
+  await askers(page).first().click();
+  const box = dialog(page);
+  let sent = false;
+  await page.route("**/api/desk/decisions", (route) => {
+    if (route.request().method() === "POST") sent = true;
+    return route.fallback();
+  });
+  await box.locator("[data-stamp=no]").click();
+  await box.getByRole("textbox").fill("   \n\t  \n");
+  await box.locator(".ask-note [data-stamp=no]").click();
+  await expect(box.getByRole("alert")).toHaveText("Write a note first. Nothing was sent.");
+  expect(sent).toBe(false);
+});
+
+test("Escape peels one layer at a time: note box, then letter, then dialog", async ({ page }) => {
+  await openPlaza(page);
+  const asker = askers(page).first();
+  await asker.click();
+  const box = dialog(page);
+  await box.getByRole("button", { name: /^Read the whole letter/ }).click();
+  const letter = page.locator(".ask-letter");
+  await expect(letter).toBeVisible();
+  await letter.locator("[data-stamp=no]").first().click();
+  const note = page.getByRole("textbox");
+  await expect(note).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(note).toHaveCount(0);
+  await expect(letter).toBeVisible();
+  await expect(letter.locator(".ask-stamp").first()).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(letter).toHaveCount(0);
+  await expect(box.getByRole("button", { name: /^Read the whole letter/ })).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(asker).toBeFocused();
+});
