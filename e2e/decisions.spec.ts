@@ -1,16 +1,14 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import {
   DESK_DECISIONS_ROUTE,
-  DESK_SEEN_ROUTE,
   NOTE_MAX_LENGTH,
-  NO_DOOR_NOTE,
-  SEEN_WORDS,
   type DecisionOutcome,
   type DeskAnswer,
   type DeskDecisions,
-  type SeenOutcome,
 } from "../lib/decisions";
-import { DESK_LOG_ROUTE, deskItemsFrom, type DeskItem, type DeskLog } from "../lib/desk";
+import { deskItemsFrom, type DeskItem } from "../lib/desk";
+import { asksFrom } from "../lib/village/asks";
+import { noDoorWordsFor } from "../lib/village/asks/words";
 import { VILLAGE_STATE_ROUTE, type VillageState } from "../lib/village/state";
 import { DECISIONS_HUB_MOMENT } from "./decisions-hub";
 import { expectPlainWordsOnScreen } from "./plain-words";
@@ -29,17 +27,6 @@ async function hideTheDevBadge(page: Page): Promise<void> {
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
 }
 
-async function openDesk(page: Page): Promise<void> {
-  await page.goto("/desk");
-  await hideTheDevBadge(page);
-  const desk = page.getByRole("main");
-  await expect(
-    desk,
-    "The desk is not showing the decisions hub's frozen moment. Stop any hub already running on its port.",
-  ).toHaveAttribute("data-desk-as-of", DECISIONS_HUB_MOMENT);
-  await expect(desk).toHaveAttribute("data-log-as-of", DECISIONS_HUB_MOMENT);
-}
-
 async function openPlaza(page: Page): Promise<Locator> {
   await page.goto("/?time=4200&scale=2");
   await hideTheDevBadge(page);
@@ -48,17 +35,15 @@ async function openPlaza(page: Page): Promise<Locator> {
   return canvas;
 }
 
-function waitingList(page: Page): Locator {
-  return page.getByRole("region", { name: /^Waiting for you/ });
+/** The button over the agent that brings `item`: the asks' own key for it. */
+async function askerOf(page: Page, item: DeskItem): Promise<Locator> {
+  const ask = asksFrom(await villageNow(page.request)).find((made) => made.key === item.key);
+  expect(ask, `${item.key} should be brought by an agent in the village`).toBeDefined();
+  return page.locator(`button[data-asker="${item.project}/${ask!.from}"]`);
 }
 
-function cardOf(page: Page, item: DeskItem): Locator {
-  return waitingList(page).locator(`article[data-project="${item.project}"][data-line-id="${item.lineId}"]`);
-}
-
-/** The one place the desk says what a button led to. */
-function whatTheDeskSaid(page: Page): Locator {
-  return page.locator("[data-desk-said]");
+function dialog(page: Page): Locator {
+  return page.getByRole("dialog").first();
 }
 
 async function villageNow(request: APIRequestContext): Promise<VillageState> {
@@ -69,12 +54,6 @@ async function villageNow(request: APIRequestContext): Promise<VillageState> {
 
 async function decisionsNow(request: APIRequestContext): Promise<DeskDecisions> {
   const response = await request.get(DESK_DECISIONS_ROUTE);
-  expect(response.status()).toBe(200);
-  return response.json();
-}
-
-async function logNow(request: APIRequestContext): Promise<DeskLog> {
-  const response = await request.get(DESK_LOG_ROUTE);
   expect(response.status()).toBe(200);
   return response.json();
 }
@@ -113,7 +92,7 @@ const CODE_WORDS = [
   "NaN",
 ];
 
-/** H12: nothing a person reads on the desk is a rule code, an outcome's code name or a line's id. */
+/** H12: nothing a person reads in the village is a rule code, an outcome's code name or a line's id. */
 async function expectPlainWordsOnly(page: Page, lineIds: readonly string[]): Promise<void> {
   await expectPlainWordsOnScreen(page, { lineIds });
   const words = await page.locator("body").innerText();
@@ -124,50 +103,52 @@ async function expectPlainWordsOnly(page: Page, lineIds: readonly string[]): Pro
   }
 }
 
-test("H1: nothing is decided until the owner presses a choice: looking, opening the note and leaving it decide nothing", async ({
+test("H1: nothing is decided until the owner presses a stamp: looking, opening the note and leaving it decide nothing", async ({
   page,
 }) => {
   const price = await waitingItem(page.request, PRICE);
   const decisionsBefore = await decisionsNow(page.request);
-  const linesBefore = (await logNow(page.request)).events.length;
+  const villageBefore = await villageNow(page.request);
 
-  // No house in the test village can take answers, so the page alone is told this one can, to show its buttons.
+  // No house in the test village can take answers, so the page alone is told this one can, to show its stamps.
   await page.route(`**${DESK_DECISIONS_ROUTE}`, async (route) => {
     if (route.request().method() !== "GET") return route.continue();
     const real = (await (await route.fetch()).json()) as DeskDecisions;
     return route.fulfill({ json: { ...real, canAnswer: [price.project] } });
   });
-  await openDesk(page);
-  const card = cardOf(page, price);
-  // Every choice is the request's own, and none of them is pressed for the owner.
-  await expect(card.getByRole("button")).toHaveText(price.line.choices!.map((choice) => choice.label));
-  await card.getByRole("button", { name: "Approve", exact: true }).focus();
-  await card.getByRole("button", { name: "Approve", exact: true }).hover();
-
-  // Opening the note and backing out, with Escape and with Cancel.
-  await card.getByRole("button", { name: "Reject", exact: true }).click();
-  await card.getByRole("textbox").fill("Not sure yet");
-  await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/\/desk$/);
-  await expect(card.getByRole("textbox")).toHaveCount(0);
-  await expect(card.getByRole("button", { name: "Reject", exact: true })).toBeFocused();
-  await card.getByRole("button", { name: "Reject", exact: true }).click();
-  await card.getByRole("button", { name: "Cancel" }).click();
-  await expect(card.getByRole("textbox")).toHaveCount(0);
-
-  // Reading the routes decides nothing either, and they take no other kind of request.
-  await page.unroute(`**${DESK_DECISIONS_ROUTE}`);
-  await page.reload();
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await openPlaza(page);
+  const asker = await askerOf(page, price);
+  await asker.focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog(page)).toBeVisible();
+  // Every stamp is one of the request's own choices, and none of them is pressed for the owner.
+  await expect(dialog(page).locator(".ask-stamp")).toHaveCount(price.line.choices!.length);
+  await dialog(page).locator("[data-stamp=go]").hover();
+
+  // Opening the note and backing out, with Escape and with BACK.
+  await dialog(page).locator("[data-stamp=no]").click();
+  await dialog(page).getByRole("textbox").fill("Not sure yet");
+  await page.keyboard.press("Escape");
+  await expect(dialog(page).getByRole("textbox")).toHaveCount(0);
+  await dialog(page).locator("[data-stamp=no]").click();
+  await dialog(page).getByRole("button", { name: "BACK" }).click();
+  await expect(dialog(page).getByRole("textbox")).toHaveCount(0);
+  // Reading the whole letter, then leaving.
+  await dialog(page).locator(".ask-preview").click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(asker).toBeFocused();
+
+  // The route takes no other kind of request.
   for (const send of [page.request.put, page.request.patch, page.request.delete]) {
     expect((await send.call(page.request, DESK_DECISIONS_ROUTE, { data: {} })).status()).toBe(405);
-    expect((await send.call(page.request, DESK_SEEN_ROUTE, { data: {} })).status()).toBe(405);
   }
-  expect((await page.request.get(DESK_SEEN_ROUTE)).status()).toBe(405);
 
   expect(await decisionsNow(page.request)).toEqual(decisionsBefore);
   expect(await answerOnRecordFor(page.request, price)).toBeUndefined();
-  expect((await logNow(page.request)).events).toHaveLength(linesBefore);
+  expect(await villageNow(page.request)).toEqual(villageBefore);
 });
 
 test("the hub takes only what a desk button can send, and checks it against its own record", async ({ page }) => {
@@ -175,7 +156,6 @@ test("the hub takes only what a desk button can send, and checks it against its 
   const letter = await waitingItem(page.request, WELCOME_LETTER);
   const decisionsBefore = await decisionsNow(page.request);
   const villageBefore = await villageNow(page.request);
-  const linesBefore = (await logNow(page.request)).events.length;
   const aboutPrice = { project: price.project, lineId: price.lineId };
 
   const refused: [unknown, number, DecisionOutcome["outcome"]][] = [
@@ -213,82 +193,21 @@ test("the hub takes only what a desk button can send, and checks it against its 
   });
   expect(asAForm.status()).toBe(415);
 
-  const seenRefused: [unknown, number, SeenOutcome["outcome"]][] = [
-    [{}, 400, "not_understood"],
-    [{ project: letter.project, lineId: letter.lineId, seen: true }, 400, "not_understood"],
-    [{ project: "no-such-project", lineId: letter.lineId }, 404, "not_a_result"],
-    // A request waiting for an answer is not a result: it can't be waved away as seen.
-    [{ ...aboutPrice }, 404, "not_a_result"],
-  ];
-  for (const [data, status, outcome] of seenRefused) {
-    const response = await page.request.post(DESK_SEEN_ROUTE, { data });
-    expect(response.status(), JSON.stringify(data)).toBe(status);
-    expect(await response.json()).toMatchObject({ outcome });
-  }
-
   // None of it left a mark.
   expect(await decisionsNow(page.request)).toEqual(decisionsBefore);
   expect(await villageNow(page.request)).toEqual(villageBefore);
-  expect((await logNow(page.request)).events).toHaveLength(linesBefore);
-});
-
-// ---- Seen ----
-
-test("a ready result marked as seen leaves the desk and the stack, and stays in the log", async ({ page }) => {
-  const before = await villageNow(page.request);
-  const letter = await waitingItem(page.request, WELCOME_LETTER);
-  const decisionsBefore = await decisionsNow(page.request);
-  const linesBefore = (await logNow(page.request)).events.length;
-
-  const canvas = await openPlaza(page);
-  await expect(canvas).toHaveAttribute("data-desk-papers", String(before.waitingCount));
-
-  await openDesk(page);
-  const card = cardOf(page, letter);
-  // A result has nothing to choose: one button, and no note.
-  await expect(card.getByRole("button")).toHaveText(["Mark as seen"]);
-  await card.getByRole("button", { name: "Mark as seen" }).focus();
-  await page.keyboard.press("Enter");
-
-  await expect(whatTheDeskSaid(page)).toHaveText(SEEN_WORDS);
-  await expect(whatTheDeskSaid(page)).toBeFocused();
-  await expect(card).toHaveCount(0);
-  await expect(
-    page.getByRole("heading", { level: 2, name: `Waiting for you (${before.waitingCount - 1})` }),
-  ).toBeVisible();
-
-  const after = await villageNow(page.request);
-  expect(after.waitingCount).toBe(before.waitingCount - 1);
-  expect(deskItemsFrom(after).map((item) => item.key)).not.toContain(letter.key);
-  // It is the owner's own mark, not a decision: nothing was sent to the project, and its line is still in the log.
-  expect(await decisionsNow(page.request)).toEqual(decisionsBefore);
-  const log = await logNow(page.request);
-  expect(log.events).toHaveLength(linesBefore);
-  expect(log.events.some((event) => event.line.id === letter.lineId && event.line.project === letter.project)).toBe(true);
-
-  // Marking it again changes nothing.
-  const again = await page.request.post(DESK_SEEN_ROUTE, { data: { project: letter.project, lineId: letter.lineId } });
-  expect(again.status()).toBe(200);
-  expect(await again.json()).toMatchObject({ outcome: "already_seen" });
-
-  await page.reload();
-  await hideTheDevBadge(page);
-  await expect(page.getByRole("main")).toHaveAttribute("data-desk-as-of", DECISIONS_HUB_MOMENT);
-  await expect(cardOf(page, letter)).toHaveCount(0);
-  const canvasAfter = await openPlaza(page);
-  await expect(canvasAfter).toHaveAttribute("data-desk-papers", String(before.waitingCount - 1));
 });
 
 // ---- A house without a door ----
 
-test("H3: a house that can't take answers gets no buttons, and the desk says so in plain words", async ({ page }) => {
+test("H3: a house that can't take answers gets no stamps, and its agent says so in plain words", async ({ page }) => {
   const price = await waitingItem(page.request, PRICE);
-  await openDesk(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openPlaza(page);
+  await (await askerOf(page, price)).click();
 
-  const card = cardOf(page, price);
-  await expect(card).toContainText(NO_DOOR_NOTE);
-  await expect(card).toContainText("You can answerApprove or Reject");
-  await expect(waitingList(page).locator("article").getByRole("button", { name: /Approve|Reject/ })).toHaveCount(0);
-  await expect(waitingList(page).getByRole("textbox")).toHaveCount(0);
+  await expect(dialog(page)).toContainText(noDoorWordsFor(price.project));
+  await expect(dialog(page).locator(".ask-stamp")).toHaveCount(0);
+  await expect(dialog(page).getByRole("textbox")).toHaveCount(0);
   await expectPlainWordsOnly(page, [price.lineId]);
 });

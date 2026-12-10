@@ -199,7 +199,6 @@ test("the plaza: every clickable place is reached by Tab and worked by Enter, pi
     ...askerNames,
     "Play",
     "Speed: normal",
-    "Open the desk",
   ]);
 });
 
@@ -211,18 +210,9 @@ for (const house of [boxcutterHouse, houseForSale]) {
     const stops = await expectEveryClickableWorkedByKeyboard(page);
     // Each agent at home is a stop of its own, named with its whole line.
     const agents = house === boxcutterHouse ? Array.from({ length: 3 }, () => expect.stringMatching(/^(builder|checker|planner) /)) : [];
-    expect(stops.map((stop) => stop.name)).toEqual(["Back to the plaza", ...agents, "Play", "Speed: normal", "Open the desk"]);
+    expect(stops.map((stop) => stop.name)).toEqual(["Back to the plaza", ...agents, "Play", "Speed: normal"]);
   });
 }
-
-test("the desk: every clickable place is reached by Tab and worked by Enter", async ({ page }) => {
-  await page.goto("/desk");
-  await hideTheDevBadge(page);
-  await expect(page.getByRole("main")).toHaveAttribute("data-desk-as-of", FROZEN_HUB_MOMENT);
-  await expect(page.getByRole("main")).toHaveAttribute("data-log-as-of", FROZEN_HUB_MOMENT);
-  const stops = await expectEveryClickableWorkedByKeyboard(page);
-  expect(stops.length).toBeGreaterThan(3);
-});
 
 test("the clipboard: every clickable place is reached by Tab and worked by Enter", async ({ page }) => {
   await page.goto("/clipboard");
@@ -283,10 +273,13 @@ test("H12: no rule codes or ids inside any house or the post office", async ({ p
   }
 });
 
-test("H12: no rule codes or ids on the desk", async ({ page }) => {
-  await page.goto("/desk");
-  await hideTheDevBadge(page);
-  await expect(page.getByRole("main")).toHaveAttribute("data-log-as-of", FROZEN_HUB_MOMENT);
+test("H12: no rule codes or ids in an ask's dialog or its letter", async ({ page }) => {
+  await openPlaza(page);
+  await page.locator("button[data-asker]").first().click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expectPlainWordsOnScreen(page);
+  await page.locator(".ask-preview").click();
+  await expect(page.locator(".ask-letter")).toBeVisible();
   await expectPlainWordsOnScreen(page);
 });
 

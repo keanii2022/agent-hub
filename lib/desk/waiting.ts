@@ -1,9 +1,8 @@
-import type { FeedChoice } from "../feed/format";
-import type { VillageState, WaitingItem, WhyDark } from "../village/state/village-state";
+import type { VillageState, WaitingItem } from "../village/state/village-state";
 
-// What lies on the desk, worked out from the village's state and nothing else:
-// the village and the desk read the same answer, so they can never disagree
-// about what is waiting.
+// What lies on the owner's desk in the village, worked out from the village's
+// state and nothing else: the paperwork, the askers and the widget read the
+// same answer, so they can never disagree about what is waiting.
 
 export type DeskItem = WaitingItem & {
   /** The project and the line's id: the same name the plaza keeps this paperwork under. */
@@ -40,63 +39,9 @@ function inDeskOrder(first: DeskItem, second: DeskItem): number {
   );
 }
 
-/** The plain words on the desk for the order above. */
-export const DESK_ORDER_IN_WORDS =
-  "Urgent first. Then what needs your answer, then what is ready to read. The longest wait is on top.";
-
-/** Everything waiting for the owner from every project, in the order the desk shows it. */
+/** Everything waiting for the owner from every project, in the order the asks are brought in. */
 export function deskItemsFrom(village: VillageState): DeskItem[] {
   return [...village.projects, ...(village.withoutHouse ?? [])]
     .flatMap((project) => [...project.waiting, ...project.ready].map(deskItemOf))
     .sort(inDeskOrder);
-}
-
-export type HouseWithNoNews = {
-  project: string;
-  why: WhyDark;
-  /** One plain sentence for the desk. */
-  note: string;
-};
-
-function noNewsNote(project: string): string {
-  return `No news from ${project}: the hub can't read what it sends right now, so anything it is waiting for may be missing here.`;
-}
-
-/** H9: the houses the hub has no news from, each with a plain sentence. The others are untouched. */
-export function housesWithNoNews(village: VillageState): HouseWithNoNews[] {
-  return village.projects.flatMap((project) => {
-    if (!project.isDark) return [];
-    return [{ project: project.project, why: project.whyDark ?? "feed_failed", note: noNewsNote(project.project) }];
-  });
-}
-
-const MINUTE_MS = 60 * 1000;
-const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
-
-function counted(count: number, one: string): string {
-  return `${count} ${one}${count === 1 ? "" : "s"}`;
-}
-
-/** "4 minutes", "1 hour 5 minutes", "2 days": never a number of milliseconds. */
-export function waitedInWords(waitedMs: number): string {
-  if (!(waitedMs >= MINUTE_MS)) return "less than a minute";
-  if (waitedMs < HOUR_MS) return counted(Math.floor(waitedMs / MINUTE_MS), "minute");
-
-  const [big, bigMs, small, smallMs] =
-    waitedMs < DAY_MS ? (["hour", HOUR_MS, "minute", MINUTE_MS] as const) : (["day", DAY_MS, "hour", HOUR_MS] as const);
-  const bigCount = Math.floor(waitedMs / bigMs);
-  const smallCount = Math.floor((waitedMs - bigCount * bigMs) / smallMs);
-  return smallCount === 0 ? counted(bigCount, big) : `${counted(bigCount, big)} ${counted(smallCount, small)}`;
-}
-
-/** The labels of a request's choices as one piece of text: "Approve or Reject". Empty when it offers none. */
-export function choicesInWords(choices: readonly FeedChoice[] | undefined): string {
-  const labels = (choices ?? []).map((choice) => choice.label);
-  if (labels.length <= 1) return labels.join("");
-  return `${labels.slice(0, -1).join(", ")} or ${labels[labels.length - 1]}`;
-}
-
-export function kindInWords(kind: WaitingItem["kind"]): string {
-  return kind === "decision" ? "Needs your answer" : "Ready to read";
 }

@@ -29,6 +29,14 @@ export function wordsAfterAnswer(outcome: DecisionOutcome | "unreachable", proje
   }
 }
 
+/**
+ * True when the hub has this ask's one decision on record (H6), whatever the
+ * project said: its "!" clears at once, and it is never offered again.
+ */
+export function answerIsOnRecord(outcome: DecisionOutcome | "unreachable"): boolean {
+  return outcome !== "unreachable" && "answer" in outcome;
+}
+
 export function noDoorWordsFor(project: string): string {
   return `${project} can't take answers from here yet.`;
 }

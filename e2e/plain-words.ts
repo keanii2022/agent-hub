@@ -1,5 +1,4 @@
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
-import { DESK_LOG_ROUTE, type DeskLog } from "../lib/desk";
 import { VILLAGE_STATE_ROUTE, type VillageState } from "../lib/village/state";
 
 /** The hard rules' and open questions' labels: H1 to H13 and Q1 to Q8, and any like them. */
@@ -31,8 +30,6 @@ export async function internalIdsOfTheHub(request: APIRequestContext): Promise<I
       for (const agent of project.agents) lines.push(agent.latest);
     }
   }
-  const log = await request.get(DESK_LOG_ROUTE);
-  if (log.ok()) for (const event of ((await log.json()) as DeskLog).events) lines.push(event.line);
   return {
     lineIds: [...new Set(lines.map((line) => line.id))],
     keys: [...new Set(lines.map((line) => `${line.project}/${line.id}`))],

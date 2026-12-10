@@ -215,7 +215,7 @@ for (const key of ["Enter", "Space"] as const) {
 test("the plaza says in plain words which key opens the clipboard, and that key opens it", async ({ page }) => {
   await openPlaza(page);
   await expect(page.getByText("Press C for the clipboard")).toBeVisible();
-  await expect(page.getByText("or press D")).toBeVisible();
+  await expect(page.getByText("or press D")).toHaveCount(0);
 
   await page.keyboard.press("c");
 
@@ -255,12 +255,6 @@ test("the clipboard's button is put away while a house is open", async ({ page }
   // The picture's words change when a house is opened, so this holds the canvas itself.
   await expect(page.locator("canvas")).toHaveAttribute("data-inside-of", villageHouses[0].name);
   await expect(clipboardButton(page)).toBeHidden();
-});
-
-test("the desk has one small line that opens the clipboard", async ({ page }) => {
-  await page.goto("/desk");
-  await page.getByRole("link", { name: "Open the clipboard" }).click();
-  await expectTheClipboard(page);
 });
 
 test("the clipboard has a clear way back to the plaza: a link, and Escape", async ({ page }) => {

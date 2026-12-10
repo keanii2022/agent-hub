@@ -40,7 +40,7 @@ Then open http://localhost:4040.
 
 ![Inside a house with three agents: three small robots at their desks under bunk beds, each with a card saying what it is working on.](docs/screenshots/inside-a-house.png)
 
-![The desk page: requests waiting for an answer, each marked DEMO, with Approve and Reject buttons.](docs/screenshots/desk.png)
+![An agent's ask over the dimmed village: its pixel portrait, two lines of the request and big rubber-stamp buttons.](docs/screenshots/ask-dialog.png)
 
 ![The build board: one row per project with a bar of done steps and the step being worked on now.](docs/screenshots/build-board.png)
 

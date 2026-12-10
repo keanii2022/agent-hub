@@ -80,7 +80,7 @@ test("the computer is reached with the keyboard and shows a focus mark", async (
   await expect.poll(() => colourAt(canvas, focusMarkCorner.x, focusMarkCorner.y)).not.toBe(palette.lamp);
 });
 
-test("the computer is reached with a click on its picture, and the click opens the desk", async ({ page }) => {
+test("the computer is reached with a click on its picture, and the click opens the first ask", async ({ page }) => {
   const pageErrors: Error[] = [];
   page.on("pageerror", (error) => pageErrors.push(error));
   const canvas = await openPlaza(page, `?time=${FIXED_TIME_MS}&scale=2`, 2);
@@ -97,8 +97,7 @@ test("the computer is reached with a click on its picture, and the click opens t
     canvasBox.y + middleOfGlass.y * pagePixelsPerVillagePixel,
   );
 
-  await expect(page).toHaveURL(/\/desk$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Your desk" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeVisible();
   expect(pageErrors).toEqual([]);
 });
 

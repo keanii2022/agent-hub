@@ -1,10 +1,4 @@
-export const DESK_ROUTE = "/desk";
 export const PLAZA_ROUTE = "/";
-
-/** The one key that opens the desk from the plaza. */
-export const DESK_KEY = "D";
-/** The one key that leaves the desk for the plaza. */
-export const LEAVE_DESK_KEY = "Escape";
 
 export type KeyPress = {
   key: string;
@@ -26,24 +20,4 @@ export function isInAField(target: unknown): boolean {
     isContentEditable === true ||
     (typeof tagName === "string" && FIELDS_THAT_TAKE_KEYS.includes(tagName.toUpperCase()))
   );
-}
-
-function isAPlainPressOf(key: string, press: KeyPress): boolean {
-  return (
-    press.key.toLowerCase() === key.toLowerCase() &&
-    !press.ctrlKey &&
-    !press.metaKey &&
-    !press.altKey &&
-    !press.repeat &&
-    !press.defaultPrevented &&
-    !isInAField(press.target)
-  );
-}
-
-export function opensTheDesk(press: KeyPress): boolean {
-  return isAPlainPressOf(DESK_KEY, press);
-}
-
-export function leavesTheDesk(press: KeyPress): boolean {
-  return isAPlainPressOf(LEAVE_DESK_KEY, press);
 }

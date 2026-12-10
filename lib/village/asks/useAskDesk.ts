@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { sendDeskDecision, watchDeskDecisions, type DeskAnswer, type DeskDecisions } from "../../decisions";
 import type { FeedChoice } from "../../feed/format";
 import type { Ask } from "./asks";
-import { wordsAfterAnswer, type AfterAnswer } from "./words";
+import { answerIsOnRecord, wordsAfterAnswer, type AfterAnswer } from "./words";
 
 export type AskDesk = {
   /** The asks with an answer on record, by desk key: each gets one (H6), so they have nothing left to ask. */
@@ -54,9 +54,7 @@ export function useAskDesk(): AskDesk {
       choice: choice.id,
       ...(note !== undefined && { note }),
     });
-    if (outcome !== "unreachable" && "answer" in outcome) {
-      setAnsweredHere((keys) => new Set(keys).add(ask.key));
-    }
+    if (answerIsOnRecord(outcome)) setAnsweredHere((keys) => new Set(keys).add(ask.key));
     return wordsAfterAnswer(outcome, ask.project);
   }, []);
 

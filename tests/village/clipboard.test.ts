@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DESK_KEY, opensTheDesk } from "../../lib/desk";
 import {
   BOARD_KEY_IN_WORDS,
   BUILD_BOARD_ROUTE,
@@ -298,13 +297,11 @@ describe("where the plans are", () => {
 });
 
 describe("the key that opens the clipboard", () => {
-  it("is C, in either case, and is not the desk's key", () => {
+  it("is C, in either case", () => {
     expect(CLIPBOARD_KEY).toBe("C");
-    expect(CLIPBOARD_KEY).not.toBe(DESK_KEY);
     expect(opensTheClipboard({ key: "c" })).toBe(true);
     expect(opensTheClipboard({ key: "C" })).toBe(true);
-    expect(opensTheClipboard({ key: DESK_KEY })).toBe(false);
-    expect(opensTheDesk({ key: CLIPBOARD_KEY })).toBe(false);
+    expect(opensTheClipboard({ key: "d" })).toBe(false);
   });
 
   it("leaves the browser's own shortcuts alone, such as copy", () => {

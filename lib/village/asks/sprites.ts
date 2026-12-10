@@ -82,3 +82,9 @@ export const askTypeIcons: Readonly<Record<AskType, Sprite>> = {
   money: coin,
   post: megaphone,
 };
+
+/** The "!" over an agent whose ask is urgent: the desk's yellow mark, in red. */
+export const urgentMark = spriteFromRows(
+  [".kkkk.", "kceeek", "keeeek", "keeeek", "keeeek", ".keek.", ".keek.", "..kk..", ".kkkk.", ".keek.", ".keek.", ".kkkk."],
+  colours,
+);

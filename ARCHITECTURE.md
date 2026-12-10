@@ -118,7 +118,7 @@ lib/feed/            the format and the checker
 lib/store/           the add-only record
 lib/hub/             the running hub: real feeds, the record, the clock
 lib/village/         pixel engine, plaza, houses, characters, insides
-lib/desk/            what the desk screen shows
+lib/desk/            what lies on the owner's desk, in the order asks are brought
 lib/decisions/       the decision writer and the project doors
 lib/translators/     one per project (Stage 2)
 widget/              the floating widget's island and its install command

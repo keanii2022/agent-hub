@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  DESK_ORDER_IN_WORDS,
-  choicesInWords,
-  deskItemsFrom,
-  housesWithNoNews,
-  kindInWords,
-  waitedInWords,
-} from "../../lib/desk";
+import { deskItemsFrom } from "../../lib/desk";
 import { waitingPapersOf } from "../../lib/village/delivery";
 import { villageStateAt, type VillageProject, type VillageState } from "../../lib/village/state";
 import { feedLine, momentAt } from "../feed/lines";
@@ -54,7 +47,6 @@ describe("what lies on the desk", () => {
     expect(items.at(-1)).toMatchObject({ kind: "result", waitedMs: 9 * 60_000 });
     const decisions = items.filter((item) => item.kind === "decision" && !item.isUrgent);
     expect(decisions.map((item) => item.waitedMs)).toEqual([8 * 60_000, 4 * 60_000]);
-    expect(DESK_ORDER_IN_WORDS).toMatch(/^Urgent first\./);
   });
 
   it("gives the same order every time, whatever order the projects come in", () => {
@@ -76,7 +68,7 @@ describe("what lies on the desk", () => {
     expect(deskItemsFrom(villageWith([]))).toEqual([]);
   });
 
-  it("H9: a project whose feed failed is named in plain words, and the others' items are all still there", () => {
+  it("H9: a project whose feed failed leaves the others' items all still there", () => {
     const village = villageWith(
       [
         feedLine({ at: "06:00", project: "bakery", status: "needs_human", id: "bakery-ask" }),
@@ -86,9 +78,6 @@ describe("what lies on the desk", () => {
     );
 
     expect(deskItemsFrom(village).map((item) => item.project)).toEqual(["bakery", "ledger"]);
-    expect(housesWithNoNews(village)).toEqual([
-      { project: "garden", why: "feed_failed", note: expect.stringMatching(/^No news from garden: the hub can't read/) },
-    ]);
   });
 
   it("H9: a silent project keeps what it asked before, and silence alone is not a broken feed", () => {
@@ -99,57 +88,5 @@ describe("what lies on the desk", () => {
     ]);
 
     expect(deskItemsFrom(village).map((item) => item.project)).toEqual(["garden"]);
-    expect(housesWithNoNews(village)).toEqual([]);
-  });
-
-  it("H12: the notes carry no rule codes", () => {
-    const village = villageWith([], ["garden"]);
-    for (const house of housesWithNoNews(village)) expect(house.note).not.toMatch(/\b[HQ]\d{1,2}\b/);
-  });
-});
-
-describe("how long something has waited, in words", () => {
-  it.each([
-    [0, "less than a minute"],
-    [59_999, "less than a minute"],
-    [60_000, "1 minute"],
-    [4 * 60_000 + 30_000, "4 minutes"],
-    [59 * 60_000 + 59_000, "59 minutes"],
-    [60 * 60_000, "1 hour"],
-    [65 * 60_000, "1 hour 5 minutes"],
-    [2 * 60 * 60_000 + 60_000, "2 hours 1 minute"],
-    [24 * 60 * 60_000, "1 day"],
-    [50 * 60 * 60_000, "2 days 2 hours"],
-  ])("%d ms is \"%s\"", (waitedMs, words) => {
-    expect(waitedInWords(waitedMs)).toBe(words);
-  });
-
-  it("never shows a number it can't stand behind", () => {
-    expect(waitedInWords(-5000)).toBe("less than a minute");
-    expect(waitedInWords(Number.NaN)).toBe("less than a minute");
-  });
-});
-
-describe("a request's choices, as plain text", () => {
-  it("joins the labels the request lists, never their ids", () => {
-    expect(choicesInWords([{ id: "approve", label: "Approve" }, { id: "reject", label: "Reject" }])).toBe("Approve or Reject");
-    expect(
-      choicesInWords([
-        { id: "a", label: "Send now" },
-        { id: "b", label: "Send tomorrow" },
-        { id: "c", label: "Don't send" },
-      ]),
-    ).toBe("Send now, Send tomorrow or Don't send");
-    expect(choicesInWords([{ id: "ok", label: "OK" }])).toBe("OK");
-  });
-
-  it("is empty for a result, which offers none", () => {
-    expect(choicesInWords(undefined)).toBe("");
-    expect(choicesInWords([])).toBe("");
-  });
-
-  it("names the two kinds in plain words", () => {
-    expect(kindInWords("decision")).toBe("Needs your answer");
-    expect(kindInWords("result")).toBe("Ready to read");
   });
 });

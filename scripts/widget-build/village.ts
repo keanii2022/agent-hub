@@ -10,13 +10,13 @@ export * as agent from "../../lib/village/characters/agent";
 export * as human from "../../lib/village/characters/human";
 export * as manager from "../../lib/village/characters/manager";
 export * as delivery from "../../lib/village/delivery";
-// Step 46: the agents with an ask, each with a yellow "!" over its head.
+// Step 46: the agents with an ask, each with a "!" over its head; step 51: their dialog's look.
 export * as asks from "../../lib/village/asks";
 export * as ledger from "../../lib/village/ledger";
 export * as villageState from "../../lib/village/state/house-status";
 export { askForVillageState, watchVillageState } from "../../lib/village/state/watch";
 export { clipboardBounds, clipboardOnTheDesk, drawClipboard } from "../../lib/village/clipboard";
-// The desk inside the widget (step 22) reads the web desk's own order and words.
+// What lies on the owner's desk, in the order the asks are brought in.
 export * as desk from "../../lib/desk/waiting";
 export * as decisions from "../../lib/decisions/words";
 export { choiceNeedsNote } from "../../lib/feed/format";

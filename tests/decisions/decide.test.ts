@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { decideAtTheDesk, readDecisionRequest, type DecisionDesk } from "../../lib/decisions/decide";
 import type { DecisionDoor, DoorDelivery } from "../../lib/decisions/doors";
 import { feedTimeOf } from "../../lib/feed/format";
-import { markSeenAtTheDesk, withoutSeenResults } from "../../lib/decisions/seen";
+import { withoutSeenResults } from "../../lib/decisions/seen";
 import type { DecisionOutcome } from "../../lib/decisions/words";
 import { openRequestsFrom } from "../../lib/feed/requests";
 import { IN_MEMORY_DATABASE, openHubStore, type HubStore } from "../../lib/store";
@@ -291,16 +291,6 @@ describe("the one-shot decide command", () => {
 });
 
 describe("marking a result as seen", () => {
-  it("is the owner's own mark: recorded once, nothing sent, and only for a ready result", () => {
-    const { store } = hub();
-    expect(markSeenAtTheDesk({ store, now }, about(result)).outcome).toBe("seen");
-    expect(markSeenAtTheDesk({ store, now }, about(result)).outcome).toBe("already_seen");
-    expect(markSeenAtTheDesk({ store, now }, about(small)).outcome).toBe("not_a_result");
-    expect(markSeenAtTheDesk({ store, now }, { ...about(result), extra: 1 }).outcome).toBe("not_understood");
-    expect(store.readDecisions()).toHaveLength(0);
-    expect(store.readSeenResults()).toHaveLength(1);
-  });
-
   it("takes a seen result off the desk and the stack, and leaves the rest", () => {
     const item = (line: object) => ({ line, waitedMs: 0, isUrgent: false });
     const village = {

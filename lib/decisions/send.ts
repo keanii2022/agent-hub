@@ -1,15 +1,12 @@
 import {
   DESK_DECISIONS_ROUTE,
-  DESK_SEEN_ROUTE,
   type DecisionOutcome,
   type DeskDecisionRequest,
   type DeskDecisions,
-  type DeskSeenRequest,
-  type SeenOutcome,
 } from "./words";
 
-// The desk page's side of the two writing routes, and of the read-only list
-// of decisions. Nothing here ever throws: any trouble at all is "unreachable".
+// The village's side of the decision route, and of the read-only list of
+// decisions. Nothing here ever throws: any trouble at all is "unreachable".
 
 type Sender = (address: string, options: RequestInit) => Promise<Response>;
 
@@ -43,13 +40,6 @@ export function sendDeskDecision(
   sender: Sender = ownFetch,
 ): Promise<DecisionOutcome | "unreachable"> {
   return send<DecisionOutcome>(DESK_DECISIONS_ROUTE, request, sender);
-}
-
-export function sendSeenAtTheDesk(
-  request: DeskSeenRequest,
-  sender: Sender = ownFetch,
-): Promise<SeenOutcome | "unreachable"> {
-  return send<SeenOutcome>(DESK_SEEN_ROUTE, request, sender);
 }
 
 function looksLikeDeskDecisions(body: unknown): body is DeskDecisions {

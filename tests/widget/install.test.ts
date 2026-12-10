@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { decideCommandFor } from "../../widget/desk.js";
+import { decideCommandFor } from "../../widget/ask.js";
 import { REFRESH_EVERY_MS, WIDGET_FOLDER_NAME, installWidget, widgetCommand, widgetDecideCommand, widgetRunCommand } from "../../widget/install";
 
 // Inside the repo's git-ignored test output, so a test run writes nothing anywhere else.
@@ -40,9 +40,9 @@ describe("the widget install command", () => {
     expect(widgetFolder).toBe(join(widgetsFolder, WIDGET_FOLDER_NAME));
     expect(readdirSync(widgetsFolder)).toEqual([WIDGET_FOLDER_NAME]);
     expect(readdirSync(widgetFolder).sort()).toEqual(["index.jsx", "lib"]);
-    expect(readdirSync(join(widgetFolder, "lib")).sort()).toEqual(["desk.js", "float.js", "ledger.js", "place.js", "run.js", "village"]);
+    expect(readdirSync(join(widgetFolder, "lib")).sort()).toEqual(["ask.js", "float.js", "ledger.js", "place.js", "run.js", "village"]);
     expect(readlinkSync(join(widgetFolder, "lib", "float.js"))).toBe(join(repo, "widget", "float.js"));
-    expect(readlinkSync(join(widgetFolder, "lib", "desk.js"))).toBe(join(repo, "widget", "desk.js"));
+    expect(readlinkSync(join(widgetFolder, "lib", "ask.js"))).toBe(join(repo, "widget", "ask.js"));
     expect(readlinkSync(join(widgetFolder, "lib", "run.js"))).toBe(join(repo, "widget", "run.js"));
     expect(readlinkSync(join(widgetFolder, "lib", "place.js"))).toBe(join(repo, "widget", "place.js"));
     expect(readlinkSync(join(widgetFolder, "lib", "ledger.js"))).toBe(join(repo, "widget", "ledger.js"));

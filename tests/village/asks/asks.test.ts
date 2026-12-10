@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
   ASKERS_PER_HOUSE,
+  HOUSE_AGENT,
+  answerIsOnRecord,
   askTypeOf,
   askerDrawables,
+  askerIsUrgent,
   askerReach,
   askersInVillage,
   asksFrom,
   stampsFor,
   wordsAfterAnswer,
+  type Asker,
 } from "../../../lib/village/asks";
-import { colourAt, createSurface } from "../../../lib/village/engine";
+import { colourAt, createSurface, type ColourName } from "../../../lib/village/engine";
 import { NOTES_NEEDED_FOR, SYSTEM_AGENT, type FeedChoice, type JsonValue } from "../../../lib/feed/format";
 import type { DeskAnswer } from "../../../lib/decisions";
 import { villageStateAt } from "../../../lib/village/state";
@@ -117,7 +121,7 @@ describe("the asks in the village", () => {
     expect(at([seeds]).map((ask) => ask.lineId)).toEqual(["seeds"]);
     expect(at([seeds, real]).map((ask) => [ask.lineId, ask.from, ask.title, ask.preview])).toEqual([
       ["seeds", "helper", null, "Buy seeds?"],
-      ["real-ask", "ledger", "Refund", "Pay back the invented teapot?"],
+      ["real-ask", HOUSE_AGENT, "Refund", "Pay back the invented teapot?"],
     ]);
   });
 });
@@ -150,19 +154,65 @@ describe("the agents with an ask", () => {
     expect(askers.flatMap((asker) => asker.asks).some((ask) => answered.has(`${TEAM_PROJECT}/${ask.lineId}`))).toBe(false);
   });
 
+  /** Whether `colour` shows in the mark over the asker's head. */
+  const markShows = (asker: Asker, colour: ColourName, walkingUp: { key: string; walkedMs: number } | null = null): boolean => {
+    const reach = askerReach(asker);
+    const surface = createSurface();
+    askerDrawables([asker], 0, walkingUp).forEach((drawable) => drawable.draw(surface));
+    for (let y = reach.y; y < reach.y + 14; y += 1) {
+      for (let x = reach.x; x < reach.x + reach.width; x += 1) if (colourAt(surface, x, y) === colour) return true;
+    }
+    return false;
+  };
+
   it("each wear a yellow mark over the head, which goes once it walks up", () => {
     const [asker] = askersInVillage(village);
-    const reach = askerReach(asker);
-    const yellowIn = (walkingUp: { key: string; walkedMs: number } | null): boolean => {
-      const surface = createSurface();
-      askerDrawables([asker], 0, walkingUp).forEach((drawable) => drawable.draw(surface));
-      for (let y = reach.y; y < reach.y + 14; y += 1) {
-        for (let x = reach.x; x < reach.x + reach.width; x += 1) if (colourAt(surface, x, y) === "lamp") return true;
-      }
-      return false;
-    };
-    expect(yellowIn(null)).toBe(true);
-    expect(yellowIn({ key: asker.key, walkedMs: 100 })).toBe(false);
+    expect(markShows(asker, "lamp")).toBe(true);
+    expect(markShows(asker, "ember")).toBe(false);
+    expect(markShows(asker, "lamp", { key: asker.key, walkedMs: 100 })).toBe(false);
+  });
+
+  it("wear a red mark instead when an ask is urgent", () => {
+    const urgent = villageWith(
+      [feedLine({ at: "01:00", project: TEAM_PROJECT, agent: "refunds", status: "needs_human", what: "Refund now?", id: "u", request: "U", urgent: true })],
+      "03:00",
+    );
+    const [asker] = askersInVillage(urgent);
+    expect(askerIsUrgent(asker)).toBe(true);
+    expect(markShows(asker, "ember")).toBe(true);
+    expect(markShows(asker, "lamp")).toBe(false);
+  });
+
+  it("bring a project's own printed ask as the house's own agent, never as \"system\"", () => {
+    const printed = villageWith(
+      [feedLine({ at: "01:00", project: TEAM_PROJECT, agent: SYSTEM_AGENT, status: "needs_human", what: "Refund this?", id: "p", request: "P" })],
+      "03:00",
+    );
+    const [asker] = askersInVillage(printed);
+    expect(asker).toMatchObject({ key: `${TEAM_PROJECT}/${HOUSE_AGENT}`, agent: HOUSE_AGENT });
+    expect(asker.asks[0].from).toBe(HOUSE_AGENT);
+  });
+});
+
+describe("an answer on the hub's record", () => {
+  const answer: DeskAnswer = {
+    project: "garden",
+    lineId: "x",
+    choice: "approve",
+    note: null,
+    decidedAt: "2026-10-05T14:00:00Z",
+    projectSaid: null,
+    reason: null,
+  };
+
+  it("clears the ask whatever the project said, and only when the hub wrote it down (H6)", () => {
+    for (const outcome of ["accepted", "refused_by_project", "no_answer", "door_down", "already_decided"] as const) {
+      expect(answerIsOnRecord({ outcome, words: "", answer }), outcome).toBe(true);
+    }
+    for (const outcome of ["note_needed", "not_recorded", "no_door", "not_waiting", "not_offered", "not_understood"] as const) {
+      expect(answerIsOnRecord({ outcome, words: "" }), outcome).toBe(false);
+    }
+    expect(answerIsOnRecord("unreachable")).toBe(false);
   });
 });
 

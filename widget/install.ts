@@ -111,7 +111,7 @@ export function installWidget({ widgetsFolder, repo = REPO, nodeFolder = dirname
   mkdirSync(lib, { recursive: true });
   writeFileSync(join(widgetFolder, "index.jsx"), widgetSource(repo, nodeFolder));
   linkFresh(join(lib, "float.js"), join(repo, "widget", "float.js"));
-  linkFresh(join(lib, "desk.js"), join(repo, "widget", "desk.js"));
+  linkFresh(join(lib, "ask.js"), join(repo, "widget", "ask.js"));
   linkFresh(join(lib, "run.js"), join(repo, "widget", "run.js"));
   linkFresh(join(lib, "place.js"), join(repo, "widget", "place.js"));
   linkFresh(join(lib, "ledger.js"), join(repo, "widget", "ledger.js"));

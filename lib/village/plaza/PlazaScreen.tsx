@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { askerButtonWords, askerDrawables, askerReach, askersInVillage, WALK_UP_MS, type Ask, type Asker } from "../asks";
-import { AskDialog, askCss } from "../asks/AskDialog";
+import { AskDialog } from "../asks/AskDialog";
+import { askCss } from "../asks/look";
 import { useAskDesk } from "../asks/useAskDesk";
 import {
   CLIPBOARD_KEY,
@@ -182,17 +183,7 @@ function prefersLessMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-type PlazaScreenProps = FixedFrame & {
-  /**
-   * Called when the computer is clicked, or pressed with Enter or Space: the
-   * desk was opened. The mark over the computer has cleared by the time it is called.
-   */
-  onComputerPress?: () => void;
-  /** Asked once the page is up: the paperwork the owner has already seen at the desk, by key. */
-  papersSeenBefore?: () => readonly string[];
-};
-
-export function PlazaScreen({ fixedTimeMs, pixelScale, onComputerPress, papersSeenBefore }: PlazaScreenProps) {
+export function PlazaScreen({ fixedTimeMs, pixelScale }: FixedFrame) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const computerHasFocusRef = useRef(false);
   const clipboardHasFocusRef = useRef(false);
@@ -207,7 +198,7 @@ export function PlazaScreen({ fixedTimeMs, pixelScale, onComputerPress, papersSe
   const villageNewsRef = useRef<VillageNews>("loading");
   const [villageNews, setVillageNews] = useState<VillageNews>("loading");
   const [canvasSize, setCanvasSize] = useState<CanvasSize | null>(null);
-  // What has been carried to the desk so far: stepped on every frame, and by the press that opens the desk.
+  // What has been carried to the desk so far: stepped on every frame, and by a press on the computer.
   const deliveryRef = useRef(deliveryStartingAt(fixedTimeMs ?? 0));
   const houseInside = useHouseInside(openablePlaces, villageNews, canvasRef, {
     awayAgentsOf: (project) => agentsAwayFrom(deliveryRef.current, project),
@@ -307,7 +298,7 @@ export function PlazaScreen({ fixedTimeMs, pixelScale, onComputerPress, papersSe
       summarySaid = summary;
     };
     tellTheSceneRef.current = (news) => tellTheScene(news, deliveryRef.current);
-    deliveryRef.current = deliveryStartingAt(clock.timeMs, papersSeenBefore?.());
+    deliveryRef.current = deliveryStartingAt(clock.timeMs);
     const screen = startScreen(canvas, {
       clock,
       pixelScale: pixelScale ?? undefined,
@@ -408,7 +399,8 @@ export function PlazaScreen({ fixedTimeMs, pixelScale, onComputerPress, papersSe
             onClick={() => {
               const delivery = deliveryRef.current;
               deliveryRef.current = deliveryAfter(delivery, { type: "desk opened", atMs: delivery.atMs });
-              onComputerPress?.();
+              // There is no desk screen: what lies on the desk is asked through the "!", so the first asker walks up.
+              if (askers.length > 0) walkUp(askers[0]);
             }}
             onFocus={(event) => {
               // A mouse click focuses the button too, but only keyboard focus needs a mark.

@@ -3,14 +3,15 @@
 // `npm run widget:install` writes loads this file as it is (plain JavaScript)
 // and hands it the widget package from dist/widget plus each command result.
 // The plaza frame is put together the way the plaza screen does it.
-// Clicking the computer or the paperwork opens the desk over the island (desk.js).
-// An agent with an ask stands outside its door with a yellow "!"; clicking it opens the desk too.
+// An agent with an ask stands outside its door with a "!" (red when urgent);
+// clicking it opens the ask dialog over the island (ask.js). So does the
+// computer or the paperwork on the desk, for the first agent asking.
 // A house that can be woken gets a run button under its door (run.js).
 // Moving, sizing and the close look at the village live in place.js.
 // In the close look, clicking a house opens its inside; its back plate or Esc returns.
 // The ledger is docked under the plaza (ledger.js). Hovering a character shows its name.
 
-import { startDesk } from "./desk.js";
+import { startAsks } from "./ask.js";
 import { startLedger } from "./ledger.js";
 import { startPlacement } from "./place.js";
 import { startRunButtons } from "./run.js";
@@ -19,7 +20,15 @@ export const FLOAT_PIXEL_SCALE = 2;
 const LOOK_ID = "agent-hub-float-look";
 const WAITING_LABEL = "The village, waiting for its first news.";
 
-const LOOK = `
+const lookOf = (palette) => `
+.agent-hub-spot {
+  position: absolute;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+.agent-hub-spot:focus-visible { outline: 2px solid ${palette.lamp}; outline-offset: 1px; }
 .agent-hub-float {
   display: inline-block;
   filter: drop-shadow(0 16px 12px rgba(0, 0, 0, 0.28));
@@ -75,11 +84,11 @@ export function newsFromCommand({ output, error }) {
   }
 }
 
-function addLookOnce(page) {
+function addLookOnce(page, palette) {
   if (page.getElementById(LOOK_ID)) return;
   const look = page.createElement("style");
   look.id = LOOK_ID;
-  look.textContent = LOOK;
+  look.textContent = lookOf(palette);
   page.head.append(look);
 }
 
@@ -101,7 +110,7 @@ function paperworkArea(desk) {
 
 function startIsland(host, village) {
   const page = host.ownerDocument;
-  addLookOnce(page);
+  addLookOnce(page, village.engine.palette);
   const place = page.createElement("div");
   place.className = "agent-hub-place";
   const float = page.createElement("div");
@@ -112,7 +121,7 @@ function startIsland(host, village) {
   canvas.setAttribute("role", "img");
   const stage = page.createElement("div");
   stage.className = "agent-hub-stage";
-  // The lens holds the picture and what is pinned to it. The desk sits over the stage, outside it.
+  // The lens holds the picture and what is pinned to it. The ask dialog sits over the stage, outside it.
   const lens = page.createElement("div");
   lens.className = "agent-hub-lens";
   const computerSpot = page.createElement("button");
@@ -142,17 +151,30 @@ function startIsland(host, village) {
   place.append(float);
   host.replaceChildren(place);
 
-  const shown = { host, canvas, island, float, lens, paperworkSpot, houseSpots, backSpot, openHouse: null, news: "loading", lastOutput: undefined, screen: null, desk: null, placement: null, runButtons: startRunButtons(lens, village), askerSpots: [], ledger, pointer: null };
+  const shown = { host, canvas, island, float, lens, computerSpot, paperworkSpot, houseSpots, backSpot, openHouse: null, news: "loading", lastOutput: undefined, screen: null, asks: null, answered: new Set(), placement: null, runButtons: startRunButtons(lens, village), askerSpots: [], ledger, pointer: null };
   let delivery = null;
-  shown.desk = startDesk(stage, village, {
-    onOpen: () => {
-      // As on the web plaza: opening the desk is news to whoever is on the way to it.
-      if (delivery !== null) delivery = village.delivery.deliveryAfter(delivery, { type: "desk opened", atMs: delivery.atMs });
+  shown.asks = startAsks(stage, village, {
+    onAnswered: (key) => {
+      // The ask has its one decision (H6): its "!" goes now, not at the next refresh.
+      shown.answered = new Set(shown.answered).add(key);
+      showAskerSpots(shown, village);
+      wake(shown);
+    },
+    onClose: (asker) => {
+      const spot = shown.askerSpots.find((made) => made.dataset.asker === asker.key) ?? shown.askerSpots[0] ?? shown.computerSpot;
+      spot.focus({ preventScroll: true });
       wake(shown);
     },
   });
-  computerSpot.addEventListener("click", () => shown.desk.open(computerSpot));
-  paperworkSpot.addEventListener("click", () => shown.desk.open(paperworkSpot));
+  const openFromTheDesk = () => {
+    // As on the web plaza: a press on the desk is news to whoever is on the way to it.
+    if (delivery !== null) delivery = village.delivery.deliveryAfter(delivery, { type: "desk opened", atMs: delivery.atMs });
+    const [first] = askersOf(shown, village);
+    if (first !== undefined) openAsk(shown, first);
+    wake(shown);
+  };
+  computerSpot.addEventListener("click", openFromTheDesk);
+  paperworkSpot.addEventListener("click", openFromTheDesk);
   shown.screen = village.engine.startScreen(canvas, {
     pixelScale: FLOAT_PIXEL_SCALE,
     draw: (surface, timeMs) => {
@@ -176,7 +198,7 @@ function startIsland(host, village) {
         const awayAgents = project === null ? [] : village.delivery.agentsAwayFrom(delivery, project);
         village.interiors.drawInside(surface, village.interiors.insideOf(shown.openHouse, shown.news, { awayAgents }), timeMs);
       }
-      // A still village costs nothing: stop drawing until news or the desk wakes it.
+      // A still village costs nothing: stop drawing until news or the owner wakes it.
       // The close look keeps it going, so the plaza stays alive while the owner watches.
       if (shown.screen !== null && !shown.placement?.isZoomed() && !village.delivery.anythingIsMoving(delivery)) {
         shown.screen.pause();
@@ -218,14 +240,21 @@ function startIsland(host, village) {
 }
 
 function askersOf(island, village) {
-  return typeof island.news === "string" ? [] : village.asks.askersInVillage(island.news);
+  return typeof island.news === "string" ? [] : village.asks.askersInVillage(island.news, island.answered);
 }
 
 function askerDrawablesOf(island, village, delivery, timeMs) {
   const atHome = askersOf(island, village).filter(
     (asker) => !village.delivery.agentsAwayFrom(delivery, asker.project).includes(asker.agent),
   );
-  return village.asks.askerDrawables(atHome, timeMs);
+  // The one being talked to has walked up to the owner, and its "!" has done its job.
+  const talkingTo = island.asks.talkingTo;
+  return village.asks.askerDrawables(atHome, timeMs, talkingTo === null ? null : { key: talkingTo, walkedMs: village.asks.WALK_UP_MS });
+}
+
+function openAsk(island, asker) {
+  island.asks.open(asker);
+  wake(island);
 }
 
 /** One spot over each agent with an ask, made again whenever the news changes who is asking. */
@@ -238,7 +267,7 @@ function showAskerSpots(island, village) {
     spot.dataset.asker = asker.key;
     spot.setAttribute("aria-label", village.asks.askerButtonWords(asker.asks[0].from, asker.project, asker.asks.length));
     spot.hidden = island.openHouse !== null;
-    spot.addEventListener("click", () => island.desk.open(spot));
+    spot.addEventListener("click", () => openAsk(island, asker));
     return spot;
   });
   island.lens.append(...island.askerSpots);
@@ -289,14 +318,14 @@ function wake(island) {
 let shown = null;
 
 /**
- * Shows the latest command result. `deskDoor` is how the desk carries a
+ * Shows the latest command result. `door` is how the ask dialog carries a
  * decision: `run(command)` runs a shell command and resolves with what it
  * printed (Übersicht's own `run`), `decideCommand` is the widget's decide
  * command and `runCommand` its run command, both from install.ts. The first call builds the island in `host`
  * and starts its clock; later calls only swap the news, so the animation never
  * restarts. A new host (the widget was drawn again from scratch) gets a new island.
  */
-export function showFloatingVillage(host, village, commandResult, deskDoor) {
+export function showFloatingVillage(host, village, commandResult, door) {
   if (shown === null || shown.host !== host || !host.contains(shown.canvas)) {
     shown?.screen.stop();
     shown?.placement?.stop();
@@ -314,7 +343,7 @@ export function showFloatingVillage(host, village, commandResult, deskDoor) {
   labelCanvas(shown, village);
   shown.island.dataset.news = typeof news === "string" ? news : "fresh";
   shown.paperworkSpot.hidden = typeof news === "string" || village.desk.deskItemsFrom(news).length === 0;
-  shown.desk.show(news, deskDoor);
-  shown.runButtons.show(news, deskDoor);
+  shown.asks.show(news, door);
+  shown.runButtons.show(news, door);
   shown.ledger.show(news, FLOAT_PIXEL_SCALE);
 }

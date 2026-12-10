@@ -4,7 +4,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { HUB_DATABASE_PATH_VARIABLE, HUB_FROZEN_AT_VARIABLE } from "../lib/hub";
-import { NO_DOOR_NOTE } from "../lib/decisions/words";
+import { HOUSE_AGENT } from "../lib/village/asks";
+import { SCREEN_WIDTH, palette } from "../lib/village/engine";
+import { SYSTEM_AGENT } from "../lib/feed/format";
+import { noDoorWordsFor } from "../lib/village/asks/words";
 import { seedFixtureRecord } from "./fixture-village";
 import { CREW_FEED_NAME } from "../lib/feed/translators/build-board-crew";
 import { openHubStore } from "../lib/store";
@@ -170,12 +173,20 @@ async function runAgainst(databasePath: string, command: string): Promise<string
   return stdout;
 }
 
-type HarnessOptions = { wallpaper: boolean; record?: string; onRun?: (command: string) => string };
+type HarnessOptions = {
+  wallpaper: boolean;
+  record?: string;
+  onRun?: (command: string) => string;
+  /** Plays the decide command's part instead of the real one: what it prints. */
+  onDecide?: (command: string) => Promise<string>;
+};
 
-async function openHarness(page: Page, { wallpaper, record, onRun }: HarnessOptions): Promise<void> {
+async function openHarness(page: Page, { wallpaper, record, onRun, onDecide }: HarnessOptions): Promise<void> {
   const runButtonCommand = widgetRunCommand(REPO, dirname(process.execPath));
+  const decideCommand = widgetDecideCommand(REPO, dirname(process.execPath));
   await page.exposeFunction("runCommand", (command: string) => {
     if (record === undefined) throw new Error("This test runs no commands from the widget.");
+    if (onDecide !== undefined && command.startsWith(`${decideCommand} `)) return onDecide(command);
     if (command.startsWith(`${runButtonCommand} `)) {
       if (onRun === undefined) throw new Error("This test presses no run button.");
       return onRun(command);
@@ -184,12 +195,12 @@ async function openHarness(page: Page, { wallpaper, record, onRun }: HarnessOpti
   });
   await page.addInitScript(
     (commands) => Object.assign(window, commands),
-    { decideCommand: widgetDecideCommand(REPO, dirname(process.execPath)), runButtonCommand },
+    { decideCommand, runButtonCommand },
   );
   await page.route(`${HARNESS}**`, (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/") return route.fulfill({ body: harnessPage(wallpaper), contentType: "text/html" });
-    if ([`${LIB}float.js`, `${LIB}desk.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`].includes(path)) {
+    if ([`${LIB}float.js`, `${LIB}ask.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`].includes(path)) {
       return route.fulfill({ path: join(REPO, "widget", path.slice(LIB.length)), contentType: "text/javascript" });
     }
     if (path.startsWith(`${LIB}village/`)) {
@@ -414,96 +425,139 @@ test.describe("the floating widget", () => {
   });
 });
 
-// The desk inside the widget (step 22). Every decision runs the real
-// `npm run hub:decide` in a shell, against the test's own record.
-test.describe("the desk in the widget", () => {
-  test.use({ deviceScaleFactor: 2, reducedMotion: "reduce", viewport: { width: 760, height: 470 } });
+// The ask dialog inside the widget (step 51): the web plaza's dialog and
+// letter, opened from an agent's "!". There is no desk screen.
+test.describe("the asks in the widget", () => {
+  test.use({ deviceScaleFactor: 2, reducedMotion: "reduce", viewport: { width: 860, height: 760 } });
   // A held record makes the hub wait for it before it gives up.
   test.setTimeout(60_000);
 
-  const POSTER = /poster to the printer/;
+  const ASKER = "boxcutter/checker";
 
-  async function openWidgetOn(page: Page, record: string): Promise<void> {
-    await openHarness(page, { wallpaper: true, record });
-    await showRefresh(page, await widgetRefresh(record));
+  async function openWidgetOn(page: Page, record: string, options: Partial<HarnessOptions> = {}, canAnswer?: string[]): Promise<void> {
+    await openHarness(page, { wallpaper: true, record, ...options });
+    await showRefresh(page, await refreshOf(record, canAnswer));
     await expect(page.locator(".agent-hub-island")).toHaveAttribute("data-news", "fresh");
   }
 
-  function desk(page: Page) {
-    return page.getByRole("region", { name: "Your desk" });
+  /** The widget's refresh, told that `canAnswer` can take answers when given: no house in the test village can. */
+  async function refreshOf(record: string, canAnswer?: string[]): Promise<CommandResult> {
+    const result = await widgetRefresh(record);
+    if (canAnswer === undefined) return result;
+    return { output: JSON.stringify({ ...(JSON.parse(result.output) as object), canAnswer }) };
   }
 
-  function card(page: Page, what: RegExp) {
-    return desk(page).locator("article", { has: page.getByRole("heading", { name: what }) });
+  function asker(page: Page, key = ASKER) {
+    return page.locator(`.agent-hub-spot[data-asker="${key}"]`);
   }
 
-  type AgentNow = { name: string; isWorking: boolean; latest: { request: string; status: string } | null };
-  type VillageJson = {
-    projects: {
-      project: string;
-      agents: AgentNow[];
-      waiting: { line: { id: string; request: string; what: string } }[];
-      ready: { line: { id: string } }[];
-    }[];
-  };
-
-  async function villageJson(record: string): Promise<VillageJson> {
-    return JSON.parse((await widgetRefresh(record)).output) as VillageJson;
+  function dialog(page: Page) {
+    return page.getByRole("dialog").first();
   }
 
-  test("the paperwork and the computer both open the desk: everything waiting, urgent first", async ({ page }, testInfo) => {
+  test("the keyboard reaches the agent with an ask; Enter opens its dialog and letter, Escape closes them", async ({ page }, testInfo) => {
     const record = recordIn(testInfo.outputPath("record"));
     await openWidgetOn(page, record);
-    await expect(desk(page)).toBeHidden();
+    await expect(page.locator(".agent-hub-desk")).toHaveCount(0);
+    await expect(asker(page)).toHaveAccessibleName("checker at boxcutter has 2 asks for you");
 
-    await page.getByRole("button", { name: "The paperwork on the desk" }).click();
-    await expect(desk(page)).toBeVisible();
-    await expect(desk(page).getByRole("heading", { name: "Your desk", level: 1 })).toBeFocused();
-    await expect(desk(page).getByRole("heading", { name: /Waiting for you \(3\)/ })).toBeVisible();
-    await expect(desk(page)).toContainText("Urgent first. Then what needs your answer, then what is ready to read.");
-    await expect(desk(page)).not.toContainText("DEMO");
+    for (let tab = 0; tab < 12 && !(await asker(page).evaluate((spot) => spot === document.activeElement)); tab += 1) await page.keyboard.press("Tab");
+    await expect(asker(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(dialog(page)).toBeVisible();
+    // Urgent first: the price is the ask it brings. No house in the test village can take answers, so it says so.
+    await expect(dialog(page)).toContainText("Raise the price of the big box?");
+    await expect(dialog(page)).toContainText(noDoorWordsFor("boxcutter"));
+    await expect(dialog(page).locator(".ask-stamp")).toHaveCount(0);
+    await expect(dialog(page).locator(".ask-preview")).toBeFocused();
+    await page.screenshot({ path: testInfo.outputPath("widget-ask-dialog.png") });
 
-    const cards = desk(page).locator("article");
-    await expect(cards).toHaveCount(3);
-    await expect(cards.first()).toContainText("URGENT");
-    await expect(cards.first()).toContainText("Raise the price of the big box?");
-    await expect(cards.nth(1)).not.toContainText("URGENT");
-    // No house in the test village can take answers, so none has buttons.
-    await expect(card(page, POSTER)).toContainText(NO_DOOR_NOTE);
-    await expect(card(page, POSTER).getByRole("button")).toHaveCount(0);
-    await expect(card(page, /welcome letter/).getByRole("button")).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    const letter = page.locator(".ask-letter");
+    await expect(letter).toBeVisible();
+    await expect(letter).toContainText("checker at boxcutter");
+    await expect(letter).toContainText("Price");
+    await page.screenshot({ path: testInfo.outputPath("widget-ask-letter.png") });
 
     // H12: plain words only, and no line id standing alone.
-    const lineIds = (await villageJson(record)).projects.flatMap((project) => [...project.waiting, ...project.ready].map((item) => item.line.id));
+    const lineIds = (JSON.parse((await widgetRefresh(record)).output) as { projects: { waiting: { line: { id: string } }[] }[] }).projects.flatMap((project) =>
+      project.waiting.map((item) => item.line.id),
+    );
     for (const piece of await wordsOnScreen(page)) {
       expect(piece).not.toMatch(RULE_CODE);
       for (const id of lineIds) expect(piece).not.toMatch(new RegExp(`(?<![\\w-])${id}(?![\\w-])`));
     }
 
     await page.keyboard.press("Escape");
-    await expect(desk(page)).toBeHidden();
-    await expect(page.getByRole("button", { name: "The paperwork on the desk" })).toBeFocused();
+    await expect(letter).toHaveCount(0);
+    await expect(dialog(page).locator(".ask-preview")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(asker(page)).toBeFocused();
+
+    // The computer on the desk brings the first agent asking too.
     await page.getByRole("button", { name: "The computer on the desk" }).click();
-    await expect(desk(page)).toBeVisible();
-    await desk(page).getByRole("button", { name: "Back to the village" }).click();
-    await expect(desk(page)).toBeHidden();
+    await expect(dialog(page)).toContainText("Raise the price of the big box?");
+    await dialog(page).getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
-  test("a Main Street project with no door shows that it can't be answered here, with no buttons", async ({ page }, testInfo) => {
+  test("an answer clears its \"!\" at once, and a double press sends one decision (H6)", async ({ page }, testInfo) => {
+    const record = recordIn(testInfo.outputPath("record"));
+    const sent: string[] = [];
+    const onDecide = async (command: string): Promise<string> => {
+      sent.push(command);
+      // Slow, so the second press lands while the first is still on its way.
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      const asked = JSON.parse(command.slice(command.lastIndexOf(" '") + 2, -1)) as { project: string; lineId: string; choice: string };
+      return JSON.stringify({
+        outcome: "accepted",
+        words: "Invented for this test.",
+        answer: { ...asked, note: null, decidedAt: FROZEN_HUB_MOMENT, projectSaid: "accepted", reason: null },
+      });
+    };
+    await openWidgetOn(page, record, { onDecide }, ["boxcutter"]);
+
+    await asker(page).click();
+    const go = dialog(page).locator("[data-stamp=go]");
+    await expect(go).toBeFocused();
+    await page.screenshot({ path: testInfo.outputPath("widget-ask-stamps.png") });
+    await go.dblclick();
+    await expect(dialog(page).getByRole("status")).toHaveText("Done. boxcutter took it.");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain('"choice":"approve"');
+    // No refresh has come yet: the agent now brings only its other ask.
+    await expect(asker(page)).toHaveAccessibleName("checker at boxcutter has an ask for you");
+    await dialog(page).getByRole("button", { name: "OK" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(asker(page)).toBeFocused();
+
+    await asker(page).click();
+    await expect(dialog(page)).toContainText("Send the new poster to the printer?");
+    await dialog(page).locator("[data-stamp=go]").click();
+    await expect(dialog(page).getByRole("status")).toHaveText("Done. boxcutter took it.");
+    expect(sent).toHaveLength(2);
+    // Nothing is left to ask, so its "!" and its button are gone, still before any refresh.
+    await expect(asker(page)).toHaveCount(0);
+    await dialog(page).getByRole("button", { name: "OK" }).click();
+    await expect(page.getByRole("button", { name: "The computer on the desk" })).toBeFocused();
+  });
+
+  test("a project's own printed ask is brought by the house's own agent, with a red \"!\" when urgent", async ({ page }, testInfo) => {
     const record = recordIn(testInfo.outputPath("record"));
     const store = openHubStore(record);
     try {
       const added = store.addLine({
-        project: "notes-app",
-        agent: "big-bro",
-        request: "NOTES-1",
+        project: "boxcutter",
+        agent: SYSTEM_AGENT,
+        request: "SHOP-9",
         step: "ask",
-        what: "Which notebook should the new notes go in",
-        id: "widget-no-door",
+        what: "Close the shop early today?",
+        id: "widget-printed-ask",
         demo: false,
         status: "needs_human",
+        urgent: true,
         choices: [{ id: "approve", label: "Approve" }],
-        details: { from: CREW_FEED_NAME },
         when: new Date(Date.parse(FROZEN_HUB_MOMENT) - 60_000).toISOString().replace(/\.000Z$/, "Z"),
       });
       expect(added.ok).toBe(true);
@@ -511,13 +565,24 @@ test.describe("the desk in the widget", () => {
       store.close();
     }
     await openWidgetOn(page, record);
+    const house = asker(page, `boxcutter/${HOUSE_AGENT}`);
+    await expect(house).toHaveAccessibleName(`${HOUSE_AGENT} at boxcutter has an ask for you`);
+    await expect(page.locator(`.agent-hub-spot[data-asker="boxcutter/${SYSTEM_AGENT}"]`)).toHaveCount(0);
 
-    await page.getByRole("button", { name: "The paperwork on the desk" }).click();
-    const noDoor = card(page, /Which notebook/);
-    await expect(noDoor).toContainText(NO_DOOR_NOTE);
-    await expect(noDoor.getByRole("button")).toHaveCount(0);
+    // Its "!" is red: some of the mark over its head is the palette's ember.
+    const box = (await house.boundingBox())!;
+    const canvasBox = (await village(page).boundingBox())!;
+    const scale = canvasBox.width / SCREEN_WIDTH;
+    const top = Math.floor((box.y - canvasBox.y) / scale);
+    const left = Math.floor((box.x - canvasBox.x) / scale);
+    const colours = new Set<string>();
+    for (let y = top; y < top + 12; y += 1) for (let x = left; x < left + Math.ceil(box.width / scale); x += 1) colours.add(await widgetColourAt(page, x, y));
+    expect(colours).toContain(palette.ember);
+
+    await house.click();
+    await expect(dialog(page)).toContainText(`${HOUSE_AGENT.toUpperCase()}`);
+    await expect(dialog(page)).toContainText("Close the shop early today?");
   });
-
 });
 
 // Step 24. No real house can be woken yet, so the test gives boxcutter a

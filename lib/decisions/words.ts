@@ -5,7 +5,6 @@ import { REJECT_CHOICE_ID, type FeedChoice } from "../feed/format";
 // nothing here opens the hub's record.
 
 export const DESK_DECISIONS_ROUTE = "/api/desk/decisions";
-export const DESK_SEEN_ROUTE = "/api/desk/seen";
 
 /** The longest note a desk button sends. */
 export const NOTE_MAX_LENGTH = 500;
@@ -18,13 +17,6 @@ export type DeskDecisionRequest = {
   /** The id of one of the choices that line lists. */
   choice: string;
   note?: string;
-};
-
-/** What "Mark as seen" sends: `POST /api/desk/seen`. */
-export type DeskSeenRequest = {
-  project: string;
-  /** The id of the ready result's line. */
-  lineId: string;
 };
 
 export type ProjectSaid = "accepted" | "refused" | "no_answer";
@@ -91,28 +83,6 @@ export const STATUS_OF_DECISION_OUTCOME: Record<DecisionOutcome["outcome"], numb
   not_understood: 400,
 };
 
-/**
- * What `POST /api/desk/seen` answers.
- *
- * seen            the mark is on record, and the result leaves the desk
- * already_seen    it was marked before; nothing new was written
- * not_recorded    the record couldn't be written, so the result stays on the desk
- * not_a_result    the hub's record has no such ready result
- * not_understood  not something the desk's button sends
- */
-export type SeenOutcome = {
-  outcome: "seen" | "already_seen" | "not_recorded" | "not_a_result" | "not_understood";
-  words: string;
-};
-
-export const STATUS_OF_SEEN_OUTCOME: Record<SeenOutcome["outcome"], number> = {
-  seen: 200,
-  already_seen: 200,
-  not_recorded: 503,
-  not_a_result: 404,
-  not_understood: 400,
-};
-
 export const NOT_UNDERSTOOD_WORDS = "The hub didn't understand that, so nothing was sent and nothing has changed.";
 export const NOT_WAITING_WORDS =
   "The hub's record has no such request waiting for you, so nothing was sent.";
@@ -122,11 +92,6 @@ export const DESK_COULD_NOT_REACH_THE_HUB =
   "The desk couldn't reach the hub. If your answer did arrive, the desk will show it in a moment.";
 export const NO_DOOR_NOTE = "This project can't take answers from the hub yet, so you can't answer it here.";
 
-export const SEEN_WORDS = "Marked as seen. It is off your desk.";
-export const ALREADY_SEEN_WORDS = "That one was already marked as seen.";
-export const SEEN_NOT_RECORDED_WORDS =
-  "The hub couldn't write that to its own record, so it is still on your desk.";
-export const NOT_A_RESULT_WORDS = "The hub's record has no such result ready for you, so nothing was marked.";
 
 /** The plain words on a choice's button; never the short word that is carried to the door. */
 export function labelOfChoice(choices: readonly FeedChoice[] | undefined, choiceId: string): string {

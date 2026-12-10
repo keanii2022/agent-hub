@@ -26,7 +26,7 @@ export type Stamp = {
 export type Ask = DeskItem & {
   type: AskType;
   stamps: Stamp[];
-  /** Who it is from, in the words on the dialog: the agent, or the project for an ask the project itself prints. */
+  /** Who brings it: the agent, or the house's own agent for an ask the project itself prints. */
   from: string;
   /** A short title when the line has one: the letter's SUBJ. */
   title: string | null;
@@ -37,6 +37,9 @@ export type Ask = DeskItem & {
 };
 
 export const ASK_TYPES: readonly AskType[] = ["email", "outreach", "money", "post"];
+
+/** Every house's own agent: it brings the asks its project prints itself, which no crew agent wrote. */
+export const HOUSE_AGENT = "Claude";
 
 /** The detail a line may carry to say what kind of ask it is. */
 export const ASK_KIND_DETAIL = "kind";
@@ -128,7 +131,7 @@ function askOf(item: DeskItem): Ask {
     ...item,
     type,
     stamps: stampsFor(line, type),
-    from: line.agent === SYSTEM_AGENT ? item.project : line.agent,
+    from: line.agent === SYSTEM_AGENT ? HOUSE_AGENT : line.agent,
     title: textDetail(line, "title", "subject", "job"),
     preview: ownText ?? line.what,
     fullText: ownText ?? line.what,

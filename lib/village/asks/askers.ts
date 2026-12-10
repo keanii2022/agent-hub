@@ -17,9 +17,10 @@ import { agentsAtHomeOf } from "../delivery/state";
 import { villageHouses } from "../houses/village";
 import type { VillageState } from "../state/village-state";
 import { asksFrom, type Ask } from "./asks";
+import { urgentMark } from "./sprites";
 
-// The agents standing outside their house with a yellow "!" over their head:
-// each has an ask waiting for the owner. They stand on the street just past
+// The agents standing outside their house with a "!" over their head: each has
+// an ask waiting for the owner. The "!" is yellow, or red when an ask is urgent. They stand on the street just past
 // the house's right wall, so neither they nor their mark cover a window, and
 // the agent the manager knocks for (left of the door) never stands on them.
 
@@ -35,6 +36,11 @@ export type Asker = {
   /** Its asks, in the desk's order. The first is the one it brings. */
   asks: Ask[];
 };
+
+/** True when any of its asks is urgent: its "!" is red. */
+export function askerIsUrgent(asker: Asker): boolean {
+  return asker.asks.some((ask) => ask.isUrgent);
+}
 
 /** How far past the house's right wall the first asker stands, and how far apart they stand. */
 const FIRST_ASKER_PAST_THE_WALL = 8;
@@ -62,7 +68,7 @@ export function askersOf(
   for (const ask of asks) {
     const house = houses.find((placed) => placed.project === ask.project);
     if (!house || agentsAway(ask.project).includes(ask.line.agent)) continue;
-    const key = `${ask.project}/${ask.line.agent}`;
+    const key = `${ask.project}/${ask.from}`;
     const same = askers.find((asker) => asker.key === key);
     if (same) {
       same.asks.push(ask);
@@ -77,14 +83,14 @@ export function askersOf(
     askers.push({
       key,
       project: ask.project,
-      agent: ask.line.agent,
+      agent: ask.from,
       house,
       at: {
         x: house.body.x + house.body.width + FIRST_ASKER_PAST_THE_WALL + neighbours.length * ASKERS_APART,
         y: house.doorstep.y,
       },
       look: {
-        stripe: colourOfAgentAt(Math.max(0, home.indexOf(ask.line.agent))),
+        stripe: colourOfAgentAt(Math.max(0, home.indexOf(ask.from))),
         isWornOut: home.length > 1,
         bulb: "lamp",
       },
@@ -153,8 +159,9 @@ function drawAsker(surface: Surface, asker: Asker, timeMs: number, walkedMs: num
   if (walkedMs !== null) return;
   const bob = Math.floor(Math.max(0, timeMs) / MARK_BOB_MS) % 2;
   const head = agentBoxAt(at, "down");
-  const markX = Math.round(at.x) - Math.floor(deskMark.width / 2);
-  drawSprite(surface, deskMark, markX, head.y - deskMark.height - MARK_ABOVE_HEAD - bob);
+  const mark = askerIsUrgent(asker) ? urgentMark : deskMark;
+  const markX = Math.round(at.x) - Math.floor(mark.width / 2);
+  drawSprite(surface, mark, markX, head.y - mark.height - MARK_ABOVE_HEAD - bob);
 }
 
 /**

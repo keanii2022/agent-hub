@@ -265,7 +265,7 @@ export function startPlacement({ place, onZoom }) {
   shrinkHandle.addEventListener("click", () => zoomTo(false));
 
   // A press on anything that does its own thing on click is left to it.
-  const ownsItsClicks = (target) => target.closest("button, a, input, textarea, select, .agent-hub-desk") !== null;
+  const ownsItsClicks = (target) => target.closest("button, a, input, textarea, select, .ask-layer") !== null;
   let press = null;
 
   place.addEventListener("pointerdown", (event) => {
@@ -310,7 +310,7 @@ export function startPlacement({ place, onZoom }) {
   page.addEventListener("pointercancel", endPress);
 
   const escape = (event) => {
-    // The desk handles its own Esc first and stops it there.
+    // The ask dialog handles its own Esc first and stops it there.
     if (event.key === "Escape" && zoomed) zoomTo(false);
   };
   page.addEventListener("keydown", escape);
