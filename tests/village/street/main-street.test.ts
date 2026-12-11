@@ -124,24 +124,24 @@ describe("the walk to Main Street", () => {
   it("walks Big Bro from his cottage into the post office", () => {
     const halfway = deliveryFollowing(toWork, newsAt + walkMs("big-bro", "post office") / 2, lifeWork);
     expect(deliverySceneOf(halfway).crewOut.map((figure) => figure.name)).toContain("big-bro");
-    expect(describeDelivery(halfway)).toContain("Big Bro is walking to the post office.");
+    expect(describeDelivery(halfway)).toContain("Big Bro the chief of staff is walking to the post office.");
 
     const arrived = deliveryFollowing(halfway, newsAt + longestWalkMs + 1, lifeWork);
     expect(deliverySceneOf(arrived).crewOut.map((figure) => figure.name)).not.toContain("big-bro");
-    expect(describeDelivery(arrived)).toContain("Big Bro is at work in the post office.");
+    expect(describeDelivery(arrived)).toContain("Big Bro the chief of staff is at work in the post office.");
   });
 
   it("has Mars stand at the notice board, facing it, where he can be seen", () => {
     const arrived = deliveryFollowing(toWork, newsAt + longestWalkMs + 1, lifeWork);
     const mars = deliverySceneOf(arrived).crewOut.find((figure) => figure.name === "mars");
     expect(mars).toMatchObject({ at: placeNamed("notice board").doorstep, facing: "up", stride: null });
-    expect(describeDelivery(arrived)).toContain("Mars is at work at the notice board.");
+    expect(describeDelivery(arrived)).toContain("Mars the publicist is at work at the notice board.");
   });
 
   it("walks them home again when the work ends", () => {
     const arrived = deliveryFollowing(toWork, newsAt + longestWalkMs + 1, lifeWork);
     const goingHome = deliveryFollowing(arrived, newsAt + longestWalkMs + 2, nobody);
-    expect(describeDelivery(goingHome)).toContain("Big Bro is walking home.");
+    expect(describeDelivery(goingHome)).toContain("Big Bro the chief of staff is walking home.");
   });
 });
 

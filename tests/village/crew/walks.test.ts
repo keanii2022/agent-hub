@@ -107,14 +107,14 @@ describe("the walk to work", () => {
     const halfway = deliveryFollowing(toWork, crewNewsAt + walkToWorkMs / 2, hexxGoesToWork);
     expect(deliverySceneOf(halfway).crewOut.map((figure) => figure.name)).toContain("hexx");
     expect(agentsAwayFrom(halfway, "boxcutter")).toContain("hexx");
-    expect(describeDelivery(halfway)).toContain(`Hexx is walking to ${houseOf("boxcutter").name}.`);
+    expect(describeDelivery(halfway)).toContain(`Hexx the builder is walking to ${houseOf("boxcutter").name}.`);
 
     const arrived = deliveryFollowing(halfway, crewNewsAt + walkToWorkMs + 1, hexxGoesToWork);
     expect(placeOf(arrived, "hexx").at).toEqual(houseOf("boxcutter").doorstep);
     // At the house they stay out in the open, working on it, and nobody sits at a station inside.
     expect(deliverySceneOf(arrived).crewOut.map((figure) => figure.name)).toContain("hexx");
     expect(agentsAwayFrom(arrived, "boxcutter")).toContain("hexx");
-    expect(describeDelivery(arrived)).toContain(`Hexx is at work in ${houseOf("boxcutter").name}.`);
+    expect(describeDelivery(arrived)).toContain(`Hexx the builder is at work in ${houseOf("boxcutter").name}.`);
   });
 
   it("walks them home from the house when the job ends, and puts their lamps back on", () => {
@@ -125,7 +125,7 @@ describe("the walk to work", () => {
     expect(memberOf(goingHome, "hexx").goal).toEqual({ kind: "home" });
     // From wherever the job had them, not from inside.
     expect(placeOf(goingHome, "hexx").at).toEqual({ x: Math.round(workingAt.x), y: Math.round(workingAt.y) });
-    expect(describeDelivery(goingHome)).toContain("Hexx is walking home.");
+    expect(describeDelivery(goingHome)).toContain("Hexx the builder is walking home.");
 
     const walkHomeMs = msToWalk(memberOf(goingHome, "hexx").walk!.route, CREW_PACE);
     const home = deliveryFollowing(goingHome, doneAt + walkHomeMs + 1, hexxFinishes);
@@ -142,7 +142,7 @@ describe("the walk to work", () => {
     expect(jig?.stride).toBeNull();
     expect(jig?.look.isWornOut).toBe(true);
     expect(agentsAwayFrom(outside, JIGS_HOUSE)).toContain("jig");
-    expect(describeDelivery(outside)).toContain(`Jig is waiting outside ${houseOf(JIGS_HOUSE).name}.`);
+    expect(describeDelivery(outside)).toContain(`Jig the skeptic is waiting outside ${houseOf(JIGS_HOUSE).name}.`);
   });
 
   it("leaves a crew member home when their job is in a project with no house", () => {

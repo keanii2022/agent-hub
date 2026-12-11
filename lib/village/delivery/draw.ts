@@ -196,7 +196,7 @@ export function deliveryDrawables(scene: DeliveryScene): Drawable[] {
     ]),
     // Same foot as the desk, and later in the list: it stands on the table.
     { footY: desk.footY, draw: (surface: Surface) => drawStack(surface, scene.stack) },
-    ...crewDrawables(scene.crewAtHome, scene.crewOut),
+    ...crewDrawables(scene.crewAtHome, scene.crewOut, scene.crewAtWork),
     ...pagerDrawables(scene.pagerHasNews, scene.atMs, plazaLayout.mainStreet),
     ...(scene.isAllQuiet ? [{ footY: desk.allQuietSignFoot.y, draw: (surface: Surface) => drawAllQuietSign(surface) }] : []),
   ];

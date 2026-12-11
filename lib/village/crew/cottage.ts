@@ -4,7 +4,8 @@ import type { Drawable } from "../plaza/draw";
 import type { Cottage, Point, Rect } from "../plaza/layout";
 
 // A crew member's cottage: a small plastered house with a door in its owner's
-// colour, and a wooden board with their name and role standing on the roof.
+// colour, and a wooden board with their name standing on the roof. Their role
+// is left to the words for whoever can't see the picture (describeCrew).
 
 const cottageRows = [
   ".......oooooooooo.......",
@@ -138,12 +139,11 @@ export function drawSmallText(surface: Surface, text: string, left: number, top:
 }
 
 const BOARD_PADDING = 2;
-const LINE_GAP = 2;
 const POST_ROWS = 2;
-// Ten cottages leave each board about 34 pixels, too narrow for "Chief of Staff".
-// Every other board stands this much higher, so wide neighbours pass above
+// Ten cottages leave each board about 34 pixels, and "Benjamin" needs 35.
+// Every other board stands one board higher, so wide neighbours pass above
 // and below each other instead of side by side.
-const RAISED_POST_ROWS = POST_ROWS + 2 * SMALL_LETTER_HEIGHT + LINE_GAP + 2 * BOARD_PADDING;
+const RAISED_POST_ROWS = POST_ROWS + SMALL_LETTER_HEIGHT + 2 * BOARD_PADDING + 1;
 function postRowsOf(cottage: Cottage): number {
   return plazaOrderOf(cottage) % 2 === 1 ? RAISED_POST_ROWS : POST_ROWS;
 }
@@ -155,8 +155,8 @@ function plazaOrderOf(cottage: Cottage): number {
 /** The name board standing on the roof, posts left out. */
 export function signBoardOf(cottage: Cottage): Rect {
   const roofTop = topLeftOf(cottage).y;
-  const width = Math.max(smallTextWidth(cottage.sign), smallTextWidth(cottage.role)) + 2 * BOARD_PADDING;
-  const height = 2 * SMALL_LETTER_HEIGHT + LINE_GAP + 2 * BOARD_PADDING;
+  const width = smallTextWidth(cottage.sign) + 2 * BOARD_PADDING;
+  const height = SMALL_LETTER_HEIGHT + 2 * BOARD_PADDING;
   return { x: cottage.foot.x - Math.ceil(width / 2), y: roofTop - postRowsOf(cottage) - height, width, height };
 }
 
@@ -171,8 +171,6 @@ function drawSignBoard(surface: Surface, cottage: Cottage): void {
   fillRect(surface, board.x + 1, board.y + board.height - 2, board.width - 2, 1, "bark");
   const centred = (text: string) => board.x + Math.floor((board.width - smallTextWidth(text)) / 2);
   drawSmallText(surface, cottage.sign, centred(cottage.sign), board.y + BOARD_PADDING, "cream");
-  const roleTop = board.y + BOARD_PADDING + SMALL_LETTER_HEIGHT + LINE_GAP;
-  drawSmallText(surface, cottage.role, centred(cottage.role), roleTop, "peach");
 }
 
 /** The cottage with its windows dark, as when its owner is out, and its name board. */
@@ -188,6 +186,31 @@ export function drawCottageLitWindows(surface: Surface, cottage: Cottage): void 
     fillRect(surface, pane.x, pane.y, pane.width, pane.height, "lamp");
     fillRect(surface, pane.x, pane.y + pane.height - 1, pane.width, 1, "sunset");
   }
+}
+
+const lanternRows = [
+  ".k.",
+  "kkk",
+  "kLk",
+  "kLk",
+  "kkk",
+];
+const lanternSprite = spriteFromRows(lanternRows, { k: "ink", L: "lamp" });
+/** Hung on the wall right of the door, from the top left of the cottage. */
+const LANTERN_AT: Point = { x: 15, y: 15 };
+
+/** A lantern lit by the door: its owner is out at work and coming back. */
+export function drawCottageOutLantern(surface: Surface, cottage: Cottage): void {
+  const corner = topLeftOf(cottage);
+  drawSprite(surface, lanternSprite, corner.x + LANTERN_AT.x, corner.y + LANTERN_AT.y);
+  // Its light on the wall under it.
+  setPixel(surface, corner.x + LANTERN_AT.x + 1, corner.y + LANTERN_AT.y + lanternRows.length, "peach");
+}
+
+/** Where the lantern by its door hangs in the plaza, for a test to read. */
+export function lanternOf(cottage: Cottage): Rect {
+  const corner = topLeftOf(cottage);
+  return { x: corner.x + LANTERN_AT.x, y: corner.y + LANTERN_AT.y, width: lanternRows[0].length, height: lanternRows.length };
 }
 
 /** The cottages, standing in the plaza whoever is home. */
