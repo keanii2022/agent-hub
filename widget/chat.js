@@ -15,6 +15,8 @@
 // header, one-tap buttons above the box, Simplify / Elaborate under each reply,
 // and a phone link a reply gives pinned at the top with its QR code. Step 60d: a
 // Parallel button that asks once, then runs the owner's /parallel on the house's plan.
+// Step 62c: glyphs over words. Icon buttons carry their words as names and tooltips, the
+// status strip is chips, each crew member's turns carry their cottage colour, older turns dim.
 
 import { qrModulesOf } from "./qr.js";
 import { afplayPlayer, startSounds } from "./sounds.js";
@@ -35,7 +37,10 @@ const SCREENSHOT_PIECE_LETTERS = 600000;
 const QR_MODULE_PX = 2;
 /** The light border a QR code needs around it to scan, in modules. */
 const QR_QUIET_MODULES = 4;
+const OWNER_COLOUR = "cloud";
+const UNKNOWN_AGENT_COLOUR = "mist";
 
+// One spacing step (4px), two type sizes (11px small, 12px body) and square corners, as the pixel village has.
 function lookOf(palette) {
   return `
 .agent-hub-chat {
@@ -55,31 +60,45 @@ function lookOf(palette) {
   animation: agent-hub-chat-in 300ms ease-out;
 }
 @keyframes agent-hub-chat-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .agent-hub-chat { animation: none; }
-}
+@keyframes agent-hub-chat-blink { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
 .agent-hub-chat[hidden] { display: none; }
-.agent-hub-chat header { display: flex; align-items: center; gap: 8px; }
-.agent-hub-chat h2 { flex: 1; margin: 0; font: inherit; font-weight: 700; color: ${palette.peach}; letter-spacing: 0.04em; }
+.agent-hub-chat header { display: flex; align-items: center; gap: 4px; }
+.agent-hub-chat h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: inherit; font-weight: 700; color: ${palette.peach}; letter-spacing: 0.04em; }
 .agent-hub-chat .agent-hub-chat-plan { margin: 0; padding: 0 0 8px; border-bottom: 2px solid ${palette.dusk}; color: ${palette.cloud}; }
 /* Two lines at most, then clipped with no "…"; the whole line is in its title. */
 .agent-hub-chat .agent-hub-chat-plan p { margin: 0 0 2px; max-height: 2.9em; overflow: hidden; overflow-wrap: anywhere; }
 .agent-hub-chat .agent-hub-chat-plan p:first-child { color: ${palette.lamp}; }
+.agent-hub-chat .agent-hub-glyph { display: inline-block; flex: none; position: relative; vertical-align: -1px; }
+.agent-hub-chat .agent-hub-glyph i { position: absolute; left: 0; top: 0; }
 .agent-hub-chat ol { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0 2px 0 0; }
-.agent-hub-chat li { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.agent-hub-chat li b { display: block; font-weight: 700; color: ${palette.peach}; }
-.agent-hub-chat li[data-who="agent"] b { color: ${palette.lamp}; }
+.agent-hub-chat[data-loaded="yes"] ol:empty { flex: 0; }
+.agent-hub-chat li { margin: 0 0 8px; padding: 0 0 0 8px; border-left: 2px solid transparent; white-space: pre-wrap; overflow-wrap: anywhere; color: ${palette.cloud}; }
+.agent-hub-chat li[data-age="older"] { opacity: 0.55; }
+.agent-hub-chat li[data-age="older"]:hover { opacity: 1; }
+.agent-hub-chat li[data-age="current"] { color: ${palette.cream}; }
+.agent-hub-chat li[data-newest="yes"] { padding: 4px 6px 4px 8px; border-left-color: var(--agent-colour); background: ${palette.night}; }
+.agent-hub-chat li b { display: flex; align-items: center; gap: 6px; font-weight: 700; color: ${palette.mist}; white-space: nowrap; }
+.agent-hub-chat li[data-who="agent"] b { color: var(--agent-colour); }
+.agent-hub-chat li b::before { content: ""; flex: none; width: 6px; height: 6px; background: var(--agent-colour); }
 .agent-hub-chat li strong { font-weight: 700; color: ${palette.cream}; }
-.agent-hub-chat li code { font-family: ui-monospace, Menlo, monospace; font-size: 0.95em; color: ${palette.cream}; }
+.agent-hub-chat li code { font-family: ui-monospace, Menlo, monospace; font-size: 0.95em; color: ${palette.peach}; }
 .agent-hub-chat .agent-hub-chat-bullet { display: block; padding-left: 12px; text-indent: -10px; }
 .agent-hub-chat .agent-hub-chat-bullet::before { content: "• "; }
 .agent-hub-chat li img { display: block; max-width: 96px; max-height: 72px; margin-top: 4px; border: 1px solid ${palette.stone}; }
-.agent-hub-chat .agent-hub-chat-attached { display: flex; align-items: center; gap: 6px; color: ${palette.cloud}; }
+.agent-hub-chat .agent-hub-chat-typing { display: inline-flex; gap: 3px; margin-left: 6px; vertical-align: middle; }
+.agent-hub-chat .agent-hub-chat-typing i { width: 4px; height: 4px; background: var(--agent-colour); animation: agent-hub-chat-blink 1.2s steps(2, jump-none) infinite; }
+.agent-hub-chat .agent-hub-chat-typing i:nth-child(2) { animation-delay: 0.2s; }
+.agent-hub-chat .agent-hub-chat-typing i:nth-child(3) { animation-delay: 0.4s; }
+.agent-hub-chat .agent-hub-chat-empty { display: none; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: ${palette.stone}; }
+.agent-hub-chat[data-loaded="yes"] ol:empty + .agent-hub-chat-empty { display: flex; }
+.agent-hub-chat .agent-hub-chat-empty .agent-hub-glyph:last-child { animation: agent-hub-chat-blink 2.4s ease-in-out infinite; }
+.agent-hub-chat .agent-hub-chat-attached { display: flex; align-items: center; gap: 8px; color: ${palette.cloud}; font-size: 11px; }
 .agent-hub-chat .agent-hub-chat-attached[hidden] { display: none; }
 .agent-hub-chat .agent-hub-chat-attached img { max-width: 48px; max-height: 36px; border: 1px solid ${palette.stone}; }
 .agent-hub-chat .agent-hub-chat-attached span { flex: 1; }
-.agent-hub-chat .agent-hub-chat-said { margin: 0; min-height: 1.35em; color: ${palette.cloud}; }
-.agent-hub-chat form { display: flex; align-items: flex-end; gap: 6px; }
+.agent-hub-chat .agent-hub-chat-said { display: flex; align-items: center; gap: 6px; margin: 0; min-height: 1.45em; color: ${palette.cloud}; font-size: 11px; }
+.agent-hub-chat .agent-hub-chat-said[data-busy="yes"]::before { content: ""; flex: none; width: 6px; height: 6px; background: ${palette.lamp}; animation: agent-hub-chat-blink 1s steps(2, jump-none) infinite; }
+.agent-hub-chat form { display: flex; align-items: stretch; gap: 4px; }
 .agent-hub-chat textarea {
   flex: 1;
   min-width: 0;
@@ -95,8 +114,14 @@ function lookOf(palette) {
   color: ${palette.cream};
   font: inherit;
 }
+.agent-hub-chat textarea::placeholder { color: ${palette.stone}; }
 .agent-hub-chat button {
-  padding: 3px 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 22px;
+  padding: 2px 8px;
   border: 1px solid ${palette.stone};
   border-radius: 0;
   background: ${palette.dusk};
@@ -107,37 +132,151 @@ function lookOf(palette) {
 }
 .agent-hub-chat button:hover { color: ${palette.lamp}; }
 .agent-hub-chat button[hidden] { display: none; }
-.agent-hub-chat .agent-hub-chat-sounds { padding: 3px 5px; line-height: 0; }
-.agent-hub-chat .agent-hub-chat-sounds[data-on="no"] { color: ${palette.cloud}; }
-.agent-hub-chat .agent-hub-chat-sounds[aria-expanded="true"] { background: ${palette.night}; }
-.agent-hub-chat .agent-hub-speaker { display: inline-block; position: relative; width: ${SPEAKER_WIDTH * SPEAKER_PIXEL}px; height: ${SPEAKER_HEIGHT * SPEAKER_PIXEL}px; }
-.agent-hub-chat .agent-hub-speaker i { position: absolute; left: 0; top: 0; width: ${SPEAKER_PIXEL}px; height: ${SPEAKER_PIXEL}px; }
+.agent-hub-chat .agent-hub-chat-icon { min-width: 22px; padding: 2px 4px; line-height: 0; }
+.agent-hub-chat header .agent-hub-chat-icon { border-color: transparent; background: transparent; color: ${palette.cloud}; }
+.agent-hub-chat header .agent-hub-chat-icon:hover { border-color: ${palette.stone}; color: ${palette.lamp}; }
+.agent-hub-chat form button { min-width: 32px; }
+.agent-hub-chat form button[type="submit"] { background: ${palette.lamp}; border-color: ${palette.lamp}; color: ${palette.ink}; }
+.agent-hub-chat form button[type="submit"]:hover { background: ${palette.peach}; color: ${palette.ink}; }
+.agent-hub-chat .agent-hub-chat-sounds[data-on="no"] { color: ${palette.stone}; }
+.agent-hub-chat header .agent-hub-chat-sounds[aria-expanded="true"] { border-color: ${palette.stone}; background: ${palette.night}; }
 .agent-hub-chat .agent-hub-chat-volume { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 2px solid ${palette.stone}; background: ${palette.night}; color: ${palette.cloud}; }
 .agent-hub-chat .agent-hub-chat-volume[hidden] { display: none; }
-.agent-hub-chat .agent-hub-chat-volume output { min-width: 4ch; text-align: right; color: ${palette.cream}; }
+.agent-hub-chat .agent-hub-chat-volume output { min-width: 4ch; text-align: right; color: ${palette.cream}; font-size: 11px; }
 .agent-hub-chat input[type="range"] { flex: 1; min-width: 0; height: 16px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
 .agent-hub-chat input[type="range"]::-webkit-slider-runnable-track { height: 6px; border: 1px solid ${palette.stone}; background: ${palette.dusk}; }
 .agent-hub-chat input[type="range"]::-webkit-slider-thumb { width: 8px; height: 14px; margin-top: -5px; border: 1px solid ${palette.night}; border-radius: 0; background: ${palette.lamp}; -webkit-appearance: none; appearance: none; }
 .agent-hub-chat input[type="range"]:focus-visible { outline: 2px solid ${palette.lamp}; outline-offset: 2px; }
-.agent-hub-chat .agent-hub-chat-approvals { display: flex; flex-direction: column; gap: 6px; }
+.agent-hub-chat .agent-hub-chat-approvals { display: flex; flex-direction: column; gap: 8px; }
 .agent-hub-chat .agent-hub-chat-approvals:empty { display: none; }
-.agent-hub-chat .agent-hub-chat-approval { padding: 6px 8px; border: 2px solid ${palette.lamp}; background: ${palette.night}; }
-.agent-hub-chat .agent-hub-chat-approval p { margin: 0 0 6px; overflow-wrap: anywhere; color: ${palette.cream}; }
-.agent-hub-chat .agent-hub-chat-approval div { display: flex; gap: 6px; }
+.agent-hub-chat .agent-hub-chat-approval { display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 2px solid ${palette.lamp}; background: ${palette.night}; }
+.agent-hub-chat .agent-hub-chat-approval[hidden] { display: none; }
+.agent-hub-chat .agent-hub-chat-approval p { display: flex; align-items: flex-start; gap: 8px; margin: 0; overflow-wrap: anywhere; color: ${palette.cream}; }
+.agent-hub-chat .agent-hub-chat-approval p .agent-hub-glyph { margin-top: 2px; color: ${palette.lamp}; }
+.agent-hub-chat .agent-hub-chat-approval p strong { color: var(--agent-colour, ${palette.cream}); }
+.agent-hub-chat .agent-hub-chat-approval div { display: flex; gap: 8px; }
+.agent-hub-chat .agent-hub-chat-approval div button { flex: 1; min-height: 28px; }
+.agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-yes { border-color: ${palette.grass}; background: ${palette.grass}; color: ${palette.ink}; }
+.agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-yes:hover { border-color: ${palette.lime}; background: ${palette.lime}; color: ${palette.ink}; }
+.agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-no { background: transparent; color: ${palette.cloud}; }
+.agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-no:hover { border-color: ${palette.ember}; color: ${palette.cream}; }
 .agent-hub-chat button[aria-disabled="true"] { opacity: 0.55; cursor: progress; }
-.agent-hub-chat .agent-hub-chat-status { margin: -4px 0 0; overflow: hidden; white-space: nowrap; color: ${palette.cloud}; font-size: 11px; }
+.agent-hub-chat .agent-hub-chat-status { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: -4px 0 0; color: ${palette.cloud}; font-size: 11px; }
 .agent-hub-chat .agent-hub-chat-status[hidden] { display: none; }
-.agent-hub-chat .agent-hub-chat-pinned { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 2px solid ${palette.lamp}; background: ${palette.night}; }
+.agent-hub-chat .agent-hub-chat-status span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.agent-hub-chat .agent-hub-chat-status [data-tone="ok"] { color: ${palette.grass}; }
+.agent-hub-chat .agent-hub-chat-status [data-tone="warn"] { color: ${palette.sunset}; }
+.agent-hub-chat .agent-hub-chat-status [data-tone="off"] { color: ${palette.stone}; }
+.agent-hub-chat .agent-hub-chat-status [data-tone="live"] { color: ${palette.lamp}; }
+.agent-hub-chat .agent-hub-chat-status [data-tone="live"] .agent-hub-glyph { animation: agent-hub-chat-blink 1.2s ease-in-out infinite; }
+.agent-hub-chat .agent-hub-chat-unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.agent-hub-chat .agent-hub-chat-pinned { display: flex; align-items: center; gap: 8px; padding: 8px; border: 2px solid ${palette.lamp}; background: ${palette.night}; }
 .agent-hub-chat .agent-hub-chat-pinned[hidden] { display: none; }
+.agent-hub-chat .agent-hub-chat-pinned > .agent-hub-glyph { align-self: flex-start; margin-top: 3px; color: ${palette.lamp}; }
 .agent-hub-chat .agent-hub-chat-pinned canvas { flex: none; image-rendering: pixelated; }
 .agent-hub-chat .agent-hub-chat-pinned span { flex: 1; min-width: 0; overflow-wrap: anywhere; color: ${palette.cream}; -webkit-user-select: all; user-select: all; }
 .agent-hub-chat .agent-hub-chat-pinned button { align-self: flex-start; }
 .agent-hub-chat .agent-hub-chat-quick { display: flex; flex-wrap: wrap; gap: 4px; }
-.agent-hub-chat .agent-hub-chat-quick button, .agent-hub-chat .agent-hub-chat-chips button { padding: 1px 6px; font-size: 11px; font-weight: 400; }
-.agent-hub-chat .agent-hub-chat-chips { display: flex; gap: 4px; margin-top: 3px; white-space: normal; }
-.agent-hub-chat .agent-hub-chat-chips button { border-color: ${palette.dusk}; background: transparent; color: ${palette.cloud}; }
+.agent-hub-chat .agent-hub-chat-quick button { padding: 2px 6px; font-size: 11px; font-weight: 400; }
+.agent-hub-chat .agent-hub-chat-quick .agent-hub-glyph { color: ${palette.lamp}; }
+.agent-hub-chat .agent-hub-chat-chips { display: flex; gap: 4px; margin-top: 4px; white-space: normal; }
+.agent-hub-chat .agent-hub-chat-chips button { min-height: 18px; padding: 0 6px; border-color: ${palette.dusk}; background: transparent; color: ${palette.mist}; font-size: 11px; font-weight: 400; }
 .agent-hub-chat button:focus-visible, .agent-hub-chat textarea:focus-visible { outline: 2px solid ${palette.lamp}; outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) {
+  .agent-hub-chat, .agent-hub-chat * { animation: none !important; }
+}
 `;
+}
+
+// The panel's glyphs (step 62c), drawn on a 7 by 7 grid like the speaker below.
+export const GLYPH_SIZE = 7;
+const GLYPH_PIXEL = 2;
+const HINT_GLYPH_PIXEL = 4;
+export const GLYPH_ROWS = {
+  next: ["#....#.", "##...#.", "###..#.", "####.#.", "###..#.", "##...#.", "#....#."],
+  left: [".......", "#.#####", ".......", "#.#####", ".......", "#.#####", "......."],
+  commit: ["#######", "...#...", "..###..", ".#.#.#.", "...#...", "...#...", "...#..."],
+  phone: [".#####.", ".#...#.", ".#...#.", ".#...#.", ".#...#.", ".#.#.#.", ".#####."],
+  parallel: ["....###", "...#...", "..#....", "#######", "..#....", "...#...", "....###"],
+  resume: [".#.....", ".##....", ".###...", ".####..", ".###...", ".##....", ".#....."],
+  send: ["...#...", "....#..", ".....#.", "#######", ".....#.", "....#..", "...#..."],
+  stop: [".......", ".#####.", ".#####.", ".#####.", ".#####.", ".#####.", "......."],
+  close: ["#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"],
+  allow: [".......", "......#", ".....#.", "#...#..", ".#.#...", "..#....", "......."],
+  terminal: ["#######", "#######", "#.....#", "#.#...#", "#..#..#", "#.#...#", "#######"],
+  step: ["#####..", "#####..", "#####..", "#......", "#......", "#......", "#......"],
+  changed: ["####...", "#..##..", "#...##.", "#....#.", "#....#.", "#....#.", "######."],
+  branch: [".#...#.", ".#...#.", ".#..#..", ".#.#...", ".##....", ".#.....", ".#....."],
+  server: ["#######", "#...#.#", "#######", ".......", "#######", "#...#.#", "#######"],
+  crew: ["..###..", "..###..", ".......", ".#####.", ".#####.", ".#####.", ".#...#."],
+  ask: ["..###..", "..###..", "..###..", "...#...", ".......", "..###..", "..###.."],
+  bubble: ["#######", "#.....#", "#.#.#.#", "#.....#", "#######", ".##....", ".#....."],
+  down: ["...#...", "...#...", "...#...", "#..#..#", ".#.#.#.", "..###..", "...#..."],
+};
+const QUICK_GLYPHS = { next: "next", left: "left", commit: "commit", phone: "phone" };
+
+/** A glyph's lit squares as [x, y] pairs, read off its rows. */
+export function glyphPixelsOf(name) {
+  return GLYPH_ROWS[name].flatMap((row, y) => [...row].flatMap((mark, x) => (mark === "#" ? [[x, y]] : [])));
+}
+
+/**
+ * The status strip's line as chips: "Step 2 · 1 changed · not pushed yet · server :3000 up"
+ * becomes a flag 2, a file 1, an arrow up and a server :3000, each with its words as a tooltip.
+ * `tone` colours the chip: "ok", "warn", "off", "live", or "plain".
+ * @param {string} line
+ * @returns {{ glyph: string | null, text: string, words: string, tone: string }[]}
+ */
+export function statusChipsOf(line) {
+  const parallel = /^parallel · (\d+) working$/.exec(line);
+  if (parallel) return [{ glyph: "crew", text: parallel[1], words: line, tone: "live" }];
+  return line.split(" · ").map((words) => {
+    let match;
+    if ((match = /^Step (.+)$/.exec(words))) return { glyph: "step", text: match[1], words, tone: "plain" };
+    if ((match = /^(\d+) changed$/.exec(words))) return { glyph: "changed", text: match[1], words, tone: "warn" };
+    if ((match = /^(\d+) to push$/.exec(words))) return { glyph: "commit", text: match[1], words, tone: "warn" };
+    if (words === "not pushed yet") return { glyph: "commit", text: "", words, tone: "warn" };
+    if (words === "pushed") return { glyph: "allow", text: "", words, tone: "ok" };
+    if (words === "no git") return { glyph: "branch", text: "", words, tone: "off" };
+    if ((match = /^server (:\d+) up$/.exec(words))) return { glyph: "server", text: match[1], words, tone: "ok" };
+    if (words === "no server") return { glyph: "server", text: "", words, tone: "off" };
+    return { glyph: null, text: words, words, tone: "plain" };
+  });
+}
+
+/** The crew member's own colour, as their cottage door and head stripe show it; a quiet grey for anyone else, such as a Parallel run. */
+export function agentColourOf(agent, cottages, palette) {
+  const cottage = cottages.find((each) => each.name === agent);
+  return palette[cottage?.colour ?? UNKNOWN_AGENT_COLOUR];
+}
+
+/**
+ * How each turn stands out: the current exchange (from the owner's last message on) is "current",
+ * all before it "older". `newest` marks the latest reply to that message, `live` the reply still coming,
+ * and `latestReply` the last reply of all, which carries Simplify / Elaborate once nothing runs.
+ * @param {{ who: string }[]} turns
+ * @param {boolean} isRunning
+ * @returns {{ age: "current" | "older", newest: boolean, live: boolean, latestReply: boolean }[]}
+ */
+export function turnLooksOf(turns, isRunning) {
+  const whos = turns.map((turn) => turn.who);
+  const currentFrom = Math.max(0, whos.lastIndexOf("you"));
+  const latestAgentAt = whos.lastIndexOf("agent");
+  return turns.map((turn, at) => ({
+    age: at >= currentFrom ? "current" : "older",
+    newest: at === latestAgentAt && at >= currentFrom,
+    live: isRunning && turn.who === "agent" && at === turns.length - 1,
+    latestReply: at === latestAgentAt,
+  }));
+}
+
+/**
+ * Whether the conversation should land on its newest turn after an update: always the first time,
+ * and when a phone link has just pinned (it was asked for, and its turn is the newest); otherwise
+ * only for someone already reading the bottom, measured before the update moved anything.
+ */
+export function sticksToNewest({ firstShow, gapBeforePx, pinAppeared }) {
+  return firstShow || pinAppeared || gapBeforePx <= STICK_PX;
 }
 
 // The speaker glyph on an 8 by 7 grid: the speaker, then one or two waves by volume, or a cross at 0.
@@ -156,8 +295,23 @@ function speakerPixelsAt(volume) {
 }
 
 /** One box-shadow square per pixel, in the text's colour, so hover and the dimmed muted look still apply. */
-function pixelShadows(pixels) {
-  return pixels.map(([x, y]) => `${x * SPEAKER_PIXEL}px ${y * SPEAKER_PIXEL}px 0 currentColor`).join(", ");
+function pixelShadows(pixels, size) {
+  return pixels.map(([x, y]) => `${x * size}px ${y * size}px 0 currentColor`).join(", ");
+}
+
+/** A glyph as a span of box-shadow squares, `pixel` CSS pixels each; hidden from screen readers, so the button's name speaks. */
+function glyphOf(page, pixels, { width = GLYPH_SIZE, height = GLYPH_SIZE, pixel = GLYPH_PIXEL } = {}) {
+  const glyph = page.createElement("span");
+  glyph.className = "agent-hub-glyph";
+  glyph.setAttribute("aria-hidden", "true");
+  glyph.style.width = `${width * pixel}px`;
+  glyph.style.height = `${height * pixel}px`;
+  const squares = page.createElement("i");
+  squares.style.width = `${pixel}px`;
+  squares.style.height = `${pixel}px`;
+  squares.style.boxShadow = pixelShadows(pixels, pixel);
+  glyph.append(squares);
+  return glyph;
 }
 
 function shellQuoted(text) {
@@ -306,30 +460,34 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   box.setAttribute("role", "dialog");
   const header = page.createElement("header");
   const title = page.createElement("h2");
-  const closeButton = page.createElement("button");
-  closeButton.type = "button";
-  closeButton.textContent = "x";
-  closeButton.setAttribute("aria-label", "Close the chat");
+  /** A button that is only a glyph: its name is for screen readers, its tooltip for the mouse. */
+  const iconButton = (glyph, name, tip = name) => {
+    const button = page.createElement("button");
+    button.type = "button";
+    button.className = "agent-hub-chat-icon";
+    button.setAttribute("aria-label", name);
+    button.title = tip;
+    button.append(glyphOf(page, glyphPixelsOf(glyph)));
+    return button;
+  };
+  const closeButton = iconButton("close", "Close the chat", "Close (Esc)");
   const soundsButton = page.createElement("button");
   soundsButton.type = "button";
-  soundsButton.className = "agent-hub-chat-sounds";
+  soundsButton.className = "agent-hub-chat-icon agent-hub-chat-sounds";
   soundsButton.setAttribute("aria-label", "Sound volume");
+  soundsButton.title = "Volume";
   soundsButton.setAttribute("aria-expanded", "false");
-  const speaker = page.createElement("span");
-  speaker.className = "agent-hub-speaker";
-  speaker.setAttribute("aria-hidden", "true");
-  const speakerPixels = page.createElement("i");
-  speaker.append(speakerPixels);
+  const speaker = glyphOf(page, [], { width: SPEAKER_WIDTH, height: SPEAKER_HEIGHT, pixel: SPEAKER_PIXEL });
+  speaker.classList.add("agent-hub-speaker");
+  const speakerPixels = speaker.firstChild;
   soundsButton.append(speaker);
-  header.append(title, soundsButton, closeButton);
+  const fullView = iconButton("terminal", "Open the full view", "Open in Terminal");
+  header.append(title, fullView, soundsButton, closeButton);
   const volumePanel = page.createElement("div");
   volumePanel.className = "agent-hub-chat-volume";
   volumePanel.id = "agent-hub-chat-volume";
   volumePanel.hidden = true;
   soundsButton.setAttribute("aria-controls", volumePanel.id);
-  const volumeWords = page.createElement("span");
-  volumeWords.textContent = "Volume";
-  volumeWords.setAttribute("aria-hidden", "true");
   const volumeSlider = page.createElement("input");
   volumeSlider.type = "range";
   volumeSlider.min = "0";
@@ -338,12 +496,17 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   volumeSlider.setAttribute("aria-label", "Sound volume");
   const volumeShown = page.createElement("output");
   volumeShown.setAttribute("aria-hidden", "true");
-  volumePanel.append(volumeWords, volumeSlider, volumeShown);
+  volumePanel.append(volumeSlider, volumeShown);
   const plan = page.createElement("div");
   plan.className = "agent-hub-chat-plan";
   const log = page.createElement("ol");
   log.setAttribute("role", "log");
   log.setAttribute("aria-live", "polite");
+  // Shown only while a loaded conversation is empty (CSS): a speech bubble over an arrow to the buttons and the box.
+  const emptyHint = page.createElement("div");
+  emptyHint.className = "agent-hub-chat-empty";
+  emptyHint.setAttribute("aria-hidden", "true");
+  emptyHint.append(glyphOf(page, glyphPixelsOf("bubble"), { pixel: HINT_GLYPH_PIXEL }), glyphOf(page, glyphPixelsOf("down")));
   const said = page.createElement("p");
   said.className = "agent-hub-chat-said";
   said.setAttribute("role", "status");
@@ -352,13 +515,9 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   const field = page.createElement("textarea");
   field.rows = 2;
   field.autocomplete = "off";
-  const send = page.createElement("button");
+  const send = iconButton("send", "Send", "Send (Enter)");
   send.type = "submit";
-  send.textContent = "Send";
-  const stopButton = page.createElement("button");
-  stopButton.type = "button";
-  stopButton.textContent = "Stop";
-  stopButton.setAttribute("aria-label", "Stop the reply");
+  const stopButton = iconButton("stop", "Stop the reply", "Stop");
   stopButton.hidden = true;
   form.append(field, send, stopButton);
   const attachedRow = page.createElement("div");
@@ -368,16 +527,10 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   attachedThumb.alt = "";
   const attachedWords = page.createElement("span");
   attachedWords.textContent = "Screenshot attached";
-  const unattach = page.createElement("button");
-  unattach.type = "button";
-  unattach.textContent = "x";
-  unattach.setAttribute("aria-label", "Remove the screenshot");
+  const unattach = iconButton("close", "Remove the screenshot");
   attachedRow.append(attachedThumb, attachedWords, unattach);
   const approvals = page.createElement("div");
   approvals.className = "agent-hub-chat-approvals";
-  const fullView = page.createElement("button");
-  fullView.type = "button";
-  fullView.textContent = "Open the full view";
   const status = page.createElement("p");
   status.className = "agent-hub-chat-status";
   status.hidden = true;
@@ -390,31 +543,29 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   pinnedQr.setAttribute("role", "img");
   pinnedQr.setAttribute("aria-label", "QR code of the phone link");
   const pinnedLink = page.createElement("span");
-  const unpin = page.createElement("button");
-  unpin.type = "button";
-  unpin.textContent = "x";
-  unpin.setAttribute("aria-label", "Unpin the phone link");
-  pinned.append(pinnedQr, pinnedLink, unpin);
+  const unpin = iconButton("close", "Unpin the phone link", "Unpin");
+  pinned.append(glyphOf(page, glyphPixelsOf("phone")), pinnedQr, pinnedLink, unpin);
   const quickRow = page.createElement("div");
   quickRow.className = "agent-hub-chat-quick";
-  const quickButtons = village.chat.QUICK_ASKS.map((ask) => {
+  /** A quick button: its glyph, then its few words. */
+  const quickButton = (glyph, words) => {
     const button = page.createElement("button");
     button.type = "button";
-    button.textContent = ask.label;
+    button.append(glyphOf(page, glyphPixelsOf(glyph)), words);
+    return button;
+  };
+  const quickButtons = village.chat.QUICK_ASKS.map((ask) => {
+    const button = quickButton(QUICK_GLYPHS[ask.id] ?? "next", ask.label);
     button.dataset.ask = ask.id;
     button.addEventListener("click", () => sendMessage(ask.message));
     return button;
   });
-  const resumeButton = page.createElement("button");
-  resumeButton.type = "button";
-  resumeButton.textContent = "Resume";
+  const resumeButton = quickButton("resume", "Resume");
   resumeButton.hidden = true;
   resumeButton.addEventListener("click", () => {
     if (lastAgent !== null) sendMessage(village.chat.resumeMessageFor(lastAgent.display));
   });
-  const parallelButton = page.createElement("button");
-  parallelButton.type = "button";
-  parallelButton.textContent = village.chat.PARALLEL_LABEL;
+  const parallelButton = quickButton("parallel", village.chat.PARALLEL_LABEL);
   parallelButton.dataset.ask = "parallel";
   // Asked once in the panel, in the approvals' look: the click on Run is the owner's go-ahead for the whole run.
   const parallelConfirm = page.createElement("div");
@@ -422,17 +573,21 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   parallelConfirm.setAttribute("role", "alertdialog");
   parallelConfirm.hidden = true;
   const parallelWords = page.createElement("p");
+  const parallelWordsText = page.createElement("span");
+  parallelWords.append(glyphOf(page, glyphPixelsOf("parallel")), parallelWordsText);
   const parallelRow = page.createElement("div");
   const parallelRun = page.createElement("button");
   parallelRun.type = "button";
+  parallelRun.className = "agent-hub-chat-yes";
   parallelRun.textContent = "Run";
   const parallelCancel = page.createElement("button");
   parallelCancel.type = "button";
+  parallelCancel.className = "agent-hub-chat-no";
   parallelCancel.textContent = "Cancel";
   parallelRow.append(parallelRun, parallelCancel);
   parallelConfirm.append(parallelWords, parallelRow);
   quickRow.append(...quickButtons, parallelButton, resumeButton);
-  box.append(header, status, volumePanel, plan, pinned, log, said, approvals, attachedRow, parallelConfirm, quickRow, form, fullView);
+  box.append(header, status, volumePanel, plan, pinned, log, emptyHint, said, approvals, attachedRow, parallelConfirm, quickRow, form);
   host.append(box);
 
   // The house the panel is for: open, or hidden while its reply still runs.
@@ -452,12 +607,16 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   /** Who gave the last reply ({ agent, display }), for Resume; null before the first. */
   let lastAgent = null;
   let shownPin = null;
+  const palette = village.engine.palette;
+  const colourOf = (agent) => agentColourOf(agent, village.plaza.plazaLayout.cottages, palette);
+  /** Who answers right now, by file name; their colour marks the requests they make. */
+  let answeringAgent = null;
   const sounds = startSounds({ storage: page.defaultView.localStorage, player: afplayPlayer(() => door) });
 
   function showVolume() {
     const volume = sounds.volume;
     soundsButton.dataset.on = volume > 0 ? "yes" : "no";
-    speakerPixels.style.boxShadow = pixelShadows(speakerPixelsAt(volume));
+    speakerPixels.style.boxShadow = pixelShadows(speakerPixelsAt(volume), SPEAKER_PIXEL);
     volumeSlider.value = String(volume);
     volumeSlider.setAttribute("aria-valuetext", volume === 0 ? "Muted" : `${volume}%`);
     volumeShown.textContent = volume === 0 ? "Off" : `${volume}%`;
@@ -479,6 +638,7 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     for (const button of [send, ...quickButtons, parallelButton, ...log.querySelectorAll(".agent-hub-chat-chips button")]) button.setAttribute("aria-disabled", String(isRunning));
     if (isRunning) resumeButton.hidden = true;
     stopButton.hidden = !isRunning;
+    said.dataset.busy = isRunning ? "yes" : "no";
     onWorking(isRunning && agent !== null ? house.project : null, agent);
   }
 
@@ -509,13 +669,27 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
         item.className = "agent-hub-chat-approval";
         item.setAttribute("role", "group");
         item.setAttribute("aria-label", request.words);
+        if (answeringAgent !== null) item.style.setProperty("--agent-colour", colourOf(answeringAgent));
+        // "Jig wants to read PLAN.md": the who in their colour, the what after it, beside the village's "!".
         const words = page.createElement("p");
-        words.textContent = request.words;
+        const wording = page.createElement("span");
+        const wants = request.words.indexOf(" wants ");
+        if (wants < 0) wording.textContent = request.words;
+        else {
+          const who = page.createElement("strong");
+          who.textContent = request.words.slice(0, wants);
+          wording.append(who, request.words.slice(wants));
+        }
+        words.append(glyphOf(page, glyphPixelsOf("ask")), wording);
         const row = page.createElement("div");
-        const buttons = ["Allow", "Deny"].map((name) => {
+        const buttons = [
+          ["Allow", "allow", "agent-hub-chat-yes"],
+          ["Deny", "close", "agent-hub-chat-no"],
+        ].map(([name, glyph, look]) => {
           const button = page.createElement("button");
           button.type = "button";
-          button.textContent = name;
+          button.className = look;
+          button.append(glyphOf(page, glyphPixelsOf(glyph)), name);
           return button;
         });
         buttons.forEach((button, at) => button.addEventListener("click", () => {
@@ -622,32 +796,49 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     pinned.hidden = link === null;
     if (link === null) return;
     pinnedLink.textContent = link;
-    const palette = village.engine.palette;
     pinnedQr.hidden = !drawQr(pinnedQr, link, { dark: palette.night, light: palette.cream });
   }
 
   function showStatus(line) {
     status.hidden = typeof line !== "string";
-    status.textContent = line ?? "";
     status.title = line ?? "";
+    if (typeof line !== "string") return status.replaceChildren();
+    // The line in words for screen readers; the chips are for the eye.
+    const words = page.createElement("span");
+    words.className = "agent-hub-chat-unseen";
+    words.textContent = line;
+    status.replaceChildren(
+      words,
+      ...statusChipsOf(line).map((chip) => {
+        const shown = page.createElement("span");
+        shown.dataset.tone = chip.tone;
+        shown.title = chip.words;
+        shown.setAttribute("aria-hidden", "true");
+        if (chip.glyph !== null) shown.append(glyphOf(page, glyphPixelsOf(chip.glyph)));
+        if (chip.text !== "") shown.append(chip.text);
+        return shown;
+      }),
+    );
   }
 
   /** Only the latest finished agent reply gets chips, and none while a reply runs or under a Parallel run's report. */
   function showTurns(turns, isRunning) {
     const written = JSON.stringify([turns, isRunning]);
     if (written === shownTurns) return;
-    // Someone scrolled up to read an older turn keeps their place; otherwise the newest stays in view.
-    const readingNewest = shownTurns === "" || log.scrollHeight - log.scrollTop - log.clientHeight <= STICK_PX;
     shownTurns = written;
-    const latestAgentAt = turns.map((turn) => turn.who).lastIndexOf("agent");
+    const looks = turnLooksOf(turns, isRunning);
     log.replaceChildren(
       ...turns.map((turn, at) => {
         const item = page.createElement("li");
         item.dataset.who = turn.who;
+        item.dataset.age = looks[at].age;
+        if (looks[at].newest) item.dataset.newest = "yes";
+        item.style.setProperty("--agent-colour", turn.who === "you" ? palette[OWNER_COLOUR] : colourOf(turn.agent));
         const who = page.createElement("b");
         who.textContent = turn.who === "you" ? "You" : turn.label;
+        if (looks[at].live) who.append(typingDots());
         item.append(who, ...(turn.who === "you" ? [page.createTextNode(village.chat.ownerWordsOf(turn.text))] : replyNodesOf(page, turn.text)));
-        if (at === latestAgentAt && !isRunning && turn.agent !== PARALLEL_SESSION) item.append(chipsFor(signedName(turn.label)));
+        if (looks[at].latestReply && !isRunning && turn.agent !== PARALLEL_SESSION) item.append(chipsFor(signedName(turn.label)));
         if (turn.who === "you" && typeof turn.screenshot === "string") {
           const image = page.createElement("img");
           image.alt = "Screenshot";
@@ -657,7 +848,15 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
         return item;
       }),
     );
-    if (readingNewest) log.scrollTop = log.scrollHeight;
+  }
+
+  /** Three blinking squares beside the name of the crew member still answering. */
+  function typingDots() {
+    const dots = page.createElement("span");
+    dots.className = "agent-hub-chat-typing";
+    dots.setAttribute("aria-hidden", "true");
+    dots.append(...[0, 1, 2].map(() => page.createElement("i")));
+    return dots;
   }
 
   function show(answer) {
@@ -667,12 +866,21 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
       return;
     }
     sounds.hear(answer);
+    box.dataset.loaded = "yes";
+    answeringAgent = answer.answering?.agent ?? null;
+    // Measured before the plan, the pin, the turns or a request move anything: each can shrink the history.
+    const stick = sticksToNewest({
+      firstShow: shownTurns === "",
+      gapBeforePx: log.scrollHeight - log.scrollTop - log.clientHeight,
+      pinAppeared: (answer.pinned ?? null) !== null && answer.pinned !== shownPin,
+    });
     showPlan(answer.plan);
     showStatus(answer.status);
     showPin(answer.pinned ?? null);
     lastAgent = answer.lastAgent ?? null;
     showTurns(answer.turns, answer.running === true);
     showApprovals(answer.running === true && Array.isArray(answer.approvals) ? answer.approvals : []);
+    if (stick) log.scrollTop = log.scrollHeight;
     said.textContent = answer.running ? onItWords(answer) : (answer.note ?? "");
     setRunning(answer.running === true, answer.answering?.agent ?? null);
     resumeButton.hidden = answer.running === true || answer.resumable !== true || lastAgent === null;
@@ -722,6 +930,8 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     box.setAttribute("aria-label", `Chat with the ${name}`);
     log.setAttribute("aria-label", `Conversation with the ${name}`);
     field.setAttribute("aria-label", `Message to the ${name}`);
+    field.placeholder = "Message the crew";
+    box.dataset.loaded = "no";
     field.value = "";
     field.style.height = "";
     unattachScreenshot();
@@ -790,8 +1000,8 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
 
   parallelButton.addEventListener("click", () => {
     if (running || house === null) return;
-    parallelWords.textContent = village.chat.parallelConfirmWords(house.project);
-    parallelConfirm.setAttribute("aria-label", parallelWords.textContent);
+    parallelWordsText.textContent = village.chat.parallelConfirmWords(house.project);
+    parallelConfirm.setAttribute("aria-label", parallelWordsText.textContent);
     parallelConfirm.hidden = false;
     parallelCancel.focus({ preventScroll: true });
   });
