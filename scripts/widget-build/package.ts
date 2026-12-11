@@ -9,6 +9,7 @@ import { dirname, join, resolve } from "node:path";
 
 const repoRoot = process.cwd();
 export const WIDGET_PACKAGE_FOLDER = join(repoRoot, "dist", "widget");
+export const PHONE_PACKAGE_FOLDER = join(repoRoot, "dist", "phone-village");
 const ENTRY_MODULE = "./scripts/widget-build/village.js";
 
 const RELATIVE_IMPORT = /(\bfrom\s*|\bimport\s*\(?\s*)(["'])(\.{1,2}\/[^"']*)\2/g;
@@ -37,14 +38,15 @@ function withoutProcess(file: string, code: string): string {
   return code;
 }
 
-export async function buildWidgetPackage(): Promise<void> {
-  rmSync(WIDGET_PACKAGE_FOLDER, { recursive: true, force: true });
-  execFileSync(join(repoRoot, "node_modules", ".bin", "tsc"), ["-p", "scripts/widget-build/tsconfig.json"], {
+/** Builds into `folder`: the widget's own, or another, such as the phone page's (step 61), so two builds never clear each other's. */
+export async function buildWidgetPackage(folder: string = WIDGET_PACKAGE_FOLDER): Promise<void> {
+  rmSync(folder, { recursive: true, force: true });
+  execFileSync(join(repoRoot, "node_modules", ".bin", "tsc"), ["-p", "scripts/widget-build/tsconfig.json", "--outDir", folder], {
     cwd: repoRoot,
     stdio: "inherit",
   });
 
-  for (const file of javascriptFilesIn(WIDGET_PACKAGE_FOLDER)) {
+  for (const file of javascriptFilesIn(folder)) {
     const code = readFileSync(file, "utf8").replace(
       RELATIVE_IMPORT,
       (_whole, keyword: string, quote: string, specifier: string) =>
@@ -56,9 +58,9 @@ export async function buildWidgetPackage(): Promise<void> {
     writeFileSync(file, withoutProcess(file, code));
   }
 
-  writeFileSync(join(WIDGET_PACKAGE_FOLDER, "index.js"), `export * from "${ENTRY_MODULE}";\n`);
+  writeFileSync(join(folder, "index.js"), `export * from "${ENTRY_MODULE}";\n`);
   writeFileSync(
-    join(WIDGET_PACKAGE_FOLDER, "package.json"),
+    join(folder, "package.json"),
     JSON.stringify({ name: "agent-hub-village", private: true, type: "module", main: "index.js" }, null, 2) + "\n",
   );
 }
