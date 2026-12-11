@@ -50,7 +50,7 @@ describe("double sends", () => {
   // BUG: the ".starting" lock folder has no age check. If the send process dies between
   // mkdir and rmdir (widget's run() killed, node crash, SIGKILL), the house answers
   // "still answering" forever, and Stop can't clear it (nothing is running).
-  it.fails("a .starting lock left by a crashed send doesn't block the house forever", () => {
+  it("a .starting lock left by a crashed send doesn't block the house forever", () => {
     const place = breakPlace();
     mkdirSync(join(place.desk.chatsFolder, `${P}.starting`), { recursive: true });
     expect(stopHouseChat(place.desk, P)).toEqual({ stopped: false });
@@ -95,7 +95,7 @@ describe("Parallel against a normal reply", () => {
   // --agent hexx, under the plain rule and the 25-minute clock. That's the exact mix
   // step 60e moved Parallel away from (a crew agent's rules forbid spawning), and the
   // panel still shows it as the Parallel button's turn.
-  it.fails("a typed /parallel never runs inside a crew agent's session", () => {
+  it("a typed /parallel never runs inside a crew agent's session", () => {
     const place = breakPlace();
     const outcome = sendToHouse(place.desk, P, "/parallel");
     if (outcome.sent) expect(place.launches[0].command).not.toContain("--agent");
@@ -103,7 +103,7 @@ describe("Parallel against a normal reply", () => {
 
   // BUG: an agent file named "parallel" shares the session key PARALLEL_SESSION, so that
   // crew member resumes the main-thread Parallel session with --agent, the mix the key exists to prevent.
-  it.fails("a crew member called parallel never shares the Parallel run's session", () => {
+  it("a crew member called parallel never shares the Parallel run's session", () => {
     const place = breakPlace();
     writeFileSync(join(place.desk.claudeHome, "agents", "parallel.md"), "---\nname: parallel\ndescription: Parallel, the Runner. Runs things.\n---\n");
     runParallel(place.desk, P);
@@ -138,7 +138,7 @@ describe("two houses at once", () => {
   // BUG (macOS default disk is case-insensitive): chat notes are named by
   // encodeURIComponent(project), which keeps case, so "Kite" and "kite" share one
   // started/done/stream file. One house's reply blocks the other and shows in its chat.
-  it.fails("houses whose names differ only in case don't share chat notes", () => {
+  it("houses whose names differ only in case don't share chat notes", () => {
     const place = breakPlace(["Kite", "kite"]);
     expect(sendToHouse(place.desk, "Kite", "hi")).toMatchObject({ sent: true });
     expect(sendToHouse(place.desk, "kite", "hi")).toMatchObject({ sent: true });
@@ -183,7 +183,7 @@ describe("the owner's words in the saved conversation", () => {
   // BUG: turnsOfSession drops any owner text that starts with "<" (meant for the CLI's own
   // "<command-name>" markers), so "<div> is broken" vanishes from the chat once the reply
   // is saved, and from the thread the next agent gets.
-  it.fails("a message that starts with < still shows after it's saved", () => {
+  it("a message that starts with < still shows after it's saved", () => {
     const saved = [JSON.stringify({ type: "user", timestamp: "2026-12-11T09:00:00Z", message: { role: "user", content: "<div> overflows on mobile, fix it" } })];
     expect(turnsOfSession(saved)).toEqual([{ who: "you", text: "<div> overflows on mobile, fix it", at: "2026-12-11T09:00:00Z" }]);
   });

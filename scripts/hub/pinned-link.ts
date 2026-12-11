@@ -1,7 +1,8 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { tunnelLinkOf } from "../../lib/village/chat";
 import type { ChatTurn } from "./talk-to-house";
+import { houseNotePath } from "./house-notes";
 
 // The phone link pinned at the top of a house's chat (step 60b): the newest tunnel
 // link a crew reply gave, kept in <house>.pinned.json. The owner's × hides it until a
@@ -10,7 +11,7 @@ import type { ChatTurn } from "./talk-to-house";
 type PinnedFile = { link: string; hidden: boolean };
 
 function pinnedFileOf(chatsFolder: string, project: string): string {
-  return join(chatsFolder, `${encodeURIComponent(project)}.pinned.json`);
+  return houseNotePath(chatsFolder, project, ".pinned.json");
 }
 
 function readPinned(file: string): PinnedFile | null {

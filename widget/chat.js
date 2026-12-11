@@ -25,10 +25,14 @@ const LOOK_ID = "agent-hub-chat-look";
 const ASK_EVERY_MS = 500;
 const CANT_REACH_WORDS = "The chat couldn't reach the house's crew.";
 const FIELD_MOST_LINES = 6;
+// A shell command carries about 1 MB in all; the hub refuses far less (4000 letters) with its own words.
+// This cap only keeps a huge paste from becoming a command the system can't start.
+export const MESSAGE_LETTERS_AT_MOST = 20000;
+const TOO_LONG_WORDS = `That's too long for the chat box (${MESSAGE_LETTERS_AT_MOST.toLocaleString("en")} letters at most). Open the full view for it.`;
 /** How near the bottom of the history still counts as reading the newest, in pixels. */
 const STICK_PX = 24;
 // A Parallel run's turns come signed by this session key (talk-to-house.ts); its report asks no single agent, so no chips.
-const PARALLEL_SESSION = "parallel";
+const PARALLEL_SESSION = ":parallel";
 const SCREENSHOT_TYPES = ["image/png", "image/jpeg"];
 const SCREENSHOT_BYTES_AT_MOST = 5 * 1024 * 1024;
 // A shell command carries about 1 MB in all, so a screenshot goes in pieces well under that,
@@ -154,6 +158,9 @@ function lookOf(palette) {
 .agent-hub-chat .agent-hub-chat-approval p { display: flex; align-items: flex-start; gap: 8px; margin: 0; overflow-wrap: anywhere; color: ${palette.cream}; }
 .agent-hub-chat .agent-hub-chat-approval p .agent-hub-glyph { margin-top: 2px; color: ${palette.lamp}; }
 .agent-hub-chat .agent-hub-chat-approval p strong { color: var(--agent-colour, ${palette.cream}); }
+.agent-hub-chat .agent-hub-chat-approval p .agent-hub-chat-icon { flex: none; margin-left: auto; }
+.agent-hub-chat .agent-hub-chat-approval pre { max-height: 160px; margin: 0; padding: 4px 8px; overflow: auto; border: 1px solid ${palette.stone}; background: ${palette.ink}; color: ${palette.cream}; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-hub-chat .agent-hub-chat-approval pre[hidden] { display: none; }
 .agent-hub-chat .agent-hub-chat-approval div { display: flex; gap: 8px; }
 .agent-hub-chat .agent-hub-chat-approval div button { flex: 1; min-height: 28px; }
 .agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-yes { border-color: ${palette.grass}; background: ${palette.grass}; color: ${palette.ink}; }
@@ -161,6 +168,7 @@ function lookOf(palette) {
 .agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-no { background: transparent; color: ${palette.cloud}; }
 .agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-no:hover { border-color: ${palette.ember}; color: ${palette.cream}; }
 .agent-hub-chat button[aria-disabled="true"] { opacity: 0.55; cursor: progress; }
+.agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-yes[data-unread="yes"] { cursor: not-allowed; }
 .agent-hub-chat .agent-hub-chat-status { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: -4px 0 0; color: ${palette.cloud}; font-size: 11px; }
 .agent-hub-chat .agent-hub-chat-status[hidden] { display: none; }
 .agent-hub-chat .agent-hub-chat-status span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
@@ -212,6 +220,7 @@ export const GLYPH_ROWS = {
   ask: ["..###..", "..###..", "..###..", "...#...", ".......", "..###..", "..###.."],
   bubble: ["#######", "#.....#", "#.#.#.#", "#.....#", "#######", ".##....", ".#....."],
   down: ["...#...", "...#...", "...#...", "#..#..#", ".#.#.#.", "..###..", "...#..."],
+  more: [".......", ".......", ".......", "##.#.##", "##.#.##", ".......", "......."],
 };
 const QUICK_GLYPHS = { next: "next", left: "left", commit: "commit", phone: "phone" };
 
@@ -333,7 +342,8 @@ export function answerCommandFor(chatCommand, project, id, choice) {
 /** The whole shell command for one chat call: the widget's chat command, what to do, the house, and a send's message and screenshot id. */
 export function chatCommandFor(chatCommand, what, project, message, screenshotId) {
   const words = [chatCommand, what, shellQuoted(project)];
-  if (message !== undefined) words.push(shellQuoted(messageAsBase64(message)));
+  // Over the cap, a letter more than the cap still goes, so the hub answers "too long" instead of the shell failing.
+  if (message !== undefined) words.push(shellQuoted(messageAsBase64(message.length > MESSAGE_LETTERS_AT_MOST ? message.slice(0, MESSAGE_LETTERS_AT_MOST + 1) : message)));
   if (screenshotId !== undefined) words.push(shellQuoted(screenshotId));
   return words.join(" ");
 }
@@ -598,6 +608,8 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   let asking = null;
   let shownTurns = "";
   let shownApprovals = "";
+  /** Cut requests whose whole text the owner has opened: only those can be allowed. */
+  const readWhole = new Set();
   // A box opened again starts its own round of asking; answers to an older round are dropped.
   let round = 0;
   /** The screenshot waiting for the next send: { id, extension, dataUrl }, or null. */
@@ -697,7 +709,33 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
           answerRequest(request.id, at === 0 ? "allow" : "deny", buttons);
         }));
         row.append(...buttons);
-        item.append(words, row);
+        // Allow approves the whole request, so a cut one can't be allowed until its whole text has been opened.
+        if (request.truncated === true && typeof request.fullWords === "string") {
+          const [allow, deny] = buttons;
+          const more = iconButton("more", "Show the whole request");
+          more.setAttribute("aria-expanded", "false");
+          const whole = page.createElement("pre");
+          whole.textContent = request.fullWords;
+          whole.tabIndex = 0;
+          whole.hidden = true;
+          if (!readWhole.has(request.id)) {
+            allow.setAttribute("aria-disabled", "true");
+            allow.dataset.unread = "yes";
+            allow.title = "Open the whole request first";
+          }
+          more.addEventListener("click", () => {
+            whole.hidden = !whole.hidden;
+            more.setAttribute("aria-expanded", String(!whole.hidden));
+            if (whole.hidden || allow.dataset.unread !== "yes") return;
+            readWhole.add(request.id);
+            delete allow.dataset.unread;
+            allow.removeAttribute("title");
+            // Already answered (Deny clicked): both stay off.
+            if (deny.getAttribute("aria-disabled") !== "true") allow.removeAttribute("aria-disabled");
+          });
+          words.append(more);
+          item.append(words, whole, row);
+        } else item.append(words, row);
         return item;
       }),
     );
@@ -964,6 +1002,10 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
    */
   async function sendMessage(message, { shot = null, fromField = false, parallel = false } = {}) {
     if ((message === "" && shot === null) || running || house === null) return;
+    if (message.length > MESSAGE_LETTERS_AT_MOST) {
+      said.textContent = TOO_LONG_WORDS;
+      return;
+    }
     const thisRound = round;
     sounds.sent();
     setRunning(true);

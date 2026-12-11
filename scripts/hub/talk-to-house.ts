@@ -1,6 +1,6 @@
-import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { defaultChatRule, type HouseChatRule, type LookedHouseEntry } from "../../config/houses";
@@ -12,6 +12,7 @@ import { DEFAULT_AGENT, agentsFolderOf, crewLabelOf, crewOf, routeMessage, type 
 import { PERMISSION_TOOL_NAME } from "../../mcp/permission-tool";
 import { answeredWords, noticeCommandOf, waitingWords } from "./notices";
 import { planBriefOf } from "./plan-brief";
+import { houseNotePath } from "./house-notes";
 
 // Talking to a house's crew from the widget (steps 50, 54 and 55). Each message
 // goes to one crew agent (crew.ts picks who), and each agent keeps one ongoing
@@ -42,8 +43,13 @@ export const CHAT_TIMEOUT_MS = 10 * 60 * 1000 + APPROVAL_TIMEOUT_MS;
 /** A Parallel run builds every step left, wave after wave: it gets hours, not minutes. Stop still ends it at once. */
 export const PARALLEL_TIMEOUT_MS = 3 * 60 * 60 * 1000;
 
-/** The Parallel run's own session key in sessions.json: the main thread's, never a crew agent's. */
-export const PARALLEL_SESSION = "parallel";
+/**
+ * The Parallel run's own session key in sessions.json: the main thread's, never
+ * a crew agent's. The ":" keeps it apart from every agent's name (AGENT_NAME).
+ */
+export const PARALLEL_SESSION = ":parallel";
+/** The key before step 63b, which an agent called "parallel" could share. */
+const OLD_PARALLEL_SESSION = "parallel";
 /** How a Parallel run's turns are signed in the thread. */
 export const PARALLEL_LABEL = "Crew · parallel";
 
@@ -94,8 +100,12 @@ export type Answering = { agent: string; display: string };
 
 export type ChatOutcome = { sent: true; answering?: Answering } | { sent: false; reason: string };
 
-/** A request waiting for the owner, in plain words: "Jig wants to read PLAN.md". */
-export type PendingApproval = { id: string; words: string };
+/**
+ * A request waiting for the owner, in plain words: "Jig wants to read PLAN.md".
+ * Words too long for the card are cut and marked `truncated`, with the whole
+ * text in `fullWords`: Allow approves all of it, so the panel must show all of it.
+ */
+export type PendingApproval = { id: string; words: string } | { id: string; words: string; truncated: true; fullWords: string };
 
 /** What the chat box shows: the conversation so far, and whether a reply is still coming. */
 export type ChatNow = {
@@ -160,6 +170,8 @@ type StartedChat = {
   linesBefore: number;
   /** Set on a reply the Parallel button started. */
   parallel?: true;
+  /** A hash of the carrier's command line as it was launched: a pid is only signalled while it still matches. */
+  carrier?: string;
 };
 type EndedChat = { runId: string; exitCode: number | null; stopped?: "timeout" | "owner" };
 
@@ -320,7 +332,7 @@ export type ScreenshotOutcome = { added: true } | { added: false; reason: string
 
 /** Where a house's screenshots are kept, in the hub's chat notes. */
 export function screenshotsFolderOf(chatsFolder: string, project: string): string {
-  return join(chatsFolder, `${encodeURIComponent(project)}.images`);
+  return houseNotePath(chatsFolder, project, ".images");
 }
 
 function screenshotPartOf(chatsFolder: string, project: string, id: string): string {
@@ -403,14 +415,13 @@ export function parallelRuleOf(rule: HouseChatRule): HouseChatRule {
 }
 
 function chatFiles(chatsFolder: string, project: string) {
-  const name = encodeURIComponent(project);
   return {
-    started: join(chatsFolder, `${name}.started.json`),
-    done: join(chatsFolder, `${name}.done.json`),
-    stream: join(chatsFolder, `${name}.stream.jsonl`),
-    log: join(chatsFolder, `${name}.log`),
-    starting: join(chatsFolder, `${name}.starting`),
-    fullView: join(chatsFolder, `${name}.command`),
+    started: houseNotePath(chatsFolder, project, ".started.json"),
+    done: houseNotePath(chatsFolder, project, ".done.json"),
+    stream: houseNotePath(chatsFolder, project, ".stream.jsonl"),
+    log: houseNotePath(chatsFolder, project, ".log"),
+    starting: houseNotePath(chatsFolder, project, ".starting"),
+    fullView: houseNotePath(chatsFolder, project, ".command"),
   };
 }
 
@@ -440,7 +451,13 @@ function writeWhole(path: string, body: unknown): void {
   renameSync(draft, path);
 }
 
+/** Only a whole number above 1 can be a carrier: 0 signals the hub's own process group, -1 every process the owner has. */
+function isCarrierPid(pid: unknown): pid is number {
+  return Number.isInteger(pid) && (pid as number) > 1;
+}
+
 function isAlive(pid: number): boolean {
+  if (!isCarrierPid(pid)) return false;
   try {
     process.kill(pid, 0);
     return true;
@@ -449,9 +466,44 @@ function isAlive(pid: number): boolean {
   }
 }
 
+/** A hash of the process's whole command line, kept as `carrier` in the started note; null when there's no such process. */
+export function carrierTokenOf(pid: number): string | null {
+  if (!isCarrierPid(pid)) return null;
+  try {
+    const line = execFileSync("ps", ["-ww", "-o", "command=", "-p", String(pid)], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 8 * 1024 * 1024 }).trim();
+    return line === "" ? null : createHash("sha256").update(line).digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the started reply's carrier still runs: its pid alive and still the process the hub launched, not one that reused the pid. */
 function isRunning(started: StartedChat | null, ended: EndedChat | null): boolean {
   if (started === null || ended?.runId === started.runId) return false;
-  return isAlive(started.pid);
+  if (typeof started.carrier !== "string" || !isAlive(started.pid)) return false;
+  return carrierTokenOf(started.pid) === started.carrier;
+}
+
+/** Starting a reply takes moments; a ".starting" lock older than this was left by a send that crashed. */
+const STARTING_STALE_MS = 2 * 60 * 1000;
+
+/** Takes the house's ".starting" lock, clearing a stale one first; false while another send holds it. */
+function tookStartingLock(path: string): boolean {
+  try {
+    // Making a folder either works or fails as one step, so two sends at once can't both get past here.
+    mkdirSync(path);
+    return true;
+  } catch {
+    // Held, or stale: looked at below.
+  }
+  try {
+    if (Date.now() - statSync(path).mtimeMs <= STARTING_STALE_MS) return false;
+    rmSync(path, { recursive: true, force: true });
+    mkdirSync(path);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function isFolder(path: string): boolean {
@@ -484,11 +536,21 @@ function sessionsOf(chatsFolder: string): SessionsByHouse {
   return readJson<{ sessions?: SessionsByHouse }>(sessionsFileOf(chatsFolder))?.sessions ?? {};
 }
 
-/** The house's sessions by agent. A house from before step 54 kept one plain session, which no agent continues. */
+/**
+ * The house's sessions by agent, and the Parallel run's. A house from before
+ * step 54 kept one plain session, which no agent continues. Before step 63b the
+ * Parallel run's key was "parallel": it is read as PARALLEL_SESSION, and saved so
+ * the next time a session is kept.
+ */
 export function agentSessionsOf(chatsFolder: string, project: string): Record<string, string> {
   const kept = sessionsOf(chatsFolder)[project];
   if (typeof kept !== "object" || kept === null) return {};
-  return Object.fromEntries(Object.entries(kept).filter((entry): entry is [string, string] => AGENT_NAME.test(entry[0]) && typeof entry[1] === "string" && SESSION_ID.test(entry[1])));
+  const sessions = Object.fromEntries(
+    Object.entries(kept).filter((entry): entry is [string, string] => (entry[0] === PARALLEL_SESSION || AGENT_NAME.test(entry[0])) && typeof entry[1] === "string" && SESSION_ID.test(entry[1])),
+  );
+  const { [OLD_PARALLEL_SESSION]: oldParallel, ...rest } = sessions;
+  if (oldParallel === undefined || rest[PARALLEL_SESSION] !== undefined) return sessions;
+  return { ...rest, [PARALLEL_SESSION]: oldParallel };
 }
 
 /** The agent's one session id in the house, made the first time it is asked for and kept, even while the house is moved out. */
@@ -545,6 +607,8 @@ const PARALLEL_COMMAND_MARKER = `<command-name>${PARALLEL_MESSAGE}</command-name
  * calls and their results, side tasks and the CLI's own notes are left out.
  * Lines it doesn't understand are skipped: the file is Claude Code's, not ours.
  */
+const CLI_MARKER = /^<(command-(name|message|args)|local-command-(stdout|stderr|caveat)|bash-(input|stdout|stderr)|system-reminder|user-prompt-submit-hook)>/;
+
 export function turnsOfSession(lines: readonly string[]): SessionTurn[] {
   let turns: SessionTurn[] = [];
   for (const line of lines) {
@@ -559,7 +623,7 @@ export function turnsOfSession(lines: readonly string[]): SessionTurn[] {
       // The CLI saves a slash command as its own marker; the Parallel button's is the owner talking.
       if (text.includes(PARALLEL_COMMAND_MARKER)) turns = withTurn(turns, { who: "you", text: PARALLEL_MESSAGE, at });
       // The CLI's other markers ("<command-name>", "<local-command-stdout>") are not the owner talking.
-      else if (text !== "" && !text.startsWith("<")) turns = withTurn(turns, { who: "you", text, at });
+      else if (text !== "" && !CLI_MARKER.test(text)) turns = withTurn(turns, { who: "you", text, at });
     } else if (entry.type === "assistant" && typeof blocks !== "string") {
       const text = textOf(blocks);
       if (text !== "") turns = withTurn(turns, { who: "agent", text, at });
@@ -636,7 +700,10 @@ function noteOf(live: LiveReply, ended: EndedChat | null): string | null {
 /** The reply started last, if the hub can still tell which agent gave it. */
 function startedOf(files: ReturnType<typeof chatFiles>): StartedChat | null {
   const started = readJson<StartedChat>(files.started);
-  return started !== null && typeof started.agent === "string" && AGENT_NAME.test(started.agent) ? started : null;
+  if (started === null || typeof started !== "object" || typeof started.agent !== "string") return null;
+  // A Parallel run from before step 63b was saved under the old key.
+  if (started.parallel === true && started.agent === OLD_PARALLEL_SESSION) return { ...started, agent: PARALLEL_SESSION };
+  return started.agent === PARALLEL_SESSION || AGENT_NAME.test(started.agent) ? started : null;
 }
 
 function noCrewWords(claudeHome: string): string {
@@ -657,11 +724,17 @@ function answeringOf(crew: readonly CrewAgent[], agent: string): Answering {
   return { agent, display: crew.find((member) => member.name === agent)?.display ?? crewLabelOf(crew, agent) };
 }
 
+/** How much of a request the approval card shows before its "more" opens the rest. */
 const WORDS_AT_MOST = 200;
 
 function stringIn(input: Record<string, unknown>, key: string): string | null {
   const value = input[key];
-  return typeof value === "string" && value.trim() !== "" ? cut(value.trim(), WORDS_AT_MOST) : null;
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+}
+
+/** Bidi controls (U+202A–202E, U+2066–2069, U+200E/F) can show a command reordered; each is shown as a mark, "⟦U+202E⟧". */
+function withBidiShown(text: string): string {
+  return text.replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F]/g, (control) => `⟦U+${control.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}⟧`);
 }
 
 /** A path inside the house's folder is shown from there ("PLAN.md"); any other whole. */
@@ -670,7 +743,7 @@ function shownPath(path: string, folder: string): string {
   return isAbsolute(path) && inside !== "" && !inside.startsWith("..") && !isAbsolute(inside) ? inside : path;
 }
 
-/** "Jig wants to read PLAN.md": what a request asks, plainly enough for the owner to decide. */
+/** "Jig wants to read PLAN.md": all of what a request asks, plainly enough for the owner to decide. Never cut: Allow approves all of it. */
 export function approvalWordsOf(display: string, tool: string, input: Record<string, unknown>, folder: string): string {
   const path = stringIn(input, "file_path") ?? stringIn(input, "notebook_path");
   const where = path === null ? null : shownPath(path, folder);
@@ -684,9 +757,9 @@ export function approvalWordsOf(display: string, tool: string, input: Record<str
     if ((tool === "Glob" || tool === "Grep") && pattern) return `search ${searched ? shownPath(searched, folder) : "the folder"} for ${pattern}`;
     if (tool === "WebFetch" && stringIn(input, "url")) return `open ${stringIn(input, "url")}`;
     if (tool === "WebSearch" && stringIn(input, "query")) return `search the web for ${stringIn(input, "query")}`;
-    return `use ${tool} with ${cut(JSON.stringify(input), WORDS_AT_MOST)}`;
+    return `use ${tool} with ${JSON.stringify(input)}`;
   })();
-  return `${display} wants to ${wants}`;
+  return withBidiShown(`${display} wants to ${wants}`);
 }
 
 export type SendOptions = { screenshot?: string; makeId?: () => string; parallel?: boolean };
@@ -716,6 +789,8 @@ export function isParallelRunning(chatsFolder: string, project: string): boolean
  */
 export function sendToHouse(desk: ChatDesk, project: string, message: string, { screenshot, makeId = randomUUID, parallel = false }: SendOptions = {}): ChatOutcome {
   const text = message.trim();
+  // A typed /parallel is the Parallel button's run: same rule, clock and session, never a crew agent's.
+  if (!parallel && /^\/parallel(?![\w-])/i.test(text)) return sendToHouse(desk, project, message, { screenshot, makeId, parallel: true });
   if (parallel && (text !== PARALLEL_MESSAGE || screenshot !== undefined)) return { sent: false, reason: "A Parallel run takes no other words or screenshot." };
   if (text === "" && screenshot === undefined) return { sent: false, reason: "There was nothing to send." };
   if (text.length > MESSAGE_LETTERS_AT_MOST) return { sent: false, reason: "That message is too long for the chat box. Open the full view for it." };
@@ -726,12 +801,7 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
   mkdirSync(desk.chatsFolder, { recursive: true });
   const files = chatFiles(desk.chatsFolder, project);
   const stillComing: ChatOutcome = { sent: false, reason: `${project}'s crew is still answering. Wait for it, or press Stop.` };
-  try {
-    // Making a folder either works or fails as one step, so two sends at once can't both get past here.
-    mkdirSync(files.starting);
-  } catch {
-    return stillComing;
-  }
+  if (!tookStartingLock(files.starting)) return stillComing;
   try {
     const last = startedOf(files);
     if (isRunning(last, readJson<EndedChat>(files.done))) return stillComing;
@@ -765,10 +835,21 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
       timeoutMs: parallel ? PARALLEL_TIMEOUT_MS : CHAT_TIMEOUT_MS,
       notice: notifier === null ? null : noticeCommandOf(notifier, answeredWords(answering.display, project)),
     });
-    writeWhole(files.started, { runId, startedAt: desk.now.toISOString(), pid, agent, message: sent, linesBefore, ...(parallel && { parallel: true as const }) } satisfies StartedChat);
+    const carrier = carrierTokenOf(pid);
+    writeWhole(files.started, {
+      runId,
+      startedAt: desk.now.toISOString(),
+      pid,
+      agent,
+      message: sent,
+      linesBefore,
+      ...(parallel && { parallel: true as const }),
+      ...(carrier !== null && { carrier }),
+    } satisfies StartedChat);
     return { sent: true, answering };
   } finally {
-    rmdirSync(files.starting);
+    // Stop may have cleared the lock meanwhile.
+    rmSync(files.starting, { recursive: true, force: true });
   }
 }
 
@@ -816,7 +897,10 @@ export function chatOfHouse(desk: ChatDesk, project: string): ChatNow {
 function pendingApprovalsOf(desk: ChatDesk, house: ChatHouse, runId: string, display: string): PendingApproval[] {
   return approvalsOf(desk.chatsFolder, house.project)
     .filter((request) => request.runId === runId && request.answer === undefined)
-    .map((request) => ({ id: request.id, words: approvalWordsOf(display, request.tool, request.input, house.folder) }));
+    .map((request): PendingApproval => {
+      const fullWords = approvalWordsOf(display, request.tool, request.input, house.folder);
+      return fullWords.length <= WORDS_AT_MOST ? { id: request.id, words: fullWords } : { id: request.id, words: cut(fullWords, WORDS_AT_MOST), truncated: true, fullWords };
+    });
 }
 
 /** The owner's Allow or Deny on a request the running reply waits for. Only this, the panel's buttons, ever answers one. */
@@ -831,7 +915,14 @@ export function answerHouseApproval(desk: Pick<ChatDesk, "chatsFolder">, project
 export function stopHouseChat(desk: Pick<ChatDesk, "chatsFolder">, project: string): { stopped: boolean } {
   const files = chatFiles(desk.chatsFolder, project);
   const started = startedOf(files);
-  if (!isRunning(started, readJson<EndedChat>(files.done)) || started === null) return { stopped: false };
+  const ended = readJson<EndedChat>(files.done);
+  if (started === null || !isRunning(started, ended)) {
+    // Nothing the hub can vouch for runs: a lock left by a crashed send goes, a reply whose
+    // carrier is gone (or whose pid now belongs to another process) is marked ended, and nothing is signalled.
+    rmSync(files.starting, { recursive: true, force: true });
+    if (started !== null && ended?.runId !== started.runId) writeWhole(files.done, { runId: started.runId, exitCode: null } satisfies EndedChat);
+    return { stopped: false };
+  }
   try {
     process.kill(started.pid, "SIGTERM");
     return { stopped: true };

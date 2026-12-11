@@ -1021,6 +1021,40 @@ test.describe("talking to a house's crew in the widget", () => {
     await expect(chat.getByRole("status")).toHaveText(DENIED_WORDS);
   });
 
+  test("a request too long for the card can't be allowed until its whole text is opened; Deny always works", async ({ page }, testInfo) => {
+    const { chat } = await openBoxcutterChat(page, testInfo);
+    const field = chat.getByRole("textbox");
+    await field.fill("read the long plan");
+    await field.press("Enter");
+    const request = chat.locator(".agent-hub-chat-approval").filter({ hasText: "Jig wants to read deep/" });
+    await expect(request).toBeVisible();
+    const [allow, deny] = [request.getByRole("button", { name: "Allow" }), request.getByRole("button", { name: "Deny" })];
+    expect(await request.locator("button").evaluateAll((buttons) => buttons.map((button) => button.textContent))).toEqual(["", "Allow", "Deny"]);
+    await expect(allow).toHaveAttribute("aria-disabled", "true");
+    await expect(deny).not.toHaveAttribute("aria-disabled", "true");
+    // A click on the locked Allow sends nothing: an answer would lock Deny too (Playwright itself won't click a disabled button).
+    await allow.dispatchEvent("click");
+    await expect(deny).not.toHaveAttribute("aria-disabled", "true");
+    await expect(request).toBeVisible();
+    const whole = request.locator("pre");
+    await expect(whole).toBeHidden();
+    const more = request.getByRole("button", { name: "Show the whole request" });
+    await more.click();
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    await expect(whole).toHaveText(`Jig wants to read ${"deep/".repeat(50)}PLAN.md`);
+    await expect(allow).not.toHaveAttribute("aria-disabled", "true");
+    await allow.click();
+    await expect(chat.getByRole("log").locator("li").last()).toHaveText("Jig · skepticI read PLAN.md.SimplifyElaborate");
+    await expect(request).toBeHidden();
+
+    await field.fill("read the long plan again");
+    await field.press("Enter");
+    await expect(request).toBeVisible();
+    await expect(request.getByRole("button", { name: "Allow" })).toHaveAttribute("aria-disabled", "true");
+    await request.getByRole("button", { name: "Deny" }).click();
+    await expect(chat.getByRole("log").locator("li").last()).toHaveText(`Jig · skepticI couldn't read PLAN.md: ${OWNER_SAID_NO_WORDS}SimplifyElaborate`);
+  });
+
   /** A tiny web server running from `folder`, as a dev server would; resolves with its port and a way to stop it. */
   async function serverIn(folder: string): Promise<{ port: number; stop: () => void }> {
     mkdirSync(folder, { recursive: true });

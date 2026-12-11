@@ -65,7 +65,7 @@ describe("the widget's shell lines, really run by /bin/sh", () => {
   // pasted 1 MB message becomes a ~1.4 MB shell line, over macOS's ARG_MAX (1 MB), so the
   // shell can't even start and the owner sees "can't reach the crew" instead of the hub's
   // "too long" (MESSAGE_LETTERS_AT_MOST = 4000 is only checked on the far side).
-  it.fails("a 1 MB message never becomes a shell line the system can't run", () => {
+  it("a 1 MB message never becomes a shell line the system can't run", () => {
     const line = chatCommandFor("chat", "send", "kite-shop", "a".repeat(1024 * 1024));
     expect(line.length).toBeLessThan(1024 * 1024);
   });

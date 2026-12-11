@@ -111,7 +111,8 @@ const POINTING_WORDS = /^(?:@|(?:send|ask|hey|yo|ok|okay)\s+)/;
 export function namedAgentOf(crew: readonly CrewAgent[], words: string): CrewAgent | null {
   const text = words.trim().toLowerCase().replace(POINTING_WORDS, "");
   const calls = crew.flatMap((agent) => agent.callNames.map((call) => ({ agent, call }))).sort((a, b) => b.call.length - a.call.length);
-  const atStart = calls.find(({ call }) => new RegExp(`^@?${escapedForPattern(call)}(?![a-z0-9])`).test(text));
+  // A one-letter call ("C") is a whole word only before a space, comma or colon: "c'mon" and "C++" aren't calls.
+  const atStart = calls.find(({ call }) => new RegExp(`^@?${escapedForPattern(call)}${call.length === 1 ? "(?=[\\s,:]|$)" : "(?![a-z0-9])"}`).test(text));
   if (atStart) return atStart.agent;
   let earliest: { agent: CrewAgent; at: number } | null = null;
   for (const { agent, call } of calls) {

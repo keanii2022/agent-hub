@@ -77,11 +77,11 @@ describe("routeMessage edges that bite", () => {
   // BUG: "C" (Carmina's one-letter display) counts at the very start when followed by
   // anything but a letter or digit, so an apostrophe or "+" calls her: "c'mon hexx"
   // goes to the tester instead of the builder it names.
-  it.fails("c'mon hexx goes to hexx", () => {
+  it("c'mon hexx goes to hexx", () => {
     expect(who(crew(), "c'mon hexx, fix the header")).toBe("hexx");
   });
 
-  it.fails("C++ is a language, not the tester", () => {
+  it("C++ is a language, not the tester", () => {
     expect(who(crew(), "C++ or Rust for this?", { lastAgent: "maya" })).toBe("maya");
   });
 });

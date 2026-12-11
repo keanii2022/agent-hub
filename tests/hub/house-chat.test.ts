@@ -634,18 +634,33 @@ describe("the Parallel button (step 60d)", () => {
     expect(isParallelRunning(desk.chatsFolder, PROJECT)).toBe(true);
   });
 
-  it("leaves a normal reply's rule and clock as they were, even one that types /parallel", () => {
-    for (const message of ["build the next step", "/parallel"]) {
-      const { desk, launched } = deskThatRecords();
-      expect(sendToHouse(desk, PROJECT, message)).toMatchObject({ sent: true });
-      expect(launched[0].command.slice(0, 4)).toEqual(["claude", "-p", "--agent", "hexx"]);
-      expect(allowedOf(launched[0].command)).toEqual([...defaultChatRule.allowedTools]);
-      expect(disallowedOf(launched[0].command)).toEqual([...defaultChatRule.disallowedTools]);
-      expect(launched[0].timeoutMs).toBe(CHAT_TIMEOUT_MS);
-      expect(isParallelRunning(desk.chatsFolder, PROJECT)).toBe(false);
-    }
+  it("leaves a normal reply's rule and clock as they were", () => {
+    const { desk, launched } = deskThatRecords();
+    expect(sendToHouse(desk, PROJECT, "build the next step")).toMatchObject({ sent: true });
+    expect(launched[0].command.slice(0, 4)).toEqual(["claude", "-p", "--agent", "hexx"]);
+    expect(allowedOf(launched[0].command)).toEqual([...defaultChatRule.allowedTools]);
+    expect(disallowedOf(launched[0].command)).toEqual([...defaultChatRule.disallowedTools]);
+    expect(launched[0].timeoutMs).toBe(CHAT_TIMEOUT_MS);
+    expect(isParallelRunning(desk.chatsFolder, PROJECT)).toBe(false);
+    const { desk: other } = deskThatRecords();
+    expect(sendToHouse(other, PROJECT, "/parallel and also this", { parallel: true })).toMatchObject({ sent: false });
+  });
+
+  // Step 63b: typing /parallel is pressing the button, never a crew agent's reply.
+  it("runs a typed /parallel exactly like the button, and refuses it with other words", () => {
+    const typed = deskThatRecords();
+    const pressed = deskThatRecords();
+    expect(sendToHouse(typed.desk, PROJECT, " /parallel ")).toMatchObject({ sent: true, answering: { agent: "hexx", display: "Crew" } });
+    expect(runParallel(pressed.desk, PROJECT)).toMatchObject({ sent: true });
+    const [typedRun, pressedRun] = [typed.launched[0], pressed.launched[0]];
+    expect(typedRun.command).not.toContain("--agent");
+    expect(allowedOf(typedRun.command)).toEqual(allowedOf(pressedRun.command));
+    expect(disallowedOf(typedRun.command)).toEqual(disallowedOf(pressedRun.command));
+    expect(typedRun.timeoutMs).toBe(PARALLEL_TIMEOUT_MS);
+    expect(isParallelRunning(typed.desk.chatsFolder, PROJECT)).toBe(true);
+    expect(agentSessionsOf(typed.desk.chatsFolder, PROJECT)).toEqual({ [PARALLEL_SESSION]: expect.any(String) });
     const { desk } = deskThatRecords();
-    expect(sendToHouse(desk, PROJECT, "/parallel and also this", { parallel: true })).toMatchObject({ sent: false });
+    expect(sendToHouse(desk, PROJECT, "/parallel and also this")).toMatchObject({ sent: false });
   });
 
   it("shows the owner's turn as /parallel while it runs and once the session saved it, and Stop ends the run", async () => {
