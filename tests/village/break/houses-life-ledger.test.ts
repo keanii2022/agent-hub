@@ -89,7 +89,7 @@ describe("busy houses", () => {
   // no yard glow while three Hexx hammer on its roof. The page passes exactly
   // these away names (widget/float.js -> agentsAwayFrom). Fix in
   // houses/state.ts (count crew working outside as busy) or house-status.ts.
-  it.fails("a house whose only worker is crew, working outside on it, shows busy (scaffold, smoke)", () => {
+  it("a house whose only worker is crew, working outside on it, shows busy (scaffold, smoke)", () => {
     const status = statusOfVillage(crewOnly, () => ["hexx", "hexx 2", "hexx 3"])(boxcutter);
     expect(houseStateAt(boxcutter, 1000, status).isBusy).toBe(true);
   });
@@ -97,7 +97,7 @@ describe("busy houses", () => {
   // BUG (low): a house busy with its own project's agent (not crew) smokes and
   // its neon flickers, but nothing in anythingIsMoving counts that, so the
   // widget (widget/float.js) pauses drawing and the smoke freezes mid-puff.
-  it.fails("a house busy with a non-crew agent keeps the picture moving, so its smoke doesn't freeze", () => {
+  it("a house busy with a non-crew agent keeps the picture moving, so its smoke doesn't freeze", () => {
     const crewLine = crewOnly.projects.find((project) => project.project === "boxcutter")!.agents[0].latest;
     const ownLine: FeedLine = { ...crewLine, agent: "builder", id: "own-1", request: "own-1", details: {} };
     const village = villageStateAt({ projects: projectsOf(houseList), lines: [ownLine], now: NOW });
@@ -129,7 +129,7 @@ describe("the ledger at the edges", () => {
 
   // BUG (low): with no rows the screen-reader line reads "Ledger. ." -- a
   // stray dot read aloud. ledger/index.ts describeLedger needs an empty case.
-  it.fails("an empty ledger reads as a plain sentence, no stray dots", () => {
+  it("an empty ledger reads as a plain sentence, no stray dots", () => {
     expect(describeLedger([])).not.toMatch(/\.\s*\.$/);
   });
 

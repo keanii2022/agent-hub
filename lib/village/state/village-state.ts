@@ -1,3 +1,4 @@
+import { isCrewLine } from "../../feed/crew-line";
 import { feedTimeOf, LEAVE_STEP, SYSTEM_AGENT, type FeedLine } from "../../feed/format";
 import { inOrderHappened, openRequestsFrom, readyResultsFrom } from "../../feed/requests";
 import type { HouseWhiteboard } from "../clipboard";
@@ -51,7 +52,8 @@ export type ProjectState = {
   lastNewsAt: string | null;
   /**
    * Who is home, by name. An agent is home from its first line until its
-   * `leave` line, or until the house has been quiet for `QUIET_AFTER_MS`.
+   * `leave` line, or until the house has been quiet for `QUIET_AFTER_MS`
+   * (a crew run the crew file still calls working stays).
    * Empty while the house is dark: without news, nobody is known to be home.
    */
   agents: AgentAtHome[];
@@ -187,11 +189,14 @@ export function projectStateAt(
     }
     home.set(line.agent, { homeSince: home.get(line.agent)?.homeSince ?? line.when, latest: line });
   }
-  const agents: AgentAtHome[] = isQuiet
-    ? []
-    : [...home]
-        .map(([name, stay]) => ({ name, isWorking: stay.latest.status === "working", ...stay }))
-        .sort((first, second) => (first.name < second.name ? -1 : first.name > second.name ? 1 : 0));
+  // A crew run's only line is dated when it started, and the crew file is read
+  // afresh every time: while it still says working, the run is at work however
+  // long ago it began, so the house going quiet doesn't send it home.
+  const outlastsQuiet = (latest: FeedLine) => isCrewLine(latest) && latest.status === "working";
+  const agents: AgentAtHome[] = [...home]
+    .filter(([, stay]) => !isQuiet || outlastsQuiet(stay.latest))
+    .map(([name, stay]) => ({ name, isWorking: stay.latest.status === "working", ...stay }))
+    .sort((first, second) => (first.name < second.name ? -1 : first.name > second.name ? 1 : 0));
 
   const waitingItem =
     (kind: WaitingItem["kind"]) =>

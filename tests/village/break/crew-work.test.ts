@@ -65,6 +65,9 @@ describe("the job loop under a crowd", () => {
   });
 
   // BUG: same fallback at a smaller crowd. 8 workers fill all 7 stations.
+  // Step 63a: the fallback now spreads over free jobs and spots and only shares
+  // once all are taken, but 7 spots can't hold 8 workers apart: these three
+  // pass only if a worker past the seventh waits its turn instead.
   it.fails("eight workers at one house: the eighth never shares a spot", () => {
     expect(watch(crowd(4, 2), 30 * MINUTE, 500).slice(0, 3)).toEqual([]);
   });

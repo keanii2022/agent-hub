@@ -79,7 +79,7 @@ describe("bad and odd input", () => {
   // invalid and timeOf()'s toISOString() throws a RangeError, not a
   // CrewFileError: one bad run takes the whole crew feed down instead of
   // being refused (H8). Fix in build-board-crew.ts (bound isSeconds).
-  it.fails("a start time too big for a date is refused, and the good run still comes through", () => {
+  it("a start time too big for a date is refused, and the good run still comes through", () => {
     const feed = translateCrewFile(fileOf([run("huge", { started: 9_000_000_000_000 }), run("good")]));
     expect(feed.refused).toHaveLength(1);
     expect(feed.lines.map((line) => line.request)).toEqual(["crew-good"]);

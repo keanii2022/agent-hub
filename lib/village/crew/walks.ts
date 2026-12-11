@@ -17,6 +17,7 @@ import { hasDoor, lifeWorkPlaceOf, mainStreetPlaceNamed, placeWords, type MainSt
 import { drawCottageLitWindows } from "./cottage";
 import {
   CREW_PACE,
+  forgetWorkOffTheStreet,
   placeInSpell,
   roofLadderOf,
   routeThen,
@@ -67,11 +68,18 @@ export type CrewMember = {
   readonly workers: readonly CrewWorker[];
   /** Copies that stopped while the others work on, on their walk home. */
   readonly leaving: readonly CrewWalk[];
+  /**
+   * The house of an "at work" goal as the street placed it at the last news;
+   * null for any other goal, or a project with no house on the street. A
+   * house that leaves the street mid-work is still known here, so its copies
+   * walk off from where they stood.
+   */
+  readonly workHouse: PlacedHouse | null;
 };
 
 /** Before the hub's first answer everyone is home. */
 export function crewStartingAtHome(cottages: readonly Cottage[] = plazaLayout.cottages): CrewMember[] {
-  return cottages.map((cottage) => ({ name: cottage.name, goal: { kind: "home" }, walk: null, workers: [], leaving: [] }));
+  return cottages.map((cottage) => ({ name: cottage.name, goal: { kind: "home" }, walk: null, workers: [], leaving: [], workHouse: null }));
 }
 
 /** A house resident who is this crew member: themselves or one of their copies, "hexx 2", "hexx 3". */
@@ -239,9 +247,16 @@ function carryingPlace(spot: Point, facing: Facing, msIntoTask: number): { at: P
   };
 }
 
-/** Where a copy at work in a house is now, to walk home from. */
-function workSpotNow(crew: readonly CrewMember[], member: CrewMember, copy: number, houses: readonly PlacedHouse[], atMs: number, cottage: Cottage): Point {
-  const house = member.goal.kind === "at work" ? houseOf(member.goal.project, houses) : null;
+/** Where a copy at work in `house` is now, to walk home from. */
+function workSpotNow(
+  crew: readonly CrewMember[],
+  member: CrewMember,
+  copy: number,
+  house: PlacedHouse | null,
+  houses: readonly PlacedHouse[],
+  atMs: number,
+  cottage: Cottage,
+): Point {
   if (!house) return crewPlaceAt(member, atMs, cottage, houses).at;
   return workerPlaceAt(crew, member, copy, house, atMs).at;
 }
@@ -254,6 +269,11 @@ function walkAwayFrom(from: Point, house: PlacedHouse | null, to: Point, atMs: n
 
 // Copies of one crew member who set off together walk in a line, this far apart.
 const COPY_FOLLOWS_MS = 700;
+
+// The page's clock and the hub's never line up exactly (fetch latency), so a
+// copy's start comes out a little different at each news. Within this it is
+// the same start, and the job loop, which keys on it, carries on.
+const SINCE_JITTER_MS = 5000;
 
 /** Since when each working copy of a crew member in a project has been at it, in village time, longest first. */
 function workingSincesOf(name: string, project: string, village: VillageState, atMs: number): number[] {
@@ -279,7 +299,7 @@ function workersAfterNews(
     const kept = member.workers[copy];
     // A time the hub can't read counts from when the copy first showed up.
     const sinceMs = Number.isFinite(given) ? given : kept?.sinceMs ?? atMs;
-    if (kept) return kept.sinceMs === sinceMs ? kept : { ...kept, sinceMs };
+    if (kept) return Math.abs(kept.sinceMs - sinceMs) < SINCE_JITTER_MS ? kept : { ...kept, sinceMs };
     if (copy === 0) return { sinceMs, walk, readyAtMs: walk === null ? atMs : walkEndsAt(walk) };
     if (isFirstNews) return { sinceMs, walk: null, readyAtMs: atMs };
     const own = { route: routeBetween(from, to), setOffAtMs: atMs + copy * COPY_FOLLOWS_MS };
@@ -305,32 +325,39 @@ export function crewAfterNews(
   houses: readonly PlacedHouse[],
   cottages: readonly Cottage[] = plazaLayout.cottages,
 ): CrewMember[] {
-  return crew.map((member, index) => {
+  const after = crew.map((member, index) => {
     const cottage = cottages[index];
     const goal = crewGoalOf(member.name, village);
     const sinces = goal.kind === "at work" ? workingSincesOf(member.name, goal.project, village, atMs) : [];
-    const oldHouse = member.goal.kind === "at work" ? houseOf(member.goal.project, houses) : null;
-    const goingHome = (copy: number) => walkAwayFrom(workSpotNow(crew, member, copy, houses, atMs, cottage), oldHouse, cottage.doorstep, atMs);
+    const oldHouse = member.goal.kind === "at work" ? houseOf(member.goal.project, houses) ?? member.workHouse : null;
+    const workHouse = goal.kind === "at work" ? houseOf(goal.project, houses) : null;
+    const goingHome = (copy: number) =>
+      walkAwayFrom(workSpotNow(crew, member, copy, oldHouse, houses, atMs, cottage), oldHouse, cottage.doorstep, atMs);
     const leaving = member.leaving.filter((walk) => isOnTheWay(walk, atMs));
 
     if (isSameGoal(goal, member.goal)) {
       const to = spotOf(goal, cottage, houses);
       const workers = workersAfterNews(member, sinces, member.walk, atMs, isFirstNews, cottage.doorstep, to);
       const stopped = isFirstNews ? [] : member.workers.slice(workers.length).map((_, extra) => goingHome(workers.length + extra));
-      if (sameWorkers(workers, member.workers) && stopped.length === 0 && leaving.length === member.leaving.length) return member;
-      return { ...member, workers, leaving: [...leaving, ...stopped] };
+      const unchanged =
+        sameWorkers(workers, member.workers) && stopped.length === 0 && leaving.length === member.leaving.length && workHouse === member.workHouse;
+      if (unchanged) return member;
+      return { ...member, workers, leaving: [...leaving, ...stopped], workHouse };
     }
 
     const sentHome = isFirstNews ? [] : member.workers.slice(1).map((_, extra) => goingHome(extra + 1));
-    const fresh: CrewMember = { ...member, goal, workers: [], leaving: [...leaving, ...sentHome] };
+    const fresh: CrewMember = { ...member, goal, workers: [], leaving: [...leaving, ...sentHome], workHouse };
     const to = spotOf(goal, cottage, houses);
     const walk = isFirstNews
       ? null
       : oldHouse
-        ? walkAwayFrom(workSpotNow(crew, member, 0, houses, atMs, cottage), oldHouse, to, atMs)
+        ? walkAwayFrom(workSpotNow(crew, member, 0, oldHouse, houses, atMs, cottage), oldHouse, to, atMs)
         : { route: routeBetween(crewPlaceAt(member, atMs, cottage, houses).at, to), setOffAtMs: atMs };
     return { ...fresh, walk, workers: workersAfterNews(fresh, sinces, walk, atMs, isFirstNews, cottage.doorstep, to) };
   });
+  // After the walks home: they read where the copies stood from the job loops.
+  forgetWorkOffTheStreet(houses);
+  return after;
 }
 
 /**
@@ -474,11 +501,11 @@ export function crewFiguresAt(
   });
 }
 
-/** True while any crew member or copy is on a walk or at work on a house: either way the picture moves. */
+/** True while any crew member or copy is on a walk or at work on a house on the street: either way the picture moves. */
 export function crewIsWalking(crew: readonly CrewMember[], atMs: number): boolean {
   return crew.some(
     (member) =>
-      member.workers.length > 0 ||
+      (member.workers.length > 0 && member.workHouse !== null) ||
       !walkIsOver(member, atMs) ||
       member.workers.some((worker) => isOnTheWay(worker.walk, atMs)) ||
       member.leaving.some((walk) => isOnTheWay(walk, atMs)),

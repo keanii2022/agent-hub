@@ -63,7 +63,7 @@ describe("clocks", () => {
   // skewed or hand-edited clock never shows: the crew member stays home while
   // the crew file says they're working. Either refuse it in
   // build-board-crew.ts (H8) or clamp it to now; today it silently vanishes.
-  it.fails("a run that says it started an hour from now: the copy still works and looks fresh", () => {
+  it("a run that says it started an hour from now: the copy still works and looks fresh", () => {
     const village = villageOf([working({ id: "future", startedAgo: -3600 })]);
     const state = deliveryFollowing(deliveryFollowing(deliveryStartingAt(0), 1000, village), 30_000, village);
     const [hexx] = hexxesIn(state);
@@ -95,7 +95,7 @@ describe("clocks", () => {
   // go quiet) or build-board-crew.ts (date a working line by the file's
   // `updated`). Tiredness tops out at "slumped" after 30 min, so this cuts in
   // just as the long-run look gets interesting.
-  it.fails("a crew run still working after 61 minutes is still at work in its house", () => {
+  it("a crew run still working after 61 minutes is still at work in its house", () => {
     const long = villageOf([working({ id: "long", startedAgo: 61 * 60 })]);
     const boxcutter = long.projects.find((project) => project.project === "boxcutter")!;
     expect(boxcutter.agents.map((agent) => [agent.name, agent.isWorking])).toEqual([["hexx", true]]);
@@ -114,7 +114,7 @@ describe("news jitter", () => {
   // part of spellsAt's signature, so every news (every few seconds) throws the
   // job loop away and replays it from the start: ~6 ms per house after 8 h,
   // ~50 ms after 72 h (measured), times five busy houses.
-  it.fails("the same run, a news later with its clock 20 ms off: the copy's start time doesn't move", () => {
+  it("the same run, a news later with its clock 20 ms off: the copy's start time doesn't move", () => {
     const first = villageOf(copies(1));
     const opened = deliveryFollowing(deliveryFollowing(deliveryStartingAt(0), 1000, first), 5000, first);
     const later = villageOf(copies(1), houseList, new Date(NOW.getTime() + 5000 + 20));
@@ -134,7 +134,7 @@ describe("a house going away mid-work", () => {
   // which also can't find the house and answers the cottage doorstep. Every
   // copy then "walks home" from its own front door: the three workers vanish
   // from the roof and yard in one frame instead of walking off.
-  it.fails("copies at work walk home from where they stood at the house, not from their cottage door", () => {
+  it("copies at work walk home from where they stood at the house, not from their cottage door", () => {
     const three = villageOf(copies(3));
     const working = deliveryFollowing(deliveryFollowing(deliveryStartingAt(0), 1000, three), 30_000, three);
     const after = deliveryFollowing(working, 30_016, villageOf([], withoutBoxcutter), fewerHouses);
@@ -158,7 +158,7 @@ describe("a house going away mid-work", () => {
   // is drawn for them (crewFiguresAt finds no house and crewPlaceAt says the
   // cottage door, standing). The page draws every frame with nothing moving.
   // Reachable when streetHousesOf falls back to the starting street.
-  it.fails("crew at work in a project with no house on the street: if nobody shows, nothing counts as moving", () => {
+  it("crew at work in a project with no house on the street: if nobody shows, nothing counts as moving", () => {
     const village = villageOf(copies(2));
     const state = deliveryFollowing(deliveryFollowing(deliveryStartingAt(0), 1000, village, fewerHouses), 10 * 60_000, village, fewerHouses);
     expect(hexxesIn(state, fewerHouses)).toEqual([]);
