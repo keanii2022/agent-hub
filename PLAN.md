@@ -522,7 +522,7 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Depends on:** 60.
 
 - [ ] **Step 62: The crew at work, and a look pass**
-  - **Status:** not-started
+  - **Status:** current
   - **Goal:** owner: "show 3 hexx and make the walking a bit faster and make it look like they are working on the house … come up with different visual tasks, enough so where it doesnt get boring. include stuff like cigarette smoking and tired faces. do an entire pass on the hub and make it look better". Run as parallel waves.
   - **62a Crew at work:** each working copy is its own resident (three Hexx means three); a faster walk; at the house they do visible work on a varied loop (hammering on the roof, a ladder and a paint roller, sawing planks, carrying boards, reading the blueprint, sparks from welding, sweeping up, a coffee break, a smoke break with a drifting cigarette trail, yawning, sweat drops, a tired face that gets worse the longer the run goes, stretching). No two workers do the same thing at once.
   - **62b Village look:** houses, plaza, street, signs and light: a polish pass that keeps the pixel style; a house being worked on looks busy (scaffold, chimney smoke, light in the window).
@@ -538,6 +538,13 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Status:** not-started
   - **Goal:** owner: "if i was to give this to someone to manage my agents - they should be able to catch on quickly without the hub overexplaining things in words". Reviewers suggest usability and style changes; the owner picks what gets built.
   - **Depends on:** 63.
+
+- [ ] **Step 65: Go meta**
+  - **Status:** not-started
+  - **Goal:** owner: "open work trees and create your own better versions of the projects weve been working on, not from scratch but take mine and just go meta". After 62–64, a worktree branch `meta/hub-next` takes this hub and builds the better version the reviews point to. Committed locally, not merged or pushed until the owner has seen it.
+  - **Depends on:** 64.
+
+- **Run rules (owner, 2026-12-11):** keep agents running until the 5-hour limit, shared with the BOX REVAMP chat under the 3-at-once cap (agent-hub takes 2 slots, boxcutter 1); when the limit resets, resume and finish what's open, then go to step 65.
 
 ## Calls to review
 
