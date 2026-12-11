@@ -39,6 +39,8 @@ import { notifierFrom } from "./notices";
 import { chatStatusOf, parallelLineOf, workingCrewIn } from "./chat-status";
 import { crewFilePath } from "../../lib/feed/translators/build-board-crew";
 import { pinnedLinkOf, unpinLink } from "./pinned-link";
+import { crewOf } from "./crew";
+import { stepsLeftOf } from "./plan-brief";
 
 const NOT_UNDERSTOOD = { sent: false, reason: "The chat box sent something the hub didn't understand." };
 
@@ -56,15 +58,16 @@ function deskNow(): ChatDesk {
   };
 }
 
-function planOf(desk: ChatDesk, project: string) {
+function planStepsOf(desk: ChatDesk, project: string) {
   const folder = desk.street.find((house) => house.project === project)?.folder;
   if (folder === undefined) return null;
   const { plan } = projectPlanOf(project, folder);
-  return typeof plan === "string" ? null : chatPlanOf(plan.steps);
+  return typeof plan === "string" ? null : plan.steps;
 }
 
 function readOf(desk: ChatDesk, project: string) {
-  const plan = planOf(desk, project);
+  const steps = planStepsOf(desk, project);
+  const plan = steps === null ? null : chatPlanOf(steps);
   const chat = chatOfHouse(desk, project);
   const folder = desk.street.find((house) => house.project === project)?.folder;
   const status =
@@ -73,7 +76,10 @@ function readOf(desk: ChatDesk, project: string) {
       : isParallelRunning(desk.chatsFolder, project)
         ? parallelLineOf(workingCrewIn(crewFilePath(), project, desk.houses))
         : chatStatusOf({ chatsFolder: desk.chatsFolder, project, folder }, plan, `${chat.running}|${chat.turns.length}`);
-  return { project, plan, ...chat, status, pinned: pinnedLinkOf(desk.chatsFolder, project, chat.turns, chat.running) };
+  // The crew for the "send to…" picker, and the steps a Parallel run would build, for its confirm (step 65).
+  const crew = crewOf(desk.claudeHome).map((member) => ({ agent: member.name, display: member.display }));
+  const stepsLeft = steps === null ? null : stepsLeftOf(steps);
+  return { project, plan, ...chat, status, pinned: pinnedLinkOf(desk.chatsFolder, project, chat.turns, chat.running), crew, stepsLeft };
 }
 
 function answer([what, project, message, ...rest]: string[]): unknown {

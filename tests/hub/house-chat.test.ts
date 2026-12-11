@@ -195,7 +195,7 @@ describe("the rule the crew runs under in a house", () => {
 describe("talking to a house's crew, with a fake claude", () => {
   it("streams a reply, keeps one session, and shows the history when asked again", async () => {
     const { desk, calls, projectFolder } = placeWithFakeClaude();
-    expect(chatOfHouse(desk, PROJECT)).toEqual({ turns: [], running: false, working: null, note: null, answering: null, approvals: [], resumable: false, lastAgent: null });
+    expect(chatOfHouse(desk, PROJECT)).toEqual({ turns: [], running: false, working: null, note: null, answering: null, approvals: [], resumable: false, lastAgent: null, ended: null });
 
     expect(sendToHouse(desk, PROJECT, "hello there")).toMatchObject({ sent: true });
     expect(await untilAnswered(desk)).toEqual({
@@ -210,6 +210,7 @@ describe("talking to a house's crew, with a fake claude", () => {
       approvals: [],
       resumable: false,
       lastAgent: { agent: "hexx", display: "Hexx" },
+      ended: null,
     });
 
     expect(sendToHouse(desk, PROJECT, "and again")).toMatchObject({ sent: true });
@@ -365,7 +366,9 @@ describe("approvals in the panel, with a fake claude and the hub's own MCP serve
     expect(sendToHouse(desk, PROJECT, "read the plan")).toMatchObject({ sent: true, answering: { agent: "jig" } });
     const asked = await untilAsked(desk);
     expect(asked).toMatchObject({ running: true, answering: { agent: "jig", display: "Jig" } });
-    expect(asked.approvals).toEqual([{ id: expect.stringMatching(/^[0-9a-f-]{36}$/), words: "Jig wants to read PLAN.md" }]);
+    expect(asked.approvals).toEqual([
+      { id: expect.stringMatching(/^[0-9a-f-]{36}$/), words: "Jig wants to read PLAN.md", chip: "PLAN.md", risk: "read", askedAt: expect.any(String), timeoutMs: 15 * 60 * 1000 },
+    ]);
 
     const { stdout } = await answerFromTheShell(desk, asked.approvals[0].id, "allow");
     expect(JSON.parse(stdout)).toEqual({ answered: true });
