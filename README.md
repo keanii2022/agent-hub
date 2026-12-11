@@ -114,6 +114,27 @@ knows what the others did. Every house gets a fixed rule, written per house in
 The tests run against a fake `claude` command; one real conversation has
 been checked by hand.
 
+## Phone
+
+The same house chats on a phone: tap a house card, talk to its crew, Allow or
+Deny, with the quick buttons, the status strip and sounds. It runs on the Mac.
+
+```bash
+npm run hub:phone                 # serves it on http://127.0.0.1:4180 and prints a pair link
+npm run hub:phone -- pair         # prints the pair link again
+npm run hub:phone -- new-token    # new link; every paired phone has to pair again
+```
+
+Open the pair link once on the phone (Safari in the iPhone Simulator reaches
+the Mac's 127.0.0.1 as is). It signs that browser in and drops the token from
+the address bar. Then Share, Add to Home Screen for the app.
+
+Later, over Tailscale: start it on the Mac's Tailscale address,
+`npm run hub:phone -- --host 100.x.y.z`, and pair from the phone. It only
+listens on loopback or a Tailscale address and refuses anything else,
+including 0.0.0.0. Never put it behind a public tunnel: it can approve
+commands on the Mac.
+
 ## What the hub promises
 
 - **It never decides by itself.** A decision exists only when I click it.
