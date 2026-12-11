@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { CREW_FILE_DEFAULT, CREW_FILE_VARIABLE, houses, type WakeableHouseEntry } from "../../../config/houses";
 import { checkFeedLine, type FeedProblem } from "../checker";
+import { CREW_LINE_DETAILS } from "../crew-line";
 import { LEAVE_STEP, type FeedLine, type FeedStatus, type JsonValue } from "../format";
 import { houseOfFolder } from "./house-folders";
 
@@ -15,11 +16,7 @@ import { houseOfFolder } from "./house-folders";
 // enough is refused, never guessed (H8). The run's task text is never copied:
 // it can say anything, and the hub's answers end up on screens.
 
-/** The name the crew feed goes by among the hub's real feeds. No house has it. */
-export const CREW_FEED_NAME = "build-board crew list";
-
-/** Every crew line carries this in its details, so it can be told apart from a project's own lines. */
-export const CREW_LINE_DETAILS = { from: CREW_FEED_NAME } as const;
+export { CREW_FEED_NAME, CREW_LINE_DETAILS, isCrewLine } from "../crew-line";
 
 type Environment = Record<string, string | undefined>;
 
@@ -28,11 +25,6 @@ export function crewFilePath(environment: Environment = process.env): string | n
   const chosen = environment[CREW_FILE_VARIABLE];
   if (chosen === undefined) return CREW_FILE_DEFAULT;
   return chosen.trim() === "" ? null : chosen.trim();
-}
-
-export function isCrewLine(line: Pick<FeedLine, "details">): boolean {
-  const details = line.details;
-  return typeof details === "object" && details !== null && !Array.isArray(details) && details.from === CREW_FEED_NAME;
 }
 
 export type RefusedCrewRun = {
@@ -67,7 +59,12 @@ const asFields = (value: unknown): Fields | null =>
 
 const isName = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
-const isSeconds = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
+// The last second of year 9999, the last a feed time can be written in. Past
+// it the checker refuses the line, and far past it a date can't be written at all.
+const LATEST_SECONDS = 253_402_300_799;
+
+const isSeconds = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && (value as number) > 0 && (value as number) <= LATEST_SECONDS;
 
 // build-board writes its times as whole seconds since 1970.
 const timeOf = (seconds: number) => new Date(seconds * 1000).toISOString();
@@ -150,6 +147,8 @@ export function translateCrewFile(file: unknown, claims: FolderClaims = { houses
   const stillThere = new Set(runs.filter((run) => run.ended === null).map(residentOf));
 
   for (const run of runs) {
+    // A run can't have started after the file was last written; a skewed clock would date it in the future, where the village can't see it.
+    const started = updated === null ? run.started : Math.min(run.started, updated);
     const base = {
       project: run.project,
       agent: residentNameOf(residentOf(run)),
@@ -162,7 +161,7 @@ export function translateCrewFile(file: unknown, claims: FolderClaims = { houses
       step: "crew_at_work",
       what: `${nameOf(run.who)} is at work here`,
       status: "working",
-      when: timeOf(run.started),
+      when: timeOf(started),
       id: `crew-${run.id}-working`,
     });
 

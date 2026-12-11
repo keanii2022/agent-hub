@@ -105,6 +105,7 @@ export function ledgerSurface(rows: readonly LedgerRow[]): Surface {
 
 /** The ledger in words, for a screen reader. */
 export function describeLedger(rows: readonly LedgerRow[]): string {
+  if (rows.length === 0) return "Ledger. Nothing on it yet.";
   const lines = rows.map(({ project, steps, commitsToday }) => {
     const plan = steps === null ? "no plan" : `${steps.done} of ${steps.total} steps`;
     const commits = commitsToday === null ? "" : `, ${commitsToday} ${commitsToday === 1 ? "commit" : "commits"} today`;

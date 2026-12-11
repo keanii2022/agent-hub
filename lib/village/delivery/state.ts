@@ -16,7 +16,7 @@ import {
 import { housesToVisit, type PlacedHouse } from "../houses/place";
 import { villageHouses } from "../houses/village";
 import type { VillageNews } from "../state/house-status";
-import type { VillageState } from "../state/village-state";
+import { projectStateOf, type VillageState } from "../state/village-state";
 import { pagerHasNews } from "../street/places";
 import { legsOfAnAgentsWalk, legsOfTheManagersTrip, type TripLeg } from "./trip";
 
@@ -97,6 +97,8 @@ export type DeliveryState = {
   readonly crew: readonly CrewMember[];
   /** The post office's pager has found something, at the last news that said. */
   readonly pagerHasNews: boolean;
+  /** Some house on the street has an agent working, at the last news that said: its chimney smokes. */
+  readonly someHouseIsBusy: boolean;
 };
 
 export type DeliveryEvent =
@@ -149,6 +151,7 @@ export function deliveryStartingAt(timeMs: number, seenBefore: readonly string[]
     agentsAtHome: new Map(),
     crew: crewStartingAtHome(),
     pagerHasNews: false,
+    someHouseIsBusy: false,
   };
 }
 
@@ -515,8 +518,10 @@ function afterCrewNews(
 ): DeliveryState {
   const crew = crewAfterNews(state.crew, village, state.atMs, isFirstNews, houses);
   const pager = pagerHasNews(village);
+  const busy = houses.some((house) => (projectStateOf(village, house.project ?? "")?.workingCount ?? 0) > 0);
   const crewStayed = crew.every((member, index) => member === state.crew[index]);
-  return crewStayed && pager === state.pagerHasNews ? state : { ...state, crew, pagerHasNews: pager };
+  if (crewStayed && pager === state.pagerHasNews && busy === state.someHouseIsBusy) return state;
+  return { ...state, crew, pagerHasNews: pager, someHouseIsBusy: busy };
 }
 
 function afterTheDeskIsOpened(state: DeliveryState): DeliveryState {
@@ -596,7 +601,8 @@ export function agentsAwayFrom(state: DeliveryState, project: string): string[] 
 
 /**
  * Whether the village has anything to show happening: someone on a trip to the
- * desk, paperwork still at a door for the manager to fetch, or crew on a walk.
+ * desk, paperwork still at a door for the manager to fetch, crew on a walk, or
+ * a busy house, whose smoke and neon move.
  * The manager's round alone doesn't count: with nothing to fetch, a page may
  * stop drawing and leave him where he stands until news comes.
  */
@@ -604,7 +610,8 @@ export function anythingIsMoving(state: DeliveryState): boolean {
   return (
     state.trips.length > 0 ||
     state.paperwork.some((paper) => paper.place === "at the house") ||
-    crewIsWalking(state.crew, state.atMs)
+    crewIsWalking(state.crew, state.atMs) ||
+    state.someHouseIsBusy
   );
 }
 

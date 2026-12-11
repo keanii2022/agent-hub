@@ -20,6 +20,8 @@ export type HouseStatus = {
    * until they are back. Left out while everyone at home is in.
    */
   readonly agentsAway?: number;
+  /** How many of those out are working: crew at work on the house from outside, or an agent mid-job at the desk. Left out for none. */
+  readonly workingAway?: number;
 };
 
 export type HouseState = HouseStatus & {
@@ -29,9 +31,9 @@ export type HouseState = HouseStatus & {
   readonly isBusy: boolean;
 };
 
-/** A house is busy while at least one of its agents is working: one brightly lit window or more. */
+/** A house is busy while at least one of its agents is working, inside behind a bright window or out. */
 export function isHouseBusy(status: HouseStatus): boolean {
-  return !status.isDark && status.litWindows > 0;
+  return !status.isDark && status.litWindows + (status.workingAway ?? 0) > 0;
 }
 
 /**

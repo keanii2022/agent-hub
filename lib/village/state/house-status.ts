@@ -42,13 +42,15 @@ export function houseStatusFrom(
   const project = news.projects.find((state) => state.project === house.project) ?? null;
   if (project === null || project.isDark) return dark(NO_NEWS_NOTE);
   const away = project.agents.filter((agent) => awayAgents.includes(agent.name));
-  const litWindows = project.workingCount - away.filter((agent) => agent.isWorking).length;
+  const workingAway = away.filter((agent) => agent.isWorking).length;
+  const litWindows = project.workingCount - workingAway;
   return {
     litWindows,
     softWindows: project.agents.length - away.length - litWindows,
     isDark: false,
     note: null,
     ...(away.length > 0 && { agentsAway: away.length }),
+    ...(workingAway > 0 && { workingAway }),
   };
 }
 

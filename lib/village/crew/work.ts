@@ -123,9 +123,30 @@ export function pickTask(choice: TaskChoice): TaskPick {
     left -= weightOf(task, tiredness);
     if (left < 0) return { task, station: stationFor(task, choice)! };
   }
-  // A crowd at one house can leave nothing open: then a break where they stand, as long as it isn't the last one.
-  const task = choice.previous === "stretching" ? "yawning" : "stretching";
-  return { task, station: choice.station ?? GROUND_STATIONS[0] };
+  return crowdedPick(choice);
+}
+
+/** Jobs done wherever the worker stands, so any spot will do for them. */
+const STAND_ANYWHERE_TASKS = CREW_TASKS.filter((task) => !stationsOf[task]);
+
+/**
+ * A crowd at one house can leave nothing open. Then a job done where they
+ * stand, never the last one: one nobody is on if there is one, at a spot
+ * nobody holds (their own first) if there is one, else the least crowded.
+ */
+function crowdedPick(choice: TaskChoice): TaskPick {
+  const allowed = STAND_ANYWHERE_TASKS.filter((task) => task !== choice.previous);
+  const free = allowed.filter((task) => !choice.busyTasks.includes(task));
+  const from = free.length > 0 ? free : allowed;
+  const task = from[Math.min(from.length - 1, Math.floor(choice.random * from.length))];
+  const freeStation = CREW_STATIONS.find((station) => !choice.busyStations.includes(station));
+  const own = choice.station;
+  return { task, station: own !== null && !choice.busyStations.includes(own) ? own : freeStation ?? leastCrowded(choice.busyStations) };
+}
+
+function leastCrowded(busyStations: readonly CrewStation[]): CrewStation {
+  const crowdOf = (station: CrewStation) => busyStations.filter((busy) => busy === station).length;
+  return CREW_STATIONS.reduce((best, station) => (crowdOf(station) < crowdOf(best) ? station : best));
 }
 
 function isOpen(task: CrewTask, choice: TaskChoice): boolean {
@@ -299,6 +320,18 @@ function advance(work: HouseWork, atMs: number): void {
 
 const workByHouse = new Map<string, { signature: string; work: HouseWork }>();
 
+const workKeyOf = (house: PlacedHouse) => house.project ?? house.name;
+
+let streetLastSeen: readonly PlacedHouse[] | null = null;
+
+/** Lets go of the job loops of houses no longer on the street. */
+export function forgetWorkOffTheStreet(houses: readonly PlacedHouse[]): void {
+  if (houses === streetLastSeen) return;
+  streetLastSeen = houses;
+  const onTheStreet = new Set(houses.map(workKeyOf));
+  for (const key of workByHouse.keys()) if (!onTheStreet.has(key)) workByHouse.delete(key);
+}
+
 function signatureOf(workers: readonly HouseWorker[]): string {
   return workers.map((worker) => `${worker.key}@${worker.sinceMs}@${worker.readyAtMs}`).join("|");
 }
@@ -310,12 +343,18 @@ function signatureOf(workers: readonly HouseWorker[]): string {
  * time goes back.
  */
 export function spellsAt(house: PlacedHouse, workers: readonly HouseWorker[], atMs: number): readonly (WorkSpell | null)[] {
-  const project = house.project ?? house.name;
+  const project = workKeyOf(house);
   const signature = signatureOf(workers);
   let kept = workByHouse.get(project);
   const wentBack = kept?.work.tracks.some((track) => track.current !== null && track.current.startMs > atMs) ?? false;
   if (!kept || kept.signature !== signature || kept.work.house !== house || wentBack) {
-    kept = { signature, work: { house, tracks: workers.map((worker) => ({ worker, spells: 0, current: null })) } };
+    // A ready time that isn't a number would never come round and the loop would never end: such a worker starts now.
+    const tracks = workers.map((worker) => ({
+      worker: Number.isFinite(worker.readyAtMs) ? worker : { ...worker, readyAtMs: atMs },
+      spells: 0,
+      current: null,
+    }));
+    kept = { signature, work: { house, tracks } };
     workByHouse.set(project, kept);
   }
   advance(kept.work, atMs);

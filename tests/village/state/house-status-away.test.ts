@@ -42,7 +42,7 @@ describe("a house whose agent has walked out to the desk", () => {
     const builder = frozenVillage.projects.find((project) => project.project === TEAM)!.agents.filter((agent) => agent.name === "builder");
     const builderAlone = withProject(TEAM, { agents: builder, workingCount: builder.length });
     const status = houseStatusFrom(teamHouse, builderAlone, ["builder"]);
-    expect(status).toEqual({ ...houseStatusFrom(teamHouse, builderAlone), litWindows: 0, softWindows: 0, agentsAway: 1 });
+    expect(status).toEqual({ ...houseStatusFrom(teamHouse, builderAlone), litWindows: 0, softWindows: 0, agentsAway: 1, workingAway: 1 });
     expect(houseStateAt(teamHouse, 0, status).sign).not.toBeNull();
     expect(houseStateAt(teamHouse, 0, status)).toMatchObject({ isDark: false, litWindows: 0, softWindows: 0 });
   });
