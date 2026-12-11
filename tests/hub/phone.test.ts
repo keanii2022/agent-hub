@@ -1,0 +1,299 @@
+import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { request as httpRequest, type Server } from "node:http";
+import { createServer as createNetServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+import { afterEach, describe, expect, it } from "vitest";
+import { houseListOf } from "../../lib/hub/street-file";
+import { DENIED_WORDS, STOPPED_WORDS, carryingChatLauncher, type ChatDesk } from "../../scripts/hub/talk-to-house";
+import {
+  allowedHostsOf,
+  answerRefusal,
+  cookieValueOf,
+  createPhoneServer,
+  hasPairedCookie,
+  headerRefusal,
+  hostRefusal,
+  pairLinkOf,
+  phoneApprovalOf,
+  readToken,
+  rememberShown,
+  sameSecret,
+  tokenOrNew,
+  newToken,
+  type ShownRequests,
+} from "../../scripts/hub/phone-api";
+import { PHONE_PROJECT, writeFakeHub } from "./phone-fixture";
+
+const temporaryFolders: string[] = [];
+const servers: Server[] = [];
+
+function temporaryFolder(): string {
+  const folder = mkdtempSync(join(tmpdir(), "agent-hub-phone-"));
+  temporaryFolders.push(folder);
+  return folder;
+}
+
+afterEach(async () => {
+  for (const server of servers.splice(0)) await new Promise((done) => server.close(done));
+  for (const folder of temporaryFolders.splice(0)) rmSync(folder, { recursive: true, force: true });
+});
+
+describe("where the phone hub may listen", () => {
+  it("takes loopback and Tailscale addresses only", () => {
+    for (const host of ["127.0.0.1", "127.0.0.2", "::1", "100.64.0.1", "100.101.102.103", "100.127.255.254", "fd7a:115c:a1e0::1", "fd7a:115c:a1e0:ab12::5"]) {
+      expect(hostRefusal(host), host).toBeNull();
+    }
+    for (const host of ["0.0.0.0", "::", "192.168.1.5", "10.0.0.2", "100.63.255.255", "100.128.0.1", "8.8.8.8", "fd7a:115c:a1e1::1", "fe80::1"]) {
+      expect(hostRefusal(host), host).toMatch(/isn't loopback or a Tailscale address/);
+    }
+    expect(hostRefusal("localhost")).toMatch(/takes an IP address/);
+    expect(hostRefusal("0.0.0.0")?.split("\n")).toHaveLength(1);
+  });
+
+  it("writes the pair link with the token after #, never in a query", () => {
+    expect(pairLinkOf("100.101.102.103", 4180, "abc")).toBe("http://100.101.102.103:4180/pair#abc");
+    expect(pairLinkOf("fd7a:115c:a1e0::1", 4180, "abc")).toBe("http://[fd7a:115c:a1e0::1]:4180/pair#abc");
+  });
+});
+
+describe("the pairing token and cookie", () => {
+  it("makes a 32-byte token once, kept private, and a new one on request", () => {
+    const file = join(temporaryFolder(), "data", "phone-token");
+    const token = tokenOrNew(file);
+    expect(Buffer.from(token, "base64url")).toHaveLength(32);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(tokenOrNew(file)).toBe(token);
+    const rotated = newToken(file);
+    expect(rotated).not.toBe(token);
+    expect(readToken(file)).toBe(rotated);
+  });
+
+  it("lets in only the cookie the current token signs", () => {
+    expect(sameSecret("same", "same")).toBe(true);
+    expect(sameSecret("same", "same but longer")).toBe(false);
+    const cookie = `theme=dark; hub_phone=${cookieValueOf("token-a")}`;
+    expect(hasPairedCookie(cookie, "token-a")).toBe(true);
+    expect(hasPairedCookie(cookie, "token-b")).toBe(false);
+    expect(hasPairedCookie(cookie, null)).toBe(false);
+    expect(hasPairedCookie(undefined, "token-a")).toBe(false);
+    expect(hasPairedCookie("hub_phone=token-a", "token-a")).toBe(false);
+  });
+});
+
+describe("the Host and Origin check", () => {
+  const loopback = allowedHostsOf("127.0.0.1", 4180);
+  const tailscale = allowedHostsOf("100.101.102.103", 4180);
+
+  it("answers only to its own address, and localhost only on loopback", () => {
+    expect(headerRefusal("GET", "127.0.0.1:4180", undefined, loopback)).toBeNull();
+    expect(headerRefusal("GET", "localhost:4180", undefined, loopback)).toBeNull();
+    expect(headerRefusal("GET", "localhost:4180", undefined, tailscale)).not.toBeNull();
+    expect(headerRefusal("GET", "evil.example:4180", undefined, loopback)).not.toBeNull();
+    expect(headerRefusal("GET", "127.0.0.1:4181", undefined, loopback)).not.toBeNull();
+    expect(headerRefusal("GET", undefined, undefined, loopback)).not.toBeNull();
+  });
+
+  it("takes a POST only from the page itself", () => {
+    expect(headerRefusal("POST", "100.101.102.103:4180", "http://100.101.102.103:4180", tailscale)).toBeNull();
+    expect(headerRefusal("POST", "100.101.102.103:4180", undefined, tailscale)).not.toBeNull();
+    expect(headerRefusal("POST", "100.101.102.103:4180", "http://evil.example", tailscale)).not.toBeNull();
+    expect(headerRefusal("POST", "100.101.102.103:4180", "https://100.101.102.103:4180", tailscale)).not.toBeNull();
+  });
+});
+
+describe("answering on the phone", () => {
+  const cut = { id: "a", words: "Jig wants to run …", truncated: true as const, fullWords: "Jig wants to run a very long command" };
+  const plain = { id: "b", words: "Jig wants to read PLAN.md" };
+
+  it("answers only a request the phone was shown", () => {
+    const shown: ShownRequests = new Map();
+    expect(answerRefusal(shown, PHONE_PROJECT, "b", "allow")).toMatch(/isn't the one on your screen/);
+    rememberShown(shown, PHONE_PROJECT, [plain]);
+    expect(answerRefusal(shown, PHONE_PROJECT, "b", "allow")).toBeNull();
+    expect(answerRefusal(shown, "another-house", "b", "allow")).not.toBeNull();
+    rememberShown(shown, PHONE_PROJECT, []);
+    expect(answerRefusal(shown, PHONE_PROJECT, "b", "allow")).not.toBeNull();
+  });
+
+  it("won't allow a cut request until its whole text was fetched, but always takes a deny", () => {
+    const shown: ShownRequests = new Map();
+    rememberShown(shown, PHONE_PROJECT, [cut, plain]);
+    expect(answerRefusal(shown, PHONE_PROJECT, "a", "allow")).toMatch(/Open the whole request/);
+    expect(answerRefusal(shown, PHONE_PROJECT, "a", "deny")).toBeNull();
+    const entry = shown.get(PHONE_PROJECT)?.get("a");
+    if (entry) entry.opened = true;
+    rememberShown(shown, PHONE_PROJECT, [cut]);
+    expect(answerRefusal(shown, PHONE_PROJECT, "a", "allow")).toBeNull();
+    expect(phoneApprovalOf(cut)).toEqual({ id: "a", words: cut.words, truncated: true });
+  });
+});
+
+function freePort(): Promise<number> {
+  return new Promise((done) => {
+    const probe = createNetServer().listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      probe.close(() => done(typeof address === "object" && address !== null ? address.port : 0));
+    });
+  });
+}
+
+type Reply = { status: number; body: any; headers: Record<string, string | string[] | undefined> };
+
+async function phoneHub() {
+  const hub = writeFakeHub(temporaryFolder(), join(import.meta.dirname, "fake-claude.mjs"));
+  const port = await freePort();
+  const deskNow = (): ChatDesk => {
+    const street = [{ project: PHONE_PROJECT, folder: hub.projectFolder }];
+    return {
+      street,
+      houses: houseListOf(street),
+      chatsFolder: join(hub.root, "data", "chats"),
+      claudeHome: hub.environment.CLAUDE_CONFIG_DIR,
+      environment: hub.environment,
+      launch: carryingChatLauncher,
+      now: new Date(),
+      notifier: null,
+    };
+  };
+  const tokenFile = join(hub.root, "data", "phone-token");
+  const token = tokenOrNew(tokenFile);
+  const files = { phone: join(hub.root, "phone"), widget: join(hub.root, "widget"), village: join(hub.root, "village") };
+  const server = createPhoneServer({ host: "127.0.0.1", port, tokenFile, deskNow, files });
+  servers.push(server);
+  await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
+  const origin = `http://127.0.0.1:${port}`;
+  let cookie = "";
+
+  function call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Reply> {
+    return new Promise((done, fail) => {
+      const sent = body === undefined ? undefined : JSON.stringify(body);
+      const asked = httpRequest(
+        { host: "127.0.0.1", port, method, path, headers: { host: `127.0.0.1:${port}`, ...(method === "POST" && { origin }), ...(cookie && { cookie }), ...(sent && { "content-type": "application/json" }), ...headers } },
+        (response) => {
+          const parts: Buffer[] = [];
+          response.on("data", (part: Buffer) => parts.push(part));
+          response.on("end", () => {
+            const text = Buffer.concat(parts).toString("utf8");
+            done({ status: response.statusCode ?? 0, body: text.startsWith("{") ? JSON.parse(text) : text, headers: response.headers });
+          });
+        },
+      );
+      asked.on("error", fail);
+      asked.end(sent);
+    });
+  }
+
+  async function pair(): Promise<Reply> {
+    const reply = await call("POST", "/api/pair", { token });
+    const setCookie = reply.headers["set-cookie"]?.[0] ?? "";
+    cookie = setCookie.split(";")[0];
+    return reply;
+  }
+
+  async function readUntil(test: (read: any) => boolean): Promise<any> {
+    for (let tries = 0; tries < 200; tries += 1) {
+      const read = (await call("GET", `/api/houses/${PHONE_PROJECT}`)).body;
+      if (test(read)) return read;
+      await wait(50);
+    }
+    throw new Error("The house never got there.");
+  }
+
+  return { token, call, pair, readUntil };
+}
+
+describe("the phone API, with a fake claude", () => {
+  it("needs pairing, and pairs with an HttpOnly, strict cookie that isn't the token", async () => {
+    const hub = await phoneHub();
+    expect((await hub.call("GET", "/api/houses")).status).toBe(401);
+    expect((await hub.call("POST", "/api/pair", { token: "wrong" })).status).toBe(403);
+    const paired = await hub.pair();
+    expect(paired.body).toEqual({ paired: true });
+    const setCookie = String(paired.headers["set-cookie"]);
+    expect(setCookie).toMatch(/^hub_phone=[^;]+; HttpOnly; SameSite=Strict; Path=\//);
+    expect(setCookie).not.toContain(hub.token);
+    expect((await hub.call("GET", "/api/houses")).body).toEqual({ houses: [{ project: PHONE_PROJECT, build: "brick office", light: "idle", answering: null, lastAgent: null }] });
+  });
+
+  it("refuses another Host, another Origin, and a POST with none", async () => {
+    const hub = await phoneHub();
+    await hub.pair();
+    expect((await hub.call("GET", "/api/houses", undefined, { host: "rebound.example:4180" })).status).toBe(403);
+    expect((await hub.call("POST", `/api/houses/${PHONE_PROJECT}/send`, { message: "hi" }, { origin: "http://evil.example" })).status).toBe(403);
+    expect((await hub.call("POST", "/api/pair", { token: hub.token }, { origin: "" })).status).toBe(403);
+  });
+
+  it("sends, then reads the reply", async () => {
+    const hub = await phoneHub();
+    await hub.pair();
+    expect((await hub.call("POST", `/api/houses/${PHONE_PROJECT}/send`, { message: "hello there" })).body).toMatchObject({ sent: true });
+    const done = await hub.readUntil((read) => !read.running && read.turns.length === 2);
+    expect(done.turns.at(-1)).toMatchObject({ who: "agent", text: "You said: hello there" });
+    expect(done.status).toEqual(expect.any(String));
+  });
+
+  it("refuses a message over the cap with the hub's own words", async () => {
+    const hub = await phoneHub();
+    await hub.pair();
+    expect((await hub.call("POST", `/api/houses/${PHONE_PROJECT}/send`, { message: "a".repeat(4001) })).body).toMatchObject({ sent: false, reason: expect.stringMatching(/too long/) });
+  });
+
+  it("shows a request, then allows exactly that one", async () => {
+    const hub = await phoneHub();
+    await hub.pair();
+    await hub.call("POST", `/api/houses/${PHONE_PROJECT}/send`, { message: "read the plan" });
+    const asked = await hub.readUntil((read) => read.approvals.length > 0);
+    expect(asked.approvals).toEqual([{ id: expect.stringMatching(/^[0-9a-f-]{36}$/), words: "Jig wants to read PLAN.md" }]);
+    expect((await hub.call("GET", "/api/houses")).body.houses[0]).toMatchObject({ light: "needs-you", answering: { agent: "jig" } });
+    const other = "11111111-2222-4333-8444-555555555555";
+    expect((await hub.call("POST", `/api/houses/${PHONE_PROJECT}/answer`, { id: other, choice: "allow" })).status).toBe(409);
+    expect((await hub.call("POST", `/api/houses/${PHONE_PROJECT}/answer`, { id: asked.approvals[0].id, choice: "allow" })).body).toEqual({ answered: true });
+    const done = await hub.readUntil((read) => !read.running);
+    expect(done.turns.at(-1).text).toBe("I read PLAN.md.");
+  });
+
+  it("denies a request", async () => {
+    const hub = await phoneHub();
+    await hub.pair();
+    await hub.call("POST", `/api/houses/${PHONE_PROJECT}/send`, { message: "read the plan" });
+    const asked = await hub.readUntil((read) => read.approvals.length > 0);
+    expect((await hub.call("POST", `/api/houses/${PHONE_PROJECT}/answer`, { id: asked.approvals[0].id, choice: "deny" })).body).toEqual({ answered: true });
+    const done = await hub.readUntil((read) => !read.running);
+    expect(done.note).toBe(DENIED_WORDS);
+  });
+
+  it("won't allow a cut request until the phone fetched its whole text", async () => {
+    const hub = await phoneHub();
+    await hub.pair();
+    await hub.call("POST", `/api/houses/${PHONE_PROJECT}/send`, { message: "read the long plan" });
+    const asked = await hub.readUntil((read) => read.approvals.length > 0);
+    const [request] = asked.approvals;
+    expect(request.truncated).toBe(true);
+    expect(request.fullWords).toBeUndefined();
+    const answer = `/api/houses/${PHONE_PROJECT}/answer`;
+    expect((await hub.call("POST", answer, { id: request.id, choice: "allow" })).body).toMatchObject({ answered: false, reason: expect.stringMatching(/Open the whole request/) });
+    const whole = await hub.call("GET", `/api/houses/${PHONE_PROJECT}/approvals/${request.id}`);
+    expect(whole.body.fullWords).toContain("deep/deep/");
+    expect((await hub.call("POST", answer, { id: request.id, choice: "allow" })).body).toEqual({ answered: true });
+    await hub.readUntil((read) => !read.running);
+  });
+
+  it("stops a reply, and Parallel needs its yes", async () => {
+    const hub = await phoneHub();
+    await hub.pair();
+    expect((await hub.call("POST", `/api/houses/${PHONE_PROJECT}/parallel`, {})).body).toMatchObject({ sent: false });
+    await hub.call("POST", `/api/houses/${PHONE_PROJECT}/send`, { message: "slow" });
+    await hub.readUntil((read) => read.running);
+    expect((await hub.call("POST", `/api/houses/${PHONE_PROJECT}/stop`, {})).body).toEqual({ stopped: true });
+    const done = await hub.readUntil((read) => !read.running);
+    expect(done.note).toBe(STOPPED_WORDS);
+  });
+
+  it("serves no file outside its folders", async () => {
+    const hub = await phoneHub();
+    expect((await hub.call("GET", "/phone/%2e%2e/data/phone-token")).status).toBe(404);
+    expect((await hub.call("GET", "/village/../data/phone-token")).status).toBe(404);
+  });
+});

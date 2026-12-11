@@ -298,7 +298,7 @@ const NEAR_WAVE_PIXELS = [[5, 2], [5, 3], [5, 4]];
 const FAR_WAVE_PIXELS = [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]];
 const CROSS_PIXELS = [[5, 2], [7, 2], [6, 3], [5, 4], [7, 4]];
 
-function speakerPixelsAt(volume) {
+export function speakerPixelsAt(volume) {
   if (volume === 0) return [...SPEAKER_PIXELS, ...CROSS_PIXELS];
   return [...SPEAKER_PIXELS, ...NEAR_WAVE_PIXELS, ...(volume > 50 ? FAR_WAVE_PIXELS : [])];
 }
