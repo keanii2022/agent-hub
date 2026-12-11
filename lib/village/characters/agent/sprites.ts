@@ -25,7 +25,14 @@ export const agentPoints = {
   bulb: { x: 8, y: 0 },
   /** The glowing end of its cigarette, by the way it faces. From behind it is hidden: the smoke rises over its head. */
   cigaretteTip: { side: { x: 15, y: 8 }, down: { x: 12, y: 8 }, up: { x: 8, y: 0 } },
+  /** Its hand at work: held out level and raised high seen from the side, and up at its mouth seen from the front. */
+  hand: { out: { x: 13, y: 14 }, up: { x: 13, y: 8 }, atMouth: { x: 11, y: 8 } },
+  /** Its mouth seen from the front. */
+  mouth: { x: 8, y: 8 },
 } as const;
+
+/** How long hours at one job show: fresh, droopy eyes, then bags under them, then slumped. */
+export type Tiredness = "fresh" | "droopy" | "bags" | "slumped";
 
 const colours: ColourKey = {
   k: "ink",
@@ -48,6 +55,10 @@ export type AgentLook = {
   readonly isWornOut: boolean;
   /** The colour of the bulb on its antenna right now. */
   readonly bulb: ColourName;
+  /** Left out, it looks fresh. */
+  readonly tiredness?: Tiredness;
+  /** The tint of its body plates, so copies of one crew member read as several. Left out, plain metal. */
+  readonly shirt?: ColourName;
 };
 
 type Part = {
@@ -67,6 +78,18 @@ function mirrored(rows: readonly string[]): string[] {
 
 function lowered(given: Part, rows: number = 1): Part {
   return { ...given, y: given.y + rows };
+}
+
+/** Rows of its body below the head, striding or not, legs left out. */
+const SHIRT_ROWS = { top: 11, bottom: 18 } as const;
+
+function withShirt(sprite: Sprite, shirt: ColourName | undefined): Sprite {
+  if (shirt === undefined) return sprite;
+  const pixels = sprite.pixels.map((colour, index) => {
+    const row = Math.floor(index / sprite.width);
+    return colour === "mist" && row >= SHIRT_ROWS.top && row <= SHIRT_ROWS.bottom ? shirt : colour;
+  });
+  return { ...sprite, pixels };
 }
 
 /** One picture of the whole agent from its parts, back to front: a later part covers an earlier one. */
@@ -92,16 +115,27 @@ const TORSO_Y = HEAD_ROWS + 1;
 
 /** The head of the robot painted at a station inside: the top rows of that very picture. */
 function headFromTheSide(look: AgentLook): Part {
+  const tiredness = look.tiredness ?? "fresh";
   const seated = robotSprite({
     isWornOut: look.isWornOut,
-    eye: look.isWornOut ? "half shut" : "wide open",
+    eye: look.isWornOut || tiredness === "droopy" || tiredness === "bags" ? "half shut" : tiredness === "slumped" ? "dimmed" : "wide open",
     bulb: look.bulb,
     stripe: look.stripe,
   });
-  return {
-    sprite: { width: seated.width, height: HEAD_ROWS, pixels: seated.pixels.slice(0, seated.width * HEAD_ROWS) },
-    ...HEAD_AT,
-  };
+  const pixels = seated.pixels.slice(0, seated.width * HEAD_ROWS);
+  if (hasBags(tiredness)) pixels[SIDE_BAG.y * seated.width + SIDE_BAG.x] = "slate";
+  return { sprite: { width: seated.width, height: HEAD_ROWS, pixels }, ...HEAD_AT };
+}
+
+const SIDE_BAG = { x: 7, y: 7 } as const;
+const FRONT_BAGS_ROW = 7;
+const frontBagsRow = ".kiSSiiiSSik..";
+
+const hasBags = (tiredness: Tiredness) => tiredness === "bags" || tiredness === "slumped";
+
+/** Head rows with dark rings under the eyes, when it is tired enough to have them. */
+function withBags(rows: readonly string[], tiredness: Tiredness): readonly string[] {
+  return hasBags(tiredness) ? rows.map((row, index) => (index === FRONT_BAGS_ROW ? frontBagsRow : row)) : rows;
 }
 
 // Letters the looks fill in: A the antenna's bulb, e and f the upper and lower
@@ -161,7 +195,14 @@ const wornOutHeadFromBehind = [
 ];
 
 function headKeyFor(look: AgentLook): ColourKey {
-  return { ...colours, A: look.bulb, C: look.stripe, e: look.isWornOut ? "stone" : "cyan", f: "cyan" };
+  const tiredness = look.tiredness ?? "fresh";
+  return {
+    ...colours,
+    A: look.bulb,
+    C: look.stripe,
+    e: look.isWornOut || tiredness !== "fresh" ? "stone" : "cyan",
+    f: tiredness === "slumped" ? "teal" : "cyan",
+  };
 }
 
 const neckFromTheSide = part(["kSSk"], 6, HEAD_ROWS);
@@ -225,6 +266,45 @@ const paperworkFromTheFront = part(
 /** From behind only the end of it shows, past its elbow. */
 const paperworkFromBehind = part(["kkkk", "kcck", "kuuk", "kcck", "kkkk"], 14, TORSO_Y + 2);
 
+/** Held out level in front, as for a saw, a roller or a tape. */
+const armOutRows = [".kkk.....", "kolokkkkk", "koooiiiuk", ".kkkkkkkk"];
+/** Raised high in front, as for a hammer about to come down. Drawn over the jaw. */
+const armUpRows = ["......kkk", ".....kiuk", "....kiik.", "...kiik..", ".kkkik...", "kolok....", "koook....", ".kkk....."];
+const workingSideArms = { out: part(armOutRows, 6, SIDE_ARM_Y), up: part(armUpRows, 6, SIDE_ARM_Y - 5) };
+
+/** From the front with its right arm off the torso: that arm is drawn bent up to its mouth. */
+const torsoFromTheFrontOneArm = part(
+  [
+    "..kkkkkkkkk..",
+    "kokuuiiiiik..",
+    "kikuiiiiiik..",
+    "kikiiiiiiik..",
+    "kikiiiiiitk..",
+    "kukiiiiittk..",
+    ".kkkkkkkkk...",
+  ],
+  2,
+  TORSO_Y,
+);
+const armToTheMouth = part(["kkkk.", "kuuk.", "kkikk", "..kik", "..kik", "..kok", "..kkk"], 10, 7);
+
+/** From the front with both arms off the torso: they are drawn reaching up over its head. */
+const torsoFromTheFrontNoArms = part(
+  [
+    "..kkkkkkkkk..",
+    ".kkuuiiiiikk.",
+    "..kuiiiiiik..",
+    "..kiiiiiiik..",
+    "..kiiiiiitk..",
+    "..kiiiiittk..",
+    "..kkkkkkkkk..",
+  ],
+  2,
+  TORSO_Y,
+);
+const armUpOverTheHeadRows = ["kkk", "kuk", "kik", "kik", "kik", "kik", "kik", "kik", "kik", "kik", "kok", "kkk"];
+const armsOverTheHead = [part(armUpOverTheHeadRows, 1, 1), part(armUpOverTheHeadRows, 14, 1)];
+
 const cigaretteFromTheSide = part(["cE"], 14, 8);
 const cigaretteFromTheFront = part(["ccE"], 10, 8);
 
@@ -274,6 +354,14 @@ export type AgentPictures = {
   readonly carrying: Poses;
 };
 
+/** A crew member standing at a job: arms from the side facing right, mirror them for left, and from the front. */
+export type AgentWorkPictures = {
+  readonly armOut: Sprite;
+  readonly armUp: Sprite;
+  readonly handToMouth: Sprite;
+  readonly armsUp: Sprite;
+};
+
 function fromTheSide(head: Part, arms: Record<StridePart | "standing", Part>, held: readonly Part[]) {
   const upper = (arm: Part): Part[] => [torsoFromTheSide, neckFromTheSide, arm, head, ...held];
   const striding = (arm: Part): Sprite =>
@@ -311,11 +399,21 @@ function posesOf(
   };
 }
 
-function picturesOf(look: AgentLook): AgentPictures {
-  const sideHead = headFromTheSide(look);
+function headsOf(look: AgentLook): { side: Part; front: Part; back: Part } {
+  const tiredness = look.tiredness ?? "fresh";
+  // Slumped, its head sinks a row onto its shoulders.
+  const sunk = (head: Part): Part => (tiredness === "slumped" ? lowered(head) : head);
   const key = headKeyFor(look);
-  const frontHead = part(look.isWornOut ? wornOutHeadFromTheFront : freshHeadFromTheFront, HEAD_AT.x, HEAD_AT.y, key);
-  const backHead = part(look.isWornOut ? wornOutHeadFromBehind : freshHeadFromBehind, HEAD_AT.x, HEAD_AT.y, key);
+  const frontRows = withBags(look.isWornOut ? wornOutHeadFromTheFront : freshHeadFromTheFront, tiredness);
+  return {
+    side: sunk(headFromTheSide(look)),
+    front: sunk(part(frontRows, HEAD_AT.x, HEAD_AT.y, key)),
+    back: sunk(part(look.isWornOut ? wornOutHeadFromBehind : freshHeadFromBehind, HEAD_AT.x, HEAD_AT.y, key)),
+  };
+}
+
+function picturesOf(look: AgentLook): AgentPictures {
+  const { side: sideHead, front: frontHead, back: backHead } = headsOf(look);
   const { hangingDown, swungBack, swungForward, holdingPaperwork } = sideArms;
 
   return {
@@ -336,15 +434,65 @@ function picturesOf(look: AgentLook): AgentPictures {
   };
 }
 
+function workPicturesOf(look: AgentLook): AgentWorkPictures {
+  const heads = headsOf(look);
+  const sideStanding = [legsFromTheSide.standing, torsoFromTheSide, neckFromTheSide];
+  const frontStanding = [legsFromTheFront.standing, neckFromTheFront];
+  return {
+    armOut: pictureOf([...sideStanding, workingSideArms.out, heads.side]),
+    armUp: pictureOf([...sideStanding, heads.side, workingSideArms.up]),
+    handToMouth: pictureOf([...frontStanding, torsoFromTheFrontOneArm, heads.front, armToTheMouth]),
+    armsUp: pictureOf([...frontStanding, torsoFromTheFrontNoArms, heads.front, ...armsOverTheHead]),
+  };
+}
+
 const picturesByLook = new Map<string, AgentPictures>();
 
 /** The pictures of an agent with this look, painted once and kept. */
 export function agentPicturesFor(look: AgentLook): AgentPictures {
-  const key = `${look.stripe} ${look.isWornOut} ${look.bulb}`;
+  const key = lookKeyOf(look);
   let pictures = picturesByLook.get(key);
   if (!pictures) {
-    pictures = picturesOf(look);
+    pictures = shirted(picturesOf(look), look.shirt);
     picturesByLook.set(key, pictures);
+  }
+  return pictures;
+}
+
+const lookKeyOf = (look: AgentLook) =>
+  `${look.stripe} ${look.isWornOut} ${look.bulb} ${look.tiredness ?? "fresh"} ${look.shirt ?? "plain"}`;
+
+function shirted(pictures: AgentPictures, shirt: ColourName | undefined): AgentPictures {
+  if (shirt === undefined) return pictures;
+  const views = (given: Views): Views => ({ side: withShirt(given.side, shirt), down: withShirt(given.down, shirt), up: withShirt(given.up, shirt) });
+  const cycle = (given: Record<StridePart, Sprite>): Record<StridePart, Sprite> => ({
+    0: withShirt(given[0], shirt),
+    1: withShirt(given[1], shirt),
+    2: withShirt(given[2], shirt),
+    3: withShirt(given[3], shirt),
+  });
+  const poses = (given: Poses): Poses => ({
+    standing: views(given.standing),
+    walking: { side: cycle(given.walking.side), down: cycle(given.walking.down), up: cycle(given.walking.up) },
+  });
+  return { emptyHanded: poses(pictures.emptyHanded), carrying: poses(pictures.carrying) };
+}
+
+const workPicturesByLook = new Map<string, AgentWorkPictures>();
+
+/** The pictures of a crew member with this look standing at a job, painted once and kept. */
+export function agentWorkPicturesFor(look: AgentLook): AgentWorkPictures {
+  const key = lookKeyOf(look);
+  let pictures = workPicturesByLook.get(key);
+  if (!pictures) {
+    const plain = workPicturesOf(look);
+    pictures = {
+      armOut: withShirt(plain.armOut, look.shirt),
+      armUp: withShirt(plain.armUp, look.shirt),
+      handToMouth: withShirt(plain.handToMouth, look.shirt),
+      armsUp: withShirt(plain.armsUp, look.shirt),
+    };
+    workPicturesByLook.set(key, pictures);
   }
   return pictures;
 }

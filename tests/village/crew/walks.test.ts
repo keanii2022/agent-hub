@@ -111,20 +111,24 @@ describe("the walk to work", () => {
 
     const arrived = deliveryFollowing(halfway, crewNewsAt + walkToWorkMs + 1, hexxGoesToWork);
     expect(placeOf(arrived, "hexx").at).toEqual(houseOf("boxcutter").doorstep);
-    expect(deliverySceneOf(arrived).crewOut.map((figure) => figure.name)).not.toContain("hexx");
-    expect(agentsAwayFrom(arrived, "boxcutter")).not.toContain("hexx");
+    // At the house they stay out in the open, working on it, and nobody sits at a station inside.
+    expect(deliverySceneOf(arrived).crewOut.map((figure) => figure.name)).toContain("hexx");
+    expect(agentsAwayFrom(arrived, "boxcutter")).toContain("hexx");
     expect(describeDelivery(arrived)).toContain(`Hexx is at work in ${houseOf("boxcutter").name}.`);
   });
 
   it("walks them home from the house when the job ends, and puts their lamps back on", () => {
     const atWork = deliveryFollowing(toWork, crewNewsAt + walkToWorkMs + 1, hexxGoesToWork);
     const doneAt = atWork.atMs + 2000;
+    const workingAt = deliverySceneOf(deliveryFollowing(atWork, doneAt, hexxGoesToWork)).crewOut.find((figure) => figure.name === "hexx")!.at;
     const goingHome = deliveryFollowing(atWork, doneAt, hexxFinishes);
     expect(memberOf(goingHome, "hexx").goal).toEqual({ kind: "home" });
-    expect(placeOf(goingHome, "hexx").at).toEqual(houseOf("boxcutter").doorstep);
+    // From wherever the job had them, not from inside.
+    expect(placeOf(goingHome, "hexx").at).toEqual({ x: Math.round(workingAt.x), y: Math.round(workingAt.y) });
     expect(describeDelivery(goingHome)).toContain("Hexx is walking home.");
 
-    const home = deliveryFollowing(goingHome, doneAt + walkToWorkMs + 1, hexxFinishes);
+    const walkHomeMs = msToWalk(memberOf(goingHome, "hexx").walk!.route, CREW_PACE);
+    const home = deliveryFollowing(goingHome, doneAt + walkHomeMs + 1, hexxFinishes);
     expect(placeOf(home, "hexx").at).toEqual(cottageOf("hexx").doorstep);
     expect(deliverySceneOf(home).crewAtHome).toContain("hexx");
     expect(describeDelivery(home)).not.toContain("Hexx");
@@ -150,10 +154,10 @@ describe("the walk to work", () => {
     }
   });
 
-  it("puts whoever is already at work when the page opens straight in the house: nobody saw them walk", () => {
+  it("puts whoever is already at work when the page opens straight at the house: nobody saw them walk", () => {
     const opened = deliveryFollowing(deliveryStartingAt(0), firstNewsAt, hexxGoesToWork);
     expect(memberOf(opened, "hexx").walk).toBeNull();
     expect(placeOf(opened, "hexx").at).toEqual(houseOf("boxcutter").doorstep);
-    expect(deliverySceneOf(opened).crewOut.map((figure) => figure.name)).toEqual(["jig"]);
+    expect(deliverySceneOf(opened).crewOut.map((figure) => figure.name)).toEqual(["hexx", "jig"]);
   });
 });
