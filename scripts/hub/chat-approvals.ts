@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { postNotice } from "./notices";
+import { postNotice, remindersDueAt } from "./notices";
 import { houseNotePath } from "./house-notes";
 
 // Approvals in the chat panel (step 55). When a reply needs something its
@@ -112,7 +112,8 @@ export function answerApproval(chatsFolder: string, project: string, id: string,
   return { answered: true };
 }
 
-export type AskingClock = { timeoutMs: number; checkEveryMs: number; makeId: () => string; now: () => Date };
+/** `remindAfterMs` overrides when an unanswered request knocks again (the tests use milliseconds). */
+export type AskingClock = { timeoutMs: number; checkEveryMs: number; makeId: () => string; now: () => Date; remindAfterMs?: readonly number[] };
 
 /**
  * Writes one request and waits for the owner's click; "timeout" when none came
@@ -124,11 +125,19 @@ export async function askOwner(place: ChatApprovalsPlace, tool: string, input: R
   mkdirSync(approvalsFolderOf(place.chatsFolder, place.project), { recursive: true });
   writeWhole(file, { id, runId: place.runId, agent: place.agent, tool, input, askedAt: clock.now().toISOString() } satisfies ApprovalRequest);
   if (place.notice) postNotice(place.notice);
-  const giveUpAt = Date.now() + clock.timeoutMs;
+  const askedAt = Date.now();
+  const giveUpAt = askedAt + clock.timeoutMs;
+  let reminded = 0;
   try {
     while (Date.now() < giveUpAt) {
       const answer = readRequest(file)?.answer;
       if (answer === "allow" || answer === "deny") return answer;
+      // One knock per check at most, so a laptop waking late doesn't post a pile of them.
+      const due = remindersDueAt(Date.now() - askedAt, clock.remindAfterMs);
+      if (due > reminded) {
+        reminded = due;
+        if (place.notice) postNotice(place.notice);
+      }
       await new Promise((resolve) => setTimeout(resolve, Math.min(clock.checkEveryMs, Math.max(0, giveUpAt - Date.now()))));
     }
     return readRequest(file)?.answer ?? "timeout";

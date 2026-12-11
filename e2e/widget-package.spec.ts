@@ -808,6 +808,8 @@ test.describe("talking to a house's crew in the widget", () => {
       "Mello · reviewerYou said: mello, review itSimplifyElaborate",
     ];
     await expect(conversation.locator("li")).toHaveText(said);
+    // "Who got it" shows a moment after each send, then goes.
+    await expect(chat.getByRole("button", { name: "Give it to someone else" })).toBeHidden({ timeout: 10_000 });
     await expect(chat).toHaveScreenshot("widget-chat-2x.png", { maxDiffPixels: 0, threshold: 0 });
     await page.screenshot({ path: join(REPO, "docs", "screenshots", "widget-chat.png") });
 
@@ -1005,7 +1007,13 @@ test.describe("talking to a house's crew in the widget", () => {
     await expect(request).toBeVisible();
     await expect.poll(() => sounds.map((command) => command.match(/\/(\w+)\.wav'/)?.[1])).toEqual(["send", "approval"]);
     await expect(request).toContainText("Jig wants to read PLAN.md");
-    await expect(chat.getByRole("status")).toHaveText("Jig is waiting for you.");
+    // Step 65: exactly what Allow approves in a chip, filled green for a read-only ask, and the "!" in a full clock.
+    await expect(request.locator("code")).toHaveText("PLAN.md");
+    await expect(request).toHaveAttribute("data-risk", "read");
+    await expect(request.locator(".agent-hub-chat-clock")).toHaveAttribute("data-late", "no");
+    expect(await request.locator(".agent-hub-chat-clock").evaluate((element) => (element as HTMLElement).style.getPropertyValue("--left"))).toBe("1");
+    // The card says it already.
+    await expect(chat.getByRole("status")).toHaveText("");
     await request.getByRole("button", { name: "Allow" }).click();
     await expect(chat.getByRole("log").locator("li").last()).toHaveText("Jig · skepticI read PLAN.md.SimplifyElaborate");
     await expect(request).toBeHidden();
@@ -1015,6 +1023,7 @@ test.describe("talking to a house's crew in the widget", () => {
     await field.press("Enter");
     await expect(request).toBeVisible();
     await page.mouse.move(0, 0);
+    await expect(chat.getByRole("button", { name: "Give it to someone else" })).toBeHidden({ timeout: 10_000 });
     await expect(chat).toHaveScreenshot("widget-chat-approval-2x.png", { maxDiffPixels: 0, threshold: 0 });
     await request.getByRole("button", { name: "Deny" }).click();
     await expect(chat.getByRole("log").locator("li").last()).toHaveText(`Jig · skepticI couldn't read PLAN.md: ${OWNER_SAID_NO_WORDS}SimplifyElaborate`);
@@ -1096,7 +1105,13 @@ test.describe("talking to a house's crew in the widget", () => {
       await expect(strip).toHaveAttribute("title", `Step 2 · 1 changed · not pushed yet · server :${server.port} up`);
       await expect(strip.locator("[data-tone]")).toHaveText(["2", "1", "", `:${server.port}`]);
       const quick = chat.locator(".agent-hub-chat-quick button:visible");
-      await expect(quick).toHaveText(["Next step", "What's left", "Commit + push", "Phone link", "Parallel"]);
+      // Step 65: looks on the left, what commits or pushes on the right, a gap between.
+      await expect(quick).toHaveText(["Next step", "What's left", "Phone link", "Commit + push", "Parallel"]);
+      const [row, phone, commit, parallelBox] = await Promise.all(
+        [chat.locator(".agent-hub-chat-quick"), chat.getByRole("button", { name: "Phone link" }), chat.getByRole("button", { name: "Commit + push" }), chat.getByRole("button", { name: "Parallel", exact: true })].map((each) => each.boundingBox()),
+      );
+      expect(parallelBox!.x + parallelBox!.width).toBeCloseTo(row!.x + row!.width, 0);
+      expect(commit!.y > phone!.y + phone!.height || commit!.x - (phone!.x + phone!.width) >= 12).toBe(true);
 
       // A button sends its fixed message to the builder; the owner's turn shows the button's words.
       await page.keyboard.type("is this plan any good");
@@ -1114,11 +1129,16 @@ test.describe("talking to a house's crew in the widget", () => {
       await expect(log.locator("li").last()).toHaveText("Hexx · builderThinking");
       await chat.getByRole("button", { name: "Stop the reply" }).click();
       await expect(chat.getByRole("status")).toHaveText(STOPPED_WORDS);
-      const resume = chat.getByRole("button", { name: "Resume" });
+      // Step 65: the end-of-reply card, with how it ended and one big Resume.
+      const endCard = chat.locator(".agent-hub-chat-end");
+      await expect(endCard).toBeVisible();
+      await expect(endCard).toHaveAttribute("aria-label", /^Stopped/);
+      const resume = endCard.getByRole("button", { name: "Resume" });
       await expect(resume).toBeVisible();
       await resume.click();
       await expect(log.locator("li").last()).toHaveText("Hexx · builderYou said: Hexx, pick up where you left off.SimplifyElaborate");
       await expect(resume).toBeHidden();
+      await expect(endCard).toBeHidden();
 
       // Phone link: the reply's tunnel link pins at the top with a QR code of it.
       const link = "https://quiet-river-maple-stone.trycloudflare.com";
@@ -1139,6 +1159,7 @@ test.describe("talking to a house's crew in the widget", () => {
       }, modules.length);
       expect(drawnModules).toEqual(modules);
       await page.mouse.move(0, 0);
+      await expect(chat.getByRole("button", { name: "Give it to someone else" })).toBeHidden({ timeout: 10_000 });
       // The strip is masked: the test server's port is new each run.
       await expect(chat).toHaveScreenshot("widget-chat-buttons-2x.png", { maxDiffPixels: 0, threshold: 0, mask: [chat.locator(".agent-hub-chat-status")] });
 
@@ -1192,11 +1213,29 @@ test.describe("talking to a house's crew in the widget", () => {
     const status = chat.locator(".agent-hub-chat-status");
     await expect(status).toHaveAttribute("title", "Step 2 · 1 changed · not pushed yet · no server");
 
-    const words = "Run parallel on boxcutter? Builds every step left, pushes each wave.";
+    // The plan's 2 steps not done yet, as the plan brief counts them.
+    const words = "Run parallel on boxcutter? Builds every step left, pushes each wave. 2 steps left.";
     const confirm = chat.getByRole("alertdialog", { name: words });
     const parallel = chat.getByRole("button", { name: "Parallel", exact: true });
+    // Step 65: a click does nothing; only a held press (800ms, filling ember) asks.
     await parallel.click();
+    await page.waitForTimeout(1000);
+    await expect(confirm).toBeHidden();
+    const hold = async (ms: number) => {
+      const spot = await parallel.boundingBox();
+      if (!spot) throw new Error("Parallel isn't on screen.");
+      await page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(ms);
+      await page.mouse.up();
+    };
+    await hold(300);
+    await expect(parallel).not.toHaveAttribute("data-holding", "yes");
+    await page.waitForTimeout(700);
+    await expect(confirm).toBeHidden();
+    await hold(1000);
     await expect(confirm).toBeVisible();
+    await expect(confirm.locator(".agent-hub-chat-preview").first()).toHaveText("2");
     await expect(confirm.getByRole("button")).toHaveText(["Run", "Cancel"]);
     await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
     await page.keyboard.press("Enter");
@@ -1204,7 +1243,12 @@ test.describe("talking to a house's crew in the widget", () => {
     await expect(parallel).toBeFocused();
     await expect(log.locator("li")).toHaveCount(0);
 
-    await parallel.click();
+    // Held from the keyboard too; letting go of Space on the focused Cancel doesn't press it.
+    await page.keyboard.down(" ");
+    await page.waitForTimeout(1000);
+    await expect(confirm).toBeVisible();
+    await page.keyboard.up(" ");
+    await expect(confirm).toBeVisible();
     await confirm.getByRole("button", { name: "Run" }).click();
     await expect(confirm).toBeHidden();
     await expect(log.locator("li")).toHaveText(["YouParallel", "Crew · parallelThinking"]);
@@ -1218,6 +1262,32 @@ test.describe("talking to a house's crew in the widget", () => {
     await expect(chat.getByRole("status")).toHaveText(STOPPED_WORDS);
     await expect(status).toHaveAttribute("title", "Step 2 · 1 changed · not pushed yet · no server");
     await expect(log.locator("li").first()).toHaveText("YouParallel");
+
+    // A stopped Parallel run's end card runs Parallel again, through the same confirm.
+    const again = chat.locator(".agent-hub-chat-end").getByRole("button", { name: "Run Parallel again" });
+    await again.click();
+    await expect(confirm).toBeVisible();
+    await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(confirm).toBeHidden();
+  });
+
+  test("a send shows who got it for a moment, and \"send to…\" gives the same words to someone else", async ({ page }, testInfo) => {
+    const { chat } = await openBoxcutterChat(page, testInfo);
+    const log = chat.getByRole("log");
+    await chat.getByRole("textbox").fill("is this plan any good");
+    await chat.getByRole("button", { name: "Send" }).click();
+    const routed = chat.locator(".agent-hub-chat-routed");
+    await expect(routed).toHaveAttribute("aria-label", "Sent to Jig");
+    await expect(routed).toBeVisible();
+    await chat.getByRole("button", { name: "Give it to someone else" }).click();
+    const picker = chat.getByRole("group", { name: "Send to" });
+    await expect(picker.getByRole("button", { name: "Jig" })).toHaveCount(0);
+    await picker.getByRole("button", { name: "Mello" }).click();
+    await expect(log.locator("li").nth(-2)).toHaveText("YouMello, is this plan any good");
+    await expect(log.locator("li").last()).toHaveText("Mello · reviewerYou said: Mello, is this plan any goodSimplifyElaborate");
+    await expect(routed).toHaveAttribute("aria-label", "Sent to Mello");
+    await expect(routed).toBeHidden({ timeout: 10_000 });
   });
 
   // Step 43: the close look used to crop the picture, cutting off boxcutter and the signs.

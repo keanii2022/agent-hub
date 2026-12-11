@@ -26,6 +26,14 @@ export function noticeCommandOf(notifier: string, words: string): string[] {
   return [notifier, "-e", `display notification ${appleScriptString(words)} with title "agent-hub"`];
 }
 
+/** When an approval nobody has answered knocks again (step 65, Jig 8): at 5 and 12 minutes, before the 15-minute denial. */
+export const REMIND_AFTER_MS: readonly number[] = [5 * 60 * 1000, 12 * 60 * 1000];
+
+/** How many reminders are due `waitedMs` into the wait. */
+export function remindersDueAt(waitedMs: number, remindAfterMs: readonly number[] = REMIND_AFTER_MS): number {
+  return remindAfterMs.filter((after) => waitedMs >= after).length;
+}
+
 export function answeredWords(display: string, project: string): string {
   return `${display} answered in ${project}`;
 }

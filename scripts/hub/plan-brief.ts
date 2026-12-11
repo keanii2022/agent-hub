@@ -48,6 +48,11 @@ function stepLines(lines: readonly string[], step: PlanStep): string[] {
   return [`- Step ${step.number}: ${step.name}`, ...(goal === null ? [] : [`  Goal: ${goal}`])];
 }
 
+/** How many steps aren't done yet, as the brief counts them: what a Parallel run would build. */
+export function stepsLeftOf(steps: readonly PlanStep[]): number {
+  return steps.filter((step) => step.state !== "done").length;
+}
+
 /** The brief from a plan's text and its steps; "" when there are no steps to tell about. */
 export function planBriefFrom(text: string, steps: readonly PlanStep[]): string {
   if (steps.length === 0) return "";
