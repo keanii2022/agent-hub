@@ -68,8 +68,8 @@ export function panesOf(cottage: Cottage): Rect[] {
   return panes.map((pane) => ({ ...pane, x: corner.x + pane.x, y: corner.y + pane.y }));
 }
 
-// Small capitals, three pixels wide and five tall: the plaza's own letters
-// are too wide for a name to fit over a cottage.
+// Small capitals and digits, three pixels wide and five tall: the plaza's own
+// letters are too wide for a name to fit over a cottage, or a count beside a row of dots.
 const SMALL_LETTER_WIDTH = 3;
 export const SMALL_LETTER_HEIGHT = 5;
 const SMALL_LETTER_GAP = 1;
@@ -102,6 +102,17 @@ const smallLetters: Readonly<Record<string, string>> = {
   Y: "#.# #.# .#. .#. .#.",
   Z: "### ..# .#. #.. ###",
   " ": "... ... ... ... ...",
+  "0": "### #.# #.# #.# ###",
+  "1": ".#. ##. .#. .#. ###",
+  "2": "##. ..# .#. #.. ###",
+  "3": "##. ..# .#. ..# ##.",
+  "4": "#.# #.# ### ..# ..#",
+  "5": "### #.. ##. ..# ##.",
+  "6": ".## #.. ### #.# ###",
+  "7": "### ..# .#. .#. .#.",
+  "8": "### #.# ### #.# ###",
+  "9": "### #.# ### ..# ##.",
+  "+": "... .#. ### .#. ...",
 };
 
 /** Its five rows, top first. */
