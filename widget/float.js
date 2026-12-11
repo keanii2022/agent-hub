@@ -222,7 +222,9 @@ function startIsland(host, village) {
       village.delivery.drawNameOver(surface, scene, shown.pointer);
       // A still village costs nothing: stop drawing until news or the owner wakes it.
       // The close look keeps it going, so the plaza stays alive while the owner watches.
-      if (shown.screen !== null && !shown.placement?.isZoomed() && !village.delivery.anythingIsMoving(delivery)) {
+      // A busy house's smoke is only decoration, so under reduced motion it doesn't keep the village drawing.
+      const busyHousesMove = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      if (shown.screen !== null && !shown.placement?.isZoomed() && !village.delivery.anythingIsMoving(delivery, { busyHousesMove })) {
         shown.screen.pause();
         shown.float.dataset.moving = "no";
       }
