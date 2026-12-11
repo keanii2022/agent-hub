@@ -18,6 +18,7 @@ add-only logbook and its own rules. The hub never decides anything by itself.
 | 9 | Decision writer | Writes the owner's decision to the store first, then sends it | No | No | 12 |
 | 10 | Decision door | Each project's own entrance for decisions. It re-checks with its own rules and may refuse | No | Only the project's own door | 12, Stage 2 (real) |
 | 11 | Floating widget | An Übersicht widget that draws the village on the desktop as a small island over the wallpaper. Every 5 seconds it runs the catch-up and village-state commands; in between it animates on its own clock. A failed run shows every house with "no news" | No | No | 21 |
+| 12 | Crew hook | Claude Code's SubagentStart/SubagentStop hooks run `scripts/hub/crew-hook.mjs`, which keeps `data/crew.json`: who on the crew is running, and how their last jobs ended. Locked and written whole, so runs starting at once never clash. Ported from build-board | No | No | 42 |
 
 ## Flow
 
@@ -124,7 +125,7 @@ lib/translators/     one per project (Stage 2)
 widget/              the floating widget's island and its install command
 config/              the list of projects and houses
 tests/  e2e/         Vitest and Playwright
-data/                the database file (git-ignored)
+data/                the database file and the crew file (git-ignored)
 private/             the owner's own notes (git-ignored)
 ```
 

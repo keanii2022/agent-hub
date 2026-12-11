@@ -82,7 +82,7 @@ function withRecord<T>(databasePath: string, use: (store: HubStore) => T): T {
 }
 
 describe("the MCP server from the shell", () => {
-  it("lists exactly six tools: the houses, what waits for the owner, report, and the plan tools", async () => {
+  it("lists exactly seven tools: the houses, what waits for the owner, report, crew, and the plan tools", async () => {
     const messages = [
       { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } },
       { jsonrpc: "2.0", method: "notifications/initialized" },
@@ -102,6 +102,7 @@ describe("the MCP server from the shell", () => {
       "village_houses",
       "waiting_for_owner",
       "report",
+      "crew",
       "board",
       "steps",
       "tick",

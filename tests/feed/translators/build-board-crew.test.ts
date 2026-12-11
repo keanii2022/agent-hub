@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CREW_FILE_VARIABLE } from "../../../config/houses";
@@ -94,11 +94,9 @@ const crewAtHome = (village: VillageState, project: string) =>
     .filter((name) => ["hexx", "mello", "sora"].includes(name));
 
 describe("where the crew file is", () => {
-  it("is the setting, its usual place under home when unset, and nowhere when set empty", () => {
+  it("is the setting, the hub's own data/crew.json when unset, and nowhere when set empty", () => {
     expect(CREW_FILE_VARIABLE).toBe("HUB_CREW_FILE");
-    expect(crewFilePath({})).toBe(
-      join(homedir(), "Library/Application Support/Übersicht/widgets/build-board/.crew.json"),
-    );
+    expect(crewFilePath({})).toBe("data/crew.json");
     expect(crewFilePath({ HUB_CREW_FILE: " somewhere/.crew.json " })).toBe("somewhere/.crew.json");
     expect(crewFilePath({ HUB_CREW_FILE: "" })).toBeNull();
     expect(configuredRealFeeds({ HUB_CREW_FILE: "somewhere/.crew.json" }).map((feed) => feed.project)).toEqual([

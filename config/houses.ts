@@ -106,7 +106,7 @@ export type LookedHouseEntry = WakeableHouseEntry & { readonly chat?: HouseChatR
 //            from the web.
 //
 // A crew agent working in a project shows as a resident at work in that
-// project's house, read (never written) from build-board's crew file. Where
+// project's house, read (never written) from the crew hook's file. Where
 // that file is: CREW_FILE_VARIABLE, at the bottom. Each crew member lives in
 // a cottage of their own and walks to the house to work: see `crew` below.
 export type HouseLooks = Omit<Extract<LookedHouseEntry, { project: string }>, "project" | "lot">;
@@ -129,7 +129,7 @@ export const startingStreet: readonly string[] = ["agent-hub", "boxcutter", "big
 export const houses: readonly LookedHouseEntry[] = streetOf(startingStreet, houseLooks, plainHouseLooks);
 
 export type CrewEntry = {
-  /** The name build-board's crew file uses, which is also the resident's name in the house. */
+  /** The name the crew file uses, which is also the resident's name in the house. */
   readonly name: string;
   /** The name on the cottage's sign. Small capitals; 8 letters at most fit. */
   readonly sign: string;
@@ -196,8 +196,9 @@ export const mainStreet: readonly MainStreetEntry[] = [
   { place: "bank", sign: "Bank", crew: ["benjamin"] },
 ];
 
-// build-board's live crew file. Without the setting, the hub looks for it in
-// its usual place under the home folder; a clone without build-board simply
-// finds no file and shows no crew. Set it to an empty value to turn it off.
+// The live crew file, kept by the hub's own crew hook (scripts/hub/crew-hook.mjs).
+// Without the setting it is data/crew.json in the hub's folder; a clone without
+// the hook installed simply finds no file and shows no crew. Set it to an empty
+// value to turn it off.
 export const CREW_FILE_VARIABLE = "HUB_CREW_FILE";
-export const CREW_FILE_IN_HOME = "Library/Application Support/Übersicht/widgets/build-board/.crew.json";
+export const CREW_FILE_DEFAULT = "data/crew.json";

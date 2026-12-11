@@ -1,12 +1,11 @@
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
-import { CREW_FILE_IN_HOME, CREW_FILE_VARIABLE, houses, type WakeableHouseEntry } from "../../../config/houses";
+import { CREW_FILE_DEFAULT, CREW_FILE_VARIABLE, houses, type WakeableHouseEntry } from "../../../config/houses";
 import { checkFeedLine, type FeedProblem } from "../checker";
 import { LEAVE_STEP, type FeedLine, type FeedStatus, type JsonValue } from "../format";
 import { houseOfFolder } from "./house-folders";
 
-// build-board's crew file, read and never written (H3), turned into feed
+// The crew file that scripts/hub/crew-hook.mjs keeps (once build-board's),
+// read and never written here (H3), turned into feed
 // lines. Each crew run becomes a resident of the house named like its
 // project: at work while the run is working, gone once it is done or failed.
 // A run whose folder a house lists in `folders` belongs to that house, whatever
@@ -24,10 +23,10 @@ export const CREW_LINE_DETAILS = { from: CREW_FEED_NAME } as const;
 
 type Environment = Record<string, string | undefined>;
 
-/** Where the crew file is: the setting, its usual place when unset, or null when set empty. */
+/** Where the crew file is: the setting, the hub's data/crew.json when unset, or null when set empty. */
 export function crewFilePath(environment: Environment = process.env): string | null {
   const chosen = environment[CREW_FILE_VARIABLE];
-  if (chosen === undefined) return join(homedir(), CREW_FILE_IN_HOME);
+  if (chosen === undefined) return CREW_FILE_DEFAULT;
   return chosen.trim() === "" ? null : chosen.trim();
 }
 
@@ -207,7 +206,7 @@ export function readCrewFeed(path: string, claims: FolderClaims = { houses }): C
   try {
     file = JSON.parse(readFileSync(path, "utf8"));
   } catch (cause) {
-    throw new CrewFileError("The hub couldn't read build-board's crew file.", cause);
+    throw new CrewFileError("The hub couldn't read the crew file.", cause);
   }
   return translateCrewFile(file, claims);
 }

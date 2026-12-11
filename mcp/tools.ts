@@ -4,6 +4,7 @@ import { houseOfFolder } from "../lib/feed/translators/house-folders";
 import { FINISH_STATUSES, feedTimeOf, openRequestsFrom, type FeedLine, type FeedStatus } from "../lib/feed";
 import { lookAtRealFeeds, villageNow, type RealFeed } from "../lib/hub";
 import type { HubStore } from "../lib/store/hub-store";
+import { crewTool, type CrewToolHub } from "./crew-tool";
 import { boardTool, stepsTool, tickTool, type PlanToolHub } from "./plan-tools";
 import { projectsOf, type ProjectState, type VillageState } from "../lib/village/state/village-state";
 
@@ -11,10 +12,11 @@ import { projectsOf, type ProjectState, type VillageState } from "../lib/village
 // they get can't record a decision, and no report can carry a choice or point
 // at a waiting line, so nothing here can approve, reject or decide. The plan
 // tools (plan-tools.ts) read plans; `tick` is the owner's own tick from chat
-// and flips one step's box and status in a PLAN.md, nothing else.
+// and flips one step's box and status in a PLAN.md, nothing else. `crew`
+// (crew-tool.ts) reads the crew file and only tidies it, as the hook does.
 export type ToolStore = Pick<HubStore, "readLines" | "readSeenResults" | "addLines" | "close">;
 
-export type HubTools = PlanToolHub & {
+export type HubTools = PlanToolHub & CrewToolHub & {
   openStore: () => ToolStore;
   now: () => Date;
   realFeeds: () => readonly RealFeed[];
@@ -196,4 +198,4 @@ const report: Tool = {
   },
 };
 
-export const HUB_TOOLS: readonly Tool[] = [houseStatus, waitingForOwner, report, boardTool, stepsTool, tickTool];
+export const HUB_TOOLS: readonly Tool[] = [houseStatus, waitingForOwner, report, crewTool, boardTool, stepsTool, tickTool];

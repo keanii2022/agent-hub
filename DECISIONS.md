@@ -633,3 +633,18 @@ Template:
 - Opening the conversation in the Claude app is untested and not built: the full view is Terminal only.
 - The streamed stream-json shapes and the session file format are Claude Code's own; they were written from its documented output, not checked against the real CLI in this step.
 - README's tour and demo still need step 52's rewrite.
+
+## Step 42: agent-hub owns the crew (2026-12-10)
+
+**Built:** build-board's crew hook now lives in the hub as `scripts/hub/crew-hook.mjs`, writing `data/crew.json` (or `HUB_CREW_FILE`), which is also where the village now looks by default. The MCP server gained build-board's last tool, `crew`. With `board`, `steps` and `tick` already moved in step 45, build-board has nothing left the hub needs.
+**Decided:**
+- Same rules, same file shape as build-board's `crew-hook.py`, so the village's crew reader didn't change: crew is anyone with a file in `~/.claude/agents/`, the project is the git common dir's parent (the repo, not the worktree), and since a stopped agent sends no SubagentStop, every write sweeps the open runs (interrupted transcript: failed "stopped"; `finished` in meta.json: done or failed; silent 3 hours: failed "lost").
+- Stuck is still worked out when read (transcript quiet 15 minutes), never written, as in build-board. The `crew` tool shows it; the village only sees stuck if a file says so.
+- Plain Node with no TypeScript loader and no dependencies: the hook runs on every subagent start in every session. It always exits 0 and prints nothing.
+- Node has no `flock`, so the lock is a `crew.json.lock` file created with O_EXCL; one left by a hook that died is broken after 10 seconds, and a hook gives up after waiting 5. Writes go to a temp file renamed into place.
+- `crew` sweeps before it answers, as build-board's did: the one write it makes is closing runs that ended without a stop, in the hub's own data folder.
+- The default crew path is relative to the hub's folder, like `data/hub.sqlite`; the hook works its default out from its own location, so it writes the same file wherever a session runs.
+- `lib/feed/translators/build-board-crew.ts` and the crew feed's name ("build-board crew list") keep their names: the name is stored on every crew line in the record, and renaming the file would touch work in progress elsewhere. `CREW_FILE_IN_HOME` became `CREW_FILE_DEFAULT`.
+**Left for later:**
+- The owner points `~/.claude/settings.json` and the MCP entry at the hub (README, "Hooking it up"); until then build-board's hook keeps writing its own file, which the hub no longer reads by default.
+- Removing the build-board widget from Übersicht is the owner's call.

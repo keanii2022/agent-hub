@@ -21,8 +21,9 @@ without leaving the desktop.
   a red "!". The hub never answers for me.
 - **The ledger.** Under the village in the widget: every house's plan progress
   and today's commits. In the web hub, press **C** for the full build board.
-- **MCP tools.** A Claude session can ask the hub where things stand, see what
-  is waiting for me, add a line to its house, and tick a plan step.
+- **MCP tools.** A Claude session can ask the hub where things stand, who on
+  the crew is working, see what is waiting for me, add a line to its house,
+  and tick a plan step.
 
 ![The widget with boxcutter's chat box open: the plan on top, a short conversation, a text field and a button for the full view. The ledger runs under the village.](docs/screenshots/widget-chat.png)
 
@@ -90,6 +91,7 @@ All optional. Set them when starting the hub, for example
 | `HUB_PLANS_FOLDER` | A folder whose subfolders each hold a `PLAN.md`, for the plans and the build board. Unset, only this hub's own plan shows. |
 | `HUB_PROJECTS_FOLDERS` | Folders the "+" offers projects from, joined like `PATH`. Unset, it is `HUB_PLANS_FOLDER`, else `~/Projects`. Set it empty to offer none. |
 | `HUB_DATABASE_PATH` | Where the hub keeps its record. Defaults to `data/hub.sqlite`, which git ignores. The street (which houses are up) is saved next to it. |
+| `HUB_CREW_FILE` | The crew file the crew hook writes and the village reads. Defaults to `data/crew.json`, which git ignores. Set it empty to turn the crew off. |
 
 ## Hook up a Claude session
 
@@ -104,7 +106,31 @@ claude mcp add agent-hub -- npm run --silent --prefix /path/to/agent-hub mcp
 | `board` | Every project's progress and current step. Only reads. |
 | `steps` | One project's full step list. Only reads. |
 | `report` | Adds one line to the village for the session's project. Can't ask or decide anything. |
+| `crew` | Who on the crew is working, on what, and how each one's last job went. Only reads (and closes runs that were stopped). |
 | `tick` | Ticks a step done in a project's `PLAN.md`, or puts it back. Changes nothing else. |
+
+### Hooking it up
+
+The crew (any agent with a file in `~/.claude/agents/`) shows up once Claude
+Code tells the hub when a subagent starts and stops. Add this to
+`~/.claude/settings.json`, with your path:
+
+```json
+"hooks": {
+  "SubagentStart": [{ "hooks": [{ "type": "command", "command": "node /path/to/agent-hub/scripts/hub/crew-hook.mjs start" }] }],
+  "SubagentStop": [{ "hooks": [{ "type": "command", "command": "node /path/to/agent-hub/scripts/hub/crew-hook.mjs stop" }] }]
+}
+```
+
+The MCP server, as `claude mcp add` writes it into `~/.claude.json`:
+
+```json
+"mcpServers": {
+  "agent-hub": { "type": "stdio", "command": "npm", "args": ["run", "--silent", "--prefix", "/path/to/agent-hub", "mcp"] }
+}
+```
+
+The hook is plain Node with nothing to install, and never fails a session.
 
 ## How it's built
 
