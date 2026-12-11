@@ -1,5 +1,6 @@
 import type { MainStreetEntry } from "../../../config/houses";
 import { plazaLayout, type MainStreetPlace } from "../plaza/layout";
+import type { CrewGoal } from "../crew/walks";
 import type { VillageState } from "../state/village-state";
 
 // Which place on Main Street a piece of work that isn't coding goes to, and
@@ -42,4 +43,14 @@ export function pagerHasNews(village: VillageState, places: readonly MainStreetP
   const backRoom = mainStreetPlaceNamed("post office", places)?.backRoom;
   const state = village.withoutHouse?.find((project) => project.project === backRoom);
   return state !== undefined && state.waiting.length + state.ready.length > 0;
+}
+
+/**
+ * The places someone is using: wherever a crew member's work that isn't coding
+ * has them, and the post office while its pager has news. The rest are scenery.
+ */
+export function placesInUse(goals: readonly CrewGoal[], pagerIsLit: boolean): MainStreetPlaceName[] {
+  const inUse = new Set<MainStreetPlaceName>(pagerIsLit ? ["post office"] : []);
+  for (const goal of goals) if (goal.kind === "life work") inUse.add(goal.place);
+  return [...inUse];
 }

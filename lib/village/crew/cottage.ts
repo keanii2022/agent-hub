@@ -1,5 +1,4 @@
 import { drawSprite, fillRect, setPixel, spriteFromRows, type ColourName, type Sprite, type Surface } from "../engine";
-import { crew } from "../../../config/houses";
 import type { Drawable } from "../plaza/draw";
 import type { Cottage, Point, Rect } from "../plaza/layout";
 
@@ -139,32 +138,23 @@ export function drawSmallText(surface: Surface, text: string, left: number, top:
 }
 
 const BOARD_PADDING = 2;
+// With names only, every board fits its 34 pixels ("Benjamin", the widest,
+// leaves a pixel to "Big Bro"), so all stand in one row at one height.
 const POST_ROWS = 2;
-// Ten cottages leave each board about 34 pixels, and "Benjamin" needs 35.
-// Every other board stands one board higher, so wide neighbours pass above
-// and below each other instead of side by side.
-const RAISED_POST_ROWS = POST_ROWS + SMALL_LETTER_HEIGHT + 2 * BOARD_PADDING + 1;
-function postRowsOf(cottage: Cottage): number {
-  return plazaOrderOf(cottage) % 2 === 1 ? RAISED_POST_ROWS : POST_ROWS;
-}
-
-function plazaOrderOf(cottage: Cottage): number {
-  return crew.findIndex((member) => member.name === cottage.name);
-}
 
 /** The name board standing on the roof, posts left out. */
 export function signBoardOf(cottage: Cottage): Rect {
   const roofTop = topLeftOf(cottage).y;
   const width = smallTextWidth(cottage.sign) + 2 * BOARD_PADDING;
   const height = SMALL_LETTER_HEIGHT + 2 * BOARD_PADDING;
-  return { x: cottage.foot.x - Math.ceil(width / 2), y: roofTop - postRowsOf(cottage) - height, width, height };
+  return { x: cottage.foot.x - Math.ceil(width / 2), y: roofTop - POST_ROWS - height, width, height };
 }
 
 function drawSignBoard(surface: Surface, cottage: Cottage): void {
   const board = signBoardOf(cottage);
   const bottom = board.y + board.height;
   for (const postX of [cottage.foot.x - 8, cottage.foot.x + 7]) {
-    fillRect(surface, postX, bottom, 1, postRowsOf(cottage), "bark");
+    fillRect(surface, postX, bottom, 1, POST_ROWS, "bark");
   }
   fillRect(surface, board.x, board.y, board.width, board.height, "ink");
   fillRect(surface, board.x + 1, board.y + 1, board.width - 2, board.height - 2, "wood");

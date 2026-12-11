@@ -10,6 +10,7 @@ import { crewAtHome, crewAtWork, crewFiguresAt, type CrewFigure } from "../crew/
 import type { PlacedHouse } from "../houses/place";
 import { villageHouses } from "../houses/village";
 import type { Point } from "../plaza/layout";
+import { placesInUse, type MainStreetPlaceName } from "../street/places";
 import { DOOR_AGENT_HEIGHT } from "./sprites";
 import {
   MANAGER,
@@ -63,6 +64,8 @@ export type DeliveryScene = {
   readonly crewOut: readonly CrewFigure[];
   /** The post office's pager is lit: its back room has found something. */
   readonly pagerHasNews: boolean;
+  /** The places on Main Street in full colour: someone works there, or the pager has news. */
+  readonly placesInUse: readonly MainStreetPlaceName[];
   /** The village time, for the pager's blink. */
   readonly atMs: number;
   /** Nothing is going on, so the "all quiet" sign stands by the desk. */
@@ -169,6 +172,7 @@ export function deliverySceneOf(
     crewAtWork: crewAtWork(state.crew),
     crewOut: crewFiguresAt(state.crew, state.atMs, houses),
     pagerHasNews: state.pagerHasNews,
+    placesInUse: placesInUse(state.crew.map((member) => member.goal), state.pagerHasNews),
     atMs: state.atMs,
     isAllQuiet: isAllQuiet(state),
   };
