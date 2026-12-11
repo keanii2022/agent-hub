@@ -539,8 +539,8 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Goal:** owner: "if i was to give this to someone to manage my agents - they should be able to catch on quickly without the hub overexplaining things in words". Reviewers suggest usability and style changes; the owner picks what gets built.
   - **Depends on:** 63.
 
-- [ ] **Step 65: Go meta**
-  - **Status:** current
+- [x] **Step 65: Go meta**
+  - **Status:** done (meta/hub-next, local only)
   - **Goal:** owner: "open work trees and create your own better versions of the projects weve been working on, not from scratch but take mine and just go meta". After 62–64, a worktree branch `meta/hub-next` takes this hub and builds the better version the reviews point to. Committed locally, not merged or pushed until the owner has seen it.
   - **Depends on:** 64.
 
