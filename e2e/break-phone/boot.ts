@@ -7,8 +7,7 @@ import { join } from "node:path";
 import { PHONE_PROJECT, writeFakeHub } from "../../tests/hub/phone-fixture";
 
 // Boots the real phone server on an invented hub with the fake claude (as
-// e2e/phone.spec.ts does, through serve-hub.ts so each hub builds its own
-// village package), with extra houses on the street if asked.
+// e2e/phone.spec.ts does), with extra houses on the street if asked.
 // Never the real data/ folder, never the real claude, no notices.
 
 export const REPO = join(__dirname, "..", "..");
@@ -57,7 +56,7 @@ export async function bootHub(extraHouses: string[] = []): Promise<BootedHub> {
   let pairLink = "";
 
   async function start(): Promise<void> {
-    const child = spawn(process.execPath, [...NODE_FLAGS, "e2e/break-phone/serve-hub.ts", String(port), join(root, "village")], { cwd: REPO, env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [...NODE_FLAGS, "scripts/hub/phone-server.ts", "--port", String(port)], { cwd: REPO, env, stdio: ["ignore", "pipe", "pipe"] });
     server = child;
     pairLink = await new Promise<string>((done, fail) => {
       let said = "";

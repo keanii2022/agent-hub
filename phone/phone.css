@@ -129,14 +129,16 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 .chips-row { display: flex; gap: 6px; margin-top: 6px; }
 .chips-row button { min-height: 44px; font-size: 13px; color: var(--mist); }
 
-.approvals { display: flex; flex-direction: column; gap: 8px; }
+/* On short screens the request gives up height after the log, its words and whole text shrinking (and scrolling) so Allow and Deny stay on screen. */
+.approvals { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 .approvals:empty { display: none; }
-.approval { padding: 10px; border: 3px solid var(--lamp); background: var(--night); box-shadow: 4px 4px 0 var(--ink); }
-.approval p { margin: 0 0 8px; display: flex; gap: 8px; align-items: flex-start; word-break: break-word; }
+.approval { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 10px; border: 3px solid var(--lamp); background: var(--night); box-shadow: 4px 4px 0 var(--ink); }
+.approval p { flex: 0 1 auto; min-height: 1.4em; overflow-y: auto; margin: 0 0 8px; display: flex; gap: 8px; align-items: flex-start; word-break: break-word; }
+.approval p:has(.icon) { min-height: 44px; }
 .approval p .glyph { color: var(--lamp); margin-top: 2px; }
 .approval p .icon { margin-left: auto; }
-.approval pre { max-height: 30dvh; overflow: auto; margin: 0 0 8px; padding: 8px; white-space: pre-wrap; word-break: break-word; background: var(--ink); color: var(--cloud); font-size: 12px; }
-.row { display: flex; gap: 8px; }
+.approval pre { flex: 0 1 auto; min-height: 3em; max-height: 30dvh; overflow: auto; margin: 0 0 8px; padding: 8px; white-space: pre-wrap; word-break: break-word; background: var(--ink); color: var(--cloud); font-size: 12px; }
+.row { flex: none; display: flex; gap: 8px; }
 .row button { flex: 1; font-weight: 700; }
 .yes { border-color: var(--grass); background: var(--grass); color: var(--ink); }
 .no { border-color: var(--ember); color: var(--ember); }
@@ -154,6 +156,20 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 .composer textarea { flex: 1; min-height: 44px; max-height: 120px; padding: 10px; resize: none; border: 2px solid var(--stone); background: var(--night); font-size: 16px; line-height: 20px; }
 .composer .send { border-color: var(--lamp); background: var(--lamp); color: var(--ink); }
 .composer button[hidden] { display: none; }
+
+#gone { align-self: flex-start; flex: none; }
+#gone[hidden] { display: none; }
+#chat[data-gone="yes"] :is(#status, #plan, #pinned, #approvals, #confirm, #quick, #composer) { display: none; }
+
+/* Short screens (iPhone SE, sideways, page zoom, the keyboard up): the rows that never shrink go, so the request and the composer stay on screen. */
+@media (max-height: 640px) {
+  #chat :is(#pinned, #quick) { display: none; }
+  .approval pre { max-height: 20dvh; }
+}
+@media (max-height: 420px) {
+  #chat :is(#plan, #status, #answering) { display: none; }
+  .approval pre { max-height: 15dvh; }
+}
 
 @keyframes blink { 50% { opacity: 0; } }
 @keyframes pulse { 50% { transform: scale(1.2); } }

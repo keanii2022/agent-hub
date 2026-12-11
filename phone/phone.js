@@ -16,6 +16,9 @@ const GLYPH_PIXEL = 3;
 const SPEAKER_WIDTH = 8;
 const PARALLEL_SESSION = ":parallel";
 const CANT_REACH_WORDS = "The phone couldn't reach the hub.";
+const TRY_AGAIN_WORDS = `${CANT_REACH_WORDS} Try again.`;
+// How long a refusal or problem stays in the status line before a poll may clear it.
+const KEEP_SAID_MS = 6000;
 const TOO_LONG_WORDS = `That's too long for the chat box (${MESSAGE_LETTERS_AT_MOST.toLocaleString("en")} letters at most).`;
 const LIGHT_WORDS = { "needs-you": "needs you", working: "working", idle: "resting", dark: "dark" };
 const QUICK_GLYPHS = { next: "next", left: "left", commit: "commit", phone: "phone" };
@@ -134,6 +137,13 @@ function webAudioPlayer() {
 
 const sounds = startSounds({ storage: localStorage, player: webAudioPlayer() });
 document.addEventListener("pointerdown", () => sounds.unlock(), { capture: true });
+document.addEventListener(
+  "keydown",
+  (event) => {
+    if (event.key === "Enter" || event.key === " ") sounds.unlock();
+  },
+  { capture: true },
+);
 
 function showVolume() {
   const words = sounds.volume === 0 ? "Sounds off" : `Sounds at ${sounds.volume}%`;
@@ -167,7 +177,7 @@ function lost(problem, said) {
     show("pair");
     return true;
   }
-  said.textContent = CANT_REACH_WORDS;
+  if (said.textContent !== CANT_REACH_WORDS) said.textContent = CANT_REACH_WORDS;
   return false;
 }
 
@@ -247,16 +257,27 @@ function showHome() {
 let lastRead = null;
 let shownLog = "";
 let shownApprovals = "";
+let shownStatus = "";
+let keptUntil = 0;
 const openedWhole = new Map();
+const draftKey = (project) => `draft:${project}`;
 
 iconButton($("back"), "send", "Back to the houses");
 iconButton($("send"), "send", "Send");
 iconButton($("stop"), "stop", "Stop the reply");
 iconButton($("pinned").querySelector("button"), "close", "Unpin the link");
 
+// #said and #answering are live regions: rewriting them with the same words makes VoiceOver say them again.
 function chatSaid(words) {
-  $("said").textContent = words;
+  if ($("said").textContent !== words) $("said").textContent = words;
 }
+
+/** Says words that the next polls leave alone for a few seconds, or until the next tap or key. */
+function keepSaying(words) {
+  chatSaid(words);
+  keptUntil = Date.now() + KEEP_SAID_MS;
+}
+for (const kind of ["pointerdown", "keydown"]) document.addEventListener(kind, () => (keptUntil = 0), { capture: true });
 
 function showAnswering(read) {
   const who = read.answering ?? read.lastAgent;
@@ -264,11 +285,16 @@ function showAnswering(read) {
   line.hidden = who === null;
   if (who === null) return;
   line.querySelector(".dot").style.setProperty("--agent-colour", colourOf(who.agent));
-  line.querySelector(".name").textContent = read.answering ? `${who.display} is answering` : `${who.display} last`;
+  const words = read.answering ? `${who.display} is answering` : `${who.display} last`;
+  const name = line.querySelector(".name");
+  if (name.textContent !== words) name.textContent = words;
   line.dataset.live = read.answering ? "yes" : "no";
 }
 
 function showStatus(line) {
+  const written = JSON.stringify(line ?? null);
+  if (written === shownStatus) return;
+  shownStatus = written;
   $("status").replaceChildren(
     ...(line ? statusChipsOf(line) : []).map((chip) => {
       const item = document.createElement("li");
@@ -384,7 +410,7 @@ function showApprovals(read) {
           }
           const answer = await api(houseApi(openHouse, `approvals/${encodeURIComponent(request.id)}`)).catch(() => null);
           if (typeof answer?.fullWords !== "string") {
-            chatSaid(answer?.reason ?? CANT_REACH_WORDS);
+            keepSaying(answer?.reason ?? TRY_AGAIN_WORDS);
             return;
           }
           openedWhole.set(request.id, answer.fullWords);
@@ -402,7 +428,12 @@ function showApprovals(read) {
           allow.disabled = true;
           deny.disabled = true;
           const outcome = await api(houseApi(openHouse, "answer"), { id: request.id, choice }).catch(() => null);
-          if (outcome?.answered !== true) chatSaid(outcome?.reason ?? CANT_REACH_WORDS);
+          if (outcome?.answered !== true) {
+            // The next poll may see the same request and skip the redraw, so the buttons come back here.
+            deny.disabled = false;
+            allow.disabled = request.truncated === true && !openedWhole.has(request.id);
+            keepSaying(outcome?.reason ?? TRY_AGAIN_WORDS);
+          }
           chatStep();
         });
       }
@@ -445,7 +476,7 @@ confirmNo.addEventListener("click", () => {
 confirmYes.addEventListener("click", async () => {
   $("confirm").hidden = true;
   const outcome = await api(houseApi(openHouse, "parallel"), { confirm: true }).catch(() => null);
-  if (outcome?.sent !== true) chatSaid(outcome?.reason ?? CANT_REACH_WORDS);
+  if (outcome?.sent !== true) keepSaying(outcome?.reason ?? TRY_AGAIN_WORDS);
   else sounds.sent();
   chatStep();
 });
@@ -469,9 +500,16 @@ function showRead(read) {
   showApprovals(read);
   showRunning(read);
   if (read.running) chatSaid(onItWords(read));
-  else if (read.note) chatSaid(read.note);
-  else if ($("said").dataset.kept !== "yes") chatSaid("");
-  delete $("said").dataset.kept;
+  else if (Date.now() < keptUntil) return;
+  else chatSaid(read.note ?? "");
+}
+
+/** The server turned the house down (not on the street): say why, stop polling, offer the way back. */
+function showGone(reason) {
+  clearTimeout(timer);
+  chatSaid(reason);
+  $("chat").dataset.gone = "yes";
+  $("gone").hidden = false;
 }
 
 async function chatStep() {
@@ -480,6 +518,10 @@ async function chatStep() {
   try {
     const read = await api(houseApi(project));
     if (project !== openHouse) return;
+    if (!Array.isArray(read.turns) && typeof read.reason === "string") {
+      showGone(read.reason);
+      return;
+    }
     showRead(read);
   } catch (problem) {
     if (lost(problem, $("said"))) return;
@@ -490,18 +532,21 @@ async function chatStep() {
 async function sendMessage(text) {
   if (openHouse === null || lastRead?.running) return;
   if (text.length > MESSAGE_LETTERS_AT_MOST) {
-    chatSaid(TOO_LONG_WORDS);
+    keepSaying(TOO_LONG_WORDS);
     return;
   }
-  const outcome = await api(houseApi(openHouse, "send"), { message: text }).catch(() => null);
+  const project = openHouse;
+  const outcome = await api(houseApi(project, "send"), { message: text }).catch(() => null);
   if (outcome?.sent === true) {
     sounds.sent();
-    $("field").value = "";
-    fitField();
-  } else {
-    chatSaid(outcome?.reason ?? CANT_REACH_WORDS);
-    $("said").dataset.kept = "yes";
-  }
+    sessionStorage.removeItem(draftKey(project));
+    if (project === openHouse) {
+      $("field").value = "";
+      fitField();
+    }
+  } else if (outcome?.reason) keepSaying(outcome.reason);
+  // Not kept: the next poll that reaches the hub shows it's back.
+  else chatSaid(CANT_REACH_WORDS);
   chatStep();
 }
 
@@ -511,7 +556,10 @@ function fitField() {
   field.style.height = `${Math.min(field.scrollHeight, 6 * 20)}px`;
 }
 
-$("field").addEventListener("input", fitField);
+$("field").addEventListener("input", () => {
+  fitField();
+  if (openHouse !== null) sessionStorage.setItem(draftKey(openHouse), $("field").value);
+});
 $("composer").addEventListener("submit", (event) => {
   event.preventDefault();
   const text = $("field").value;
@@ -525,10 +573,12 @@ $("pinned").querySelector("button").addEventListener("click", async () => {
   await api(houseApi(openHouse, "unpin"), {}).catch(() => null);
   chatStep();
 });
-$("back").addEventListener("click", () => {
+function backHome() {
   if (history.state?.house) history.back();
   else showHome();
-});
+}
+$("back").addEventListener("click", backHome);
+$("gone").addEventListener("click", backHome);
 
 function openChat(project, { push = true } = {}) {
   if (push) history.pushState({ house: project }, "", `#${encodeURIComponent(project)}`);
@@ -536,6 +586,8 @@ function openChat(project, { push = true } = {}) {
   lastRead = null;
   shownLog = "";
   shownApprovals = "";
+  shownStatus = "";
+  keptUntil = 0;
   openedWhole.clear();
   sounds.forget();
   $("house-name").textContent = project;
@@ -543,8 +595,13 @@ function openChat(project, { push = true } = {}) {
   $("confirm").hidden = true;
   $("log").replaceChildren();
   $("approvals").replaceChildren();
+  $("status").replaceChildren();
+  delete $("chat").dataset.gone;
+  $("gone").hidden = true;
+  $("field").value = sessionStorage.getItem(draftKey(project)) ?? "";
   chatSaid("");
   show("chat");
+  fitField();
   chatStep();
 }
 
@@ -572,7 +629,13 @@ async function start() {
       return;
     }
   }
-  const house = decodeURIComponent(location.hash.slice(1));
+  let house = "";
+  try {
+    house = decodeURIComponent(location.hash.slice(1));
+  } catch {
+    // A malformed link (a lone %): the houses, not a blank page.
+    history.replaceState(null, "", "/");
+  }
   if (house !== "") {
     history.replaceState(null, "", "/");
     history.pushState({ house }, "", `#${encodeURIComponent(house)}`);

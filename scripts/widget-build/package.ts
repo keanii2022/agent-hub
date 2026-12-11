@@ -4,7 +4,7 @@
 // Like the other scripts, it works from the repo's top folder.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 const repoRoot = process.cwd();
@@ -39,8 +39,35 @@ function withoutProcess(file: string, code: string): string {
 }
 
 /** Builds into `folder`: the widget's own, or another, such as the phone page's (step 61), so two builds never clear each other's. */
+// Builds next to `folder` and swaps it in at the end, so a server already
+// serving `folder` (a second hub:phone in this checkout) never sees it half built.
 export async function buildWidgetPackage(folder: string = WIDGET_PACKAGE_FOLDER): Promise<void> {
-  rmSync(folder, { recursive: true, force: true });
+  const building = `${folder}.building-${process.pid}`;
+  rmSync(building, { recursive: true, force: true });
+  try {
+    compileInto(building);
+    swapIn(building, folder);
+  } finally {
+    rmSync(building, { recursive: true, force: true });
+  }
+}
+
+function swapIn(built: string, folder: string): void {
+  const old = `${folder}.old-${process.pid}`;
+  try {
+    renameSync(folder, old);
+  } catch {
+    // Nothing there yet, or another build moved it first.
+  }
+  try {
+    renameSync(built, folder);
+  } catch {
+    // Another build put its copy in first; it's built from the same source.
+  }
+  rmSync(old, { recursive: true, force: true });
+}
+
+function compileInto(folder: string): void {
   execFileSync(join(repoRoot, "node_modules", ".bin", "tsc"), ["-p", "scripts/widget-build/tsconfig.json", "--outDir", folder], {
     cwd: repoRoot,
     stdio: "inherit",

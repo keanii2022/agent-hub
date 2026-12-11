@@ -127,8 +127,8 @@ test("opening a second house while the first is replying shows only the second h
   await expect(page.locator("#stop")).toBeHidden({ timeout: 10_000 });
 });
 
-// Bug: the composer's text is shared by every house, so a draft typed for one house is still there (one tap from sent) in the next.
-test.fail("a half-typed draft doesn't follow you into another house", async ({ page }) => {
+// Fixed in 61c. Was: the composer's text is shared by every house, so a draft typed for one house is still there (one tap from sent) in the next.
+test("a half-typed draft doesn't follow you into another house", async ({ page }) => {
   await openHouse(page, DRAFT);
   await field(page).fill("delete the old branch in h-draft");
   await page.getByRole("button", { name: "Back to the houses" }).tap();
@@ -235,8 +235,8 @@ test("the server refuses Allow on a truncated request nobody opened", async ({ p
   await expect(page.locator(".turn.agent").last()).toContainText("I couldn't read PLAN.md");
 });
 
-// Bug: when Allow fails (network or server refusal), both buttons stay disabled for good: the next poll sees the same request and skips the redraw.
-test.fail("a failed Allow gives the buttons back so you can try again", async ({ page }) => {
+// Fixed in 61c. Was: when Allow fails (network or server refusal), both buttons stay disabled for good: the next poll sees the same request and skips the redraw.
+test("a failed Allow gives the buttons back so you can try again", async ({ page }) => {
   await openHouse(page, TWO);
   await field(page).fill("read the plan");
   await sendButton(page).tap();
@@ -251,8 +251,8 @@ test.fail("a failed Allow gives the buttons back so you can try again", async ({
   }
 });
 
-// Bug: the refusal for a stale card ("answered elsewhere") is wiped by the very next poll, so the owner never sees why it vanished.
-test.fail("tapping Allow on a card already answered elsewhere says why", async ({ page }) => {
+// Fixed in 61c. Was: the refusal for a stale card ("answered elsewhere") is wiped by the very next poll, so the owner never sees why it vanished.
+test("tapping Allow on a card already answered elsewhere says why", async ({ page }) => {
   await openHouse(page, ONE);
   await field(page).fill("read the plan");
   await sendButton(page).tap();
@@ -287,16 +287,16 @@ test("a 401 after the token was rotated shows the re-pair screen, not a hang", a
   await expect(page.locator("#pair-words")).toContainText("old or wrong");
 });
 
-// Bug: a link to a house that isn't on the street crashes showRead and claims "couldn't reach the hub" forever, instead of the server's reason.
-test.fail("opening a house that isn't on the street says so", async ({ page }) => {
+// Fixed in 61c. Was: a link to a house that isn't on the street crashes showRead and claims "couldn't reach the hub" forever, instead of the server's reason.
+test("opening a house that isn't on the street says so", async ({ page }) => {
   await page.goto(hub.pairLink);
   await expect(page.locator(".card").first()).toBeVisible();
   await openByLink(page, "no-such-house");
   await expect(page.locator("#said")).toContainText("no house on the street", { timeout: 4000 });
 });
 
-// Bug: a malformed #hash (a lone %) throws in decodeURIComponent at start, leaving a blank page with every screen hidden.
-test.fail("a malformed #hash still shows a screen", async ({ page }) => {
+// Fixed in 61c. Was: a malformed #hash (a lone %) throws in decodeURIComponent at start, leaving a blank page with every screen hidden.
+test("a malformed #hash still shows a screen", async ({ page }) => {
   await page.goto(hub.pairLink);
   await expect(page.locator(".card").first()).toBeVisible();
   await openByLink(page, "100%");

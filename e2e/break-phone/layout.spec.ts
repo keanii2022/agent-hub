@@ -70,8 +70,7 @@ for (const screen of SCREENS) {
     });
 
     test("with a request open, Allow, Deny and the composer are all on screen without scrolling the page", async ({ page }) => {
-      // Bug: header, status, pin, an opened request (up to 30dvh), quick row and composer never shrink, so on short screens Allow and the composer fall below the fold.
-      test.fail(screen.cramped, "short screens push Allow and the composer off screen");
+      // Fixed in 61c. Was: header, status, pin, an opened request (up to 30dvh), quick row and composer never shrink, so on short screens Allow and the composer fall below the fold.
       await openBusyChat(page);
       await page.locator(".approval").getByRole("button", { name: "Show the whole request" }).tap();
       await expect(page.locator(".approval pre")).toBeVisible();
@@ -81,8 +80,7 @@ for (const screen of SCREENS) {
     });
 
     test("with the keyboard up (a viewport 300px shorter), the composer of a plain chat stays on screen", async ({ page }) => {
-      // Nit: below about 230px of height the rows that never shrink (header, status, quick asks, composer) no longer fit, so the composer is cut off.
-      test.fail(screen.use.viewport.height - 300 < 230, "the fixed rows don't fit in under 230px");
+      // Fixed in 61c. Was: below about 230px of height the rows that never shrink (header, status, quick asks, composer) no longer fit, so the composer is cut off.
       await openBusyChat(page);
       await page.goto("about:blank");
       await page.goto(`${hub.origin}/#plain`);
@@ -150,8 +148,8 @@ test.describe("iPhone 15 accessibility", () => {
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   });
 
-  // Bug: every 2s poll rewrites #said (role=status) and #answering (aria-live) with the same words, so VoiceOver can re-read "Hexx is on it..." over and over.
-  test.fail("polls with nothing new don't touch the live regions", async ({ page }) => {
+  // Fixed in 61c. Was: every 2s poll rewrites #said (role=status) and #answering (aria-live) with the same words, so VoiceOver can re-read "Hexx is on it..." over and over.
+  test("polls with nothing new don't touch the live regions", async ({ page }) => {
     await mockHub(page, [house("making", "working")], {
       making: readOf("making", { running: true, working: "Using Read", answering: { agent: "hexx", display: "Hexx" }, turns: [{ who: "you", text: "go" }] }),
     });

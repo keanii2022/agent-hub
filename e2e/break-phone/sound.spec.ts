@@ -110,8 +110,8 @@ test("with sounds off, a reply after a tap plays nothing", async ({ page }) => {
   expect((await audio(page)).started).toBe(before);
 });
 
-// Nit: sounds unlock only on pointerdown, so someone using a keyboard (Enter on the volume button) never hears the preview.
-test.fail("Enter on the volume button with a keyboard plays the preview", async ({ page }) => {
+// Fixed in 61c. Was: sounds unlock only on pointerdown, so someone using a keyboard (Enter on the volume button) never hears the preview.
+test("Enter on the volume button with a keyboard plays the preview", async ({ page }) => {
   await page.goto(hub.pairLink);
   await expect(page.locator(".card").first()).toBeVisible();
   await page.locator("#volume").focus();
