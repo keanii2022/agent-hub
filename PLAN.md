@@ -521,8 +521,8 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Needs the owner:** install Tailscale on the Mac and phone and sign in.
   - **Depends on:** 60.
 
-- [ ] **Step 62: The crew at work, and a look pass**
-  - **Status:** current
+- [x] **Step 62: The crew at work, and a look pass**
+  - **Status:** done
   - **Goal:** owner: "show 3 hexx and make the walking a bit faster and make it look like they are working on the house … come up with different visual tasks, enough so where it doesnt get boring. include stuff like cigarette smoking and tired faces. do an entire pass on the hub and make it look better". Run as parallel waves.
   - **62a Crew at work:** each working copy is its own resident (three Hexx means three); a faster walk; at the house they do visible work on a varied loop (hammering on the roof, a ladder and a paint roller, sawing planks, carrying boards, reading the blueprint, sparks from welding, sweeping up, a coffee break, a smoke break with a drifting cigarette trail, yawning, sweat drops, a tired face that gets worse the longer the run goes, stretching). No two workers do the same thing at once.
   - **62b Village look:** houses, plaza, street, signs and light: a polish pass that keeps the pixel style; a house being worked on looks busy (scaffold, chimney smoke, light in the window).
@@ -530,7 +530,7 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Depends on:** 60.
 
 - [ ] **Step 63: Break it, then fix it**
-  - **Status:** not-started
+  - **Status:** current
   - **Goal:** testers try to break the village, the chat panel and the install; fixes land after.
   - **Depends on:** 62.
 
