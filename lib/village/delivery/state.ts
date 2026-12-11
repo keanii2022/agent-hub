@@ -606,12 +606,12 @@ export function agentsAwayFrom(state: DeliveryState, project: string): string[] 
  * The manager's round alone doesn't count: with nothing to fetch, a page may
  * stop drawing and leave him where he stands until news comes.
  */
-export function anythingIsMoving(state: DeliveryState): boolean {
+export function anythingIsMoving(state: DeliveryState, { busyHousesMove = true } = {}): boolean {
   return (
     state.trips.length > 0 ||
     state.paperwork.some((paper) => paper.place === "at the house") ||
     crewIsWalking(state.crew, state.atMs) ||
-    state.someHouseIsBusy
+    (busyHousesMove && state.someHouseIsBusy)
   );
 }
 
