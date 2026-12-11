@@ -5,7 +5,7 @@
 // headers must name the server itself (DNS rebinding and cross-site posts).
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { BlockList, isIP } from "node:net";
 import { dirname, extname, join, resolve, sep } from "node:path";
@@ -20,7 +20,7 @@ import {
   type ChatDesk,
   type PendingApproval,
 } from "./talk-to-house";
-import { readOf } from "./chat-read";
+import { readOfAsync } from "./chat-read";
 import { unpinLink } from "./pinned-link";
 
 export const PHONE_PORT = 4180;
@@ -41,17 +41,23 @@ allowedAddresses.addSubnet("fd7a:115c:a1e0::", 48, "ipv6");
 export function hostRefusal(host: string): string | null {
   const family = isIP(host);
   if (family === 0) return `--host takes an IP address, not "${host}".`;
+  if (host.includes("%")) return `--host takes an address without a %zone, not "${host}".`;
   if (allowedAddresses.check(host, family === 4 ? "ipv4" : "ipv6")) return null;
   return `${host} isn't loopback or a Tailscale address (100.64.0.0/10, fd7a:115c:a1e0::/48), so the phone hub won't listen there.`;
 }
 
+/** An IPv6 address in the short lowercase form a browser puts in its Host header; anything else as given. */
+export function normalHost(host: string): string {
+  return isIP(host) === 6 ? new URL(`http://[${host}]`).hostname.slice(1, -1) : host;
+}
+
 function isLoopback(host: string): boolean {
-  return host === "::1" || host.startsWith("127.");
+  return normalHost(host) === "::1" || host.startsWith("127.");
 }
 
 /** "127.0.0.1:4180", or "[::1]:4180": how the host and port are written in a URL and a Host header. */
 export function hostAndPort(host: string, port: number): string {
-  return `${isIP(host) === 6 ? `[${host}]` : host}:${port}`;
+  return `${isIP(host) === 6 ? `[${normalHost(host)}]` : host}:${port}`;
 }
 
 export function pairLinkOf(host: string, port: number, token: string): string {
@@ -63,10 +69,14 @@ export function tokenFileOf(databasePath: string): string {
   return join(dirname(databasePath), TOKEN_FILE_NAME);
 }
 
+/** Written to a fresh 0600 draft and renamed over: a mode only applies to a file being created. */
 export function newToken(tokenFile: string): string {
   const token = randomBytes(32).toString("base64url");
   mkdirSync(dirname(tokenFile), { recursive: true });
-  writeFileSync(tokenFile, `${token}\n`, { mode: 0o600 });
+  const draft = `${tokenFile}.${process.pid}.draft`;
+  writeFileSync(draft, `${token}\n`, { mode: 0o600 });
+  chmodSync(draft, 0o600);
+  renameSync(draft, tokenFile);
   return token;
 }
 
@@ -79,8 +89,15 @@ export function readToken(tokenFile: string): string | null {
   }
 }
 
+/** The token, made private first when others could read its file. */
 export function tokenOrNew(tokenFile: string): string {
-  return readToken(tokenFile) ?? newToken(tokenFile);
+  const token = readToken(tokenFile);
+  if (token === null) return newToken(tokenFile);
+  if ((statSync(tokenFile).mode & 0o077) !== 0) {
+    chmodSync(tokenFile, 0o600);
+    console.error(`${tokenFile} could be read by other users; it's private (600) now.`);
+  }
+  return token;
 }
 
 /** Equal in constant time: both sides are hashed first, so their lengths never show either. */
@@ -214,16 +231,28 @@ function send(response: ServerResponse, status: number, body: unknown, headers: 
   response.end(JSON.stringify(body));
 }
 
+/** Thrown by readBody past BODY_BYTES_AT_MOST, so the server can answer 413 before it closes. */
+class BodyTooBig extends Error {}
+
+/** Whether every %-escape in `path` decodes: a broken one makes decodeURIComponent throw. */
+function isDecodable(path: string): boolean {
+  try {
+    decodeURIComponent(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function readBody(request: IncomingMessage): Promise<Record<string, unknown> | null> {
-  return new Promise((done) => {
+  return new Promise((done, fail) => {
     const parts: Buffer[] = [];
     let size = 0;
     request.on("data", (part: Buffer) => {
+      if (size > BODY_BYTES_AT_MOST) return;
       size += part.length;
-      if (size > BODY_BYTES_AT_MOST) {
-        done(null);
-        request.destroy();
-      } else parts.push(part);
+      if (size > BODY_BYTES_AT_MOST) fail(new BodyTooBig());
+      else parts.push(part);
     });
     request.on("end", () => {
       try {
@@ -272,7 +301,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files }: Pho
     const desk = deskNow();
     if (!desk.street.some((house) => house.project === project)) return [404, { reason: `${project} has no house on the street.` }];
     if (method === "GET" && what === undefined) {
-      const read = readOf(desk, project);
+      const read = await readOfAsync(desk, project);
       rememberShown(shown, project, read.approvals);
       return [200, { ...read, approvals: read.approvals.map(phoneApprovalOf) }];
     }
@@ -311,6 +340,10 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files }: Pho
       return;
     }
     const path = new URL(request.url ?? "/", "http://phone.invalid").pathname;
+    if (!isDecodable(path)) {
+      send(response, 400, { reason: "bad address" });
+      return;
+    }
     if (!path.startsWith("/api/")) {
       if (method !== "GET" && method !== "HEAD") send(response, 405, { reason: "Pages are only read." });
       else serveFile(path, response);
@@ -336,6 +369,11 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files }: Pho
 
   return createServer((request, response) => {
     answer(request, response).catch((problem: unknown) => {
+      if (problem instanceof BodyTooBig && !response.headersSent) {
+        // The rest of the body is read and dropped so the phone gets to read this reason, then the connection closes.
+        send(response, 413, { sent: false, reason: "That's too much for one message." }, { connection: "close" });
+        return;
+      }
       console.error(problem instanceof Error ? problem.message : String(problem));
       if (!response.headersSent) send(response, 500, { sent: false, reason: "The phone hub couldn't reach the house's crew." });
       else response.end();

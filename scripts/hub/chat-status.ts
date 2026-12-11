@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import type { WakeableHouseEntry } from "../../config/houses";
 import { houseOfFolder } from "../../lib/feed/translators/house-folders";
@@ -21,6 +21,14 @@ export const commandRunner: CommandRunner = (program, args, folder) => {
     return null;
   }
 };
+
+/** A CommandRunner that doesn't hold up the process while the program runs (the phone server, step 61c). */
+export type AsyncCommandRunner = (program: string, args: readonly string[], folder: string) => Promise<string | null>;
+
+export const asyncCommandRunner: AsyncCommandRunner = (program, args, folder) =>
+  new Promise((done) => {
+    execFile(program, args, { cwd: folder, encoding: "utf8", timeout: 3000 }, (problem, output) => done(problem === null ? output : null));
+  });
 
 export type GitState = { changed: number; ahead: number; hasUpstream: boolean };
 
@@ -72,10 +80,25 @@ function isInside(path: string, folder: string): boolean {
 
 /** The lowest port a process running from inside `folder` listens on; null for none. */
 export function serverPortIn(folder: string, run: CommandRunner): number | null {
-  const listening = listeningPortsOf(run("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], folder) ?? "");
+  const listening = listeningPortsOf(run("lsof", LISTENING_ARGS, folder) ?? "");
   if (listening.length === 0) return null;
-  const pids = [...new Set(listening.map(({ pid }) => pid))];
-  const folders = workingFoldersOf(run("lsof", ["-a", "-d", "cwd", "-p", pids.join(","), "-Fpn"], folder) ?? "");
+  return lowestPortIn(listening, run("lsof", cwdArgsOf(listening), folder) ?? "", folder);
+}
+
+async function serverPortInAsync(folder: string, run: AsyncCommandRunner): Promise<number | null> {
+  const listening = listeningPortsOf((await run("lsof", LISTENING_ARGS, folder)) ?? "");
+  if (listening.length === 0) return null;
+  return lowestPortIn(listening, (await run("lsof", cwdArgsOf(listening), folder)) ?? "", folder);
+}
+
+const LISTENING_ARGS = ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"];
+
+function cwdArgsOf(listening: readonly { pid: number }[]): string[] {
+  return ["-a", "-d", "cwd", "-p", [...new Set(listening.map(({ pid }) => pid))].join(","), "-Fpn"];
+}
+
+function lowestPortIn(listening: readonly { pid: number; port: number }[], cwdOutput: string, folder: string): number | null {
+  const folders = workingFoldersOf(cwdOutput);
   const ports = listening.filter(({ pid }) => isInside(folders.get(pid) ?? "", folder)).map(({ port }) => port);
   return ports.length === 0 ? null : Math.min(...ports);
 }
@@ -133,6 +156,34 @@ export const STATUS_KEPT_MS = 15_000;
 
 type KeptStatus = { key: string; at: number; git: string; port: number | null };
 
+const GIT_ARGS = ["status", "--porcelain=v1", "-b"];
+
+function statusFileOf(place: { chatsFolder: string; project: string }): string {
+  return houseNotePath(place.chatsFolder, place.project, ".status.json");
+}
+
+/** The kept git and server state, or null when there is none, it's too old, or the chat has moved on. */
+function keptStatusIn(file: string, key: string, now: number): KeptStatus | null {
+  let kept: KeptStatus;
+  try {
+    kept = JSON.parse(readFileSync(file, "utf8")) as KeptStatus;
+  } catch {
+    return null;
+  }
+  if (kept === null || kept.key !== key || !Number.isFinite(kept.at) || now - kept.at >= STATUS_KEPT_MS || now < kept.at) return null;
+  return kept;
+}
+
+function keepStatus(file: string, kept: KeptStatus): void {
+  try {
+    const draft = `${file}.${process.pid}.draft`;
+    writeFileSync(draft, JSON.stringify(kept));
+    renameSync(draft, file);
+  } catch {
+    // A strip that can't be kept is worked out again next time; the chat still shows it.
+  }
+}
+
 /**
  * The status line for the house in `folder`. Git and the server are reused from
  * `<house>.status.json` while younger than STATUS_KEPT_MS and `key` (what the
@@ -144,23 +195,41 @@ export function chatStatusOf(
   key: string,
   { now = Date.now(), run = commandRunner }: { now?: number; run?: CommandRunner } = {},
 ): string {
-  const file = houseNotePath(place.chatsFolder, place.project, ".status.json");
-  let kept: KeptStatus | null = null;
-  try {
-    kept = JSON.parse(readFileSync(file, "utf8")) as KeptStatus;
-  } catch {
-    kept = null;
+  const file = statusFileOf(place);
+  let kept = keptStatusIn(file, key, now);
+  if (kept === null) {
+    kept = { key, at: now, git: gitWordsOf(gitStateOf(run("git", GIT_ARGS, place.folder) ?? "")), port: serverPortIn(realFolderOf(place.folder), run) };
+    keepStatus(file, kept);
   }
-  if (kept === null || kept.key !== key || !Number.isFinite(kept.at) || now - kept.at >= STATUS_KEPT_MS || now < kept.at) {
-    const git = gitWordsOf(gitStateOf(run("git", ["status", "--porcelain=v1", "-b"], place.folder) ?? ""));
-    kept = { key, at: now, git, port: serverPortIn(realFolderOf(place.folder), run) };
-    try {
-      const draft = `${file}.${process.pid}.draft`;
-      writeFileSync(draft, JSON.stringify(kept));
-      renameSync(draft, file);
-    } catch {
-      // A strip that can't be kept is worked out again next time; the chat still shows it.
+  return statusLineOf(plan, kept.git, kept.port);
+}
+
+/** Status lines being worked out right now, so reads that arrive together share one git and lsof run. */
+const workingOut = new Map<string, Promise<KeptStatus>>();
+
+/** chatStatusOf without blocking: the phone server answers Stop and Allow while git runs. */
+export async function chatStatusOfAsync(
+  place: { chatsFolder: string; project: string; folder: string },
+  plan: ChatPlan,
+  key: string,
+  { now = Date.now(), run = asyncCommandRunner }: { now?: number; run?: AsyncCommandRunner } = {},
+): Promise<string> {
+  const file = statusFileOf(place);
+  let kept = keptStatusIn(file, key, now);
+  if (kept === null) {
+    const id = `${file}\n${key}`;
+    let working = workingOut.get(id);
+    if (working === undefined) {
+      working = Promise.all([run("git", GIT_ARGS, place.folder), serverPortInAsync(realFolderOf(place.folder), run)])
+        .then(([git, port]) => {
+          const fresh = { key, at: now, git: gitWordsOf(gitStateOf(git ?? "")), port };
+          keepStatus(file, fresh);
+          return fresh;
+        })
+        .finally(() => workingOut.delete(id));
+      workingOut.set(id, working);
     }
+    kept = await working;
   }
   return statusLineOf(plan, kept.git, kept.port);
 }

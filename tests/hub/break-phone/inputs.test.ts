@@ -23,14 +23,13 @@ describe("what the phone sends", () => {
     expect((await hub.call("POST", "/api/houses/kite%2Dshop/send", { message: "hi" })).body).toMatchObject({ sent: true });
   });
 
-  // decodeURIComponent throws on a broken %-escape and nothing catches it but the last-resort handler: a 500 that
-  // blames "the house's crew" plus an error line in the log, and the static path does it without any cookie.
-  it.fails("a broken %-escape in a house name or a page path is a 404, not a 500", async () => {
+  it("a broken %-escape in a house name or a page path is a 400 \"bad address\", not a 500, and logs nothing", async () => {
     const hub = await phoneHub();
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect((await hub.call("GET", "/phone/%E0%A4%A")).status).toBe(404);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await hub.call("GET", "/phone/%E0%A4%A")).toMatchObject({ status: 400, body: { reason: "bad address" } });
     await hub.pair();
-    expect((await hub.call("GET", "/api/houses/%E0%A4%A")).status).toBe(404);
+    expect(await hub.call("GET", "/api/houses/%E0%A4%A")).toMatchObject({ status: 400, body: { reason: "bad address" } });
+    expect(logged).not.toHaveBeenCalled();
   });
 
   it("bad JSON, a non-object body, or the wrong field type is a 400 and sends nothing", async () => {
@@ -69,13 +68,12 @@ describe("what the phone sends", () => {
     expect((await hub.call("POST", hub.houseUrl(P, "send"), body)).body).toMatchObject({ sent: false, reason: expect.stringMatching(/too long/) });
   });
 
-  // Past 128 KB readBody calls request.destroy() before the reply is written, so the phone gets a dropped
-  // connection (a network error on the page) instead of a status and a reason.
-  it.fails("a body over 128 KB gets a 413 with a reason, not a dropped connection", async () => {
+  it("a body over 128 KB gets a 413 with a reason, not a dropped connection", async () => {
     const hub = await phoneHub();
     await hub.pair();
     const reply = await hub.call("POST", hub.houseUrl(P, "send"), JSON.stringify({ message: "a".repeat(BODY_LIMIT) }));
     expect(reply.status).toBe(413);
+    expect(reply.body.reason).toMatch(/too much/);
   });
 
   it("a body over 128 KB never reaches the house, and the server keeps answering", async () => {
@@ -163,9 +161,7 @@ describe("staying up", () => {
     expect(replies.every((reply) => reply.status === 200)).toBe(true);
   }, 30_000);
 
-  // Every house read runs readOf -> chatStatusOf, which shells out to git with execFileSync (up to 3 s each):
-  // the whole server stalls while it runs, so one phone polling a house holds up every other call, Stop included.
-  it.fails("ten house reads in flight don't hold up a Stop for a second", async () => {
+  it("ten house reads in flight don't hold up a Stop for a second", async () => {
     const hub = await phoneHub();
     await hub.pair();
     const reads = Array.from({ length: 10 }, () => hub.call("GET", hub.houseUrl(P)));

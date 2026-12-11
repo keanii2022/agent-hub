@@ -14,7 +14,7 @@ import {
 import { liveStreet } from "../../lib/hub/street-file";
 import { chatPlanOf } from "../../lib/village/chat";
 import { notifierFrom } from "./notices";
-import { chatStatusOf, parallelLineOf, workingCrewIn } from "./chat-status";
+import { chatStatusOf, chatStatusOfAsync, parallelLineOf, workingCrewIn } from "./chat-status";
 import { crewFilePath } from "../../lib/feed/translators/build-board-crew";
 import { pinnedLinkOf } from "./pinned-link";
 
@@ -39,7 +39,9 @@ function planOf(desk: ChatDesk, project: string) {
   return typeof plan === "string" ? null : chatPlanOf(plan.steps);
 }
 
-export function readOf(desk: ChatDesk, project: string) {
+type StatusPlace = { chatsFolder: string; project: string; folder: string };
+
+function readWith<Status>(desk: ChatDesk, project: string, statusOf: (place: StatusPlace, plan: ReturnType<typeof planOf>, key: string) => Status) {
   const plan = planOf(desk, project);
   const chat = chatOfHouse(desk, project);
   const folder = desk.street.find((house) => house.project === project)?.folder;
@@ -48,7 +50,16 @@ export function readOf(desk: ChatDesk, project: string) {
       ? null
       : isParallelRunning(desk.chatsFolder, project)
         ? parallelLineOf(workingCrewIn(crewFilePath(), project, desk.houses))
-        : chatStatusOf({ chatsFolder: desk.chatsFolder, project, folder }, plan, `${chat.running}|${chat.turns.length}`);
+        : statusOf({ chatsFolder: desk.chatsFolder, project, folder }, plan, `${chat.running}|${chat.turns.length}`);
   return { project, plan, ...chat, status, pinned: pinnedLinkOf(desk.chatsFolder, project, chat.turns, chat.running) };
 }
 
+export function readOf(desk: ChatDesk, project: string) {
+  return readWith(desk, project, (place, plan, key) => chatStatusOf(place, plan, key));
+}
+
+/** readOf for the phone server: git runs without holding up the server's other calls. */
+export async function readOfAsync(desk: ChatDesk, project: string) {
+  const read = readWith(desk, project, (place, plan, key) => chatStatusOfAsync(place, plan, key));
+  return { ...read, status: await read.status };
+}

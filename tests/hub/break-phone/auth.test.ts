@@ -1,7 +1,7 @@
 import { chmodSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { COOKIE_NAME, allowedHostsOf, cookieValueOf, headerRefusal, newToken, tokenOrNew } from "../../../scripts/hub/phone-api";
+import { COOKIE_NAME, allowedHostsOf, cookieValueOf, headerRefusal, hostRefusal, newToken, tokenOrNew } from "../../../scripts/hub/phone-api";
 import { breakFolder, cleanBreakFolders } from "../break/break-desk";
 import { closePhoneServers, phoneHub } from "./phone-hub";
 
@@ -97,14 +97,24 @@ describe("cookies and the token", () => {
 });
 
 describe("the token file on disk", () => {
-  // newToken writes with mode 0o600, but writeFileSync only applies a mode when it creates the file:
-  // a token file that was ever world-readable stays world-readable through new-token (and tokenOrNew never checks).
-  it.fails("new-token leaves a token file private even when it was world-readable before", () => {
+  it("new-token leaves a token file private even when it was world-readable before", () => {
     const file = join(breakFolder(), "phone-token");
     writeFileSync(file, "old\n", { mode: 0o644 });
     chmodSync(file, 0o644);
     newToken(file);
     expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  it("tokenOrNew makes a readable token file private, keeps its token, and says so", () => {
+    const file = join(breakFolder(), "phone-token");
+    writeFileSync(file, "kept\n");
+    chmodSync(file, 0o644);
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(tokenOrNew(file)).toBe("kept");
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(said).toHaveBeenCalledTimes(1);
+    tokenOrNew(file);
+    expect(said).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -148,11 +158,15 @@ describe("Host and Origin, against the real server", () => {
     expect((await hub.call("GET", "/api/houses", undefined, { host: `127.0.0.1:${hub.port}` })).status).toBe(403);
   });
 
-  // hostRefusal takes "FD7A:115C:A1E0::1" or "fd7a:115c:a1e0:0:0:0:0:1", but allowedHostsOf keeps it as typed while a
-  // browser sends the canonical lowercase "[fd7a:115c:a1e0::1]" Host: the hub then refuses every request it gets.
-  it.fails("a Tailscale IPv6 --host written in capitals or long form still answers the browser's Host", () => {
+  it("a Tailscale IPv6 --host written in capitals or long form still answers the browser's Host", () => {
     for (const typed of ["FD7A:115C:A1E0::1", "fd7a:115c:a1e0:0:0:0:0:1"]) {
       expect(headerRefusal("GET", "[fd7a:115c:a1e0::1]:4180", undefined, allowedHostsOf(typed, 4180)), typed).toBeNull();
     }
+  });
+
+  it("refuses a scoped IPv6 --host", () => {
+    expect(hostRefusal("::1%lo0")).toMatch(/zone/);
+    expect(hostRefusal("fd7a:115c:a1e0::1%utun3")).toMatch(/zone/);
+    expect(hostRefusal("FD7A:115C:A1E0::1")).toBeNull();
   });
 });
