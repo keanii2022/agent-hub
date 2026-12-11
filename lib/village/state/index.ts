@@ -22,11 +22,3 @@ export {
   type WaitingItem,
   type WhyDark,
 } from "./village-state";
-export {
-  VILLAGE_ASKS_EVERY_MS,
-  VILLAGE_STATE_ROUTE,
-  askForVillageState,
-  watchVillageState,
-  type VillageProblem,
-  type VillageWatch,
-} from "./watch";

@@ -1,30 +1,17 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  BOARD_KEY_IN_WORDS,
-  BUILD_BOARD_ROUTE,
   CANNOT_OPEN_FOLDER_WORDS,
-  CLIPBOARD_KEY,
-  CLIPBOARD_NAME,
   HUB_PLANS_FOLDER_VARIABLE,
   NO_PROJECTS_WORDS,
   THIS_HUB_ONLY_WORDS,
-  askForBuildBoard,
-  boardRowFor,
   clipboardBounds,
   clipboardOnTheDesk,
-  clipboardReach,
   drawClipboard,
-  leavesTheClipboard,
-  nowWords,
-  opensTheClipboard,
   plansFolderFrom,
   progressOfPlan,
   stepsDoneWords,
   stepsOfPlan,
-  watchBuildBoard,
-  type BoardRow,
-  type BuildBoard,
 } from "../../lib/village/clipboard";
 import { colourAt, createSurface, type ColourName } from "../../lib/village/engine";
 import { drawVillage } from "../../lib/village/houses";
@@ -231,50 +218,16 @@ describe("reading any plan", () => {
 });
 
 describe("the board's rows, in words", () => {
-  const read = (plan: string): BoardRow => boardRowFor("garden", plan);
-
   it("says how many steps are done, and gets one step right", () => {
     expect(stepsDoneWords(8, 18)).toBe("8 of 18 steps done");
     expect(stepsDoneWords(0, 1)).toBe("0 of 1 step done");
   });
 
-  it("names the step being worked on", () => {
-    expect(nowWords(read(headingsPlan))).toBe("Now on step 3: Hub store");
-  });
-
-  it("names each step when several are being worked on at once", () => {
-    const plan = "- [ ] **Step 2: Plant**\n  - **Status:** current\n- [ ] **Step 3: Water**\n  - **Status:** current\n";
-    expect(nowWords(read(plan))).toBe("Now on 2 steps at once: step 2: Plant; step 3: Water");
-  });
-
-  it("says so when nothing is marked current, and when the plan is finished", () => {
-    expect(nowWords(read("- [x] **Step 1: Dig**\n- [ ] **Step 2: Plant**\n"))).toBe(
-      "No step is marked as the one being worked on.",
-    );
-    expect(nowWords(read("- [x] **Step 1: Dig**\n"))).toBe("Finished: every step is done.");
-  });
-
-  it("H9: gives a plan it can't understand its own row, in plain words, with no numbers", () => {
-    const row = read("# Thoughts\n");
-    expect(row).toEqual({ project: "garden", plan: "not understood" });
-    expect(nowWords(row)).toMatch(/can't find the steps/);
-  });
-
-  it("has plain words for a project with no plan file, and for a plan that can't be opened", () => {
-    expect(nowWords({ project: "garden", plan: "missing" })).toBe("This project has no plan file.");
-    expect(nowWords({ project: "garden", plan: "unreadable" })).toBe("The hub can't open this project's plan.");
-  });
-
   it("H12: none of the board's own words is a rule code or a setting's name", () => {
     const words = [
-      CLIPBOARD_NAME,
-      BOARD_KEY_IN_WORDS,
       THIS_HUB_ONLY_WORDS,
       CANNOT_OPEN_FOLDER_WORDS,
       NO_PROJECTS_WORDS,
-      nowWords({ project: "garden", plan: "missing" }),
-      nowWords({ project: "garden", plan: "not understood" }),
-      nowWords({ project: "garden", plan: "unreadable" }),
     ];
     for (const sentence of words) {
       expect(sentence).not.toMatch(/\b[HQ]\d{1,2}\b/);
@@ -293,34 +246,6 @@ describe("where the plans are", () => {
   it("is nowhere when the setting is left out or left empty", () => {
     expect(plansFolderFrom({})).toBeNull();
     expect(plansFolderFrom({ HUB_PLANS_FOLDER: "  " })).toBeNull();
-  });
-});
-
-describe("the key that opens the clipboard", () => {
-  it("is C, in either case", () => {
-    expect(CLIPBOARD_KEY).toBe("C");
-    expect(opensTheClipboard({ key: "c" })).toBe(true);
-    expect(opensTheClipboard({ key: "C" })).toBe(true);
-    expect(opensTheClipboard({ key: "d" })).toBe(false);
-  });
-
-  it("leaves the browser's own shortcuts alone, such as copy", () => {
-    expect(opensTheClipboard({ key: "c", metaKey: true })).toBe(false);
-    expect(opensTheClipboard({ key: "c", ctrlKey: true })).toBe(false);
-    expect(opensTheClipboard({ key: "c", altKey: true })).toBe(false);
-  });
-
-  it("does nothing while held down, when something else took it, or while typing in a field", () => {
-    expect(opensTheClipboard({ key: "c", repeat: true })).toBe(false);
-    expect(opensTheClipboard({ key: "c", defaultPrevented: true })).toBe(false);
-    expect(opensTheClipboard({ key: "c", target: { tagName: "INPUT" } })).toBe(false);
-    expect(opensTheClipboard({ key: "c", target: { tagName: "BUTTON" } })).toBe(true);
-  });
-
-  it("Escape leaves the clipboard, by the same rules", () => {
-    expect(leavesTheClipboard({ key: "Escape" })).toBe(true);
-    expect(leavesTheClipboard({ key: "Escape", target: { tagName: "SELECT" } })).toBe(false);
-    expect(leavesTheClipboard({ key: "c" })).toBe(false);
   });
 });
 
@@ -380,57 +305,5 @@ describe("the clipboard on the pixel desk", () => {
       }
     }
     expect(changedInside).toBeGreaterThan(clipboardBounds.width * clipboardBounds.height * 0.8);
-  });
-
-  it("can be clicked a little past its own edge, and never off the picture", () => {
-    for (const corner of corners(clipboardBounds)) expect(isInsideRect(clipboardReach, corner.x, corner.y)).toBe(true);
-    expect(clipboardReach.width).toBeGreaterThan(clipboardBounds.width);
-    expect(clipboardReach.height).toBeGreaterThan(clipboardBounds.height);
-    expect(clipboardReach.x).toBeGreaterThanOrEqual(0);
-    expect(clipboardReach.y).toBeGreaterThanOrEqual(0);
-  });
-});
-
-describe("asking the hub for the board", () => {
-  const board: BuildBoard = { from: "plans folder", cannotOpenFolder: false, projects: [] };
-  const answering = (body: unknown, status = 200) => async () => Response.json(body, { status });
-
-  it("asks the read-only route, and hands back the board", async () => {
-    const asked: string[] = [];
-    const answer = await askForBuildBoard(async (address) => {
-      asked.push(address);
-      return Response.json(board);
-    });
-    expect(asked).toEqual([BUILD_BOARD_ROUTE]);
-    expect(answer).toEqual(board);
-  });
-
-  it("never throws: a hub in trouble, an odd answer, or no answer at all is unreachable", async () => {
-    expect(await askForBuildBoard(answering({ problem: "no" }, 500))).toBe("unreachable");
-    expect(await askForBuildBoard(answering({ projects: "none" }))).toBe("unreachable");
-    expect(await askForBuildBoard(answering(null))).toBe("unreachable");
-    expect(
-      await askForBuildBoard(async () => {
-        throw new Error("offline");
-      }),
-    ).toBe("unreachable");
-  });
-
-  it("keeps asking until it is stopped", async () => {
-    const heard: unknown[] = [];
-    let asks = 0;
-    const stop = watchBuildBoard((news) => heard.push(news), {
-      everyMs: 1,
-      fetcher: async () => {
-        asks += 1;
-        return Response.json(board);
-      },
-    });
-    await expect.poll(() => heard.length).toBeGreaterThanOrEqual(3);
-    stop();
-    const asksWhenStopped = asks;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(asks).toBeLessThanOrEqual(asksWhenStopped + 1);
-    expect(heard[0]).toEqual(board);
   });
 });

@@ -3,33 +3,24 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "hub": "next dev -p 4040",
     "hub:catch-up": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts scripts/hub/catch-up.ts",
     "hub:decide": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts scripts/hub/decide.ts",
     "hub:run": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts scripts/hub/run.ts",
     "hub:houses": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts scripts/hub/houses.ts",
     "hub:chat": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts scripts/hub/house-chat.ts",
     "hub:village-state": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts scripts/hub/village-state.ts",
+    "hub:show": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts scripts/hub/show.ts",
     "mcp": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts mcp/server.ts",
-    "build": "next build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test",
     "check:public": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-public.ts",
-    "screenshots": "playwright test -c scripts/screenshots/capture.config.ts",
     "build:widget": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/widget-build/build.mjs",
     "widget:install": "npm run build:widget && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON widget/run-install.mjs"
-  },
-  "dependencies": {
-    "next": "^16.4.6",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",
     "@types/node": "^24.19.2",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"
   }

@@ -2,7 +2,7 @@
 // look at the village. Dragging the island moves it; dragging any of its edges or
 // corners resizes it, held to the picture's shape; a click on the village grows
 // it big, every house and sign still in view, and the shrink button or Esc
-// takes it back. Position and size
+// takes it back; so does the owner's hotkey (step 56, float.js). Position and size
 // are kept in the widget's localStorage, so they survive a refresh and an
 // Übersicht restart. The drawing is never changed: the size is a plain CSS
 // scale on the whole island, and the canvas keeps its pixels crisp.
@@ -23,6 +23,12 @@ export const EDGE_GAP = 24;
 export const DRAG_START_PX = 4;
 /** How much of the screen the big view takes, at most, in each direction. */
 export const BIG_SHARE = 0.86;
+/** How wide the house chat's panel is, in screen pixels, when it docks beside the close look. */
+export const PANEL_WIDTH = 420;
+/** Room between the island and its docked panel. */
+export const PANEL_GAP = 12;
+// Side by side only while the island keeps most of its close-look size; a smaller screen gets the panel over the island instead.
+const DOCK_KEEPS = 0.75;
 const EASE_MS = 600;
 const LOOK_ID = "agent-hub-place-look";
 
@@ -59,6 +65,26 @@ const LOOK = `
 }
 .agent-hub-handle:hover, .agent-hub-handle:focus-visible { opacity: 1; }
 .agent-hub-handle[hidden] { display: none; }
+/* The handle's words, in the street box's pixel look (street.js), under it on hover or keyboard focus.
+   --unscale undoes the island's scale, so the words read the same size small or in the close look. */
+.agent-hub-handle::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 4px);
+  transform: scale(var(--unscale, 1));
+  padding: 2px 6px;
+  border: 2px solid #5a6182;
+  background: #0d0b1a;
+  color: #fdf1d6;
+  box-shadow: 2px 2px 0 #1b1632;
+  font: 600 10px/1.3 ui-monospace, Menlo, monospace;
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+}
+.agent-hub-handle:hover::after, .agent-hub-handle:focus-visible::after { visibility: visible; }
+.agent-hub-tip-right::after { left: 0; transform-origin: 0 0; }
+.agent-hub-tip-left::after { right: 0; transform-origin: 100% 0; }
 .agent-hub-edge { position: absolute; z-index: 2; touch-action: none; }
 .agent-hub-edge[hidden] { display: none; }
 .agent-hub-edge[data-edge="n"], .agent-hub-edge[data-edge="s"] { left: calc(var(--band) * 2); right: calc(var(--band) * 2); height: var(--band); cursor: ns-resize; }
@@ -172,6 +198,42 @@ export function bigScale(box, screen, currentScale) {
   return Math.max(fits, currentScale);
 }
 
+/**
+ * The close look with a side panel open (the house chat). `rest` is the island
+ * as shown before the close look ({ spot, scale }); `houseAt` is how far across
+ * the picture the house is, 0 to 1. When the screen has room, the island keeps
+ * its close-look size (shrinking only to make room) and the panel docks beside
+ * it, the island's full height, on the side with more room around the island's
+ * resting spot; the two are centred together. Otherwise the island stays as the
+ * close look has it and the panel covers its far side from the house.
+ */
+export function dockedLook(island, screen, rest, houseAt) {
+  const closeLook = bigScale(island, screen, rest.scale);
+  const besideScale = Math.min(closeLook, (screen.width - 2 * EDGE_GAP - PANEL_GAP - PANEL_WIDTH) / island.width);
+  if (besideScale >= closeLook * DOCK_KEEPS) {
+    const box = scaled(island, besideScale);
+    const both = centredSpot({ width: box.width + PANEL_GAP + PANEL_WIDTH, height: box.height }, screen);
+    const restMiddle = rest.spot.x + (island.width * rest.scale) / 2;
+    const panelLeft = restMiddle > screen.width / 2;
+    return {
+      docked: true,
+      scale: besideScale,
+      spot: { x: panelLeft ? both.x + PANEL_WIDTH + PANEL_GAP : both.x, y: both.y },
+      panel: { x: panelLeft ? both.x : Math.round(both.x + box.width + PANEL_GAP), y: both.y, width: PANEL_WIDTH, height: Math.round(box.height) },
+    };
+  }
+  const box = scaled(island, closeLook);
+  const spot = centredSpot(box, screen);
+  const inset = Math.round(box.width * 0.03);
+  const width = Math.round(Math.min(PANEL_WIDTH, box.width * 0.62));
+  return {
+    docked: false,
+    scale: closeLook,
+    spot,
+    panel: { x: houseAt < 0.5 ? Math.round(spot.x + box.width - inset - width) : spot.x + inset, y: spot.y + inset, width, height: Math.round(box.height - 2 * inset) },
+  };
+}
+
 function addLookOnce(page) {
   if (page.getElementById(LOOK_ID)) return;
   const look = page.createElement("style");
@@ -180,19 +242,22 @@ function addLookOnce(page) {
   page.head.append(look);
 }
 
-function handle(page, className, label, text) {
+function handle(page, className, label, text, tip) {
   const button = page.createElement("button");
   button.type = "button";
-  button.className = `agent-hub-handle ${className}`;
+  button.className = `agent-hub-handle agent-hub-tip-right ${className}`;
   button.setAttribute("aria-label", label);
-  button.title = label;
+  // No title: the browser's own tooltip would show over the pixel one.
+  button.dataset.tip = tip;
   button.textContent = text;
   return button;
 }
 
 /**
  * Wires the island in `place` up for moving, resizing and the close look.
- * `onZoom(zoomed)` is told when the close look starts or ends.
+ * `onZoom(zoomed)` is told when the close look starts or ends. In the close
+ * look, `dock(panel, houseAt)` lays a side panel out beside the island (see
+ * dockedLook) and `undock()` gives the island its whole close look back.
  */
 export function startPlacement({ place, onZoom }) {
   const page = place.ownerDocument;
@@ -206,13 +271,14 @@ export function startPlacement({ place, onZoom }) {
     band.dataset.edge = edge;
     return band;
   });
-  const shrinkHandle = handle(page, "agent-hub-shrink", "Back to the small village", "×");
+  const shrinkHandle = handle(page, "agent-hub-shrink", "Back to the small village", "×", "Back to the small village (Esc)");
   shrinkHandle.hidden = true;
   place.append(...edgeBands, shrinkHandle);
 
   let { scale, spot } = loadPlace(storage);
   let zoomed = false;
   let easeTimer = null;
+  let docked = null;
 
   const screenSize = () => ({ width: view.innerWidth, height: view.innerHeight });
   // The island's own size, before any scale: a transform never changes offsetWidth.
@@ -229,7 +295,12 @@ export function startPlacement({ place, onZoom }) {
     const screen = screenSize();
     let shown = shownScale();
     let at = shownSpot();
-    if (zoomed) {
+    if (zoomed && docked !== null) {
+      const look = dockedLook(island, screen, { spot: at, scale: shown }, docked.houseAt);
+      ({ scale: shown, spot: at } = look);
+      Object.assign(docked.panel.style, { left: `${look.panel.x}px`, top: `${look.panel.y}px`, width: `${look.panel.width}px`, height: `${look.panel.height}px` });
+      docked.panel.dataset.docked = look.docked ? "beside" : "over";
+    } else if (zoomed) {
       shown = bigScale(island, screen, shown);
       at = centredSpot(scaled(island, shown), screen);
     }
@@ -238,6 +309,7 @@ export function startPlacement({ place, onZoom }) {
     place.style.transform = `scale(${shown})`;
     // The bands sit inside the scaled island, so their thickness is undone by the scale to stay EDGE_BAND_PX on screen.
     place.style.setProperty("--band", `${EDGE_BAND_PX / shown}px`);
+    place.style.setProperty("--unscale", `${1 / shown}`);
     place.dataset.zoomed = zoomed ? "yes" : "no";
     for (const band of edgeBands) band.hidden = zoomed;
     shrinkHandle.hidden = !zoomed;
@@ -322,6 +394,16 @@ export function startPlacement({ place, onZoom }) {
   layOut();
   return {
     isZoomed: () => zoomed,
+    zoomIn: () => zoomTo(true),
+    dock(panel, houseAt) {
+      docked = { panel, houseAt };
+      easeInto(layOut);
+    },
+    undock() {
+      if (docked === null) return;
+      docked = null;
+      easeInto(layOut);
+    },
     stop() {
       page.removeEventListener("pointermove", followPress);
       page.removeEventListener("pointerup", endPress);

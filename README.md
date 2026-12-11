@@ -2,70 +2,98 @@
 
 A pixel-art village for the projects I'm building with AI agents. Each project
 is a house. When an agent is working you see it; when it needs me, a "!" pops
-up over its house; and I can click any house to talk to that project's Claude
-without leaving the desktop.
+up over its house; and I can click any house to talk to my agent crew about
+that project without leaving the desktop.
 
-![The plaza at dusk: five project houses with neon name signs on the upper streets, a "!" by the boxcutter house, an empty lot for sale, the owner at his desk in the middle, and the crew's cottages along the streets below.](docs/screenshots/plaza.png)
+![The widget's island over the wallpaper: the project houses with their neon name signs, the owner at his desk in the middle, and the ledger underneath.](docs/screenshots/widget-preview.png)
 
 ## What it does
 
 - **One house per project.** I pick the houses: click the "+" on an empty lot
   and choose a project folder, right-click a house to move it out. Moving out
   never touches the project itself, and the street closes the gap.
-- **Talk to a house's Claude.** In the desktop widget, click a house and a chat
+- **Talk to a house's crew.** In the desktop widget, click a house and a chat
   box opens: the project's plan on top (steps done, now, next), then the
-  conversation, streaming in as Claude answers. It is the same chat Claude Code
-  saves, so "Open the full view" picks it up in Terminal.
+  conversation, streaming in as the crew answers. Each message goes to the
+  agent whose job fits it, and each reply is signed, like "Hexx · builder".
+  The crew shares one thread per house, so Mello sees what Hexx did. When an
+  agent needs a yes, the panel shows "Jig wants to read PLAN.md" with Allow and
+  Deny. Every agent keeps its own Claude Code chat per house, so "Open the full
+  view" picks it up in Terminal.
 - **The "!" when an agent needs me.** Click it and the ask opens as an RPG
   dialog: who is asking, what they want, and approve or reject. Urgent asks get
   a red "!". The hub never answers for me.
 - **The ledger.** Under the village in the widget: every house's plan progress
-  and today's commits. In the web hub, press **C** for the full build board.
+  and today's commits.
 - **MCP tools.** A Claude session can ask the hub where things stand, who on
   the crew is working, see what is waiting for me, add a line to its house,
   and tick a plan step.
 
-![The widget with boxcutter's chat box open: the plan on top, a short conversation, a text field and a button for the full view. The ledger runs under the village.](docs/screenshots/widget-chat.png)
-
-![An agent's ask over the dimmed village: its pixel portrait, two lines of the request and big rubber-stamp buttons.](docs/screenshots/ask-dialog.png)
+![The widget with the boxcutter crew's chat box open: the plan on top, messages answered by Hexx the builder, Jig the skeptic and Mello the reviewer, a text field and a button for the full view. The ledger runs under the village.](docs/screenshots/widget-chat.png)
 
 ## Run it
 
 You need Node 24 and macOS for the widget.
 
+The hub lives in a desktop widget that runs in [Übersicht](https://tracesof.net/uebersicht/):
+
 ```
 npm install
-npm run hub
-```
-
-Then open http://localhost:4040. **P** pauses and plays the village, **C**
-opens the build board, **Esc** goes back. Tab and Enter reach everything.
-
-The desktop widget runs in [Übersicht](https://tracesof.net/uebersicht/):
-
-```
 npm run widget:install
 ```
 
 That writes a small widget into Übersicht's widgets folder that draws with this
 repo's code (`npm run widget:install -- <folder>` for another folder). Run it
-again after pulling to update. The house chat and the "+" live only in the
-widget; the web page can't start programs, so it shows the street and plans
-read-only.
+again after pulling to update.
+
+The widget sits under every window. `npm run hub:show` shows the desktop
+(Mission Control's Show Desktop, like F11) and opens the widget's close look.
+To put it on a key, in the Shortcuts app:
+
+1. New shortcut, add the **Run Shell Script** action with
+   `export PATH=<node folder>:$PATH; cd <path to agent-hub> && npm run hub:show`,
+   where `<node folder>` is what `dirname $(which node)` prints in your
+   terminal (Shortcuts doesn't load your shell setup).
+2. In the shortcut's details (the ⓘ panel), **Add Keyboard Shortcut** and
+   press the keys you want.
+
+The first press, macOS asks whether Shortcuts may control Übersicht; allow it
+so the widget zooms at once. Without it the close look still opens at the
+widget's next refresh, within 20 seconds. Pressing again brings the windows back.
 
 ## The house chat: what it can and can't do
 
-Each message runs `claude -p --resume <that house's session>` in the project's
-folder, with no shell in between. The widget can't show permission prompts, so
-every house gets a fixed rule, written per house in `config/houses.ts`:
+Each message goes to one agent of the crew, the agents with a file in
+`~/.claude/agents/`:
+
+- **Named:** a message that starts with or names an agent goes to it
+  ("mello, review it", "C, try to break this", "send Jig").
+- **Matched:** otherwise, the agent whose description fits the words best
+  ("build the login page" goes to the builder, "is this plan any good" to the
+  skeptic).
+- **Otherwise** the builder (Hexx) answers. No model is asked, so the panel
+  says "Hexx is on it..." the moment the message is sent, and while the reply
+  runs, that crew member walks over and works in the house.
+
+The agent then runs as `claude -p --agent <name> --resume <its session for that
+house>` in the project's folder, with no shell in between. Every reply starts
+with the house's latest shared conversation (who said what), so each agent
+knows what the others did. Every house gets a fixed rule, written per house in
+`config/houses.ts`:
 
 - **Can:** read, edit and write files in its own project folder, search, look at
   `git status`, `diff` and `log`, run `npm test`.
 - **Can't:** push, delete, `curl` or `wget`, fetch or search the web, or touch
   anything outside its folder. For anything bigger, it tells me to open the full
   view.
-- One message at a time, up to 4000 characters. Closing the box stops a running
-  reply, and a reply is cut off after 10 minutes.
+- **Asks me:** anything else the agent wants, and anything Claude Code's own
+  safety checks stop, shows in the panel as Allow / Deny. Only my click answers
+  it; nothing is allowed by itself, and no answer in 5 minutes is a no. The
+  chat's claude runs in the plain asking mode with the hub's own MCP server as
+  its permission prompt tool (`mcp/permission-tool.ts`).
+- One message at a time, up to 4000 characters. Closing the box only hides it:
+  the reply keeps going, and opening the house again shows how far it got. Stop
+  stops it, and a reply is cut off after 10 minutes.
 
 The tests run against a fake `claude` command; one real conversation has
 been checked by hand.
@@ -83,12 +111,12 @@ The full list is in [RULES.md](RULES.md).
 
 ## Settings
 
-All optional. Set them when starting the hub, for example
-`HUB_PLANS_FOLDER=/path/to/projects npm run hub`.
+All optional. Set them in the environment the widget and the `hub:*` commands
+run in, for example `HUB_PLANS_FOLDER=/path/to/projects npm run hub:village-state`.
 
 | Setting | What it does |
 |---------|--------------|
-| `HUB_PLANS_FOLDER` | A folder whose subfolders each hold a `PLAN.md`, for the plans and the build board. Unset, only this hub's own plan shows. |
+| `HUB_PLANS_FOLDER` | A folder whose subfolders each hold a `PLAN.md`, for the plans and the ledger. Unset, only this hub's own plan shows. |
 | `HUB_PROJECTS_FOLDERS` | Folders the "+" offers projects from, joined like `PATH`. Unset, it is `HUB_PLANS_FOLDER`, else `~/Projects`. Set it empty to offer none. |
 | `HUB_DATABASE_PATH` | Where the hub keeps its record. Defaults to `data/hub.sqlite`, which git ignores. The street (which houses are up) is saved next to it. |
 | `HUB_CREW_FILE` | The crew file the crew hook writes and the village reads. Defaults to `data/crew.json`, which git ignores. Set it empty to turn the crew off. |
@@ -134,7 +162,7 @@ The hook is plain Node with nothing to install, and never fails a session.
 
 ## How it's built
 
-Next.js and TypeScript, with the village drawn on a plain canvas (no game
+TypeScript, with the village drawn on a plain canvas (no game
 library). Each project's activity is read from disk, checked against one shared
 feed format, and kept in an add-only SQLite record; the village only draws what
 that record says. The widget is the same drawing code, bundled for Übersicht.
@@ -150,8 +178,8 @@ npm run e2e
 npm run check:public
 ```
 
-`npm run e2e` starts its own hub, frozen at one moment, so stop any hub you
-already have running first.
+`npm run e2e` drives the widget in a browser against an invented, frozen
+village; it never touches the real record.
 
 `npm run check:public` looks through every file git tracks for things that must
 never be published: keys and tokens, passwords in config, tracked `.env` files,
@@ -160,9 +188,8 @@ listed in a public file are read from `private/banned-names.txt` (never
 committed). Anything flagged on purpose goes in the `ALLOWED` list in
 `scripts/check-public.ts`, with a reason.
 
-The pictures here come from the tests' frozen hub. The plaza is a copy of the
-plaza test's own picture under `e2e/`; `npm run screenshots` retakes the ask
-dialog and the build board.
+The pictures here are taken by the widget test (`e2e/widget-package.spec.ts`)
+from its invented village, so `npm run e2e` retakes them.
 
 ## Where things are
 

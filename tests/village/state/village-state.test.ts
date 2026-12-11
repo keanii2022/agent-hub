@@ -43,7 +43,7 @@ describe("the village's state, from feed lines and one moment", () => {
     const village = villageStateAt({ projects: villageProjects, lines: [], now: momentAt("01:00") });
     expect(village.asOf).toBe("2026-10-05T09:01:00Z");
     expect(village.projects.map((project) => project.project)).toEqual(["boxcutter"]);
-    expect(projectsOf(houses).map(({ project }) => project)).toEqual(["agent-hub", "boxcutter", "big-bro-pager", "demo-day", "year-2029"]);
+    expect(projectsOf(houses).map(({ project }) => project)).toEqual(["boxcutter", "big-bro-pager", "demo-day", "year-2029"]);
   });
 
   it("is the same state for the same lines and the same moment, in whatever order the lines come", () => {

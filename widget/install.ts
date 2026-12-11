@@ -5,12 +5,15 @@
 // repo, and the widget reaches them through links in its lib/ folder
 // (Übersicht never treats files under lib/ as widgets of their own).
 
-import { existsSync, lstatSync, mkdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 export const WIDGET_FOLDER_NAME = "agent-hub.widget";
+/** How Übersicht names the widget in AppleScript: its file's path in the widgets folder, with "." and "/" made "-". */
+export const WIDGET_ID = "agent-hub-widget-index-jsx";
 export const REFRESH_EVERY_MS = 20000;
+export const FRESH_PREFIX = "fresh-";
 export const DEFAULT_WIDGETS_FOLDER = join(homedir(), "Library", "Application Support", "Übersicht", "widgets");
 
 const REPO = process.cwd();
@@ -54,6 +57,11 @@ export function widgetHousesCommand(repo: string, nodeFolder: string): string {
   return [`export PATH=${shellQuoted(nodeFolder)}:"$PATH"`, `cd ${shellQuoted(repo)} && npm run --silent hub:houses --`].join("; ");
 }
 
+/** What the widget's restart button runs before it reloads: rebuild and relink, so the reload picks up the repo as it is now. */
+export function widgetRestartCommand(repo: string, nodeFolder: string): string {
+  return [`export PATH=${shellQuoted(nodeFolder)}:"$PATH"`, `cd ${shellQuoted(repo)} && npm run --silent widget:install`].join("; ");
+}
+
 /**
  * The start of the shell command the chat box runs: chat.js adds what to do,
  * the house's name and, for a send, the message as base64. It calls node
@@ -64,7 +72,7 @@ export function widgetChatCommand(repo: string, nodeFolder: string): string {
   return `cd ${shellQuoted(repo)} && ${node} --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts scripts/hub/house-chat.ts`;
 }
 
-function widgetSource(repo: string, nodeFolder: string): string {
+function widgetSource(repo: string, nodeFolder: string, freshFolder: string): string {
   return `// Agent Hub's floating village. Written by \`npm run widget:install\` in
 // ${repo}
 // Run that again to update it; the drawing code lives in the repo.
@@ -76,6 +84,7 @@ const DECIDE_COMMAND = ${JSON.stringify(widgetDecideCommand(repo, nodeFolder))};
 const RUN_COMMAND = ${JSON.stringify(widgetRunCommand(repo, nodeFolder))};
 const HOUSES_COMMAND = ${JSON.stringify(widgetHousesCommand(repo, nodeFolder))};
 const CHAT_COMMAND = ${JSON.stringify(widgetChatCommand(repo, nodeFolder))};
+const RESTART_COMMAND = ${JSON.stringify(widgetRestartCommand(repo, nodeFolder))};
 export const refreshFrequency = ${REFRESH_EVERY_MS};
 // float.js places the island itself (place.js), so the widget only pins its corner.
 // The island is position: fixed, so this box stays empty; zero size keeps it from
@@ -85,7 +94,7 @@ export const className = "left: 0; top: 0; width: 0; height: 0;";
 // Übersicht bundles this file with browserify, which would turn a plain
 // import() into require(). Built this way, the browser loads the modules itself.
 const loadModule = new Function("address", "return import(address)");
-const LIB = "/${WIDGET_FOLDER_NAME}/lib";
+const LIB = "/${WIDGET_FOLDER_NAME}/lib/${freshFolder}";
 let loading = null;
 
 function floatingVillage() {
@@ -99,7 +108,7 @@ class Village extends React.Component {
   show() {
     const { output, error } = this.props;
     floatingVillage()
-      .then(([float, village]) => float.showFloatingVillage(this.host, village, { output, error }, { run, decideCommand: DECIDE_COMMAND, runCommand: RUN_COMMAND, housesCommand: HOUSES_COMMAND, chatCommand: CHAT_COMMAND }))
+      .then(([float, village]) => float.showFloatingVillage(this.host, village, { output, error }, { run, decideCommand: DECIDE_COMMAND, runCommand: RUN_COMMAND, housesCommand: HOUSES_COMMAND, chatCommand: CHAT_COMMAND, restartCommand: RESTART_COMMAND }))
       .catch(() => {
         loading = null;
         this.host.textContent = "The village couldn't load. Run npm run widget:install in agent-hub again.";
@@ -126,14 +135,18 @@ export function installWidget({ widgetsFolder, repo = REPO, nodeFolder = dirname
   const widgetFolder = join(widgetsFolder, WIDGET_FOLDER_NAME);
   const lib = join(widgetFolder, "lib");
   mkdirSync(lib, { recursive: true });
-  writeFileSync(join(widgetFolder, "index.jsx"), widgetSource(repo, nodeFolder));
-  linkFresh(join(lib, "float.js"), join(repo, "widget", "float.js"));
-  linkFresh(join(lib, "ask.js"), join(repo, "widget", "ask.js"));
-  linkFresh(join(lib, "run.js"), join(repo, "widget", "run.js"));
-  linkFresh(join(lib, "place.js"), join(repo, "widget", "place.js"));
-  linkFresh(join(lib, "ledger.js"), join(repo, "widget", "ledger.js"));
-  linkFresh(join(lib, "street.js"), join(repo, "widget", "street.js"));
-  linkFresh(join(lib, "chat.js"), join(repo, "widget", "chat.js"));
+  const widgetFiles = ["float.js", "ask.js", "run.js", "place.js", "ledger.js", "street.js", "chat.js"];
+  // Links to files a later version deleted would still load in Übersicht, so they go.
+  for (const name of readdirSync(lib)) {
+    if (name !== "village" && !widgetFiles.includes(name)) unlinkSync(join(lib, name));
+  }
+  for (const name of widgetFiles) linkFresh(join(lib, name), join(repo, "widget", name));
   linkFresh(join(lib, "village"), drawingCode);
+  // Übersicht's web view keeps its HTTP cache across app restarts, so the same URLs
+  // would serve the old code. Each install loads through a new path that links back
+  // to lib itself; relative imports inside the modules then resolve under it too.
+  const freshFolder = `${FRESH_PREFIX}${Date.now().toString(36)}`;
+  symlinkSync(".", join(lib, freshFolder));
+  writeFileSync(join(widgetFolder, "index.jsx"), widgetSource(repo, nodeFolder, freshFolder));
   return widgetFolder;
 }

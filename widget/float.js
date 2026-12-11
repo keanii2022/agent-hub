@@ -8,9 +8,10 @@
 // computer or the paperwork on the desk, for the first agent asking.
 // A house that can be woken gets a run button under its door (run.js).
 // Moving, sizing and the close look at the village live in place.js.
-// In the close look, clicking a house opens a chat with its Claude (chat.js); Esc closes it.
+// In the close look, clicking a house opens a chat with its Claude (chat.js), docked beside the island; Esc closes it.
 // The ledger is docked under the plaza (ledger.js). Hovering a character shows its name.
 // The houses are the street the news names; the "+" and "move out" live in street.js.
+// News with `closeLook` (the owner's hotkey, `npm run hub:show`) opens the close look.
 
 import { startAsks } from "./ask.js";
 import { startChat } from "./chat.js";
@@ -60,6 +61,9 @@ const lookOf = (palette) => `
   mask-composite: intersect;
 }
 .agent-hub-stage { position: relative; }
+/* Styled as a corner handle (place.js), opposite the close look's ×, so it never covers the village. */
+.agent-hub-restart { right: 4px; top: 4px; z-index: 3; }
+.agent-hub-restart:disabled { cursor: progress; opacity: 1; }
 .agent-hub-island canvas {
   display: block;
   border-radius: 6px;
@@ -134,21 +138,31 @@ function startIsland(host, village) {
   paperworkSpot.setAttribute("aria-label", "The paperwork on the desk");
   paperworkSpot.hidden = true;
   lens.append(canvas, computerSpot, paperworkSpot);
+  const restartButton = page.createElement("button");
+  restartButton.type = "button";
+  restartButton.className = "agent-hub-handle agent-hub-tip-left agent-hub-restart";
+  restartButton.textContent = "↻";
+  restartButton.setAttribute("aria-label", "Restart the widget");
+  restartButton.dataset.tip = "Restart: rebuild and reload";
   stage.append(lens);
   island.append(stage);
   const ledger = startLedger(island, village);
   float.append(island);
-  place.append(float);
+  place.append(float, restartButton);
   host.replaceChildren(place);
 
   const shown = { host, canvas, island, float, lens, computerSpot, paperworkSpot, houseSpots: [], chatting: null, chat: null, news: "loading", lastOutput: undefined, screen: null, asks: null, answered: new Set(), placement: null, runButtons: startRunButtons(lens, village), askerSpots: [], ledger, pointer: null, houses: village.houses.villageHouses, door: null, street: null };
+  restartButton.addEventListener("click", () => restartWidget(shown, restartButton));
   shown.street = startStreet(lens, village, {
     canvas,
     onVillage: (output) => showFloatingVillage(host, village, { output }, shown.door),
   });
-  shown.chat = startChat(stage, village, {
-    onWorking: (project) => {
-      shown.chatting = project;
+  // The chat panel lives beside the island, outside its scale and masks, so place.js can dock it.
+  shown.chat = startChat(host, village, {
+    dock: (panel, house) => shown.placement.dock(panel, (house.clickBounds.x + house.clickBounds.width / 2) / village.engine.SCREEN_WIDTH),
+    undock: () => shown.placement.undock(),
+    onWorking: (project, agent) => {
+      shown.chatting = project === null ? null : { project, agent };
       wake(shown);
     },
     onClose: (house) => {
@@ -195,8 +209,8 @@ function startIsland(host, village) {
         shown.houses,
       );
       const scene = village.delivery.deliverySceneOf(delivery, shown.houses);
-      // While a chat answers, the house's Claude is at work in it, as any working agent is.
-      const news = shown.chatting === null ? shown.news : village.chat.newsWithChatWorking(shown.news, shown.chatting);
+      // While a chat answers, the crew member answering is at work in the house, as any working agent is.
+      const news = shown.chatting === null ? shown.news : village.chat.newsWithChatWorking(shown.news, shown.chatting.project, shown.chatting.agent);
       village.houses.drawVillage(
         surface,
         village.plaza.plazaStateAt(timeMs, { computerHasFocus: false, ownerIsBeingTapped: scene.ownerIsBeingTapped }),
@@ -316,19 +330,35 @@ let shown = null;
  * and starts its clock; later calls only swap the news, so the animation never
  * restarts. A new host (the widget was drawn again from scratch) gets a new island.
  */
+/**
+ * Übersicht keeps the modules it loaded for as long as its page lives, so new
+ * code only shows after a reload. The rebuild runs first so the reload finds it.
+ */
+function restartWidget(shown, button) {
+  const reload = () => shown.host.ownerDocument.defaultView.location.reload();
+  const door = shown.door;
+  if (!door?.restartCommand) return reload();
+  button.disabled = true;
+  button.textContent = "…";
+  Promise.resolve(door.run(door.restartCommand)).then(reload, reload);
+}
+
 export function showFloatingVillage(host, village, commandResult, door) {
   if (shown === null || shown.host !== host || !host.contains(shown.canvas)) {
     shown?.screen.stop();
-    shown?.placement?.stop();
     shown?.chat?.stop();
+    shown?.placement?.stop();
     shown?.street?.stop();
     shown = startIsland(host, village);
   }
   const news = newsFromCommand(commandResult);
-  if (commandResult.output !== shown.lastOutput || commandResult.error) {
+  const freshOutput = commandResult.output !== shown.lastOutput;
+  if (freshOutput || commandResult.error) {
     shown.lastOutput = commandResult.output;
     wake(shown);
   }
+  // Only on new output: Übersicht can hand the same result over again, and that must not undo the owner's Esc.
+  if (freshOutput && typeof news !== "string" && news.closeLook === true) shown.placement.zoomIn();
   const askersChanged = news !== shown.news;
   shown.news = news;
   shown.door = door ?? null;

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { houses, mainStreet, type MainStreetEntry, type WakeableHouseEntry } from "../../../config/houses";
 import { decideAtTheDesk, type DecisionDesk } from "../../../lib/decisions/decide";
 import { deskDoors } from "../../../lib/decisions/desk-doors";
-import { readDeskDecisions } from "../../../lib/decisions/read";
+import { answerableProjects } from "../../../lib/decisions/read";
 import {
   configuredRealFeeds,
   housesWithCommands,
@@ -272,7 +272,7 @@ describe("a project's asks command", () => {
 
     expect(village.projects[0]).toMatchObject({ isDark: false });
     expect(village.projects[0].waiting.map((item) => item.line.request)).toEqual(["lead-1", "lead-2"]);
-    expect(readDeskDecisions({ ...deskOf(store, list), store }).canAnswer).toEqual(["pager"]);
+    expect(answerableProjects(deskOf(store, list).doors).canAnswer).toEqual(["pager"]);
   });
 
   it("H9: a command that runs too long is stopped with everything it started", async () => {
@@ -472,7 +472,7 @@ describe("a Main Street place that names commands (step 39)", () => {
     const [ask] = openOf(store, BACK_ROOM);
     const desk: DecisionDesk = { store, doors: deskDoors([], places), now: NOW };
 
-    expect(readDeskDecisions({ ...desk, store }).canAnswer).toEqual([BACK_ROOM]);
+    expect(answerableProjects(desk.doors).canAnswer).toEqual([BACK_ROOM]);
     const outcome = await decideAtTheDesk(desk, { project: BACK_ROOM, lineId: ask.id, choice: "changes", note: "Shorter." });
     expect(outcome).toMatchObject({ outcome: "accepted", answer: { choice: "changes", note: "Shorter." } });
     expect(openOf(store, BACK_ROOM).map((open) => open.request)).toEqual(["lead-2"]);

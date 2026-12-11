@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { stepsBeforeLater } from "../../app/api/clipboard/plans-on-disk";
+import { stepsBeforeLater } from "../../lib/hub/plans-on-disk";
 import { stepsTool, tickTool, type PlanToolHub } from "../../mcp/plan-tools";
 
 // Trying to break the MCP tick: odd names, odd steps, odd plans, links.

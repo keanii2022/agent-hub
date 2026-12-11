@@ -30,9 +30,11 @@ import { desk, plazaStateAt, type Rect } from "../../../lib/village/plaza";
 import { statusOfVillage } from "../../../lib/village/state";
 import { coloursIn, contains, findWords, pixelsThatDiffer, wholeScreen } from "../houses/helpers";
 import { frozenVillage } from "../state/frozen-village";
-import { TEAM_PROJECT, playedTo, teamHouse } from "./helpers";
+import { playedTo } from "./helpers";
 
 // The frozen village the tests see: three agents in boxcutter.
+const teamHouse = villageHouses.find((house) => house.project === "boxcutter")!;
+const TEAM_PROJECT = "boxcutter";
 const AT_HOME: AgentsAtHome = new Map(
   frozenVillage.projects.map((project) => [project.project, project.agents.map((agent) => agent.name)]),
 );

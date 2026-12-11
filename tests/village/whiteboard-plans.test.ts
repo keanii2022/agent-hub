@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { WakeableHouseEntry } from "../../config/houses";
-import { PLAN_FILE, readWhiteboards } from "../../app/api/clipboard/plans-on-disk";
+import { PLAN_FILE, readWhiteboards } from "../../lib/hub/plans-on-disk";
 import { WHITEBOARD_LINES_AT_MOST, whiteboardLinesOf } from "../../lib/village/clipboard";
 
 // Every plan here is invented. The home folder is a scratch folder, so no

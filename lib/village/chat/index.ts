@@ -1,18 +1,12 @@
-import { stepsDoneWords, type HouseWhiteboard, type PlanStep, type StepName } from "../clipboard";
+import { stepsDoneWords, type PlanStep, type StepName } from "../clipboard";
 import type { VillageNews } from "../state/house-status";
 
-// Talking to a house's Claude (step 50). The chat itself runs from the widget
-// (widget/chat.js and scripts/hub/house-chat.ts); this is what both hubs say
-// about it, and the plan at the top of the chat box. The web hub can't start
-// processes, so clicking a house there shows the plan card only.
-
-/** The name of the agent who works in a house while its chat is answering. */
-export const CHAT_AGENT = "Claude";
-
-export const CHAT_LIVES_IN_WIDGET_WORDS = "Chat lives in the widget.";
+// Talking to a house's crew (steps 50, 54 and 55). The chat itself runs from the widget
+// (widget/chat.js and scripts/hub/house-chat.ts); this is what the widget says
+// about it, and the plan at the top of the chat box.
 
 export function talkToHouseWords(project: string): string {
-  return `Talk to ${project}'s Claude`;
+  return `Talk to ${project}'s crew`;
 }
 
 export function planCardButtonWords(project: string): string {
@@ -53,32 +47,25 @@ export function planHeaderLines(plan: ChatPlan): string[] {
   return lines;
 }
 
-/** The web hub's plan card for one house, from the whiteboards the village news carries. */
-export function planCardLines(project: string, whiteboards: readonly HouseWhiteboard[] | undefined): string[] {
-  const lines = whiteboards?.find((board) => board.project === project)?.lines;
-  if (lines === undefined || lines === null) return ["No plan the hub can read."];
-  if (lines.length === 0) return ["Every step is done."];
-  return lines.map((line) => `${line.isCurrent ? "Now" : "Next"}: ${stepWords(line)}`);
-}
-
 /**
- * The news with the house's Claude at work while its chat answers, so the house
- * lights a window as any working agent does. A dark house stays dark: the hub
- * can't read its news, and a chat doesn't change that.
+ * The news with the answering crew member (`agent`, by its file's name, such
+ * as "hexx") at work in the house while its chat answers, so they walk over
+ * and light a window as any working agent does. A dark house stays dark: the
+ * hub can't read its news, and a chat doesn't change that.
  */
-export function newsWithChatWorking(news: VillageNews, project: string): VillageNews {
+export function newsWithChatWorking(news: VillageNews, project: string, agent: string): VillageNews {
   if (typeof news === "string") return news;
   return {
     ...news,
     projects: news.projects.map((state) => {
-      if (state.project !== project || state.isDark || state.agents.some((agent) => agent.name === CHAT_AGENT)) return state;
+      if (state.project !== project || state.isDark || state.agents.some((resident) => resident.name === agent && resident.isWorking)) return state;
       const chatting = {
-        name: CHAT_AGENT,
+        name: agent,
         isWorking: true,
         homeSince: news.asOf,
         latest: {
           project,
-          agent: CHAT_AGENT,
+          agent,
           request: "chat",
           step: "chat",
           what: "Answering the owner",
@@ -88,7 +75,8 @@ export function newsWithChatWorking(news: VillageNews, project: string): Village
           demo: false,
         },
       };
-      return { ...state, agents: [...state.agents, chatting], workingCount: state.workingCount + 1 };
+      const others = state.agents.filter((resident) => resident.name !== agent);
+      return { ...state, agents: [...others, chatting], workingCount: state.workingCount + 1 };
     }),
   };
 }

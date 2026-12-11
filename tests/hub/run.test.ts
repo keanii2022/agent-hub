@@ -142,7 +142,7 @@ describe("the run button's command", () => {
 
 describe("H1: no path starts a run without the owner's press", () => {
   const source = (path: string) => readFileSync(join(REPO, path), "utf8");
-  const codeFolders = ["app", "lib", "mcp", "scripts", "widget", "config"];
+  const codeFolders = ["lib", "mcp", "scripts", "widget", "config"];
 
   function filesUnder(folder: string): string[] {
     return readdirSync(join(REPO, folder), { recursive: true, withFileTypes: true })

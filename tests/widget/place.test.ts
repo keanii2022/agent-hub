@@ -4,11 +4,14 @@ import {
   DEFAULT_SCALE,
   EDGE_GAP,
   MIN_WIDTH,
+  PANEL_GAP,
+  PANEL_WIDTH,
   PLACE_KEY,
   bigScale,
   centredSpot,
   clampedSpot,
   cornerSpot,
+  dockedLook,
   fittedScale,
   loadPlace,
   minScale,
@@ -187,6 +190,43 @@ describe("the close look", () => {
       expect(spot.y).toBeGreaterThanOrEqual(0);
       expect(spot.x + ISLAND.width * big).toBeLessThanOrEqual(SCREEN.width + 0.5);
       expect(spot.y + ISLAND.height * big).toBeLessThanOrEqual(SCREEN.height + 0.5);
+    }
+  });
+});
+
+describe("the close look with the house chat open", () => {
+  const atRest = (x: number) => ({ spot: { x, y: 500 }, scale: 1 });
+
+  it("docks the chat beside the island, its full height, the two centred together", () => {
+    const look = dockedLook(ISLAND, SCREEN, atRest(SCREEN.width - ISLAND.width - EDGE_GAP), 0.3);
+    const island = { x: look.spot.x, width: ISLAND.width * look.scale, height: ISLAND.height * look.scale };
+    expect(look.docked).toBe(true);
+    expect(look.panel.width).toBe(PANEL_WIDTH);
+    expect(look.panel.height).toBe(Math.round(island.height));
+    expect(look.panel.y).toBe(look.spot.y);
+    // The island lives on the right, so the room is on the left.
+    expect(look.panel.x + look.panel.width + PANEL_GAP).toBe(look.spot.x);
+    const left = look.panel.x;
+    const right = SCREEN.width - (island.x + island.width);
+    expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
+  });
+
+  it("puts the chat on the right of an island that lives on the left", () => {
+    const look = dockedLook(ISLAND, SCREEN, atRest(EDGE_GAP), 0.8);
+    expect(look.panel.x).toBeGreaterThanOrEqual(look.spot.x + ISLAND.width * look.scale);
+  });
+
+  it("covers the island's far side from the house when the screen is too small for both", () => {
+    const small = { width: 760, height: 470 };
+    for (const houseAt of [0.2, 0.8]) {
+      const look = dockedLook(ISLAND, small, atRest(0), houseAt);
+      const island = { x: look.spot.x, width: ISLAND.width * look.scale };
+      expect(look.docked).toBe(false);
+      expect(look.scale).toBeCloseTo(bigScale(ISLAND, small, 1));
+      expect(look.panel.x).toBeGreaterThanOrEqual(island.x);
+      expect(look.panel.x + look.panel.width).toBeLessThanOrEqual(island.x + island.width);
+      const panelMiddle = look.panel.x + look.panel.width / 2;
+      expect(panelMiddle > island.x + island.width / 2).toBe(houseAt < 0.5);
     }
   });
 });

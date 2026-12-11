@@ -14,7 +14,7 @@ desk in the middle collects everything that needs the owner.
 
 ## Stack
 
-TypeScript, Next.js, SQLite (Node's built-in one), Vitest, Playwright,
+TypeScript, SQLite (Node's built-in one), Vitest, Playwright,
 Übersicht for the floating desktop widget (the owner asked for it on 2026-11-13).
 The village uses a plain canvas: no game library.
 Ask before adding anything outside this list.

@@ -1,5 +1,5 @@
 // Node runs TypeScript by itself, but only finds files whose import names the
-// ending. The hub's code imports "./player" the way Next.js expects, so this
+// ending. The hub's code imports "./player" without one, as TypeScript allows, so this
 // tries "./player.ts" and "./player/index.ts" before giving up.
 
 import { registerHooks } from "node:module";

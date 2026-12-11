@@ -1,5 +1,5 @@
-// The browser tests' village. Every line here is invented and only ever written
-// into a test hub's own record before it starts (H10): the app itself never
+// The widget tests' village. Every line here is invented and only ever written
+// into a test's own record (H10): the app itself never
 // makes up activity.
 
 import { mkdirSync, rmSync } from "node:fs";
@@ -78,5 +78,3 @@ export function seedFixtureRecord(databasePath: string): void {
     store.close();
   }
 }
-
-if (process.argv[1]?.endsWith("fixture-village.ts") && process.argv[2]) seedFixtureRecord(process.argv[2]);

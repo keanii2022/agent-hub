@@ -4,7 +4,6 @@ import {
   GLASS_LINES,
   HORIZON_Y,
   LONGEST_LINE,
-  frameFromQuery,
   plazaLayout,
   plazaStateAt,
 } from "../../../lib/village/plaza";
@@ -180,32 +179,5 @@ describe("the small things that move", () => {
     const flashes = everyMoment(0, 31000).filter((timeMs) => plazaStateAt(timeMs).wiresAreSparking);
     expect(flashes.length).toBeGreaterThan(0);
     expect(flashes.length / (31000 / STEP_MS)).toBeLessThan(0.1);
-  });
-});
-
-describe("the fixed frame in a page address", () => {
-  it("reads a time and a scale", () => {
-    expect(frameFromQuery({ time: "4200", scale: "2" })).toEqual({ fixedTimeMs: 4200, pixelScale: 2 });
-  });
-
-  it("leaves the screen running and fitted when nothing is asked for", () => {
-    expect(frameFromQuery({})).toEqual({ fixedTimeMs: null, pixelScale: null });
-  });
-
-  it("accepts time zero but no scale below one", () => {
-    expect(frameFromQuery({ time: "0", scale: "0" })).toEqual({ fixedTimeMs: 0, pixelScale: null });
-  });
-
-  it("ignores anything that is not a plain whole number", () => {
-    for (const value of ["-1", "1.5", "2x", "", " 3", "1e3", "99999999999999999999"]) {
-      expect(frameFromQuery({ time: value, scale: value }), value).toEqual({
-        fixedTimeMs: null,
-        pixelScale: null,
-      });
-    }
-    expect(frameFromQuery({ time: ["1", "2"], scale: ["3"] })).toEqual({
-      fixedTimeMs: null,
-      pixelScale: null,
-    });
   });
 });

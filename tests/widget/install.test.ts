@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlink
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { decideCommandFor } from "../../widget/ask.js";
-import { REFRESH_EVERY_MS, WIDGET_FOLDER_NAME, installWidget, widgetCommand, widgetDecideCommand, widgetHousesCommand, widgetChatCommand, widgetRunCommand } from "../../widget/install";
+import { REFRESH_EVERY_MS, WIDGET_FOLDER_NAME,
+  FRESH_PREFIX, installWidget, widgetCommand, widgetDecideCommand, widgetHousesCommand, widgetChatCommand, widgetRestartCommand, widgetRunCommand } from "../../widget/install";
 
 // Inside the repo's git-ignored test output, so a test run writes nothing anywhere else.
 const SCRATCH = join(import.meta.dirname, "..", "..", "test-results");
@@ -40,7 +41,11 @@ describe("the widget install command", () => {
     expect(widgetFolder).toBe(join(widgetsFolder, WIDGET_FOLDER_NAME));
     expect(readdirSync(widgetsFolder)).toEqual([WIDGET_FOLDER_NAME]);
     expect(readdirSync(widgetFolder).sort()).toEqual(["index.jsx", "lib"]);
-    expect(readdirSync(join(widgetFolder, "lib")).sort()).toEqual(["ask.js", "chat.js", "float.js", "ledger.js", "place.js", "run.js", "street.js", "village"]);
+    const libNames = readdirSync(join(widgetFolder, "lib")).sort();
+    const fresh = libNames.filter((name) => name.startsWith(FRESH_PREFIX));
+    expect(fresh).toHaveLength(1);
+    expect(readlinkSync(join(widgetFolder, "lib", fresh[0]))).toBe(".");
+    expect(libNames.filter((name) => !fresh.includes(name))).toEqual(["ask.js", "chat.js", "float.js", "ledger.js", "place.js", "run.js", "street.js", "village"]);
     expect(readlinkSync(join(widgetFolder, "lib", "float.js"))).toBe(join(repo, "widget", "float.js"));
     expect(readlinkSync(join(widgetFolder, "lib", "ask.js"))).toBe(join(repo, "widget", "ask.js"));
     expect(readlinkSync(join(widgetFolder, "lib", "run.js"))).toBe(join(repo, "widget", "run.js"));
@@ -53,12 +58,29 @@ describe("the widget install command", () => {
     const widget = readFileSync(join(widgetFolder, "index.jsx"), "utf8");
     expect(widget).toContain(`export const command = ${JSON.stringify(widgetCommand(repo, "/opt/node/bin"))};`);
     expect(widget).toContain(`export const refreshFrequency = ${REFRESH_EVERY_MS};`);
-    expect(widget).toContain(`"/${WIDGET_FOLDER_NAME}/lib"`);
+    expect(widget).toContain(`"/${WIDGET_FOLDER_NAME}/lib/${fresh[0]}"`);
     expect(widget).toContain(`const DECIDE_COMMAND = ${JSON.stringify(widgetDecideCommand(repo, "/opt/node/bin"))};`);
     expect(widget).toContain(`const RUN_COMMAND = ${JSON.stringify(widgetRunCommand(repo, "/opt/node/bin"))};`);
     expect(widget).toContain(`const HOUSES_COMMAND = ${JSON.stringify(widgetHousesCommand(repo, "/opt/node/bin"))};`);
     expect(widget).toContain(`const CHAT_COMMAND = ${JSON.stringify(widgetChatCommand(repo, "/opt/node/bin"))};`);
+    expect(widget).toContain(`const RESTART_COMMAND = ${JSON.stringify(widgetRestartCommand(repo, "/opt/node/bin"))};`);
+    expect(widget).toContain("restartCommand: RESTART_COMMAND");
     expect(widget).toContain(`import { React, run } from "uebersicht";`);
+  });
+
+  it("drops links to widget files a later version deleted, so a reinstall never loads old code", () => {
+    const { repo, widgetsFolder } = setUp();
+    const widgetFolder = installWidget({ widgetsFolder, repo, nodeFolder: "/opt/node/bin" });
+    writeFileSync(join(widgetFolder, "lib", "desk.js"), "old");
+
+    installWidget({ widgetsFolder, repo, nodeFolder: "/opt/node/bin" });
+
+    expect(readdirSync(join(widgetFolder, "lib"))).not.toContain("desk.js");
+    expect(readdirSync(join(widgetFolder, "lib")).filter((name) => name.startsWith(FRESH_PREFIX))).toHaveLength(1);
+  });
+
+  it("restarts by reinstalling from the repo", () => {
+    expect(widgetRestartCommand("/r", "/opt/node/bin")).toBe(`export PATH='/opt/node/bin':"$PATH"; cd '/r' && npm run --silent widget:install`);
   });
 
   it("hands a decision to npm run hub:decide exactly as the button sent it, whatever the note says", () => {

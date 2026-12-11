@@ -14,23 +14,14 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "skipLibCheck": true,
-    "jsx": "react-jsx",
-    "incremental": true,
-    "plugins": [
-      {
-        "name": "next"
-      }
+    "types": [
+      "node"
     ],
+    "incremental": true,
     "allowJs": true
   },
   "include": [
-    "next-env.d.ts",
-    ".next/types/**/*.ts",
-    "**/*.ts",
-    "**/*.tsx",
-    ".next/dev/types/**/*.ts",
-    ".next/decisions-hub/types/**/*.ts",
-    ".next/decisions-hub/dev/types/**/*.ts"
+    "**/*.ts"
   ],
   "exclude": [
     "node_modules"

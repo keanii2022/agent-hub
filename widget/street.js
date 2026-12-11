@@ -1,7 +1,8 @@
 // The owner picks the houses (step 49). The empty lot wears a "+": pressing it
 // lists the project folders the street can take, and picking one moves that
-// project in. Right-clicking a house offers "Move out", which takes it off the
-// street; the houses after it each move up a lot. Each pick runs
+// project in. Right-clicking a house asks first ("Move boxcutter out?"); "Move
+// out" takes it off the street and the houses after it each move up a lot,
+// "Keep" (picked when Enter is pressed straight away) leaves it. Each pick runs
 // `npm run hub:houses` once, which only changes the hub's own state file: a
 // project's folder and repo are never touched.
 
@@ -213,8 +214,10 @@ export function startStreet(lens, village, { canvas, onVillage }) {
     if (house === undefined) return;
     event.preventDefault();
     const list = page.createElement("ul");
-    list.append(choice(`Move ${house.project} out`, null, (button) => move("move-out", house.project, button)));
-    openNear(house.clickBounds, [list], null);
+    const keep = choice("Keep", `Keep ${house.project}`, close);
+    list.append(choice("Move out", `Move ${house.project} out`, (button) => move("move-out", house.project, button)), keep);
+    openNear(house.clickBounds, [words(`Move ${house.project} out?`), list], null);
+    keep.querySelector("button").focus({ preventScroll: true });
   }
 
   function closeOnEscape(event) {

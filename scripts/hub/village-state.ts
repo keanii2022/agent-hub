@@ -1,5 +1,4 @@
-// Prints, as JSON, what the village should show right now: the very answer
-// the web hub's /api/village gives. Only reads. Run it with
+// Prints, as JSON, what the village should show right now. Only reads. Run it with
 // `npm run hub:village-state`.
 // When a house can be woken (step 24), the answer also carries `runs`: when
 // each such house last ran and whether a run is going, for the widget's run

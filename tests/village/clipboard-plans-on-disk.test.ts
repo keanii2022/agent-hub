@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { PLAN_FILE, readBuildBoard } from "../../app/api/clipboard/plans-on-disk";
+import { PLAN_FILE, readBuildBoard } from "../../lib/hub/plans-on-disk";
 import { THIS_HUB, type BoardRow } from "../../lib/village/clipboard";
 
 const bakeryPlan = [
@@ -221,7 +221,7 @@ describe("H3: the hub only reads the plans", () => {
   });
 
   it("is built from the parts of Node that read, and none that write, delete, move or make", () => {
-    const source = readFileSync("app/api/clipboard/plans-on-disk.ts", "utf8");
+    const source = readFileSync("lib/hub/plans-on-disk.ts", "utf8");
     const fromFs = /import \{([^}]+)\} from "node:fs";/.exec(source);
     expect(fromFs).not.toBeNull();
     expect(fromFs![1].split(",").map((name) => name.trim()).sort()).toEqual([
@@ -234,11 +234,5 @@ describe("H3: the hub only reads the plans", () => {
     ]);
     expect(source).not.toMatch(/node:fs\/promises|node:child_process|require\(/);
     expect(source).toMatch(/openSync\(path, constants\.O_RDONLY/);
-  });
-
-  it("has a route with a GET and nothing else", () => {
-    const route = readFileSync("app/api/clipboard/route.ts", "utf8");
-    expect(route).toMatch(/export function GET\(/);
-    expect(route).not.toMatch(/export (async )?function (POST|PUT|PATCH|DELETE)\b/);
   });
 });

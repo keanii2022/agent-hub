@@ -88,6 +88,16 @@ describe("the folders the \"+\" offers", () => {
     ]);
   });
 
+  it("never offers the hub's own folder, and drops it from a saved street", () => {
+    project("agent-hub");
+    project("kite-shop");
+    expect(names(foldersToMoveIn(readStreet(file, [projects]), [projects]))).toEqual(["kite-shop"]);
+    expect(moveIn(file, join(projects, "agent-hub"), [projects])).toMatchObject({ moved: false });
+    mkdirSync(join(home, "data"));
+    writeFileSync(file, JSON.stringify({ street: [{ project: "agent-hub" }, { project: "boxcutter" }] }));
+    expect(readStreet(file, [projects])).toEqual([{ project: "boxcutter" }]);
+  });
+
   it("leaves out the houses already on the street", () => {
     project("kite-shop");
     project("boxcutter");
@@ -110,7 +120,7 @@ describe("moving houses in and out", () => {
     const moving = moveIn(file, kiteShop, [projects]);
     expect(moving).toEqual({ moved: true, street: [...startingStreet.map((name) => ({ project: name })), { project: "kite-shop", folder: kiteShop }] });
     expect(readStreet(file, [projects])).toEqual(moving.moved && moving.street);
-    expect(houseListOf(readStreet(file, [projects])).at(-1)).toMatchObject({ project: "kite-shop", lot: "right of the lower street" });
+    expect(houseListOf(readStreet(file, [projects])).at(-2)).toMatchObject({ project: "kite-shop", lot: "left of the lower street" });
   });
 
   it("moves a house out, closing the gap, and leaves its folder alone", () => {
@@ -134,6 +144,7 @@ describe("moving houses in and out", () => {
 
   it("a full street offers nothing and takes nobody in until a house moves out", () => {
     moveIn(file, project("kite-shop"), [projects]);
+    moveIn(file, project("lamp-post"), [projects]);
     const pixelBakery = project("pixel-bakery");
     expect(foldersToMoveIn(readStreet(file, [projects]), [projects])).toEqual([]);
     expect(moveIn(file, pixelBakery, [projects])).toEqual({ moved: false, reason: STREET_IS_FULL_WORDS });

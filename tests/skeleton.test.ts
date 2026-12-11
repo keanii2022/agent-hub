@@ -11,8 +11,9 @@ const aiPackages = /^(openai|ai|langchain|ollama|cohere-ai|replicate)$|^@(anthro
 const gamePackages = /^(phaser|pixi\.js|kaboom|kaplay|excalibur|three|melonjs|matter-js|babylonjs)$|^@(pixi|babylonjs)\//;
 
 describe("skeleton", () => {
-  it("has one command that starts the hub", () => {
-    expect(packageJson.scripts.hub).toBeTruthy();
+  it("has one command that puts the hub on the desktop, and no web server", () => {
+    expect(packageJson.scripts["widget:install"]).toBeTruthy();
+    expect(packageJson.scripts.hub).toBeUndefined();
   });
 
   it("installs no AI packages", () => {

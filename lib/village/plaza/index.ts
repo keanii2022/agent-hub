@@ -7,7 +7,6 @@ export {
   plazaDrawables,
   type Drawable,
 } from "./draw";
-export { frameFromQuery, type FixedFrame, type PageQuery } from "./frameQuery";
 export {
   COTTAGE_SPACING,
   HORIZON_Y,

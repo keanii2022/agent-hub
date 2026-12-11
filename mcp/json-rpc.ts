@@ -1,4 +1,4 @@
-import type { HubTools, Tool } from "./tools";
+import type { HubTools, Tool, ToolAnswer, WaitingTool } from "./tools";
 
 // The few MCP messages a tools-only server needs, written by hand: one JSON
 // message per line on stdin, one answer per line on stdout.
@@ -25,24 +25,31 @@ function failure(id: Id, code: number, message: string): RpcReply {
   return { jsonrpc: "2.0", id, error: { code, message } };
 }
 
-function callTool(tools: readonly Tool[], hub: HubTools, id: Id, params: Record<string, unknown>): RpcReply {
+const UNREADABLE: ToolAnswer = { text: "The hub's record couldn't be read right now.", refused: true };
+
+function toolReply(id: Id, { text, refused }: ToolAnswer): RpcReply {
+  return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], isError: refused } };
+}
+
+/** A tool that waits (the permission tool waits for the owner) answers later; every other one at once. */
+function callTool(tools: readonly (Tool | WaitingTool)[], hub: HubTools, id: Id, params: Record<string, unknown>): RpcReply | Promise<RpcReply> {
   const tool = tools.find((known) => known.name === params.name);
   if (tool === undefined) return failure(id, INVALID_PARAMS, `There is no tool called ${JSON.stringify(params.name)}.`);
   const input = params.arguments ?? {};
   if (!isRecord(input)) return failure(id, INVALID_PARAMS, "A tool's arguments have to be a group of named parts.");
 
-  let text: string;
-  let refused: boolean;
+  let answer: ToolAnswer | Promise<ToolAnswer>;
   try {
-    ({ text, refused } = tool.call(hub, input));
+    answer = tool.call(hub, input);
   } catch {
-    ({ text, refused } = { text: "The hub's record couldn't be read right now.", refused: true });
+    return toolReply(id, UNREADABLE);
   }
-  return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], isError: refused } };
+  if (answer instanceof Promise) return answer.then((later) => toolReply(id, later), () => toolReply(id, UNREADABLE));
+  return toolReply(id, answer);
 }
 
 /** The answer to one line from the client, or null when it needs none (a notification). */
-export function answerLine(text: string, tools: readonly Tool[], hub: HubTools): RpcReply | null {
+export function answerLine(text: string, tools: readonly (Tool | WaitingTool)[], hub: HubTools): RpcReply | Promise<RpcReply> | null {
   let message: unknown;
   try {
     message = JSON.parse(text);

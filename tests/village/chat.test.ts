@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { stepsOfPlan } from "../../lib/village/clipboard";
-import { CHAT_AGENT, chatPlanOf, newsWithChatWorking, planCardLines, planHeaderLines } from "../../lib/village/chat";
+import { chatPlanOf, newsWithChatWorking, planHeaderLines } from "../../lib/village/chat";
 import { frozenVillage, withProject } from "./state/frozen-village";
 
 const PLAN = [1, 2, 3, 4, 5, 6]
@@ -21,29 +21,24 @@ describe("the plan at the top of a house's chat", () => {
     expect(planHeaderLines(chatPlanOf([]))).toEqual(["No plan the hub can read."]);
     expect(planHeaderLines(chatPlanOf(stepsOfPlan(PLAN.replaceAll(/current|not started/g, "done"))))).toEqual(["6 of 6 steps done", "Every step is done."]);
   });
-
-  it("the web hub's plan card reads the house's whiteboard", () => {
-    const boards = [{ project: "kite", lines: [{ number: "3", name: "Tails", isCurrent: true }, { number: "4", name: "Strings", isCurrent: false }] }];
-    expect(planCardLines("kite", boards)).toEqual(["Now: 3. Tails", "Next: 4. Strings"]);
-    expect(planCardLines("other", boards)).toEqual(["No plan the hub can read."]);
-  });
 });
 
-describe("a house while its Claude answers", () => {
-  it("has its Claude at work in it, once, and leaves every other house alone", () => {
+describe("a house while its chat answers", () => {
+  it("has the answering crew member at work in it, once, and leaves every other house alone", () => {
     const before = frozenVillage.projects.find((state) => state.project === "boxcutter")!;
-    const news = newsWithChatWorking(frozenVillage, "boxcutter");
+    const news = newsWithChatWorking(frozenVillage, "boxcutter", "jig");
     if (typeof news === "string") throw new Error("The news went missing");
     const after = news.projects.find((state) => state.project === "boxcutter")!;
     expect(after.workingCount).toBe(before.workingCount + 1);
-    expect(after.agents.at(-1)).toMatchObject({ name: CHAT_AGENT, isWorking: true });
-    expect(newsWithChatWorking(news, "boxcutter")).toEqual(news);
+    expect(after.agents.at(-1)).toMatchObject({ name: "jig", isWorking: true });
+    expect(after.agents.some((agent) => agent.name === "Claude")).toBe(false);
+    expect(newsWithChatWorking(news, "boxcutter", "jig")).toEqual(news);
     expect(news.projects.filter((state) => state.project !== "boxcutter")).toEqual(frozenVillage.projects.filter((state) => state.project !== "boxcutter"));
   });
 
   it("keeps a dark house dark, and news that hasn't come stays as it is", () => {
     const dark = withProject("boxcutter", { isDark: true, agents: [], workingCount: 0 });
-    expect(newsWithChatWorking(dark, "boxcutter")).toEqual(dark);
-    expect(newsWithChatWorking("loading", "boxcutter")).toBe("loading");
+    expect(newsWithChatWorking(dark, "boxcutter", "jig")).toEqual(dark);
+    expect(newsWithChatWorking("loading", "boxcutter", "jig")).toBe("loading");
   });
 });

@@ -4,12 +4,10 @@ import { REJECT_CHOICE_ID, type FeedChoice } from "../feed/format";
 // the plain words for every way an answer can end. Safe for the browser:
 // nothing here opens the hub's record.
 
-export const DESK_DECISIONS_ROUTE = "/api/desk/decisions";
-
 /** The longest note a desk button sends. */
 export const NOTE_MAX_LENGTH = 500;
 
-/** What a choice's button sends: `POST /api/desk/decisions`. Only `reject` carries a note, and it must. */
+/** What a choice's button sends to `npm run hub:decide`. Only `reject` carries a note, and it must. */
 export type DeskDecisionRequest = {
   project: string;
   /** The id of the waiting line the answer is about. */
@@ -34,7 +32,7 @@ export type DeskAnswer = {
   reason: string | null;
 };
 
-/** What `GET /api/desk/decisions` answers. */
+/** The desk's recent decisions, as the village answer carries them. */
 export type DeskDecisions = {
   /** The recent decisions on record, in the order they were made. */
   answers: DeskAnswer[];
@@ -43,7 +41,7 @@ export type DeskDecisions = {
 };
 
 /**
- * What `POST /api/desk/decisions` answers. `words` is the plain sentence the
+ * What deciding answers. `words` is the plain sentence the
  * desk says out loud.
  *
  * accepted            the decision is on record, was handed over, and the project took it
@@ -69,27 +67,10 @@ export type DecisionOutcome =
       words: string;
     };
 
-export const STATUS_OF_DECISION_OUTCOME: Record<DecisionOutcome["outcome"], number> = {
-  accepted: 200,
-  refused_by_project: 200,
-  no_answer: 200,
-  door_down: 503,
-  already_decided: 409,
-  note_needed: 422,
-  not_recorded: 503,
-  no_door: 409,
-  not_waiting: 404,
-  not_offered: 422,
-  not_understood: 400,
-};
-
 export const NOT_UNDERSTOOD_WORDS = "The hub didn't understand that, so nothing was sent and nothing has changed.";
 export const NOT_WAITING_WORDS =
   "The hub's record has no such request waiting for you, so nothing was sent.";
 export const NOT_OFFERED_WORDS = "That isn't one of the answers this request offers, so nothing was sent.";
-export const NOT_FROM_THE_DESK_WORDS = "Only the hub's own desk can send an answer, so nothing was sent.";
-export const DESK_COULD_NOT_REACH_THE_HUB =
-  "The desk couldn't reach the hub. If your answer did arrive, the desk will show it in a moment.";
 export const NO_DOOR_NOTE = "This project can't take answers from the hub yet, so you can't answer it here.";
 
 

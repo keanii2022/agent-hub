@@ -288,7 +288,7 @@ describe("the round in plain words", () => {
   it("names the houses he calls at, in order, and none that are for sale", () => {
     const words = describeManagersRound(villageHouses);
     expect(words).toBe(
-      "The manager walks his round from the desk: he knocks at agent-hub, then boxcutter, then big-bro-pager, then demo-day and then year-2029, waits at each door, and walks back.",
+      "The manager walks his round from the desk: he knocks at boxcutter, then big-bro-pager, then demo-day and then year-2029, waits at each door, and walks back.",
     );
     expect(words).not.toMatch(/for sale/i);
   });

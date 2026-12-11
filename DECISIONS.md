@@ -648,3 +648,62 @@ Template:
 **Left for later:**
 - The owner points `~/.claude/settings.json` and the MCP entry at the hub (README, "Hooking it up"); until then build-board's hook keeps writing its own file, which the hub no longer reads by default.
 - Removing the build-board widget from Übersicht is the owner's call.
+
+## Step 54: the house chat talks to the crew (2026-12-10)
+
+**Built:** Each chat message goes to one crew agent instead of a plain Claude. `scripts/hub/crew.ts` reads the crew from the agent files in Claude Code's agents folder (`<claudeHome>/agents`, so CLAUDE_CONFIG_DIR moves it for tests), picks who answers, and the reply runs as `claude -p --agent <name>` in the project's folder. The widget signs each reply "<Name> · <role>" (the owner's are "You") and the header reads "<house> crew"; the house's button reads "Talk to <house>'s crew".
+**Decided:**
+- Routing, cheapest first: an agent named at the start of the message (name, display name or nickname, after an optional "send", "ask", "hey" or "@"), or named further in by a name of three letters or more, so "plan C" never calls Carmina. Then a match against the descriptions: each word's root counts more the fewer descriptions share it, a word in more than half counts for nothing, and a word that matches the agent's role ("build" for builder) counts most. A tie or no match asks Haiku once (`--model haiku`, no tools, no MCP servers, no session saved, 30-second limit) for a name. Haiku answering no name, or failing, falls back to hexx, the builder.
+- Display name, nickname and role come from how each description opens ("C (Carmina), the Tester.", "Big Bro, Chief of Staff."); a description in another shape is shown by its capitalized name with the role "crew". Nothing about the crew is hardcoded except the builder as the default.
+- `sessions.json` now keys a session by house, then agent. A house's one pre-crew session is left in the file but no agent continues it.
+- The chat box shows every agent's session in the house woven into one conversation, by each turn's timestamp in Claude Code's own session files.
+- "Open the full view" opens the session of the agent who answered last, or the builder's before anyone has.
+- No agent files at all refuses the send with where it looked, rather than falling back to a plain Claude.
+- The house's rule (`config/houses.ts`) still applies to every agent, on top of the agent's own tools.
+- The cut-off "Next:" line and the white, narrow text box were the widget as installed before step 53's panel, which already wraps the plan lines and draws the text box dark across the row; this step adds `appearance: none` to the text box and an e2e check of both, with a long next-step name.
+- The village still shows the chat's worker as "Claude" while a reply runs (`CHAT_AGENT`); naming the answering agent there means changing the float's working signal, left out of this step.
+**Left for later:**
+- The Haiku pick and `--agent` were run only against the fake `claude`, not the real CLI.
+- The installed widget needs a reinstall (`npm run widget:install`) to show any of this.
+
+## Step 55: crew chat that can actually work (2026-12-10)
+
+**Built:** Approvals in the chat panel. The chat's claude runs with `--permission-mode manual` (the CLI's plain asking mode; it now lists manual where default was), `--mcp-config` holding only the hub's own server (`mcp/server.ts`), and `--permission-prompt-tool mcp__agent-hub-chat__permission_prompt`. Claude Code calls that tool whenever something would need a yes; the tool writes the request into the house's chat notes (`<house>.approvals/<id>.json`), waits for the owner, and answers `{behavior: "allow", updatedInput}` or `{behavior: "deny", message}`, the shape the CLI checks. The panel shows "Jig wants to read PLAN.md" with Allow and Deny; a click runs `hub:chat answer <project> <id> allow|deny` through the widget's door. Also: one shared thread per house, routing with no model call, replies that survive closing the panel, a Stop button, and the answering crew member as the house's worker.
+**Decided:**
+- Nothing is allowed that wasn't before: no looser mode, the allow-list unchanged, and the tool never answers by itself. No answer in 5 minutes is a deny. An answer counts only for a request still waiting in the reply that is running now; a stopped reply's requests are cleared at the next send.
+- The chat's server is named "agent-hub-chat" in its MCP config, not "agent-hub": the owner's user settings already register the hub's server as "agent-hub", without the setting that turns the permission tool on. Started that way (HUB_CHAT_APPROVALS set) the server offers only the permission tool and reads no feeds; the everyday server's tools are unchanged, and it never offers this one.
+- MCP tool calls may now answer later (a `WaitingTool`); the server writes the reply when it comes, and exits when claude goes away with a request still waiting.
+- The shared thread is the house's last 12 turns, each cut to 800 letters, passed with `--append-system-prompt`. `--system-prompt-snapshot off` goes with it, because the CLI otherwise records the first system prompt of a session and resends it unchanged, so a later thread would never arrive.
+- Routing is name, then keywords, then Hexx. The Haiku pick is gone, so the send itself returns who is on it and the panel says "<Name> is on it..." at once.
+- Esc and × only hide the panel. The widget keeps asking for a hidden house's reply until it ends, so its crew member stays at work; opening a different house stops following the first (its reply still runs, and reopening shows it).
+- The house's worker during a reply is the answering agent by its file name ("hexx"), so the crew member walks from their cottage as for any crew work. `CHAT_AGENT` ("Claude") is gone.
+- The fake `claude` drives the real MCP server through `--mcp-config` and `--permission-prompt-tool` and checks the answer's shape, so the approval path is tested end to end without a real approval.
+**Left for later:**
+- The real CLI with these flags, and the real home-folder check going through the panel, are for the owner to try; only the fake `claude` has run them.
+- The installed widget needs a reinstall (`npm run widget:install`) to show any of this.
+
+## Step 56: reach the hub fast, fewer surprises (2026-12-10)
+
+**Built:** `npm run hub:show` (`scripts/hub/show.ts`, logic in `show-hub.ts`) leaves `show-request.json` next to the hub's record (`lib/hub/show-request.ts`), asks Übersicht by AppleScript to refresh only the agent-hub widget, then runs Mission Control's Show Desktop. The widget's refresh takes the request (deleting it) and answers with `closeLook: true`; float.js opens the close look on that new output. Right-clicking a house now asks "Move boxcutter out?" with Move out / Keep. The × and ↻ handles show their words in a pixel label under them on hover or keyboard focus.
+**Decided:**
+- Show Desktop is `Mission Control 1`, the same thing F11 and the hot corner do. It needs no permission. Apple doesn't document the argument, but it has worked since OS X 10.7. Shortcuts' own "Hide All Apps" action is the documented fallback if it ever stops; it doesn't toggle back.
+- The AppleScript refresh only runs while Übersicht is running, so a press never starts it. macOS asks once whether Shortcuts (or Terminal) may control Übersicht. Denied or failed, the request still stands and the next 20 s poll opens the close look.
+- A request counts for 60 seconds, so a press while Übersicht was closed doesn't zoom the widget whenever it next starts. It uses wall-clock time even in a frozen hub.
+- The widget zooms only on new output carrying `closeLook`, so the same result handed over again doesn't undo the owner's Esc.
+- A confirm instead of an undo toast: the move-out was already a little menu in the pixel box, and a question there keeps the look. Keep has focus, so Enter right away keeps the house.
+- The handle labels sit under the handle, held at one screen size whatever the island's scale. The `title` attributes are gone so the browser's own tooltip doesn't show over them. In the close look the × keeps focus, so its label stays up while it has it.
+**Left for later:**
+- Mission Control's Show Desktop and the AppleScript refresh were not run on the real screen; the tests hand in a fake runner. The owner sets up the Shortcut and tries the key.
+- The installed widget needs a reinstall (`npm run widget:install`) to show any of this.
+
+## Step 57: the web hub is cut (2026-12-10)
+
+**Built:** the owner said "Cut it fully" about the localhost:4040 web page. Gone: `app/` (the plaza page, the build board, the lab and the four API routes), `next.config.ts`, the `hub`, `build` and `screenshots` scripts, Next.js, React and their types, the Playwright specs that drove the page with their snapshots and helpers, `scripts/screenshots/`, and the page's own pieces in `lib/` (the React plaza screen, ask dialog and plans panel, the plaza's keyboard controls and summary, the fetchers that asked the routes, the server-process hub `runningHub`, the events reader, the desk's HTTP request reader). The plans reader the commands and MCP tools share moved from `app/api/clipboard/plans-on-disk.ts` to `lib/hub/plans-on-disk.ts`.
+**Decided:**
+- The widget package no longer reads `next.config.ts` for settings to build in; it only refuses code that uses `process`, which it did already.
+- The widget test that compared the package's picture with the web page's pixel for pixel went with the page. The widget's own preview and chat pictures, and its snapshot tests, still guard the look.
+- `npm run e2e` starts no server now: the widget test serves the widget's files itself.
+- The README's pictures are the widget's (`widget-preview.png`, `widget-chat.png`); the plaza, ask dialog and build board pictures came from the page and are gone.
+- `tsconfig.json` names Node's types itself, which Next.js's generated file used to bring in.
+**Left for later:**
+- The feeds' timer (`startRealFeeds` with a running timer, `everyInterval`) only ever ran in the web hub; the catch-up command asks once. It is kept, small and tested, in case a long-running hub comes back.

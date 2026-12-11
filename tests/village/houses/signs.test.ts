@@ -96,7 +96,7 @@ describe("where a sign's parts go", () => {
 
 describe("the signs of the village", () => {
   it("spell each project's name, letter for letter, in the sign's own neon colour", () => {
-    expect(signedHouses.map((house) => house.project)).toEqual(["agent-hub", "boxcutter", "big-bro-pager", "demo-day", "year-2029"]);
+    expect(signedHouses.map((house) => house.project)).toEqual(["boxcutter", "big-bro-pager", "demo-day", "year-2029"]);
     for (const house of signedHouses) {
       const sign = house.sign!;
       expect(sign.lines.join("")).toBe(house.project);
@@ -202,7 +202,7 @@ describe("neon", () => {
   });
 
   it("sends a glint round a tube frame, which never leaves the frame", () => {
-    const sign = villageHouses[1].sign!;
+    const sign = villageHouses.find((house) => house.project === "boxcutter")!.sign!;
     const style: SignStyle = signStyles[sign.style];
     expect(style.frame).toBe("tube");
     expect(signStateAt(1000, 1, 9).glintStep).toBeGreaterThan(signStateAt(0, 1, 9).glintStep);

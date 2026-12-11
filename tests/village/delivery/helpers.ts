@@ -12,7 +12,8 @@ import { villageHouses } from "../../../lib/village/houses";
 import { projectsOf, villageStateAt, type VillageState } from "../../../lib/village/state";
 import { feedLine, momentAt } from "../../feed/lines";
 
-export const teamHouse = villageHouses.find((house) => house.project === "boxcutter")!;
+// The house on the second lot: it has room beside it for three askers, and the manager calls somewhere else first.
+export const teamHouse = villageHouses.find((house) => house.project === "big-bro-pager")!;
 export const TEAM_PROJECT = teamHouse.project as string;
 
 export const STEP_MS = 20;

@@ -1,5 +1,5 @@
 import { join, resolve } from "node:path";
-import { projectFoldersOf, projectPlanOf, stepsBeforeLater, type PlansOnDisk, type ProjectPlan } from "../app/api/clipboard/plans-on-disk";
+import { projectFoldersOf, projectPlanOf, stepsBeforeLater, type PlansOnDisk, type ProjectPlan } from "../lib/hub/plans-on-disk";
 import {
   CANNOT_OPEN_FOLDER_WORDS,
   NO_PROJECTS_WORDS,

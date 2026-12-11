@@ -320,7 +320,7 @@ describe("the words the houses put on the screen", () => {
 
   it("describe the houses in one sentence for whoever cannot see them", () => {
     expect(describeHouses()).toBe(
-      "Around the plaza stand the houses of agent-hub, boxcutter, big-bro-pager, demo-day and year-2029, and one house for sale.",
+      "Around the plaza stand the houses of boxcutter, big-bro-pager, demo-day and year-2029, and one house for sale.",
     );
     expect(describeHouses([])).toBe("No houses stand around the plaza yet.");
     expect(describeHouses([forSale[0]])).toBe("Around the plaza stands one house for sale.");

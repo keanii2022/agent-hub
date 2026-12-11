@@ -2,14 +2,9 @@
 node_modules/
 
 # Build and test output
-.next/
-next-env.d.ts
 *.tsbuildinfo
 test-results/
 playwright-report/
-
-# Written by `next dev` on every start
-AGENTS.md
 
 # Temporary copies of the repo used while building steps in parallel
 .claude/worktrees/

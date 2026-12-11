@@ -376,11 +376,13 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Goal:** Each room becomes a lived-in corner view (two walls and the floor at an angle, cluttered, pixel-dithered) after the owner's three references in `private/room-refs/` (gitignored, never committed). Owner's split (2026-12-09): blue messy room (`1.webp`) for approval-desk, night room with the old TV (`2.png`) for boxcutter, pink sunny room (`3.png`) for one for-sale house, which becomes a "coming soon" placeholder for the owner's next project. The post office is not a bedroom: its inside is Big Bro's mailroom (sorting shelves, mail sacks, a pager on the counter) in the same corner style. Desks, pinboard and whiteboard stay, restyled to match; the whiteboard moves onto a wall.
   - **Out of scope:** copying the references pixel for pixel. They set the mood, the rooms are drawn fresh.
 
-- [ ] **Step 42: One widget only**
-  - **Status:** waiting on the owner's settings edit
-  - **Goal:** build-board folds into agent-hub, and the build-board widget leaves Übersicht. Owner (2026-12-09, via side chat): "the widget gets hidden means you have to start up two widgets for the main widget to work? sounds dumb". Crew data already comes from the crew-hook.py hook; plan progress is read from each project's PLAN.md like the whiteboard does.
-  - **Needs the owner:** moving build-board's folder out of Übersicht's widgets folder (proposed `~/Projects/build-board`) means changing the two hook paths in `~/.claude/settings.json`; that edit waits for the owner's yes in the main chat. The repo is never deleted. build-board's uncommitted lock fix and the owner's Nov 21 changes are kept.
-  - **Gotcha:** if the lock screen comes over, never use `input type="password"`: a focused password field turns on macOS Secure Event Input, which mutes the owner's Thock key sounds. Use `type="text"` with `-webkit-text-security: disc` (as build-board's index.jsx does), with a one-line why comment.
+- [x] **Step 42: agent-hub owns the crew; build-board retires**
+  - **Status:** done
+  - **Goal:** everything build-board still does moves into agent-hub, so build-board can be archived, not hidden. Owner (2026-12-10): "pull the logic from the original build board and implement it into the agent".
+  - **Moves in:** the crew hook (SubagentStart/SubagentStop → crew file, with build-board's lock, atomic write, stopped/stuck/failed rules from its CLAUDE.md) as an agent-hub script; the crew file moves to agent-hub's data folder (HUB_CREW_FILE default follows); build-board's MCP tools (crew, board, steps, tick) join agent-hub's MCP server where they aren't there already.
+  - **Needs the owner (one yes):** repoint the two hooks in `~/.claude/settings.json` and swap the build-board MCP entry for agent-hub's. Then build-board is zipped and moved to the Trash; its repo stays on GitHub.
+  - **Gotcha:** never `input type="password"` anywhere (Secure Event Input mutes the owner's key sounds).
+  - **Done when:** a crew agent starting and stopping shows in the village with build-board's folder gone, and the four tools answer from agent-hub.
 
 - [x] **Step 43: Zoom out the widget's village**
   - **Status:** done
@@ -464,6 +466,37 @@ Decided when each starts. The rules in `RULES.md` stay the same.
 - **Extras:** sound, a day palette.
 
 ---
+
+- [x] **Step 53: The house chat docks beside the village**
+  - **Status:** done
+  - **Goal:** the chat box felt cramped at 42% of the close look. It opens as its own tall panel docked outside the island (the side with more screen room), full island height, so the whole village stays in view and the chat has room: plan lines unclipped, a multi-line text box, readable history.
+  - **Also:** the restart button is a ↻ corner handle; agent-hub has no house of its own (it is the village).
+  - **Done when:** the widget tests pass with the docked panel, and on a small screen the panel still fits (falls back to overlaying the island).
+
+- [x] **Step 54: The house chat talks to the crew, not to a plain Claude**
+  - **Status:** done
+  - **Goal:** owner (2026-12-10): "if im talking in the agent hub chat box i dont wana talk to claude i wana talk to my agent team, so based on what i say i want the different agents to answer to me". Each message goes to the crew agent whose job fits it (the descriptions in ~/.claude/agents/), or straight to the agent the owner names ("mello, look at this"). The reply shows under that agent's name and role, e.g. "Hexx · builder". Each agent keeps its own conversation per house.
+  - **Also:** the Now/Next plan lines in the chat header show whole (no "…"); the text box fills the panel's width, dark like the panel.
+  - **Done when:** in the widget, "build the login page" is answered by Hexx, "is this plan any good" by Jig, "mello, review it" by Mello, each labeled; tests cover the routing without a real claude.
+
+- [x] **Step 55: Crew chat that can actually work**
+  - **Status:** done
+  - **Goal:** fix what the 2026-12-10 second opinions (Gemini, Nemotron, Muse Ember) and the first real run found. Owner: "based on all of the second opinions - i want you to fix all of it".
+  - **Approvals in the panel:** the chat runs claude with a permission prompt tool on agent-hub's MCP server, so anything outside the allow-list, and Claude Code's own safety checks (the home folder's name ends in a dot, which made every read ask), shows up in the chat panel as Allow / Deny for the owner to answer. Nothing is auto-allowed that wasn't before; the owner decides each one by hand.
+  - **One shared thread per house:** every agent sees what the others said in that house.
+  - **Instant routing:** name, then keywords, then Hexx, with no model call; who's answering shows the moment the message is sent.
+  - **Replies survive closing:** Esc/× only hide the panel; a Stop button stops a reply.
+  - **The right agent walks over:** while a reply runs, the answering crew member is the one at the house, not a generic worker.
+  - **Done when:** a real message that needs a read outside the allow-list shows Allow/Deny in the panel, and Allow lets the agent finish.
+
+- [x] **Step 56: Reach the hub fast, fewer surprises**
+  - **Status:** done
+  - **Goal:** the widget sits under every window and takes a click to read. A hotkey (macOS Shortcuts, set by the owner) shows the desktop and opens the close look; moving a house out asks first or can be undone; × and ↻ get visible labels on hover.
+
+- [x] **Step 57: Cut the web hub**
+  - **Status:** done
+  - **Goal:** the owner on the localhost:4040 web page: "Cut it fully". The Übersicht widget, the `hub:*` commands and the MCP server stay; the Next.js page, its routes, and everything only it used go.
+  - **Done when:** no web page or Next.js is left, and the tests, the widget's browser test, the type check, `check:public` and `npm run widget:install` all pass.
 
 ## Calls to review
 

@@ -15,7 +15,7 @@ beforeAll(async () => {
   fromThePackage = await import(pathToFileURL(join(WIDGET_PACKAGE_FOLDER, "index.js")).href);
 }, 60_000);
 
-/** One plaza frame, put together the way the web page's plaza screen does it. */
+/** One plaza frame, put together the way the widget does it. */
 function plazaFrame(village: VillageDrawing, timeMs: number, news: VillageNews): Surface {
   const surface = village.engine.createSurface();
   const delivery = village.delivery.deliveryFollowing(village.delivery.deliveryStartingAt(timeMs), timeMs, news);

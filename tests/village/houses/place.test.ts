@@ -33,9 +33,9 @@ describe("where the houses stand", () => {
   });
 
   it("knows which houses have a project and which are for sale", () => {
-    const projects = ["agent-hub", "boxcutter", "big-bro-pager", "demo-day", "year-2029"];
+    const projects = ["boxcutter", "big-bro-pager", "demo-day", "year-2029"];
     expect(villageHouses.map((house) => house.project)).toEqual([...projects, null]);
-    expect(villageHouses.map((house) => house.isForSale)).toEqual([false, false, false, false, false, true]);
+    expect(villageHouses.map((house) => house.isForSale)).toEqual([false, false, false, false, true]);
     expect(villageHouses.every((house) => !house.isComingSoon)).toBe(true);
     expect(villageHouses.map((house) => house.name)).toEqual([...projects, "House for sale"]);
   });
@@ -124,11 +124,11 @@ describe("the door and the way to it", () => {
   });
 
   it("visits the houses with a project in list order and skips the ones for sale", () => {
-    expect(housesToVisit(villageHouses).map((house) => house.project)).toEqual(["agent-hub", "boxcutter", "big-bro-pager", "demo-day", "year-2029"]);
-    const forSale = { forSale: true, lot: houses[5].lot } as const;
-    const twoProjects = placeHouses([{ ...aProject, lot: houses[0].lot }, houses[1], forSale]);
+    expect(housesToVisit(villageHouses).map((house) => house.project)).toEqual(["boxcutter", "big-bro-pager", "demo-day", "year-2029"]);
+    const forSale = { forSale: true, lot: houses[4].lot } as const;
+    const twoProjects = placeHouses([{ ...aProject, lot: houses[1].lot }, houses[0], forSale]);
     expect(housesToVisit(twoProjects).map((house) => house.project)).toEqual([aProject.project, "boxcutter"]);
-    const reordered = placeHouses([forSale, houses[1], { ...aProject, lot: houses[0].lot }]);
+    const reordered = placeHouses([forSale, houses[0], { ...aProject, lot: houses[1].lot }]);
     expect(housesToVisit(reordered).map((house) => house.project)).toEqual(["boxcutter", aProject.project]);
   });
 });
@@ -207,8 +207,8 @@ describe("the spots later steps use", () => {
 });
 
 describe("a list that cannot be built", () => {
-  // boxcutter alone, on the second lot, leaves the first free for the entry.
-  const boxcutterAlone = houses.filter((entry) => "project" in entry && entry.project === "boxcutter");
+  // boxcutter alone, moved to the second lot, leaves the first free for the entry.
+  const boxcutterAlone: HouseEntry[] = [{ ...houses[0], lot: houses[1].lot }];
   const withEntry = (entry: HouseEntry): HouseEntry[] => [...boxcutterAlone, entry];
 
   it("is refused in plain words when a lot is not in the plaza, and the lots are named", () => {

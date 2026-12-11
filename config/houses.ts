@@ -122,8 +122,8 @@ export const houseLooks: Readonly<Record<string, HouseLooks>> = {
 
 export const plainHouseLooks: HouseLooks = { build: "brick office", sign: "green tick marquee", props: [] };
 
-/** The street until the owner first moves a house in or out. */
-export const startingStreet: readonly string[] = ["agent-hub", "boxcutter", "big-bro-pager", "demo-day", "year-2029"];
+/** The street until the owner first moves a house in or out. The hub itself never gets a house: it is the village. */
+export const startingStreet: readonly string[] = ["boxcutter", "big-bro-pager", "demo-day", "year-2029"];
 
 /** The starting street on its lots: what the hub goes by wherever it has no state file to read. */
 export const houses: readonly LookedHouseEntry[] = streetOf(startingStreet, houseLooks, plainHouseLooks);

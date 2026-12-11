@@ -7,11 +7,11 @@ import {
   projectPlanOf,
   type HousePlans,
   type ProjectPlan,
-} from "../../app/api/clipboard/plans-on-disk";
+} from "../../lib/hub/plans-on-disk";
 
 // The ledger's rows: one per house on the street, in street order, with its
 // step bar from the hub's plan reader and how many commits its repo got today.
-// Only the widget's refresh reads it: the web hub's code never starts a process (H11).
+// Only the widget's refresh reads it (H11).
 
 export type CommitCounter = (folder: string) => number | null;
 

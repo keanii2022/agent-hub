@@ -12,8 +12,8 @@ import {
   type RunningRealFeeds,
 } from "./real-feeds";
 
-// The one place where the web hub and the one-shot commands (scripts/hub/)
-// fill the record and read the village, so the two can never drift apart.
+// The one place where the one-shot commands (scripts/hub/) fill the record
+// and read the village.
 
 export type HubFeeding = {
   store: Pick<HubStore, "addLines" | "readLines">;
@@ -32,9 +32,9 @@ export type CatchUpReport = {
 };
 
 /**
- * Does once what the running hub does on its first moment, and nothing keeps
- * running afterwards. The record keeps each line once, so catching up again,
- * or while a web hub fills the same record, adds nothing twice.
+ * Asks every feed once, and nothing keeps running afterwards. The record keeps
+ * each line once, so catching up again, or several catch-ups on the same
+ * record at once, add nothing twice.
  */
 export function catchUpHub(feeding: Omit<HubFeeding, "timer">): CatchUpReport {
   const realFeeds = startHubFeeding({ ...feeding, timer: neverTicks });

@@ -1,4 +1,3 @@
-import { isInAField, type KeyPress } from "../desk/keys";
 import { drawSprite } from "./engine/draw";
 import { spriteFromRows } from "./engine/sprite";
 import type { Surface } from "./engine/surface";
@@ -7,12 +6,10 @@ import { desk, type Rect } from "./plaza/layout";
 
 // The clipboard on the human's desk, and the build board it opens: one row per
 // project, read from that project's PLAN.md. Safe for the browser: nothing
-// here opens a file. The plans are read in `app/api/clipboard/plans-on-disk.ts`,
-// which only the hub's own route uses. Nothing anywhere writes to a plan.
+// here opens a file. The plans are read in `lib/hub/plans-on-disk.ts`, which
+// only the hub's own commands use. Nothing anywhere writes to a plan.
 
 // ---- On the pixel desk ----
-
-export const CLIPBOARD_NAME = "The clipboard on the desk";
 
 // A board with a metal clip at its top, and a sheet showing two bars, one longer than the other.
 // It is propped against the foot of the computer, which is why it can stand a little taller than the table is deep.
@@ -39,53 +36,12 @@ export const clipboardBounds: Rect = {
   height: clipboardSprite.height,
 };
 
-const REACH_PAST_THE_EDGE = 1;
-
-/** The area a click reaches: a little more than the clipboard, which is small. */
-export const clipboardReach: Rect = {
-  x: clipboardBounds.x - REACH_PAST_THE_EDGE,
-  y: clipboardBounds.y - REACH_PAST_THE_EDGE,
-  width: clipboardBounds.width + 2 * REACH_PAST_THE_EDGE,
-  height: clipboardBounds.height + 2 * REACH_PAST_THE_EDGE,
-};
-
 export function drawClipboard(surface: Surface): void {
   drawSprite(surface, clipboardSprite, clipboardBounds.x, clipboardBounds.y);
 }
 
 /** Same foot as the desk: listed after the desk, it is drawn lying on the table, and anyone nearer still covers it. */
 export const clipboardOnTheDesk: Drawable = { footY: desk.footY, draw: drawClipboard };
-
-// ---- The ways in and out ----
-
-export const CLIPBOARD_ROUTE = "/clipboard";
-/** Where the page asks for the board. Read-only: it answers a GET and nothing else. */
-export const BUILD_BOARD_ROUTE = "/api/clipboard";
-
-/** The one key that opens the clipboard from the plaza. */
-export const CLIPBOARD_KEY = "C";
-/** The one key that leaves the clipboard for the plaza. */
-export const LEAVE_CLIPBOARD_KEY = "Escape";
-
-function isAPlainPressOf(key: string, press: KeyPress): boolean {
-  return (
-    press.key.toLowerCase() === key.toLowerCase() &&
-    !press.ctrlKey &&
-    !press.metaKey &&
-    !press.altKey &&
-    !press.repeat &&
-    !press.defaultPrevented &&
-    !isInAField(press.target)
-  );
-}
-
-export function opensTheClipboard(press: KeyPress): boolean {
-  return isAPlainPressOf(CLIPBOARD_KEY, press);
-}
-
-export function leavesTheClipboard(press: KeyPress): boolean {
-  return isAPlainPressOf(LEAVE_CLIPBOARD_KEY, press);
-}
 
 // ---- Reading one plan ----
 
@@ -229,27 +185,6 @@ export function stepsDoneWords(done: number, total: number): string {
   return `${done} of ${total} ${total === 1 ? "step" : "steps"} done`;
 }
 
-function stepInWords(step: StepName): string {
-  return `step ${step.number}: ${step.name}`;
-}
-
-const noNumbersWords = {
-  missing: "This project has no plan file.",
-  "not understood": "The hub can't find the steps in this project's plan, so it has no numbers for it.",
-  unreadable: "The hub can't open this project's plan.",
-} as const;
-
-/** What a project is on now, in one plain sentence. */
-export function nowWords(row: BoardRow): string {
-  if (row.plan !== "read") return noNumbersWords[row.plan];
-  if (row.done === row.total) return "Finished: every step is done.";
-  if (row.currentSteps.length === 0) return "No step is marked as the one being worked on.";
-  if (row.currentSteps.length === 1) return `Now on ${stepInWords(row.currentSteps[0])}`;
-  return `Now on ${row.currentSteps.length} steps at once: ${row.currentSteps.map(stepInWords).join("; ")}`;
-}
-
-export const BOARD_KEY_IN_WORDS =
-  "Each square is one step, in the plan's own order: green is done, yellow with a light edge is being worked on, dark is still to come.";
 export const THIS_HUB_ONLY_WORDS =
   "Only this hub's own plan is on the board. The hub hasn't been told where your other projects are.";
 export const CANNOT_OPEN_FOLDER_WORDS =
@@ -280,61 +215,4 @@ export function whiteboardLinesOf(planText: string): WhiteboardLine[] | null {
   return [...current, ...rest]
     .slice(0, WHITEBOARD_LINES_AT_MOST)
     .map(({ number, name, state }) => ({ number, name, isCurrent: state === "current" }));
-}
-
-// ---- Asking the hub for the board ----
-
-/** How often the open clipboard asks the hub to read the plans again. */
-export const BUILD_BOARD_ASKED_EVERY_MS = 5000;
-
-type Fetcher = (address: string, options: { cache: "no-store" }) => Promise<Response>;
-
-function looksLikeBuildBoard(body: unknown): body is BuildBoard {
-  if (typeof body !== "object" || body === null) return false;
-  const { from, cannotOpenFolder, projects } = body as Partial<BuildBoard>;
-  return typeof from === "string" && typeof cannotOpenFolder === "boolean" && Array.isArray(projects);
-}
-
-/** Asks the page's own hub once. Never throws: any trouble at all is "unreachable". */
-export async function askForBuildBoard(
-  fetcher: Fetcher = (address, options) => fetch(address, options),
-): Promise<BuildBoard | "unreachable"> {
-  try {
-    const response = await fetcher(BUILD_BOARD_ROUTE, { cache: "no-store" });
-    if (!response.ok) return "unreachable";
-    const body: unknown = await response.json();
-    return looksLikeBuildBoard(body) ? body : "unreachable";
-  } catch {
-    return "unreachable";
-  }
-}
-
-export type BuildBoardWatch = {
-  fetcher?: Fetcher;
-  everyMs?: number;
-};
-
-/**
- * Asks now, and again a while after each answer, handing every answer to
- * `onNews`. Returns a function that stops it.
- */
-export function watchBuildBoard(
-  onNews: (news: BuildBoard | "unreachable") => void,
-  { fetcher, everyMs = BUILD_BOARD_ASKED_EVERY_MS }: BuildBoardWatch = {},
-): () => void {
-  let stopped = false;
-  let nextAsk: ReturnType<typeof setTimeout> | undefined;
-
-  async function ask(): Promise<void> {
-    const news = await askForBuildBoard(fetcher);
-    if (stopped) return;
-    onNews(news);
-    nextAsk = setTimeout(ask, everyMs);
-  }
-  void ask();
-
-  return () => {
-    stopped = true;
-    clearTimeout(nextAsk);
-  };
 }

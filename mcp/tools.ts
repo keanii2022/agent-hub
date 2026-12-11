@@ -6,6 +6,7 @@ import { lookAtRealFeeds, villageNow, type RealFeed } from "../lib/hub";
 import type { HubStore } from "../lib/store/hub-store";
 import { crewTool, type CrewToolHub } from "./crew-tool";
 import { boardTool, stepsTool, tickTool, type PlanToolHub } from "./plan-tools";
+import type { PermissionToolHub } from "./permission-tool";
 import { projectsOf, type ProjectState, type VillageState } from "../lib/village/state/village-state";
 
 // H1: these tools only read the village and add plain feed lines. The store
@@ -14,9 +15,11 @@ import { projectsOf, type ProjectState, type VillageState } from "../lib/village
 // tools (plan-tools.ts) read plans; `tick` is the owner's own tick from chat
 // and flips one step's box and status in a PLAN.md, nothing else. `crew`
 // (crew-tool.ts) reads the crew file and only tidies it, as the hook does.
+// The permission tool (permission-tool.ts) isn't among these: only a house
+// chat's own server offers it, and it passes on the owner's click, never its own.
 export type ToolStore = Pick<HubStore, "readLines" | "readSeenResults" | "addLines" | "close">;
 
-export type HubTools = PlanToolHub & CrewToolHub & {
+export type HubTools = PlanToolHub & CrewToolHub & PermissionToolHub & {
   openStore: () => ToolStore;
   now: () => Date;
   realFeeds: () => readonly RealFeed[];
@@ -32,6 +35,9 @@ export type Tool = {
   inputSchema: Record<string, unknown>;
   call: (hub: HubTools, input: Record<string, unknown>) => ToolAnswer;
 };
+
+/** A tool that answers later: the permission tool waits for the owner. */
+export type WaitingTool = Omit<Tool, "call"> & { call: (hub: HubTools, input: Record<string, unknown>) => Promise<ToolAnswer> };
 
 export const REPORT_STATUSES = [
   "working",

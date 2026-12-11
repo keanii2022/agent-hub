@@ -1,0 +1,58 @@
+import { randomUUID } from "node:crypto";
+import { APPROVAL_CHECK_EVERY_MS, APPROVAL_TIMEOUT_MS, askOwner, type AskingClock, type ChatApprovalsPlace } from "../scripts/hub/chat-approvals";
+import type { ToolAnswer, WaitingTool } from "./tools";
+
+// The permission prompt tool a house chat's claude runs with (step 55):
+// `--permission-prompt-tool mcp__agent-hub-chat__permission_prompt`. Claude Code
+// calls it, not the agent, whenever something would need a yes. It never says
+// yes itself: it puts the request in front of the owner and passes on their
+// click, or a no when they don't answer in time.
+//
+// The contract (Claude Code checks it): the input is { tool_name, input,
+// tool_use_id }, and the answer is one text block holding JSON, either
+// { behavior: "allow", updatedInput } or { behavior: "deny", message }.
+
+export const PERMISSION_TOOL_NAME = "permission_prompt";
+
+export const OWNER_SAID_NO_WORDS = "The owner said no to this from the chat panel.";
+export const NO_ANSWER_WORDS = "The owner didn't answer in time, so this wasn't allowed.";
+export const NOT_UNDERSTOOD_WORDS = "The hub couldn't read this request, so it wasn't allowed.";
+
+export type PermissionToolHub = { chatApprovals?: () => (AskingClock & { place: ChatApprovalsPlace }) | null };
+
+/** The real clock: five minutes for the owner, checked four times a second. */
+export function realAskingClock(): AskingClock {
+  return { timeoutMs: APPROVAL_TIMEOUT_MS, checkEveryMs: APPROVAL_CHECK_EVERY_MS, makeId: randomUUID, now: () => new Date() };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function decision(body: { behavior: "allow"; updatedInput: Record<string, unknown> } | { behavior: "deny"; message: string }): ToolAnswer {
+  return { text: JSON.stringify(body), refused: false };
+}
+
+export const permissionTool: WaitingTool = {
+  name: PERMISSION_TOOL_NAME,
+  description: "Asks the owner, in the hub's chat panel, whether a house chat may use a tool. Only the owner's own click allows anything.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      tool_name: { type: "string" },
+      input: { type: "object" },
+      tool_use_id: { type: "string" },
+    },
+    required: ["tool_name", "input"],
+  },
+  async call(hub, input) {
+    const desk = hub.chatApprovals?.() ?? null;
+    if (desk === null) return { text: "This tool only works for a house chat the hub started.", refused: true };
+    const tool = input.tool_name;
+    const toolInput = input.input;
+    if (typeof tool !== "string" || tool === "" || !isRecord(toolInput)) return decision({ behavior: "deny", message: NOT_UNDERSTOOD_WORDS });
+    const answer = await askOwner(desk.place, tool, toolInput, desk);
+    if (answer === "allow") return decision({ behavior: "allow", updatedInput: toolInput });
+    return decision({ behavior: "deny", message: answer === "deny" ? OWNER_SAID_NO_WORDS : NO_ANSWER_WORDS });
+  },
+};

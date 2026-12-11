@@ -1,29 +1,31 @@
-// What the village should show right now, as one line of JSON: the web hub's
-// /api/village answer, plus `runs` when a house can be woken (step 24),
-// which projects the widget's desk can answer (`canAnswer`, as the web desk
-// gets it), so a project with no door shows no buttons,
+// What the village should show right now, as one line of JSON: the village
+// state, plus `runs` when a house can be woken (step 24),
+// which projects the widget's desk can answer (`canAnswer`), so a project
+// with no door shows no buttons,
 // and, for the widget, the ledger under the village (step 44) and the
-// folders the "+" on the empty lot offers (step 49).
+// folders the "+" on the empty lot offers (step 49), and `closeLook` when the
+// owner's hotkey asked for the close look (step 56).
 // Shared by village-state.ts and refresh.ts.
 
 import { catchUpHub, configuredRealFeeds, hubDatabasePath, hubFrozenAt, refreshRealFeeds, villageNow, type RunningRealFeeds } from "../../lib/hub";
 import { openHubStore } from "../../lib/store";
 import { deskDoors } from "../../lib/decisions/desk-doors";
 import { answerableProjects } from "../../lib/decisions/read";
-import { readWhiteboards } from "../../app/api/clipboard/plans-on-disk";
+import { readWhiteboards } from "../../lib/hub/plans-on-disk";
 import { readLedger } from "./ledger";
 import { foldersToMoveIn, liveStreet } from "../../lib/hub/street-file";
 import { plansFolderFrom } from "../../lib/village/clipboard";
 import { hubRunsFolder, runStatus } from "./run-house";
+import { showRequestFileOf, takeShowRequest } from "../../lib/hub/show-request";
 
 /**
  * `realFeeds`: which projects have feeds and which can't be read, from feeds that already have a fresh answer.
- * `withLedger`: the widget's refresh adds the ledger, and the folders its "+" offers; the web hub's answer has neither.
+ * `withLedger`: the widget's refresh adds the ledger, and the folders its "+" offers; `hub:village-state` leaves both out.
  */
 export function villageAnswer(
   store: ReturnType<typeof openHubStore>,
   realFeeds: Pick<RunningRealFeeds, "projects" | "unreadable">,
-  { withLedger = false } = {},
+  { withLedger = false, closeLook = false } = {},
 ): string {
   const { street, houses, projectsFolders } = liveStreet();
   const plans = { plansFolder: plansFolderFrom(process.env), hubFolder: process.cwd(), houses };
@@ -33,6 +35,7 @@ export function villageAnswer(
     whiteboards: readWhiteboards(plans),
     ...(withLedger && { ledger: readLedger(plans), canMoveIn: foldersToMoveIn(street, projectsFolders) }),
     ...answerableProjects(deskDoors()),
+    ...(closeLook && { closeLook: true }),
   };
   const runs = runStatus(houses, hubRunsFolder());
   return JSON.stringify(runs.length === 0 ? village : { ...village, runs });
@@ -49,7 +52,9 @@ export async function widgetRefreshAnswer(): Promise<string> {
     const { realFeeds } = catchUpHub({ store, realFeeds: feeds });
     // A project's asks command takes a moment to run, so the catch-up's reading is the one the village goes by.
     const unreadable = realFeeds.filter((report) => report.problem !== null).map((report) => report.project);
-    return villageAnswer(store, { projects: feeds.map((feed) => feed.project), unreadable: () => unreadable }, { withLedger: true });
+    // Wall-clock time, even in a frozen hub: the request's age is how long ago the key was pressed.
+    const closeLook = takeShowRequest(showRequestFileOf(hubDatabasePath()), new Date());
+    return villageAnswer(store, { projects: feeds.map((feed) => feed.project), unreadable: () => unreadable }, { withLedger: true, closeLook });
   } finally {
     store.close();
   }

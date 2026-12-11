@@ -2,7 +2,7 @@
 // house's folder with no shell, its stream going to the hub's own chat notes,
 // then writes the reply's end there. Started detached, so the send returns at
 // once. claude gets a process group of its own, so a timeout or the owner
-// closing the chat box stops everything it started.
+// pressing Stop stops everything it started.
 
 import { spawn } from "node:child_process";
 import { openSync, renameSync, writeFileSync } from "node:fs";

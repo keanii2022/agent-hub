@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { houseLooks, plainHouseLooks, startingStreet, type LookedHouseEntry } from "../../config/houses";
 import { hubDatabasePath } from "./running";
-import { HUB_PLANS_FOLDER_VARIABLE } from "../village/clipboard";
+import { HUB_PLANS_FOLDER_VARIABLE, THIS_HUB } from "../village/clipboard";
 import { placeHouses } from "../village/houses/place";
 import { STREET_HOLDS, streetOf, type StreetHouse } from "../village/houses/street";
 
@@ -64,7 +64,7 @@ function isGroupFolder(folder: string): boolean {
 }
 
 function isOffered(name: string, folder: string): boolean {
-  return !name.startsWith(".") && !/scratch/i.test(name) && isFolder(folder) && !isGroupFolder(folder);
+  return name !== THIS_HUB && !name.startsWith(".") && !/scratch/i.test(name) && isFolder(folder) && !isGroupFolder(folder);
 }
 
 /** Every project folder under `projectsFolders`, by name, the first of a name winning, in name order. */
@@ -95,7 +95,7 @@ function streetFrom(text: string): StreetHouse[] | null {
   for (const entry of (body as { street: unknown[] }).street) {
     if (typeof entry !== "object" || entry === null) continue;
     const { project, folder } = entry as { project?: unknown; folder?: unknown };
-    if (typeof project !== "string" || project === "" || street.some((house) => house.project === project)) continue;
+    if (typeof project !== "string" || project === "" || project === THIS_HUB || street.some((house) => house.project === project)) continue;
     street.push(typeof folder === "string" ? { project, folder } : { project });
   }
   return street.slice(0, STREET_HOLDS);
