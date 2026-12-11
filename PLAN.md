@@ -529,18 +529,18 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **62c Panel look:** the chat panel, status strip and buttons say more with icons and less with words; a newcomer gets it at a glance.
   - **Depends on:** 60.
 
-- [ ] **Step 63: Break it, then fix it**
-  - **Status:** current
+- [x] **Step 63: Break it, then fix it**
+  - **Status:** done
   - **Goal:** testers try to break the village, the chat panel and the install; fixes land after.
   - **Depends on:** 62.
 
-- [ ] **Step 64: Could someone else run this?**
-  - **Status:** not-started
+- [x] **Step 64: Could someone else run this?**
+  - **Status:** done
   - **Goal:** owner: "if i was to give this to someone to manage my agents - they should be able to catch on quickly without the hub overexplaining things in words". Reviewers suggest usability and style changes; the owner picks what gets built.
   - **Depends on:** 63.
 
 - [ ] **Step 65: Go meta**
-  - **Status:** not-started
+  - **Status:** current
   - **Goal:** owner: "open work trees and create your own better versions of the projects weve been working on, not from scratch but take mine and just go meta". After 62–64, a worktree branch `meta/hub-next` takes this hub and builds the better version the reviews point to. Committed locally, not merged or pushed until the owner has seen it.
   - **Depends on:** 64.
 
