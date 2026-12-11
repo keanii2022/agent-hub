@@ -1,0 +1,166 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { WakeableHouseEntry } from "../../config/houses";
+import { houseOfFolder } from "../../lib/feed/translators/house-folders";
+import type { ChatPlan } from "../../lib/village/chat";
+
+// The status strip under the chat's header (step 60b): the current step, whether the
+// work is pushed, and whether a server runs from the house's folder. Worked out by
+// plain commands, no model, and kept for a short while so the chat's half-second
+// asking doesn't run git and lsof every time. While a Parallel run goes (step 60d),
+// the strip counts the crew at work instead.
+
+/** Runs a program in a folder and gives back what it printed; null when it fails or isn't there. */
+export type CommandRunner = (program: string, args: readonly string[], folder: string) => string | null;
+
+export const commandRunner: CommandRunner = (program, args, folder) => {
+  try {
+    return execFileSync(program, args, { cwd: folder, encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"] });
+  } catch {
+    return null;
+  }
+};
+
+export type GitState = { changed: number; ahead: number; hasUpstream: boolean };
+
+/** `git status --porcelain=v1 -b`: the branch line, then one line per changed file. */
+export function gitStateOf(output: string): GitState | null {
+  const lines = output.split("\n").filter((line) => line !== "");
+  const branch = lines[0];
+  if (branch === undefined || !branch.startsWith("## ")) return null;
+  const ahead = /\[(?:[^\]]*\s)?ahead (\d+)/.exec(branch);
+  return { changed: lines.length - 1, ahead: ahead === null ? 0 : Number(ahead[1]), hasUpstream: branch.includes("...") };
+}
+
+export function gitWordsOf(state: GitState | null): string {
+  if (state === null) return "no git";
+  const parts: string[] = [];
+  if (state.changed > 0) parts.push(`${state.changed} changed`);
+  if (!state.hasUpstream) parts.push("not pushed yet");
+  else if (state.ahead > 0) parts.push(`${state.ahead} to push`);
+  return parts.length === 0 ? "pushed" : parts.join(" · ");
+}
+
+/** `lsof -Fpn` output as one record per file: the process it belongs to and the file's name. */
+function lsofRecordsOf(output: string): { pid: number; name: string }[] {
+  const records: { pid: number; name: string }[] = [];
+  let pid = -1;
+  for (const line of output.split("\n")) {
+    if (line.startsWith("p")) pid = Number(line.slice(1));
+    else if (line.startsWith("n") && pid > 0) records.push({ pid, name: line.slice(1) });
+  }
+  return records;
+}
+
+/** Listening TCP ports by process, from `lsof -nP -iTCP -sTCP:LISTEN -Fpn` ("n*:3000", "n[::1]:5173"). */
+export function listeningPortsOf(output: string): { pid: number; port: number }[] {
+  return lsofRecordsOf(output).flatMap(({ pid, name }) => {
+    const port = /:(\d+)$/.exec(name);
+    return port === null ? [] : [{ pid, port: Number(port[1]) }];
+  });
+}
+
+/** Each process's working folder, from `lsof -a -d cwd -p <pids> -Fpn`. */
+export function workingFoldersOf(output: string): Map<number, string> {
+  return new Map(lsofRecordsOf(output).map(({ pid, name }) => [pid, name]));
+}
+
+function isInside(path: string, folder: string): boolean {
+  return path === folder || path.startsWith(folder.endsWith("/") ? folder : `${folder}/`);
+}
+
+/** The lowest port a process running from inside `folder` listens on; null for none. */
+export function serverPortIn(folder: string, run: CommandRunner): number | null {
+  const listening = listeningPortsOf(run("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], folder) ?? "");
+  if (listening.length === 0) return null;
+  const pids = [...new Set(listening.map(({ pid }) => pid))];
+  const folders = workingFoldersOf(run("lsof", ["-a", "-d", "cwd", "-p", pids.join(","), "-Fpn"], folder) ?? "");
+  const ports = listening.filter(({ pid }) => isInside(folders.get(pid) ?? "", folder)).map(({ port }) => port);
+  return ports.length === 0 ? null : Math.min(...ports);
+}
+
+function stepWordsOf(plan: ChatPlan): string | null {
+  if (plan === null) return null;
+  if (plan.done === plan.total) return "all steps done";
+  const step = plan.current ?? plan.next[0];
+  return step === undefined ? null : `Step ${step.number}`;
+}
+
+/** The strip as one line: "Step 60 · 2 to push · server :3000 up". */
+export function statusLineOf(plan: ChatPlan, git: string, port: number | null): string {
+  const server = port === null ? "no server" : `server :${port} up`;
+  return [stepWordsOf(plan), git, server].filter((part) => part !== null).join(" · ");
+}
+
+/**
+ * How many crew runs are at work in the house right now, from the crew file the
+ * village reads (crew-hook.mjs keeps it). Each copy counts: three Hexx workers are 3.
+ * A run's folder decides its house, as in the village; a missing or broken file is 0.
+ */
+export function workingCrewIn(crewFile: string | null, project: string, houses: readonly WakeableHouseEntry[]): number {
+  if (crewFile === null) return 0;
+  let open: unknown;
+  try {
+    open = (JSON.parse(readFileSync(crewFile, "utf8")) as { open?: unknown }).open;
+  } catch {
+    return 0;
+  }
+  if (typeof open !== "object" || open === null) return 0;
+  return Object.values(open).filter((run: { status?: unknown; cwd?: unknown; project?: unknown } | null) => {
+    if (run?.status !== "working") return false;
+    const byFolder = typeof run.cwd === "string" && run.cwd !== "" ? houseOfFolder(run.cwd, houses) : null;
+    return (byFolder ?? run.project) === project;
+  }).length;
+}
+
+/** The strip while a Parallel run goes: "parallel · 2 working". */
+export function parallelLineOf(working: number): string {
+  return `parallel · ${working} working`;
+}
+
+/** lsof gives a process's folder with links followed, so the house's folder is compared the same way. */
+function realFolderOf(folder: string): string {
+  try {
+    return realpathSync(folder);
+  } catch {
+    return folder;
+  }
+}
+
+/** How long a worked-out git and server state is reused, unless the chat has moved on since. */
+export const STATUS_KEPT_MS = 15_000;
+
+type KeptStatus = { key: string; at: number; git: string; port: number | null };
+
+/**
+ * The status line for the house in `folder`. Git and the server are reused from
+ * `<house>.status.json` while younger than STATUS_KEPT_MS and `key` (what the
+ * chat looks like now) is the same, so a reply that ends shows fresh.
+ */
+export function chatStatusOf(
+  place: { chatsFolder: string; project: string; folder: string },
+  plan: ChatPlan,
+  key: string,
+  { now = Date.now(), run = commandRunner }: { now?: number; run?: CommandRunner } = {},
+): string {
+  const file = join(place.chatsFolder, `${encodeURIComponent(place.project)}.status.json`);
+  let kept: KeptStatus | null = null;
+  try {
+    kept = JSON.parse(readFileSync(file, "utf8")) as KeptStatus;
+  } catch {
+    kept = null;
+  }
+  if (kept === null || kept.key !== key || now - kept.at >= STATUS_KEPT_MS || now < kept.at) {
+    const git = gitWordsOf(gitStateOf(run("git", ["status", "--porcelain=v1", "-b"], place.folder) ?? ""));
+    kept = { key, at: now, git, port: serverPortIn(realFolderOf(place.folder), run) };
+    try {
+      const draft = `${file}.${process.pid}.draft`;
+      writeFileSync(draft, JSON.stringify(kept));
+      renameSync(draft, file);
+    } catch {
+      // A strip that can't be kept is worked out again next time; the chat still shows it.
+    }
+  }
+  return statusLineOf(plan, kept.git, kept.port);
+}

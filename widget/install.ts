@@ -72,7 +72,7 @@ export function widgetChatCommand(repo: string, nodeFolder: string): string {
   return `cd ${shellQuoted(repo)} && ${node} --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts scripts/hub/house-chat.ts`;
 }
 
-function widgetSource(repo: string, nodeFolder: string, freshFolder: string): string {
+function widgetSource(repo: string, nodeFolder: string, freshFolder: string, soundsFolder: string): string {
   return `// Agent Hub's floating village. Written by \`npm run widget:install\` in
 // ${repo}
 // Run that again to update it; the drawing code lives in the repo.
@@ -85,6 +85,8 @@ const RUN_COMMAND = ${JSON.stringify(widgetRunCommand(repo, nodeFolder))};
 const HOUSES_COMMAND = ${JSON.stringify(widgetHousesCommand(repo, nodeFolder))};
 const CHAT_COMMAND = ${JSON.stringify(widgetChatCommand(repo, nodeFolder))};
 const RESTART_COMMAND = ${JSON.stringify(widgetRestartCommand(repo, nodeFolder))};
+// The chat's WAV files, played by afplay outside the web view, so a full path.
+const SOUNDS_FOLDER = ${JSON.stringify(soundsFolder)};
 export const refreshFrequency = ${REFRESH_EVERY_MS};
 // float.js places the island itself (place.js), so the widget only pins its corner.
 // The island is position: fixed, so this box stays empty; zero size keeps it from
@@ -108,7 +110,7 @@ class Village extends React.Component {
   show() {
     const { output, error } = this.props;
     floatingVillage()
-      .then(([float, village]) => float.showFloatingVillage(this.host, village, { output, error }, { run, decideCommand: DECIDE_COMMAND, runCommand: RUN_COMMAND, housesCommand: HOUSES_COMMAND, chatCommand: CHAT_COMMAND, restartCommand: RESTART_COMMAND }))
+      .then(([float, village]) => float.showFloatingVillage(this.host, village, { output, error }, { run, decideCommand: DECIDE_COMMAND, runCommand: RUN_COMMAND, housesCommand: HOUSES_COMMAND, chatCommand: CHAT_COMMAND, restartCommand: RESTART_COMMAND, soundsFolder: SOUNDS_FOLDER }))
       .catch(() => {
         loading = null;
         this.host.textContent = "The village couldn't load. Run npm run widget:install in agent-hub again.";
@@ -135,7 +137,7 @@ export function installWidget({ widgetsFolder, repo = REPO, nodeFolder = dirname
   const widgetFolder = join(widgetsFolder, WIDGET_FOLDER_NAME);
   const lib = join(widgetFolder, "lib");
   mkdirSync(lib, { recursive: true });
-  const widgetFiles = ["float.js", "ask.js", "run.js", "place.js", "ledger.js", "street.js", "chat.js"];
+  const widgetFiles = ["float.js", "ask.js", "run.js", "place.js", "ledger.js", "street.js", "chat.js", "sounds.js", "qr.js", "sounds"];
   // Links to files a later version deleted would still load in Übersicht, so they go.
   for (const name of readdirSync(lib)) {
     if (name !== "village" && !widgetFiles.includes(name)) unlinkSync(join(lib, name));
@@ -147,6 +149,6 @@ export function installWidget({ widgetsFolder, repo = REPO, nodeFolder = dirname
   // to lib itself; relative imports inside the modules then resolve under it too.
   const freshFolder = `${FRESH_PREFIX}${Date.now().toString(36)}`;
   symlinkSync(".", join(lib, freshFolder));
-  writeFileSync(join(widgetFolder, "index.jsx"), widgetSource(repo, nodeFolder, freshFolder));
+  writeFileSync(join(widgetFolder, "index.jsx"), widgetSource(repo, nodeFolder, freshFolder, join(lib, freshFolder, "sounds")));
   return widgetFolder;
 }

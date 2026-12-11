@@ -6,7 +6,8 @@ import { join } from "node:path";
 // time, so a new or renamed agent needs no change here. Each message goes to
 // one agent: the one the owner names, else the one whose description fits the
 // words, else the builder. No model call: who answers is known the moment
-// the message is sent (step 55).
+// the message is sent (step 55). Step 60: a message that names nobody and fits
+// nobody's job stays with whoever answered last, and server work goes to the builder.
 
 export type CrewAgent = {
   /** The name Claude Code knows the agent by: `claude --agent <name>`. */
@@ -20,11 +21,20 @@ export type CrewAgent = {
   callNames: string[];
 };
 
-export type RouteHow = "named" | "matched" | "default";
+export type RouteHow = "named" | "job" | "matched" | "followed" | "default";
 export type Route = { agent: CrewAgent; how: RouteHow };
 
 /** Who answers when nothing else decides it: the one who builds. */
 export const DEFAULT_AGENT = "hexx";
+/** Who looks at a screenshot sent with no words: it can't be read for a job until someone sees it. */
+export const SCREENSHOT_AGENT = "sora";
+
+/** What the owner asks of the builder in plain words: a link to try on the phone, a tunnel, a restart. */
+const BUILDER_JOB_WORDS = /(?<![a-z])(?:phones?|tunnels?|servers?|restart(?:s|ed|ing)?|deploy(?:s|ed|ing|ment)?|links?)(?![a-z])/i;
+/** With a screenshot, these say it shows something broken, so the builder looks. */
+const BUG_WORDS = /(?<![a-z])(?:bugs?|broken|breaks?|errors?|crash(?:es|ed)?|fails?|failing|wrong)(?![a-z])/i;
+/** Stems so common in the owner's words that they never move a message on their own: "test it on my phone" is not a tester's job. */
+const WEAK_STEMS = new Set(["test"]);
 
 const AGENT_NAME = /^[a-z0-9][a-z0-9-]*$/i;
 
@@ -138,13 +148,13 @@ function stemsOf(text: string): string[] {
  * role weighs most: "build" leans to the builder even though the skeptic's
  * description mentions building too.
  */
-export function matchedAgentOf(crew: readonly CrewAgent[], message: string): CrewAgent | null {
+export function matchedAgentOf(crew: readonly CrewAgent[], message: string, ignoring: ReadonlySet<string> = new Set()): CrewAgent | null {
   const callStems = new Set(crew.flatMap((agent) => agent.callNames.flatMap(stemsOf)));
   const described = crew.map((agent) => stemsOf(agent.description).filter((stem) => !callStems.has(stem)));
   const scores = crew.map((agent, index) => {
     const roleStems = stemsOf(agent.role);
     let score = 0;
-    for (const stem of new Set(stemsOf(message))) {
+    for (const stem of new Set(stemsOf(message).filter((stem) => !ignoring.has(stem)))) {
       if (roleStems.includes(stem)) score += 1;
       const describedBy = described.filter((stems) => stems.includes(stem)).length;
       if (describedBy === 0 || describedBy > crew.length / 2) continue;
@@ -157,12 +167,29 @@ export function matchedAgentOf(crew: readonly CrewAgent[], message: string): Cre
   return best.agent;
 }
 
-/** Picks who answers: named, else matched, else the builder (or the first agent when there is no builder). */
-export function routeMessage(crew: readonly CrewAgent[], message: string): Route | null {
+/** What else decides who answers: who answered last in the house, and whether a screenshot came with the words. */
+export type RouteContext = { lastAgent?: string | null; hasScreenshot?: boolean };
+
+/**
+ * Picks who answers: the one named; else the builder for server work (or a
+ * screenshot of a bug); else Sora for a screenshot with no words; else the one
+ * whose job the words clearly fit; else whoever answered last; else the one
+ * the weak words fit; else the builder (or the first agent when there is no builder).
+ */
+export function routeMessage(crew: readonly CrewAgent[], message: string, { lastAgent = null, hasScreenshot = false }: RouteContext = {}): Route | null {
   if (crew.length === 0) return null;
+  const byName = (name: string | null) => crew.find((agent) => agent.name === name);
   const named = namedAgentOf(crew, message);
   if (named) return { agent: named, how: "named" };
+  const builder = byName(DEFAULT_AGENT);
+  if (builder && (BUILDER_JOB_WORDS.test(message) || (hasScreenshot && BUG_WORDS.test(message)))) return { agent: builder, how: "job" };
+  const looker = byName(SCREENSHOT_AGENT);
+  if (looker && hasScreenshot && message.trim() === "") return { agent: looker, how: "job" };
   const matched = matchedAgentOf(crew, message);
+  // A clear fit still wins with the weak words left out.
+  if (matched && matchedAgentOf(crew, message, WEAK_STEMS) === matched) return { agent: matched, how: "matched" };
+  const last = byName(lastAgent);
+  if (last) return { agent: last, how: "followed" };
   if (matched) return { agent: matched, how: "matched" };
-  return { agent: crew.find((agent) => agent.name === DEFAULT_AGENT) ?? crew[0], how: "default" };
+  return { agent: builder ?? crew[0], how: "default" };
 }

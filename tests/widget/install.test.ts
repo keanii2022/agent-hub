@@ -23,6 +23,8 @@ function setUp(): { repo: string; widgetsFolder: string } {
   const repo = join(folder, "it's the repo");
   mkdirSync(join(repo, "dist", "widget"), { recursive: true });
   writeFileSync(join(repo, "dist", "widget", "index.js"), "export {};\n");
+  mkdirSync(join(repo, "widget", "sounds"), { recursive: true });
+  writeFileSync(join(repo, "widget", "sounds", "reply.wav"), "RIFF");
   const widgetsFolder = join(folder, "widgets");
   mkdirSync(widgetsFolder);
   return { repo, widgetsFolder };
@@ -45,7 +47,7 @@ describe("the widget install command", () => {
     const fresh = libNames.filter((name) => name.startsWith(FRESH_PREFIX));
     expect(fresh).toHaveLength(1);
     expect(readlinkSync(join(widgetFolder, "lib", fresh[0]))).toBe(".");
-    expect(libNames.filter((name) => !fresh.includes(name))).toEqual(["ask.js", "chat.js", "float.js", "ledger.js", "place.js", "run.js", "street.js", "village"]);
+    expect(libNames.filter((name) => !fresh.includes(name))).toEqual(["ask.js", "chat.js", "float.js", "ledger.js", "place.js", "qr.js", "run.js", "sounds", "sounds.js", "street.js", "village"]);
     expect(readlinkSync(join(widgetFolder, "lib", "float.js"))).toBe(join(repo, "widget", "float.js"));
     expect(readlinkSync(join(widgetFolder, "lib", "ask.js"))).toBe(join(repo, "widget", "ask.js"));
     expect(readlinkSync(join(widgetFolder, "lib", "run.js"))).toBe(join(repo, "widget", "run.js"));
@@ -53,6 +55,8 @@ describe("the widget install command", () => {
     expect(readlinkSync(join(widgetFolder, "lib", "ledger.js"))).toBe(join(repo, "widget", "ledger.js"));
     expect(readlinkSync(join(widgetFolder, "lib", "street.js"))).toBe(join(repo, "widget", "street.js"));
     expect(readlinkSync(join(widgetFolder, "lib", "chat.js"))).toBe(join(repo, "widget", "chat.js"));
+    expect(readlinkSync(join(widgetFolder, "lib", "sounds.js"))).toBe(join(repo, "widget", "sounds.js"));
+    expect(readlinkSync(join(widgetFolder, "lib", "sounds"))).toBe(join(repo, "widget", "sounds"));
     expect(readlinkSync(join(widgetFolder, "lib", "village"))).toBe(join(repo, "dist", "widget"));
 
     const widget = readFileSync(join(widgetFolder, "index.jsx"), "utf8");
@@ -65,6 +69,11 @@ describe("the widget install command", () => {
     expect(widget).toContain(`const CHAT_COMMAND = ${JSON.stringify(widgetChatCommand(repo, "/opt/node/bin"))};`);
     expect(widget).toContain(`const RESTART_COMMAND = ${JSON.stringify(widgetRestartCommand(repo, "/opt/node/bin"))};`);
     expect(widget).toContain("restartCommand: RESTART_COMMAND");
+    const soundsFolder = join(widgetFolder, "lib", fresh[0], "sounds");
+    expect(widget).toContain(`const SOUNDS_FOLDER = ${JSON.stringify(soundsFolder)};`);
+    expect(widget).toContain("soundsFolder: SOUNDS_FOLDER");
+    // afplay gets this path from the shell, so it has to reach the repo's file through the fresh link.
+    expect(readFileSync(join(soundsFolder, "reply.wav"), "utf8")).toBe("RIFF");
     expect(widget).toContain(`import { React, run } from "uebersicht";`);
   });
 

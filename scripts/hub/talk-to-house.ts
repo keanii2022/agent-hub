@@ -1,14 +1,17 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { defaultChatRule, type HouseChatRule, type LookedHouseEntry } from "../../config/houses";
 import { isForSale } from "../../lib/village/houses/list";
+import { PARALLEL_MESSAGE } from "../../lib/village/chat";
 import type { StreetHouse } from "../../lib/village/houses/street";
-import { CHAT_APPROVALS_VARIABLE, answerApproval, approvalsOf, clearApprovals, type AnswerOutcome, type ChatApprovalsPlace } from "./chat-approvals";
+import { APPROVAL_TIMEOUT_MS, CHAT_APPROVALS_VARIABLE, answerApproval, approvalsOf, clearApprovals, type AnswerOutcome, type ChatApprovalsPlace } from "./chat-approvals";
 import { DEFAULT_AGENT, agentsFolderOf, crewLabelOf, crewOf, routeMessage, type CrewAgent } from "./crew";
 import { PERMISSION_TOOL_NAME } from "../../mcp/permission-tool";
+import { answeredWords, noticeCommandOf, waitingWords } from "./notices";
+import { planBriefOf } from "./plan-brief";
 
 // Talking to a house's crew from the widget (steps 50, 54 and 55). Each message
 // goes to one crew agent (crew.ts picks who), and each agent keeps one ongoing
@@ -22,9 +25,52 @@ import { PERMISSION_TOOL_NAME } from "../../mcp/permission-tool";
 // Step 55: the crew shares one thread per house (each reply starts with the
 // house's recent conversation), and anything that needs a yes is asked of the
 // owner in the panel through the hub's permission tool (chat-approvals.ts).
+// Step 60: a follow-up stays with whoever answered last, a screenshot can come
+// with a message, and a reply's end or wait posts a macOS notice (notices.ts).
+// Step 60d: the Parallel button runs the owner's /parallel on the house's plan,
+// with a longer clock and a few more allowances for that one reply.
+// Step 60e: that reply runs as the main thread, with no --agent, in a session
+// of its own, so /parallel can spawn the builder's copies itself (a crew
+// agent's own rules forbid spawning). Every reply also gets the plan's basics.
 
-/** The widget can't start a second reply in the same house while one runs, and stops one that runs this long. */
-export const CHAT_TIMEOUT_MS = 10 * 60 * 1000;
+/**
+ * The widget can't start a second reply in the same house while one runs, and
+ * stops one that runs this long: ten minutes of work, plus a whole approval
+ * wait, so a request the owner answers late isn't cut off by the clock.
+ */
+export const CHAT_TIMEOUT_MS = 10 * 60 * 1000 + APPROVAL_TIMEOUT_MS;
+/** A Parallel run builds every step left, wave after wave: it gets hours, not minutes. Stop still ends it at once. */
+export const PARALLEL_TIMEOUT_MS = 3 * 60 * 60 * 1000;
+
+/** The Parallel run's own session key in sessions.json: the main thread's, never a crew agent's. */
+export const PARALLEL_SESSION = "parallel";
+/** How a Parallel run's turns are signed in the thread. */
+export const PARALLEL_LABEL = "Crew · parallel";
+
+/**
+ * What a Parallel reply may do on top of the house's rule: subagents ("Task" in
+ * this claude, "Agent" in newer ones), skills, and the git /parallel needs to make
+ * worktrees, commit and merge. `git push` is left out on purpose, so each
+ * wave's push still asks the owner; the house's rule keeps refusing force pushes.
+ */
+export const PARALLEL_ALLOWED_TOOLS = [
+  "Task",
+  "Agent",
+  "Skill",
+  "Bash(git worktree:*)",
+  "Bash(git checkout:*)",
+  "Bash(git switch:*)",
+  "Bash(git branch:*)",
+  "Bash(git merge:*)",
+  "Bash(git add:*)",
+  "Bash(git commit:*)",
+  "Bash(git rev-parse:*)",
+  "Bash(git remote -v)",
+  "Bash(git ls-remote:*)",
+] as const;
+
+/** "git branch" is allowed for listing and making branches; deleting one stays the owner's call, so it never runs. */
+export const PARALLEL_DISALLOWED_TOOLS = ["Bash(git branch -d:*)", "Bash(git branch -D:*)", "Bash(git branch --delete:*)"] as const;
 /** A message is something typed into a small box; anything far longer is refused, not cut. */
 export const MESSAGE_LETTERS_AT_MOST = 4000;
 
@@ -41,7 +87,7 @@ type Environment = Record<string, string | undefined>;
 export type SessionTurn = { who: "you" | "agent"; text: string; at: string };
 
 /** One turn as the chat box shows it: the owner's, or a crew agent's signed "Hexx · builder". */
-export type ChatTurn = { who: "you"; text: string } | { who: "agent"; agent: string; label: string; text: string };
+export type ChatTurn = { who: "you"; text: string; screenshot?: string } | { who: "agent"; agent: string; label: string; text: string };
 
 /** The crew member answering a reply: "hexx" by file, "Hexx" as the chat calls it. */
 export type Answering = { agent: string; display: string };
@@ -63,6 +109,10 @@ export type ChatNow = {
   answering: Answering | null;
   /** What the running reply waits for the owner to allow or deny. */
   approvals: PendingApproval[];
+  /** Whether the last reply was stopped, timed out, or ended on a limit or an error, so Resume makes sense (step 60b). */
+  resumable: boolean;
+  /** Who gave the last reply, running or not; null before the first. */
+  lastAgent: Answering | null;
 };
 
 /** One reply to start: everything the carrier needs, and nothing it would have to work out. */
@@ -75,6 +125,8 @@ export type ChatToLaunch = {
   logFile: string;
   doneFile: string;
   timeoutMs: number;
+  /** The command that posts "Jig answered in demo-day" when the reply ends; null for none. */
+  notice: string[] | null;
 };
 
 /** Starts a reply without waiting for it and returns the process id that carries it to its end. */
@@ -93,6 +145,8 @@ export type ChatDesk = {
   environment: Environment;
   launch: ChatLauncher;
   now: Date;
+  /** The program that posts macOS notices (notices.ts); none when missing or null. */
+  notifier?: string | null;
 };
 
 type StartedChat = {
@@ -104,6 +158,8 @@ type StartedChat = {
   message: string;
   /** How many lines the session's file had when the message was sent: the history before it. */
   linesBefore: number;
+  /** Set on a reply the Parallel button started. */
+  parallel?: true;
 };
 type EndedChat = { runId: string; exitCode: number | null; stopped?: "timeout" | "owner" };
 
@@ -141,7 +197,7 @@ export function chatEnvironment(environment: Environment = process.env): NodeJS.
   return kept;
 }
 
-/** What a reply runs with besides the message: the hub's MCP server for approvals, and the house's shared thread. */
+/** What a reply runs with besides the message: the hub's MCP server for approvals, and the house's context (plan basics and shared thread). */
 export type ReplyContext = { mcpConfig: string; houseThread: string };
 
 // Not plain "agent-hub": the owner may have the hub's server registered under
@@ -152,17 +208,16 @@ const CHAT_SERVER_NAME = "agent-hub-chat";
 export const PERMISSION_PROMPT_TOOL = `mcp__${CHAT_SERVER_NAME}__${PERMISSION_TOOL_NAME}`;
 
 /**
- * The words that start one reply: headless, streamed, as the crew agent, in its
- * session for the house, under the house's rule. Anything the rule doesn't
- * allow goes to the owner through the permission tool; nothing is allowed
- * because of it.
+ * The words that start one reply: headless, streamed, as the crew agent (or as
+ * the main thread when `agent` is null: a Parallel run), in its session for the
+ * house, under the house's rule. Anything the rule doesn't allow goes to the
+ * owner through the permission tool; nothing is allowed because of it.
  */
-export function claudeArgsFor(message: string, agent: string, sessionId: string, isFirst: boolean, rule: HouseChatRule, context: ReplyContext): string[] {
+export function claudeArgsFor(message: string, agent: string | null, sessionId: string, isFirst: boolean, rule: HouseChatRule, context: ReplyContext): string[] {
   return [
     "claude",
     "-p",
-    "--agent",
-    agent,
+    ...(agent === null ? [] : ["--agent", agent]),
     "--output-format",
     "stream-json",
     "--verbose",
@@ -222,16 +277,129 @@ function cut(text: string, letters: number): string {
   return text.length <= letters ? text : `${text.slice(0, letters - 1)}…`;
 }
 
-/** The house's recent shared conversation, who said what, for the agent about to answer; "" before anyone has spoken. */
-export function houseThreadOf(turns: readonly ChatTurn[]): string {
+function threadLineOf(turn: ChatTurn): string {
+  if (turn.who === "agent") return `${turn.label}: ${cut(turn.text, THREAD_TURN_LETTERS_AT_MOST)}`;
+  return `Owner: ${cut(turn.text, THREAD_TURN_LETTERS_AT_MOST)}${turn.screenshot ? " (with a screenshot)" : ""}`.trimEnd();
+}
+
+/**
+ * The house's recent shared conversation, who said what, for the agent about
+ * to answer; "" before anyone has spoken. Step 60: framed as background that
+ * has already been answered, with the new message (never in it) named as
+ * this agent's to answer. Step 55's framing, "each message goes to whichever
+ * crew member it is for", let an agent read a follow-up to someone else's
+ * reply as not meant for it, and answer only "No response requested."
+ */
+export function houseThreadOf(turns: readonly ChatTurn[], answering: string): string {
   const recent = turns.slice(-THREAD_TURNS_AT_MOST);
   if (recent.length === 0) return "";
-  const lines = recent.map((turn) => `${turn.who === "you" ? "Owner" : turn.label}: ${cut(turn.text, THREAD_TURN_LETTERS_AT_MOST)}`);
   return [
-    "This house's chat is one thread shared by the whole crew: each message goes to whichever crew member it is for. The latest of it, oldest first:",
+    "Earlier in this house's chat, which the whole crew shares (oldest first; all of it already answered):",
     "",
-    ...lines,
+    ...recent.map(threadLineOf),
+    "",
+    `That is background only. The owner's new message, sent after all of it, is for you, ${answering}: answer it, even when it follows up on what someone else said.`,
   ].join("\n");
+}
+
+/** Everything appended to a reply's system prompt: the plan's basics, then the shared thread; "" when there is neither. */
+export function houseContextOf(planBrief: string, houseThread: string): string {
+  return [planBrief, houseThread].filter((part) => part !== "").join("\n\n");
+}
+
+/** A screenshot sent with a message is at most this big, and only a PNG or a JPEG. */
+export const SCREENSHOT_BYTES_AT_MOST = 5 * 1024 * 1024;
+const SCREENSHOT_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg)$/;
+const SCREENSHOT_KINDS = [
+  { extension: "png", type: "image/png", opening: [0x89, 0x50, 0x4e, 0x47] },
+  { extension: "jpg", type: "image/jpeg", opening: [0xff, 0xd8, 0xff] },
+];
+const SCREENSHOT_NOTE = /(?:^|\n\n)\[The owner sent a screenshot: (\/.*\/([0-9a-f-]{36}\.(?:png|jpg)))\. Look at it with the Read tool before you answer\.\]$/;
+
+export type ScreenshotOutcome = { added: true } | { added: false; reason: string };
+
+/** Where a house's screenshots are kept, in the hub's chat notes. */
+export function screenshotsFolderOf(chatsFolder: string, project: string): string {
+  return join(chatsFolder, `${encodeURIComponent(project)}.images`);
+}
+
+function screenshotPartOf(chatsFolder: string, project: string, id: string): string {
+  return join(screenshotsFolderOf(chatsFolder, project), `${id}.part`);
+}
+
+const TOO_BIG_WORDS = `That screenshot is too big: ${SCREENSHOT_BYTES_AT_MOST / 1024 / 1024} MB at most.`;
+
+/**
+ * One piece of a screenshot the widget is sending, as base64. A shell command
+ * can only carry so much, so a big picture comes in several, in order; the
+ * first one starts the file over.
+ */
+export function addScreenshotPart(chatsFolder: string, project: string, id: string, at: string, part: string): ScreenshotOutcome {
+  if (!SESSION_ID.test(id) || !/^\d{1,3}$/.test(at)) return { added: false, reason: "That isn't a screenshot the hub can take." };
+  if (part.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(part)) return { added: false, reason: "The screenshot arrived broken. Paste it again." };
+  mkdirSync(screenshotsFolderOf(chatsFolder, project), { recursive: true });
+  const file = screenshotPartOf(chatsFolder, project, id);
+  const bytes = Buffer.from(part, "base64");
+  if (at === "0") writeFileSync(file, bytes);
+  else if (existsSync(file)) appendFileSync(file, bytes);
+  else return { added: false, reason: "The screenshot arrived broken. Paste it again." };
+  if (statSync(file).size > SCREENSHOT_BYTES_AT_MOST) {
+    rmSync(file, { force: true });
+    return { added: false, reason: TOO_BIG_WORDS };
+  }
+  return { added: true };
+}
+
+/** The screenshot whose pieces have all arrived, kept as <id>.png or .jpg: its whole real path, or why it can't be used. */
+function finishedScreenshot(chatsFolder: string, project: string, id: string): { path: string } | { reason: string } {
+  const part = SESSION_ID.test(id) ? screenshotPartOf(chatsFolder, project, id) : "";
+  let bytes: Buffer;
+  try {
+    bytes = readFileSync(part);
+  } catch {
+    return { reason: "The screenshot didn't arrive. Paste it again." };
+  }
+  const kind = SCREENSHOT_KINDS.find(({ opening }) => opening.every((byte, at) => bytes[at] === byte));
+  if (kind === undefined || bytes.length > SCREENSHOT_BYTES_AT_MOST) {
+    rmSync(part, { force: true });
+    return { reason: kind === undefined ? "Only a PNG or JPG screenshot can be sent." : TOO_BIG_WORDS };
+  }
+  const kept = join(realpathSync(screenshotsFolderOf(chatsFolder, project)), `${id}.${kind.extension}`);
+  renameSync(part, kept);
+  return { path: kept };
+}
+
+/** A kept screenshot as a data URL, for the thumbnail on the owner's turn; null when there is none. */
+export function screenshotOf(chatsFolder: string, project: string, file: string): { screenshot: string | null } {
+  const kind = SCREENSHOT_KINDS.find(({ extension }) => SCREENSHOT_FILE.exec(file)?.[1] === extension);
+  if (kind === undefined) return { screenshot: null };
+  try {
+    return { screenshot: `data:${kind.type};base64,${readFileSync(join(screenshotsFolderOf(chatsFolder, project), file)).toString("base64")}` };
+  } catch {
+    return { screenshot: null };
+  }
+}
+
+/** The message as the agent gets it: the owner's words, then where the screenshot is and to look at it. */
+export function messageWithScreenshot(words: string, path: string): string {
+  return `${words}${words === "" ? "" : "\n\n"}[The owner sent a screenshot: ${path}. Look at it with the Read tool before you answer.]`;
+}
+
+/** The owner's turn as the chat shows it: the words, and the screenshot's file name apart from them. */
+export function ownerTurnOf(text: string): ChatTurn {
+  const note = SCREENSHOT_NOTE.exec(text);
+  if (note === null) return { who: "you", text };
+  return { who: "you", text: text.slice(0, note.index).trim(), screenshot: note[2] };
+}
+
+/** The house's rule for one reply, plus reading its screenshots: written "//" + the path, as Claude Code writes a rule from the disk's root. */
+function ruleWithScreenshots(rule: HouseChatRule, screenshotPath: string): HouseChatRule {
+  return { ...rule, allowedTools: [...rule.allowedTools, `Read(/${dirname(screenshotPath)}/**)`] };
+}
+
+/** The house's rule for one Parallel reply. */
+export function parallelRuleOf(rule: HouseChatRule): HouseChatRule {
+  return { allowedTools: [...rule.allowedTools, ...PARALLEL_ALLOWED_TOOLS], disallowedTools: [...rule.disallowedTools, ...PARALLEL_DISALLOWED_TOOLS] };
 }
 
 function chatFiles(chatsFolder: string, project: string) {
@@ -370,6 +538,8 @@ function withTurn(turns: SessionTurn[], turn: SessionTurn): SessionTurn[] {
   return [...turns, turn];
 }
 
+const PARALLEL_COMMAND_MARKER = `<command-name>${PARALLEL_MESSAGE}</command-name>`;
+
 /**
  * The conversation in a session's file, as the owner and the agent said it. Tool
  * calls and their results, side tasks and the CLI's own notes are left out.
@@ -386,8 +556,10 @@ export function turnsOfSession(lines: readonly string[]): SessionTurn[] {
     if (entry.type === "user") {
       if (typeof blocks !== "string" && blocks.some((block) => block.type === "tool_result")) continue;
       const text = typeof blocks === "string" ? blocks.trim() : textOf(blocks);
-      // The CLI's own markers ("<command-name>", "<local-command-stdout>") are not the owner talking.
-      if (text !== "" && !text.startsWith("<")) turns = withTurn(turns, { who: "you", text, at });
+      // The CLI saves a slash command as its own marker; the Parallel button's is the owner talking.
+      if (text.includes(PARALLEL_COMMAND_MARKER)) turns = withTurn(turns, { who: "you", text: PARALLEL_MESSAGE, at });
+      // The CLI's other markers ("<command-name>", "<local-command-stdout>") are not the owner talking.
+      else if (text !== "" && !text.startsWith("<")) turns = withTurn(turns, { who: "you", text, at });
     } else if (entry.type === "assistant" && typeof blocks !== "string") {
       const text = textOf(blocks);
       if (text !== "") turns = withTurn(turns, { who: "agent", text, at });
@@ -398,8 +570,12 @@ export function turnsOfSession(lines: readonly string[]): SessionTurn[] {
 
 type AgentHistory = { agent: string; lines: readonly string[] };
 
+function labelOf(crew: readonly CrewAgent[], agent: string): string {
+  return agent === PARALLEL_SESSION ? PARALLEL_LABEL : crewLabelOf(crew, agent);
+}
+
 function shownTurn(crew: readonly CrewAgent[], agent: string, turn: { who: "you" | "agent"; text: string }): ChatTurn {
-  return turn.who === "you" ? { who: "you", text: turn.text } : { who: "agent", agent, label: crewLabelOf(crew, agent), text: turn.text };
+  return turn.who === "you" ? ownerTurnOf(turn.text) : { who: "agent", agent, label: labelOf(crew, agent), text: turn.text };
 }
 
 /** Every agent's conversation in the house, woven into one by when each turn was said. */
@@ -475,7 +651,9 @@ function historiesOf(desk: ChatDesk, house: ChatHouse): AgentHistory[] {
   }));
 }
 
+/** A Parallel run is "Crew" in the panel, and the builder walks over: his copies do the work. */
 function answeringOf(crew: readonly CrewAgent[], agent: string): Answering {
+  if (agent === PARALLEL_SESSION) return { agent: DEFAULT_AGENT, display: "Crew" };
   return { agent, display: crew.find((member) => member.name === agent)?.display ?? crewLabelOf(crew, agent) };
 }
 
@@ -511,10 +689,35 @@ export function approvalWordsOf(display: string, tool: string, input: Record<str
   return `${display} wants to ${wants}`;
 }
 
-/** One message from the owner: the crew agent it is for starts one reply in its session for the house, unless one is still coming. */
-export function sendToHouse(desk: ChatDesk, project: string, message: string, makeId: () => string = randomUUID): ChatOutcome {
+export type SendOptions = { screenshot?: string; makeId?: () => string; parallel?: boolean };
+
+/** /parallel needs the builder in the crew: it runs his copies as its workers. */
+function parallelRouteOf(crew: readonly CrewAgent[]): { agent: CrewAgent } | null {
+  const builder = crew.find((member) => member.name === DEFAULT_AGENT);
+  return builder === undefined ? null : { agent: builder };
+}
+
+/** The Parallel button: /parallel as the main thread, under the run's own rule and clock. */
+export function runParallel(desk: ChatDesk, project: string, { makeId }: Pick<SendOptions, "makeId"> = {}): ChatOutcome {
+  return sendToHouse(desk, project, PARALLEL_MESSAGE, { makeId, parallel: true });
+}
+
+/** Whether the reply running in the house now is a Parallel run. */
+export function isParallelRunning(chatsFolder: string, project: string): boolean {
+  const files = chatFiles(chatsFolder, project);
+  const started = startedOf(files);
+  return started?.parallel === true && isRunning(started, readJson<EndedChat>(files.done));
+}
+
+/**
+ * One message from the owner, maybe with a screenshot the widget has already
+ * sent (by its id): the crew agent it is for starts one reply in its session
+ * for the house, unless one is still coming.
+ */
+export function sendToHouse(desk: ChatDesk, project: string, message: string, { screenshot, makeId = randomUUID, parallel = false }: SendOptions = {}): ChatOutcome {
   const text = message.trim();
-  if (text === "") return { sent: false, reason: "There was nothing to send." };
+  if (parallel && (text !== PARALLEL_MESSAGE || screenshot !== undefined)) return { sent: false, reason: "A Parallel run takes no other words or screenshot." };
+  if (text === "" && screenshot === undefined) return { sent: false, reason: "There was nothing to send." };
   if (text.length > MESSAGE_LETTERS_AT_MOST) return { sent: false, reason: "That message is too long for the chat box. Open the full view for it." };
   const house = chatHouseOf(desk, project);
   if (typeof house === "string") return { sent: false, reason: house };
@@ -530,30 +733,40 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, ma
     return stillComing;
   }
   try {
-    if (isRunning(startedOf(files), readJson<EndedChat>(files.done))) return stillComing;
-    const route = routeMessage(crew, text);
-    if (route === null) return { sent: false, reason: noCrewWords(desk.claudeHome) };
-    const agent = route.agent.name;
-    const houseThread = houseThreadOf(houseTurnsOf(crew, historiesOf(desk, house)));
+    const last = startedOf(files);
+    if (isRunning(last, readJson<EndedChat>(files.done))) return stillComing;
+    const route = parallel ? parallelRouteOf(crew) : routeMessage(crew, text, { lastAgent: last?.agent, hasScreenshot: screenshot !== undefined });
+    if (route === null) return { sent: false, reason: parallel ? `There's no ${DEFAULT_AGENT} in the crew to run Parallel.` : noCrewWords(desk.claudeHome) };
+    const kept = screenshot === undefined ? null : finishedScreenshot(desk.chatsFolder, project, screenshot);
+    if (kept !== null && "reason" in kept) return { sent: false, reason: kept.reason };
+    // Its own session, never the builder's: resuming a crew agent's session without --agent would mix the two.
+    const agent = parallel ? PARALLEL_SESSION : route.agent.name;
+    const answering = answeringOf(crew, agent);
+    const houseThread = houseContextOf(planBriefOf(project, house.folder), houseThreadOf(houseTurnsOf(crew, historiesOf(desk, house)), answering.display));
     const sessionId = sessionIdOf(desk.chatsFolder, project, agent, makeId);
     const sessionFile = sessionFileOf(desk.claudeHome, house.folder, sessionId);
     const isFirst = !existsSync(sessionFile);
     const linesBefore = linesOf(readText(sessionFile)).length;
     const runId = makeId();
     clearApprovals(desk.chatsFolder, project);
-    const mcpConfig = mcpConfigFor({ chatsFolder: desk.chatsFolder, project, runId, agent });
+    const notifier = desk.notifier ?? null;
+    const waitingNotice = notifier === null ? {} : { notice: noticeCommandOf(notifier, waitingWords(answering.display, project)) };
+    const mcpConfig = mcpConfigFor({ chatsFolder: desk.chatsFolder, project, runId, agent, ...waitingNotice });
+    const sent = kept === null ? text : messageWithScreenshot(text, kept.path);
+    const rule = parallel ? parallelRuleOf(house.rule) : kept === null ? house.rule : ruleWithScreenshots(house.rule, kept.path);
     const pid = desk.launch({
       runId,
       folder: house.folder,
-      command: claudeArgsFor(text, agent, sessionId, isFirst, house.rule, { mcpConfig, houseThread }),
+      command: claudeArgsFor(sent, parallel ? null : agent, sessionId, isFirst, rule, { mcpConfig, houseThread }),
       environment: chatEnvironment(desk.environment),
       streamFile: files.stream,
       logFile: files.log,
       doneFile: files.done,
-      timeoutMs: CHAT_TIMEOUT_MS,
+      timeoutMs: parallel ? PARALLEL_TIMEOUT_MS : CHAT_TIMEOUT_MS,
+      notice: notifier === null ? null : noticeCommandOf(notifier, answeredWords(answering.display, project)),
     });
-    writeWhole(files.started, { runId, startedAt: desk.now.toISOString(), pid, agent, message: text, linesBefore } satisfies StartedChat);
-    return { sent: true, answering: answeringOf(crew, agent) };
+    writeWhole(files.started, { runId, startedAt: desk.now.toISOString(), pid, agent, message: sent, linesBefore, ...(parallel && { parallel: true as const }) } satisfies StartedChat);
+    return { sent: true, answering };
   } finally {
     rmdirSync(files.starting);
   }
@@ -568,25 +781,27 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, ma
  */
 export function chatOfHouse(desk: ChatDesk, project: string): ChatNow {
   const house = chatHouseOf(desk, project);
-  if (typeof house === "string") return { turns: [], running: false, working: null, note: house, answering: null, approvals: [] };
+  if (typeof house === "string") return { turns: [], running: false, working: null, note: house, answering: null, approvals: [], resumable: false, lastAgent: null };
   const crew = crewOf(desk.claudeHome);
   const files = chatFiles(desk.chatsFolder, project);
   const histories = historiesOf(desk, house);
   const started = startedOf(files);
   const resting = { running: false, working: null, answering: null, approvals: [] };
-  if (started === null) return { turns: houseTurnsOf(crew, histories), note: null, ...resting };
+  if (started === null) return { turns: houseTurnsOf(crew, histories), note: null, ...resting, resumable: false, lastAgent: null };
 
   const ended = readJson<EndedChat>(files.done);
   const running = isRunning(started, ended);
   const endedNow = ended?.runId === started.runId ? ended : null;
   const live = liveReplyOf(linesOf(readText(files.stream)));
   const note = running ? null : noteOf(live, endedNow ?? { runId: started.runId, exitCode: null });
+  const who = answeringOf(crew, started.agent);
+  // A stopped Parallel run is picked up by pressing Parallel again, not by Resume to one agent.
+  const last = { resumable: started.parallel !== true && (note === STOPPED_WORDS || note === TIMED_OUT_WORDS), lastAgent: who };
   const answering = histories.find((history) => history.agent === started.agent)?.lines ?? [];
   const sessionSavedIt = !running && answering.length > started.linesBefore;
-  if (sessionSavedIt) return { turns: houseTurnsOf(crew, histories), note, ...resting };
-  const who = answeringOf(crew, started.agent);
+  if (sessionSavedIt) return { turns: houseTurnsOf(crew, histories), note, ...resting, ...last };
   const before = histories.map((history) => (history.agent === started.agent ? { ...history, lines: history.lines.slice(0, started.linesBefore) } : history));
-  const pending: ChatTurn[] = [...houseTurnsOf(crew, before), { who: "you", text: started.message }];
+  const pending: ChatTurn[] = [...houseTurnsOf(crew, before), ownerTurnOf(started.message)];
   return {
     turns: live.text === "" ? pending : [...pending, shownTurn(crew, started.agent, { who: "agent", text: live.text })],
     running,
@@ -594,6 +809,7 @@ export function chatOfHouse(desk: ChatDesk, project: string): ChatNow {
     note,
     answering: running ? who : null,
     approvals: running ? pendingApprovalsOf(desk, house, started.runId, who.display) : [],
+    ...last,
   };
 }
 
@@ -628,11 +844,11 @@ function shellQuoted(text: string): string {
   return `'${text.replaceAll("'", `'\\''`)}'`;
 }
 
-/** The script a terminal runs for the full view: the agent's own session for the house, in its folder. */
-export function fullViewScript(folder: string, agent: string, sessionId: string, isFirst: boolean): string {
+/** The script a terminal runs for the full view: the agent's own session for the house (the main thread's when null), in its folder. */
+export function fullViewScript(folder: string, agent: string | null, sessionId: string, isFirst: boolean): string {
   if (!SESSION_ID.test(sessionId)) throw new Error("A session id is always a uuid.");
-  if (!AGENT_NAME.test(agent)) throw new Error("An agent's name is only letters, digits and dashes.");
-  return `#!/bin/sh\ncd ${shellQuoted(folder)} || exit 1\nexec claude --agent ${agent} ${isFirst ? "--session-id" : "--resume"} ${sessionId}\n`;
+  if (agent !== null && !AGENT_NAME.test(agent)) throw new Error("An agent's name is only letters, digits and dashes.");
+  return `#!/bin/sh\ncd ${shellQuoted(folder)} || exit 1\nexec claude${agent === null ? "" : ` --agent ${agent}`} ${isFirst ? "--session-id" : "--resume"} ${sessionId}\n`;
 }
 
 /** "Open the full view": a terminal with the session of the agent who answered last (the builder before anyone has), where it can ask for anything. */
@@ -649,7 +865,7 @@ export function openFullView(desk: ChatDesk, project: string, openTerminal: Full
   if (agent === undefined) return { sent: false, reason: noCrewWords(desk.claudeHome) };
   const sessionId = sessionIdOf(desk.chatsFolder, project, agent);
   const isFirst = !existsSync(sessionFileOf(desk.claudeHome, house.folder, sessionId));
-  writeFileSync(files.fullView, fullViewScript(house.folder, agent, sessionId, isFirst));
+  writeFileSync(files.fullView, fullViewScript(house.folder, agent === PARALLEL_SESSION ? null : agent, sessionId, isFirst));
   chmodSync(files.fullView, 0o700);
   openTerminal(files.fullView);
   return { sent: true };

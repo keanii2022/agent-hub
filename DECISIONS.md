@@ -707,3 +707,94 @@ Template:
 - `tsconfig.json` names Node's types itself, which Next.js's generated file used to bring in.
 **Left for later:**
 - The feeds' timer (`startRealFeeds` with a running timer, `everyInterval`) only ever ran in the web hub; the catch-up command asks once. It is kept, small and tested, in case a long-running hub comes back.
+
+## Step 58: quiet chat sounds (2026-12-10)
+
+**Built:** the owner asked for "very discreet early day AIM sounds". `widget/sounds.js` makes three original sounds with the Web Audio API, no sound files: a short rising blip on send (about 120ms), a two-note chime a fifth apart when a reply lands (sine plus a quiet triangle, about 300ms), and two low taps when a new approval is waiting. A pixel speaker button in the chat's header mutes them ("Sounds on" / "Sounds off"), kept in localStorage.
+**Decided:**
+- Everything goes through one gain at 0.07, and every note ramps its gain up and down, so nothing clicks or startles.
+- The AudioContext is made on the owner's first press or key in the panel and resumed there: WebKit keeps audio silent until a gesture.
+- Only changes make a sound. The first answer after the panel opens sets the baseline, so opening, reopening and loading the widget are silent. A reply counts when it has finished, not while it streams; an approval counts once per id.
+- A reply that finishes while the panel is hidden still chimes: the box is still following that house.
+- Muted, the box still notes what it has seen, so unmuting doesn't play a backlog.
+- At most one chime and one knock per answer, even if two replies land between polls.
+**Left for later:**
+- A reply cut short by Stop also chimes, since it ends like any other.
+
+## Step 59: louder, adjustable sounds; panel fixes (2026-12-10)
+
+**Built:** the owner found step 58's sounds too quiet: "make them louder and adjustable". The header's speaker button ("Sound volume") now opens a pixel-style slider under the header, 0 to 100% in steps of 10, kept in localStorage; each change plays the reply chime once at the new level. The speaker is drawn with CSS box-shadow squares instead of an inline SVG, and the plan lines in the header wrap to two lines at most, then clip, with the whole line in their title.
+**Decided:**
+- Volume to gain is squared (50% plays 0.25, 10% plays 0.01), since ears hear loudness that way. The default is 50%, so a sound peaks about 0.25, against step 58's 0.07. Together the notes stay under 1, so 100% doesn't clip.
+- Clicks: gain changes glide (`setTargetAtTime`, 15ms) instead of jumping, and the approval knock's attack went from 4ms to 6ms now that it is louder.
+- The preview plays on the slider's `change`, which comes once when a drag lets go and once per arrow key, so a drag doesn't chime at every step.
+- Step 58's "off" becomes volume 0 the first time the volume is read; the old key is removed either way.
+- The glyph shows one wave up to 50%, two above, and a cross at 0. In Übersicht the SVG speaker showed as an empty button. The cause couldn't be checked from here (the tests run Chromium, not Übersicht's WebKit); CSS squares in the text colour need no font, character or SVG support.
+- Esc closes the volume slider first, then the chat.
+- The "…" the owner saw is not made by the code: neither the plan reader nor the panel shortens a line, and the test plan's long step shows whole in Chromium. It was most likely an installed widget from before a reinstall. The two-line limit clips with no "…".
+**Left for later:**
+- The glyph, the slider and the new loudness in the real Übersicht widget are for the owner to check after the reinstall.
+
+## Step 60a: routing and alerts (2026-12-10)
+
+**Built:** from a study of the owner's past requests and a real chat that went wrong. A message that names nobody stays with whoever answered last in the house; phone, tunnel, server, restart, deploy and link go to Hexx; "test" alone can't move a follow-up. The shared thread is framed so the answering agent knows the new message is theirs. A screenshot can be pasted or dropped into the chat box: it is kept in the hub's chat notes, the agent gets its path and may read it without asking, and the owner's turn shows a thumbnail. A reply's end and an approval's wait post a macOS notice. A plain push now asks the owner in the panel; a force push is still refused.
+**Decided:**
+- Routing order, all instant, no model: named, then Hexx's job words (or a screenshot with "bug", "broken", "error" and the like), then Sora for a screenshot with no words, then a clear description match, then whoever answered last, then a match that only "test" made, then Hexx. A match counts as clear only when it still wins with "test" left out, so "is this plan any good" still goes to Jig after Hexx, but "now test it" stays with Hexx.
+- "No response requested.": the args and prompt were checked with the fake claude. The current message was never repeated in the thread. The likely cause is step 55's framing: it told every agent "each message goes to whichever crew member it is for", so a follow-up to C's reply that was routed to Hexx read as meant for C. The thread now starts "Earlier in this house's chat… all of it already answered", and ends by naming the answering agent as the one to answer the new message, even when it follows up on someone else. A test locks in the exact text. The real model's reply can't be replayed with a fake, so the owner's next follow-up is the real check.
+- Screenshots reach the hub in base64 pieces of 600,000 letters, because a shell command carries only about 1 MB. They are capped at 5 MB, must be PNG or JPG (checked by the file's first bytes, not its name), and are kept as `data/chats/<house>.images/<id>.png|jpg`. The reply's extra allowed tool is written `Read(//<absolute folder>/**)`: Claude Code reads a rule with one leading "/" as relative to the settings file, and "//" as a path from the disk's root. Ids come from `crypto.getRandomValues`, since `randomUUID` needs a secure page.
+- Notices run `/usr/bin/osascript -e 'display notification …'` with no shell, from the carrier when a reply ends (none when the owner pressed Stop) and from the permission tool when a request is written. `HUB_NOTIFIER` points the hub at a fake or turns notices off with ""; the tests and e2e never post a real one.
+**Left for later:**
+- Whether macOS shows the osascript notices from the widget's processes (it may ask once to allow notifications) is for the owner to check.
+- 60b: the one-tap buttons, phone link and status strip.
+
+## Step 60b: buttons and status (2026-12-11)
+
+**Built:** a row of one-tap buttons above the chat box (Next step, What's left, Commit + push, Phone link, and Resume), Simplify / Elaborate under each finished reply, a status strip under the header, and a tunnel link from a reply pinned at the top of the chat with a QR code and an ×.
+**Decided:**
+- The buttons send fixed messages through the normal send, each opening with "Hexx," so the routing picks him by name. Their wording lives in `lib/village/chat`, and the owner's turn shows the button's words, not the whole message. Resume sends "<agent>, pick up where you left off." to whoever gave the last reply; the chips send "<agent>, say that again, simpler." / "<agent>, go deeper on that." to the agent who signed that reply.
+- Buttons and chips are disabled while a reply runs. Resume shows only when the last reply was stopped, timed out, or ended on an error (a usage limit ends as an error). A refused request doesn't offer Resume: the owner said no.
+- Commit + push points at the commit rules in the owner's CLAUDE.md (one commit per step, short step-named message, the usual author, no Co-Authored-By or AI trailer) instead of writing the author's handle into this repo. Git commit and push stay off the allow-list, so both go through the owner's Allow.
+- The strip comes from `hub:chat read`, no model: "Step N · <git> · <server>". Git is `git status --porcelain=v1 -b`: "pushed", "N to push", "N changed", "not pushed yet" with no upstream, "no git" outside a repo. The server is the lowest port a listening process whose working folder is inside the house's folder holds (two `lsof` calls). Git and the server are kept in `data/chats/<house>.status.json` for 15 seconds, or until the chat moves on (a reply starts, ends, or a turn is added), so the half-second asking runs git and lsof about once in 15 seconds.
+- A link is a tunnel link when its host ends in trycloudflare.com, ts.net, ngrok-free.app, ngrok.app, ngrok.io, loca.lt, lhr.life or serveo.net, over https. Only finished replies are read, so half a link never pins. It is kept in `data/chats/<house>.pinned.json`; the × hides it until a different link comes.
+- The QR encoder (`widget/qr.js`) is written for the hub rather than vendored: byte mode, level M, versions 1 to 10 (213 bytes). It was checked module for module against the `qrcode` npm package (MIT) at every mask, for six texts from 2 to 210 bytes (versions 1 to 10); the test keeps one of those as a known vector, and the e2e test reads the drawn canvas back against the encoder. Drawn on a canvas, since Übersicht showed inline SVG as empty.
+**Left for later:**
+- Scanning the QR with the owner's real phone, and the buttons in the real Übersicht widget, are for the owner to check after the reinstall.
+
+## Step 60c: chat sounds through afplay (2026-12-11)
+
+**Built:** the owner heard no chat sounds at all in the real Übersicht widget, though they played in the Chromium tests. The sounds are now WAV files in `widget/sounds/` (send, reply, approval; 16-bit mono, 44.1kHz, 0.9 peak, under 30KB each), rendered from the same note recipes by `scripts/hub/make-sounds.ts`, and the chat plays them with macOS's `afplay` through the same `run()` it uses for `hub:chat`.
+**Decided:**
+- Native over Web Audio: Übersicht's WKWebView can't be inspected from here, and its Web Audio and gesture rules are unreliable, so a fix that still depended on them couldn't be checked. afplay runs outside the web view and was checked on this Mac. `unlock()` is now a no-op.
+- The widget links `lib/sounds` to the repo's folder, and index.jsx hands the chat the full path through `lib/fresh-*/sounds`, since afplay reads the file from the shell, not over the widget's URL.
+- Volume to `-v` is a 1.5 power, not squared: squared left 50% at 0.25, too quiet. 50% is `-v 0.35`, 100% is `-v 1` (the files as made, so no clipping); 0 runs no command. The command goes to the background with its output dropped, so `run()` returns at once.
+**Left for later:**
+- Hearing them in the real Übersicht widget is for the owner to check after the reinstall.
+
+## Step 60d: the Parallel button (2026-12-11)
+
+**Built:** a Parallel button in the chat's quick row. It asks once in the panel, in the approvals' look ("Run parallel on <house>? Builds every step left, pushes each wave." with Run / Cancel, Cancel focused), then `hub:chat parallel <house>` sends "/parallel" to Hexx. The owner's turn shows "Parallel". While it runs, the strip says "parallel · N working".
+**Decided:**
+- "/parallel" is sent as is. A dry run of the installed claude (2.1.332) against a local stand-in for the API, so no model call, showed `claude -p --agent hexx ... -- /parallel` expands the owner's `~/.claude/commands/parallel.md` into the prompt. It is a command, not a skill; the Skill tool is allowed anyway, since newer claude versions run commands through it.
+- The run's extra allowances are added to that one reply's `--allowedTools`, like the screenshot rule: `Task` (this claude's name for subagents) and `Agent` (newer ones), `Skill`, and git worktree, checkout, switch, branch, merge, add, commit, rev-parse, `remote -v` and ls-remote. `git push` is not listed, so each wave's push goes to the owner's Allow; the house rule still refuses the force forms. `git branch -d/-D/--delete` is refused for the run, since deleting branches is the owner's call. The mode stays "manual".
+- Only the hub's `parallel` command gets these. A typed "/parallel" goes through the normal send with the normal rule, and its pushes and merges ask.
+- The run gets 3 hours instead of 10 minutes; there is no turn cap on a house reply. Stop still kills the whole process group, subagents and their git included. An approval nobody answers in 5 minutes is a no, and /parallel logs a failed push and keeps going.
+- The strip's N is the crew file's open runs marked working whose folder is in the house (worktrees under it count), each copy counted, so three Hexx workers read "3". The village itself still shows one Hexx resident for several copies in one house (the crew translator merges them on purpose).
+- Claude Code's agent worktrees land in `<house>/.claude/worktrees/<name>`, inside the folder, so the house's `Edit(./**)` and `Write(./**)` cover them by path.
+- The CLI saves a slash command as a `<command-name>/parallel</command-name>` marker; the chat reads that one marker back as the owner's turn.
+**Left for later:**
+- A real Parallel run from the panel is for the owner to try. Unchecked until then: whether a subagent's permission asks reach the panel through the hub's permission tool, and whether Claude Code's own guard on `.claude/` files asks before edits inside `.claude/worktrees`.
+- Showing several copies of one agent as several residents in the village would change the crew translator and the village; not done here.
+
+## Step 60e: Parallel as the main thread, plan basics, chat polish (2026-12-11)
+
+**Built:** the Parallel reply now runs with no `--agent`, as the main thread, so the owner's /parallel can spawn Hexx copies itself; it is signed "Crew · parallel". Every reply gets the house's plan basics in its appended context. An approval waits 15 minutes instead of 5. Agent replies show **bold**, `code` and "- " bullets, and Simplify / Elaborate show only under the latest finished reply.
+**Decided:**
+- Hexx's own agent file forbids spawning and has no Task tool, so `--agent hexx` could never run /parallel. The run keeps all of step 60d's run-scoped rules (allowances, refusals, 3-hour clock, "manual" mode).
+- The run has its own session, kept under the key `parallel` in `sessions.json`. Resuming Hexx's session without `--agent` would mix the main thread into his history; this way the next normal reply resumes Hexx's own session as Hexx, untouched. The full view of a Parallel run opens that session with no `--agent`. Resume is hidden after a stopped Parallel run: pressing Parallel again picks it up, while Resume would send it to one agent. The panel calls the run "Crew" and Hexx walks to the house, since his copies do the work.
+- The trailing-dot home folder: the blocked Read was Claude Code's own path-safety check ("suspicious Windows path pattern": Windows drops a trailing dot from a folder name). A real `claude -p --model haiku` run (2.1.332) in a scratch house, with a permission tool that logged and denied, showed every Read of the house's PLAN.md reached the permission tool: by absolute path; by the relative `PLAN.md` (the CLI turns it into the absolute path before the check); and with an extra allow rule `Read(//<house>/**)` or the file's own absolute path. No allow rule covers it, and relative paths don't help, so (a) and (c) were not done. Glob in the same folder was not asked.
+- So (b): `scripts/hub/plan-brief.ts` puts progress, up to 3 current steps with their Goal or Scope line, and the next step not done into the appended context, before the shared thread, at most 1500 letters, ending with "Read PLAN.md only when you need more than it says." Nothing about the check was loosened, and nothing answers an approval but the owner's click.
+- A normal reply's clock is now 10 minutes plus a whole approval wait (25 minutes), so a request answered late isn't cut off by the reply's own timeout.
+- The waiting notice and knock were checked on the real path: the hub's MCP server, started from a real reply config with the real osascript notifier, wrote the request and posted the notice (osascript exit 0); the installed widget's sounds folder has `approval.wav` and afplay plays it. Whether macOS shows osascript's notices depends on the Mac's notification setting for Script Editor.
+- The markdown is read into plain parts by `replyLinesOf` in `widget/chat.js` and built with `textContent` into `strong`, `code` and bullet rows; no raw model text goes through innerHTML. Unclosed marks stay as typed.
+**Left for later:**
+- Reads, edits and writes inside a house still ask the owner on this Mac, the Parallel run's included, since every path has the dot. The real fix is a home folder name without a trailing dot; that is the owner's call.

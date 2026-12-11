@@ -20,7 +20,7 @@ export const NOT_UNDERSTOOD_WORDS = "The hub couldn't read this request, so it w
 
 export type PermissionToolHub = { chatApprovals?: () => (AskingClock & { place: ChatApprovalsPlace }) | null };
 
-/** The real clock: five minutes for the owner, checked four times a second. */
+/** The real clock: fifteen minutes for the owner (often on the phone), checked four times a second. */
 export function realAskingClock(): AskingClock {
   return { timeoutMs: APPROVAL_TIMEOUT_MS, checkEveryMs: APPROVAL_CHECK_EVERY_MS, makeId: randomUUID, now: () => new Date() };
 }

@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { execFile } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -16,7 +16,8 @@ import { CREW_FILE_VARIABLE, houses, type WakeableHouseEntry } from "../config/h
 import { carryingLauncher, runStatus, startRun } from "../scripts/hub/run-house";
 import { runCommandFor } from "../widget/run.js";
 import { WIDGET_FOLDER_NAME, widgetChatCommand, widgetCommand, widgetDecideCommand, widgetHousesCommand, widgetRestartCommand, widgetRunCommand } from "../widget/install";
-import { DENIED_WORDS, STOPPED_WORDS } from "../scripts/hub/talk-to-house";
+import { DENIED_WORDS, STOPPED_WORDS, chatsFolderOf } from "../scripts/hub/talk-to-house";
+import { qrModulesOf } from "../widget/qr.js";
 import { OWNER_SAID_NO_WORDS } from "../mcp/permission-tool";
 import { HUB_PROJECTS_FOLDERS_VARIABLE, liveStreet, streetFileOf } from "../lib/hub/street-file";
 import { writeInventedCrew } from "../tests/hub/crew-fixture";
@@ -50,8 +51,8 @@ function environmentFor(databasePath: string, extra: Record<string, string> = {}
     ...extra,
     [HUB_DATABASE_PATH_VARIABLE]: databasePath,
     [HUB_FROZEN_AT_VARIABLE]: FROZEN_HUB_MOMENT,
-    // Never the owner's own crew file: its runs would make a house real and land in the pictures.
-    [CREW_FILE_VARIABLE]: "",
+    // Never the owner's own crew file: its runs would make a house real and land in the pictures. A test may hand its own.
+    [CREW_FILE_VARIABLE]: extra[CREW_FILE_VARIABLE] ?? "",
     // Nor the owner's own plans: the whiteboards read the invented ones.
     [HUB_PLANS_FOLDER_VARIABLE]: SCRIPTED_PLANS_FOLDER,
     // Nor the owner's own projects: the "+" offers the invented project folders.
@@ -92,6 +93,7 @@ function harnessPage(wallpaper: boolean): string {
     housesCommand: window.housesCommand,
     chatCommand: window.chatCommand,
     restartCommand: window.restartCommand,
+    soundsFolder: window.soundsFolder,
   };
   window.refresh = (result) => float.showFloatingVillage(host, village, result, door);
   window.refresh({ output: "" });
@@ -116,14 +118,23 @@ type HarnessOptions = {
   onFullView?: (command: string) => string;
   /** Plays the restart button's reinstall, which would rebuild the real widget. */
   onRestart?: () => string;
+  /** Hears each afplay command the chat runs; without it they are dropped. A test never plays a real sound. */
+  onSound?: (command: string) => void;
 };
 
-async function openHarness(page: Page, { wallpaper, record, onRun, onDecide, chatEnvironment, onFullView, onRestart }: HarnessOptions): Promise<void> {
+/** Where the harness says the widget's WAV files are; the fake runner only checks the names. */
+const HARNESS_SOUNDS = join(REPO, "widget", "sounds");
+
+async function openHarness(page: Page, { wallpaper, record, onRun, onDecide, chatEnvironment, onFullView, onRestart, onSound }: HarnessOptions): Promise<void> {
   const restartCommand = widgetRestartCommand(REPO, dirname(process.execPath));
   const chatCommand = widgetChatCommand(REPO, dirname(process.execPath));
   const runButtonCommand = widgetRunCommand(REPO, dirname(process.execPath));
   const decideCommand = widgetDecideCommand(REPO, dirname(process.execPath));
   await page.exposeFunction("runCommand", (command: string) => {
+    if (command.startsWith("/usr/bin/afplay ")) {
+      onSound?.(command);
+      return "";
+    }
     if (command === restartCommand) {
       if (onRestart === undefined) throw new Error("This test presses no restart button.");
       return onRestart();
@@ -146,12 +157,12 @@ async function openHarness(page: Page, { wallpaper, record, onRun, onDecide, cha
   });
   await page.addInitScript(
     (commands) => Object.assign(window, commands),
-    { decideCommand, runButtonCommand, housesCommand: widgetHousesCommand(REPO, dirname(process.execPath)), chatCommand, restartCommand },
+    { decideCommand, runButtonCommand, housesCommand: widgetHousesCommand(REPO, dirname(process.execPath)), chatCommand, restartCommand, soundsFolder: HARNESS_SOUNDS },
   );
   await page.route(`${HARNESS}**`, (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/") return route.fulfill({ body: harnessPage(wallpaper), contentType: "text/html" });
-    if ([`${LIB}float.js`, `${LIB}ask.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`, `${LIB}street.js`, `${LIB}chat.js`].includes(path)) {
+    if ([`${LIB}float.js`, `${LIB}ask.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`, `${LIB}street.js`, `${LIB}chat.js`, `${LIB}sounds.js`, `${LIB}qr.js`].includes(path)) {
       return route.fulfill({ path: join(REPO, "widget", path.slice(LIB.length)), contentType: "text/javascript" });
     }
     if (path.startsWith(`${LIB}village/`)) {
@@ -697,10 +708,11 @@ test.describe("talking to a house's crew in the widget", () => {
     writeInventedCrew(claudeHome);
     writeFileSync(join(bin, "claude"), `#!${process.execPath}\nimport(${JSON.stringify(join(REPO, "tests", "hub", "fake-claude.mjs"))});\n`);
     chmodSync(join(bin, "claude"), 0o755);
-    return { PATH: `${bin}:${process.env.PATH}`, CLAUDE_CONFIG_DIR: claudeHome };
+    // HUB_NOTIFIER off: a test never posts a real macOS notice.
+    return { PATH: `${bin}:${process.env.PATH}`, CLAUDE_CONFIG_DIR: claudeHome, HUB_NOTIFIER: "" };
   }
 
-  const LONG_NEXT_STEP = "3. Tape gun — fix the jam by checking the real roll width before every single cut";
+  const LONG_NEXT_STEP = "3. Tape gun — fix the jam by checking the real roll width before every single cut, then trying it on the warehouse floor with the night crew";
 
   /** Moves boxcutter, on the test's own street, into a copy of its invented plan whose next step has a long name. */
   function boxcutterWithLongNextStep(record: string, folder: string): void {
@@ -708,6 +720,8 @@ test.describe("talking to a house's crew in the widget", () => {
     mkdirSync(boxcutter, { recursive: true });
     const plan = readFileSync(join(REPO, SCRIPTED_PLANS_FOLDER, "boxcutter", "PLAN.md"), "utf8");
     writeFileSync(join(boxcutter, "PLAN.md"), plan.replace("### 3. Tape gun", `### ${LONG_NEXT_STEP}`));
+    // Its own repo, so the status strip reads this folder's git, never the hub's own.
+    execFileSync("git", ["init", "-q", boxcutter]);
     const { street } = liveStreet({ [HUB_DATABASE_PATH_VARIABLE]: record, [HUB_PROJECTS_FOLDERS_VARIABLE]: join(REPO, SCRIPTED_PLANS_FOLDER) });
     const moved = street.map((house) => (house.project === "boxcutter" ? { ...house, folder: boxcutter } : house));
     writeFileSync(streetFileOf(record), `${JSON.stringify({ street: moved }, null, 2)}\n`);
@@ -734,7 +748,7 @@ test.describe("talking to a house's crew in the widget", () => {
     const chat = page.getByRole("dialog", { name: "Chat with the boxcutter crew" });
     await expect(chat).toBeVisible();
     await expect(chat.locator("h2")).toHaveText("boxcutter crew");
-    // The invented plan in e2e/plans, its next step's name made long: shown whole, never cut with "…".
+    // The invented plan in e2e/plans, its next step's name made long: its text kept whole, never cut with "…".
     await expect(chat.locator(".agent-hub-chat-plan p")).toHaveText(["1 of 3 steps done", "Now: 2. Parcel labels", `Next: ${LONG_NEXT_STEP}`]);
     const field = chat.getByRole("textbox", { name: "Message to the boxcutter crew" });
     await expect(field).toBeFocused();
@@ -745,12 +759,17 @@ test.describe("talking to a house's crew in the widget", () => {
     // Docked beside the island, outside it, so the whole village stays in view.
     await expect(chat).toHaveAttribute("data-docked", "beside");
     await expect.poll(() => chatSitsBesideIsland(page)).toBe(true);
-    // The plan lines wrap instead of being cut off.
+    // The plan lines wrap instead of being cut off sideways, to two lines at most, the whole line in the title.
     for (const line of await chat.locator(".agent-hub-chat-plan p").all()) {
       expect(await line.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      await expect(line).toHaveAttribute("title", (await line.textContent()) ?? "");
     }
-    const nextLine = await chat.locator(".agent-hub-chat-plan p").last().boundingBox();
-    expect(nextLine?.height).toBeGreaterThan(30);
+    const nextLine = chat.locator(".agent-hub-chat-plan p").last();
+    const lineHeight = await nextLine.evaluate((element) => parseFloat(getComputedStyle(element).lineHeight));
+    const nextBox = await nextLine.boundingBox();
+    expect(nextBox?.height).toBeCloseTo(2 * lineHeight, 0);
+    // Longer than two lines, so the rest is clipped.
+    expect(await nextLine.evaluate((element) => element.scrollHeight > element.clientHeight + 10)).toBe(true);
     // The text box fills the row beside Send, dark like the panel, with light words.
     const [form, send] = await Promise.all([chat.locator("form").boundingBox(), chat.getByRole("button", { name: "Send" }).boundingBox()]);
     const box = await field.boundingBox();
@@ -786,7 +805,7 @@ test.describe("talking to a house's crew in the widget", () => {
       "Youis this plan any good",
       "Jig · skepticYou said: is this plan any good",
       "Youmello, review it",
-      "Mello · reviewerYou said: mello, review it",
+      "Mello · reviewerYou said: mello, review itSimplifyElaborate",
     ];
     await expect(conversation.locator("li")).toHaveText(said);
     await expect(chat).toHaveScreenshot("widget-chat-2x.png", { maxDiffPixels: 0, threshold: 0 });
@@ -843,10 +862,43 @@ test.describe("talking to a house's crew in the widget", () => {
     await expect(chat.getByRole("status")).toHaveText(DENIED_WORDS);
   });
 
-  async function openBoxcutterChat(page: Page, testInfo: TestInfo) {
+  // Step 60: the owner sends screenshots, often with no words.
+  test("a screenshot pasted or dropped into the box goes to Sora with no words, and shows as a thumbnail on the owner's turn", async ({ page }, testInfo) => {
+    const { chat } = await openBoxcutterChat(page, testInfo);
+    const field = chat.getByRole("textbox");
+    const tinyPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    await field.evaluate((element, base64) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0))], "shot.png", { type: "image/png" }));
+      element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
+    }, tinyPng);
+    await expect(chat.getByText("Screenshot attached")).toBeVisible();
+    await chat.getByRole("button", { name: "Remove the screenshot" }).click();
+    await expect(chat.getByText("Screenshot attached")).toBeHidden();
+
+    await chat.evaluate((element, base64) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0))], "shot.png", { type: "image/png" }));
+      element.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    }, tinyPng);
+    await expect(chat.getByText("Screenshot attached")).toBeVisible();
+    await field.press("Enter");
+    const owner = chat.getByRole("log").locator("li").first();
+    await expect(chat.getByRole("log").locator("li").last()).toContainText("Sora · designer");
+    await expect(owner.getByRole("img", { name: "Screenshot" })).toHaveAttribute("src", `data:image/png;base64,${tinyPng}`);
+    await expect(chat.getByText("Screenshot attached")).toBeHidden();
+    await expect(chat.getByRole("status")).toHaveText("");
+
+    // Opened again, the thumbnail is still there.
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Talk to boxcutter's crew", exact: true }).click();
+    await expect(chat.getByRole("log").locator("li").first().getByRole("img", { name: "Screenshot" })).toHaveAttribute("src", `data:image/png;base64,${tinyPng}`);
+  });
+
+  async function openBoxcutterChat(page: Page, testInfo: TestInfo, onSound?: (command: string) => void) {
     const record = recordIn(testInfo.outputPath("record"));
     boxcutterWithLongNextStep(record, testInfo.outputPath("projects"));
-    await openHarness(page, { wallpaper: true, record, chatEnvironment: fakeClaudeIn(testInfo.outputPath("chat")) });
+    await openHarness(page, { wallpaper: true, record, chatEnvironment: fakeClaudeIn(testInfo.outputPath("chat")), onSound });
     await page.setViewportSize(ROOMY_SCREEN);
     await showRefresh(page, await widgetRefresh(record));
     await village(page).click();
@@ -881,17 +933,81 @@ test.describe("talking to a house's crew in the widget", () => {
     await expect(chat.getByRole("log").locator("li").first()).toHaveText("Yoube slow");
   });
 
-  test("a request that needs a yes shows who wants what, with Allow and Deny only the owner clicks", async ({ page }, testInfo) => {
+  // Steps 58 and 59: the header's pixel speaker opens a volume slider; a change chimes once, and the widget remembers it.
+  test("the speaker in the chat's header shows its glyph and opens a volume slider that previews and is remembered", async ({ page }, testInfo) => {
+    const sounds: string[] = [];
+    const { house, chat } = await openBoxcutterChat(page, testInfo, (command) => sounds.push(command));
+    const speaker = chat.getByRole("button", { name: "Sound volume" });
+    // The glyph paints: the button looks different with its pixels taken away.
+    const glyph = speaker.locator(".agent-hub-speaker");
+    const glyphBox = await glyph.boundingBox();
+    expect(glyphBox?.width).toBe(16);
+    expect(glyphBox?.height).toBe(14);
+    const drawn = await speaker.screenshot();
+    await glyph.evaluate((element) => ((element.firstElementChild as HTMLElement).style.visibility = "hidden"));
+    const blank = await speaker.screenshot();
+    await glyph.evaluate((element) => ((element.firstElementChild as HTMLElement).style.visibility = ""));
+    expect(drawn.equals(blank)).toBe(false);
+
+    await expect(speaker).toHaveAttribute("aria-expanded", "false");
+    await speaker.click();
+    await expect(speaker).toHaveAttribute("aria-expanded", "true");
+    const slider = chat.getByRole("slider", { name: "Sound volume" });
+    await expect(slider).toBeFocused();
+    await expect(slider).toHaveValue("50");
+    await expect(slider).toHaveAttribute("step", "10");
+    const before = sounds.length;
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(slider).toHaveValue("70");
+    await expect(slider).toHaveAttribute("aria-valuetext", "70%");
+    // One reply chime per change, played by afplay from the widget's sounds folder.
+    const chime = (gain: string) => `/usr/bin/afplay -v ${gain} '${join(HARNESS_SOUNDS, "reply.wav")}' >/dev/null 2>&1 &`;
+    await expect.poll(() => sounds.slice(before)).toEqual([chime("0.46"), chime("0.59")]);
+    await page.keyboard.press("Escape");
+    await expect(slider).toBeHidden();
+    await expect(speaker).toBeFocused();
+    await expect(chat).toBeVisible();
+    // A send blips, and the reply that lands chimes: each its own file.
+    const sound = (name: string) => `/usr/bin/afplay -v 0.59 '${join(HARNESS_SOUNDS, `${name}.wav`)}' >/dev/null 2>&1 &`;
+    await chat.getByRole("textbox").fill("hello");
+    await chat.getByRole("button", { name: "Send" }).click();
+    await expect.poll(() => sounds.slice(before + 2)).toEqual([sound("send"), sound("reply")]);
+
+    await page.reload();
+    await showRefresh(page, await widgetRefresh(join(testInfo.outputPath("record"), "hub.sqlite")));
+    await village(page).click();
+    await house.click();
+    await speaker.click();
+    await expect(slider).toHaveValue("70");
+    await slider.fill("0");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Muted");
+    await expect(speaker).toHaveAttribute("data-on", "no");
+  });
+
+  test("step 58's mute carries over as volume 0", async ({ page }, testInfo) => {
+    await page.addInitScript(() => {
+      if (localStorage.getItem("agent-hub-chat-volume") === null) localStorage.setItem("agent-hub-chat-sounds", "off");
+    });
     const { chat } = await openBoxcutterChat(page, testInfo);
+    await chat.getByRole("button", { name: "Sound volume" }).click();
+    await expect(chat.getByRole("slider", { name: "Sound volume" })).toHaveValue("0");
+    expect(await page.evaluate(() => [localStorage.getItem("agent-hub-chat-volume"), localStorage.getItem("agent-hub-chat-sounds")])).toEqual(["0", null]);
+  });
+
+  test("a request that needs a yes shows who wants what, with Allow and Deny only the owner clicks", async ({ page }, testInfo) => {
+    const sounds: string[] = [];
+    const { chat } = await openBoxcutterChat(page, testInfo, (command) => sounds.push(command));
     const field = chat.getByRole("textbox");
     await field.fill("read the plan");
     await field.press("Enter");
     const request = chat.getByRole("group", { name: "Jig wants to read PLAN.md" });
     await expect(request).toBeVisible();
+    await expect.poll(() => sounds.map((command) => command.match(/\/(\w+)\.wav'/)?.[1])).toEqual(["send", "approval"]);
     await expect(request).toContainText("Jig wants to read PLAN.md");
     await expect(chat.getByRole("status")).toHaveText("Jig is waiting for you.");
     await request.getByRole("button", { name: "Allow" }).click();
-    await expect(chat.getByRole("log").locator("li").last()).toHaveText("Jig · skepticI read PLAN.md.");
+    await expect(chat.getByRole("log").locator("li").last()).toHaveText("Jig · skepticI read PLAN.md.SimplifyElaborate");
     await expect(request).toBeHidden();
     await expect(chat.getByRole("status")).toHaveText("");
 
@@ -901,8 +1017,167 @@ test.describe("talking to a house's crew in the widget", () => {
     await page.mouse.move(0, 0);
     await expect(chat).toHaveScreenshot("widget-chat-approval-2x.png", { maxDiffPixels: 0, threshold: 0 });
     await request.getByRole("button", { name: "Deny" }).click();
-    await expect(chat.getByRole("log").locator("li").last()).toHaveText(`Jig · skepticI couldn't read PLAN.md: ${OWNER_SAID_NO_WORDS}`);
+    await expect(chat.getByRole("log").locator("li").last()).toHaveText(`Jig · skepticI couldn't read PLAN.md: ${OWNER_SAID_NO_WORDS}SimplifyElaborate`);
     await expect(chat.getByRole("status")).toHaveText(DENIED_WORDS);
+  });
+
+  /** A tiny web server running from `folder`, as a dev server would; resolves with its port and a way to stop it. */
+  async function serverIn(folder: string): Promise<{ port: number; stop: () => void }> {
+    mkdirSync(folder, { recursive: true });
+    const server = spawn(process.execPath, ["-e", "const s = require('node:http').createServer(); s.listen(0, '127.0.0.1', () => console.log(s.address().port));"], {
+      cwd: folder,
+      // Not the test runner's own NODE_OPTIONS: its loader would run in the server too.
+      env: { PATH: process.env.PATH },
+    });
+    let printed = "";
+    const port = await new Promise<number>((resolve, reject) => {
+      // A server that never says its port is stopped, never left running after the test.
+      const late = setTimeout(() => (server.kill(), reject(new Error(`The test server said only: ${printed}`))), 5000);
+      server.stdout.on("data", (data) => {
+        printed += String(data);
+        const said = /^(\d+)$/m.exec(printed);
+        if (said) (clearTimeout(late), resolve(Number(said[1])));
+      });
+    });
+    return { port, stop: () => server.kill() };
+  }
+
+  // Step 60b: the chat fits how the owner works.
+  test("the status strip, the quick buttons, Resume, the pinned phone link with its QR code, and Simplify / Elaborate", async ({ page }, testInfo) => {
+    const record = recordIn(testInfo.outputPath("record"));
+    const projects = testInfo.outputPath("projects");
+    boxcutterWithLongNextStep(record, projects);
+    const server = await serverIn(join(projects, "boxcutter", "web"));
+    try {
+      await openHarness(page, { wallpaper: true, record, chatEnvironment: fakeClaudeIn(testInfo.outputPath("chat")) });
+      await page.setViewportSize(ROOMY_SCREEN);
+      await showRefresh(page, await widgetRefresh(record));
+      await village(page).click();
+      await page.getByRole("button", { name: "Talk to boxcutter's crew", exact: true }).click();
+      const chat = page.getByRole("dialog", { name: "Chat with the boxcutter crew" });
+      const log = chat.getByRole("log");
+
+      await expect(chat.locator(".agent-hub-chat-status")).toHaveText(`Step 2 · 1 changed · not pushed yet · server :${server.port} up`);
+      const quick = chat.locator(".agent-hub-chat-quick button:visible");
+      await expect(quick).toHaveText(["Next step", "What's left", "Commit + push", "Phone link", "Parallel"]);
+
+      // A button sends its fixed message to the builder; the owner's turn shows the button's words.
+      await page.keyboard.type("is this plan any good");
+      await page.keyboard.press("Enter");
+      await expect(log.locator("li").last()).toHaveText("Jig · skepticYou said: is this plan any goodSimplifyElaborate");
+      await chat.getByRole("button", { name: "What's left" }).click();
+      await expect(log.locator("li").nth(2)).toHaveText("YouWhat's left");
+      await expect(log.locator("li").last()).toContainText("Hexx · builder");
+
+      // Disabled while a reply runs; Resume shows once it is stopped, and goes to whoever gave it.
+      await chat.getByRole("textbox").fill("be slow");
+      await chat.getByRole("button", { name: "Send" }).click();
+      await expect(quick).toHaveCount(5);
+      for (const button of await quick.all()) await expect(button).toHaveAttribute("aria-disabled", "true");
+      await expect(log.locator("li").last()).toHaveText("Hexx · builderThinking");
+      await chat.getByRole("button", { name: "Stop the reply" }).click();
+      await expect(chat.getByRole("status")).toHaveText(STOPPED_WORDS);
+      const resume = chat.getByRole("button", { name: "Resume" });
+      await expect(resume).toBeVisible();
+      await resume.click();
+      await expect(log.locator("li").last()).toHaveText("Hexx · builderYou said: Hexx, pick up where you left off.SimplifyElaborate");
+      await expect(resume).toBeHidden();
+
+      // Phone link: the reply's tunnel link pins at the top with a QR code of it.
+      const link = "https://quiet-river-maple-stone.trycloudflare.com";
+      await chat.getByRole("button", { name: "Phone link" }).click();
+      const pinned = chat.getByRole("group", { name: "Phone link" });
+      await expect(pinned).toBeVisible();
+      await expect(pinned).toContainText(link);
+      await expect(log.locator("li").nth(-2)).toHaveText("YouPhone link");
+      const modules = qrModulesOf(link)!;
+      const drawnModules = await pinned.getByRole("img", { name: "QR code of the phone link" }).evaluate((canvas: HTMLCanvasElement, size) => {
+        const pen = canvas.getContext("2d")!;
+        const unit = canvas.width / (size + 8);
+        return Array.from({ length: size }, (_, y) =>
+          Array.from({ length: size }, (_, x) => pen.getImageData(Math.floor((x + 4.5) * unit), Math.floor((y + 4.5) * unit), 1, 1).data[0] < 128),
+        );
+      }, modules.length);
+      expect(drawnModules).toEqual(modules);
+      await page.mouse.move(0, 0);
+      // The strip is masked: the test server's port is new each run.
+      await expect(chat).toHaveScreenshot("widget-chat-buttons-2x.png", { maxDiffPixels: 0, threshold: 0, mask: [chat.locator(".agent-hub-chat-status")] });
+
+      // The × unpins it, and it stays unpinned when the chat opens again.
+      await pinned.getByRole("button", { name: "Unpin the phone link" }).click();
+      await expect(pinned).toBeHidden();
+      expect(JSON.parse(readFileSync(join(chatsFolderOf(record), "boxcutter.pinned.json"), "utf8"))).toEqual({ link, hidden: true });
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Talk to boxcutter's crew", exact: true }).click();
+      await expect(log.locator("li").last()).toContainText(link);
+      await expect(pinned).toBeHidden();
+
+      // Step 60e: Simplify / Elaborate sit only under the latest finished reply, and ask whoever gave it.
+      await expect(log.locator(".agent-hub-chat-chips")).toHaveCount(1);
+      await expect(log.locator("li").nth(1).getByRole("button", { name: /^Simplify/ })).toHaveCount(0);
+      await log.locator("li").last().getByRole("button", { name: /^Simplify/ }).click();
+      await expect(log.locator("li").nth(-2)).toHaveText("YouHexx, say that again, simpler.");
+      await expect(log.locator("li").last()).toHaveText("Hexx · builderYou said: Hexx, say that again, simpler.SimplifyElaborate");
+      await expect(log.locator(".agent-hub-chat-chips")).toHaveCount(1);
+
+      // A reply's **bold**, `code` and "- " bullets show as such; anything else, tags included, stays text.
+      await chat.getByRole("textbox").fill("check\n- **one**\n- `two` <i>raw</i>");
+      await chat.getByRole("button", { name: "Send" }).click();
+      const reply = log.locator("li").last();
+      await expect(reply.locator(".agent-hub-chat-bullet")).toHaveText(["one", "two <i>raw</i>"]);
+      await expect(reply.locator("strong")).toHaveText("one");
+      await expect(reply.locator("code")).toHaveText("two");
+      await expect(reply.locator("i")).toHaveCount(0);
+      await expect(reply).not.toContainText("**");
+    } finally {
+      server.stop();
+    }
+  });
+
+  test("Parallel asks once with Cancel focused, then runs /parallel with the strip counting the crew at work, and Stop ends it", async ({ page }, testInfo) => {
+    const record = recordIn(testInfo.outputPath("record"));
+    const projects = testInfo.outputPath("projects");
+    boxcutterWithLongNextStep(record, projects);
+    const boxcutter = join(projects, "boxcutter");
+    const crewFile = testInfo.outputPath("crew.json");
+    const working = (id: string, cwd: string) => ({ id, who: "hexx", project: "boxcutter", cwd, started: 1765000000, ended: null, status: "working" });
+    writeFileSync(crewFile, JSON.stringify({ updated: 1765000000, open: { a: working("a", boxcutter), b: working("b", join(boxcutter, ".claude", "worktrees", "agent-b")) }, agents: {} }));
+    const chatEnvironment = { ...fakeClaudeIn(testInfo.outputPath("chat")), [CREW_FILE_VARIABLE]: crewFile };
+    await openHarness(page, { wallpaper: true, record, chatEnvironment });
+    await page.setViewportSize(ROOMY_SCREEN);
+    await showRefresh(page, await widgetRefresh(record));
+    await village(page).click();
+    await page.getByRole("button", { name: "Talk to boxcutter's crew", exact: true }).click();
+    const chat = page.getByRole("dialog", { name: "Chat with the boxcutter crew" });
+    const log = chat.getByRole("log");
+    const status = chat.locator(".agent-hub-chat-status");
+    await expect(status).toHaveText("Step 2 · 1 changed · not pushed yet · no server");
+
+    const words = "Run parallel on boxcutter? Builds every step left, pushes each wave.";
+    const confirm = chat.getByRole("alertdialog", { name: words });
+    const parallel = chat.getByRole("button", { name: "Parallel", exact: true });
+    await parallel.click();
+    await expect(confirm).toBeVisible();
+    await expect(confirm.getByRole("button")).toHaveText(["Run", "Cancel"]);
+    await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(confirm).toBeHidden();
+    await expect(parallel).toBeFocused();
+    await expect(log.locator("li")).toHaveCount(0);
+
+    await parallel.click();
+    await confirm.getByRole("button", { name: "Run" }).click();
+    await expect(confirm).toBeHidden();
+    await expect(log.locator("li")).toHaveText(["YouParallel", "Crew · parallelThinking"]);
+    await expect(status).toHaveText("parallel · 2 working");
+    await expect(parallel).toHaveAttribute("aria-disabled", "true");
+    await parallel.click({ force: true });
+    await expect(confirm).toBeHidden();
+
+    await chat.getByRole("button", { name: "Stop the reply" }).click();
+    await expect(chat.getByRole("status")).toHaveText(STOPPED_WORDS);
+    await expect(status).toHaveText("Step 2 · 1 changed · not pushed yet · no server");
+    await expect(log.locator("li").first()).toHaveText("YouParallel");
   });
 
   // Step 43: the close look used to crop the picture, cutting off boxcutter and the signs.

@@ -48,6 +48,78 @@ export function planHeaderLines(plan: ChatPlan): string[] {
 }
 
 /**
+ * The chat's one-tap buttons (step 60b). Each sends a fixed message the normal
+ * way, opening with the builder's name so the routing picks him; the owner's
+ * turn shows the button's words instead of the whole message.
+ */
+export type QuickAsk = { id: "next" | "left" | "commit" | "phone"; label: string; message: string };
+
+export const QUICK_ASKS: readonly QuickAsk[] = [
+  {
+    id: "next",
+    label: "Next step",
+    message: "Hexx, build the current step in PLAN.md (or the next one not done). Run the tests. Don't commit. Reply in short lines: did / left.",
+  },
+  {
+    id: "left",
+    label: "What's left",
+    message:
+      "Hexx, in three short lines: what's done and what's left in PLAN.md, and whether anything is uncommitted or unpushed. Read only: change nothing.",
+  },
+  {
+    id: "commit",
+    label: "Commit + push",
+    message:
+      "Hexx, commit the finished work and push it, following my commit rules in CLAUDE.md: one commit per step, a short step-named message, my usual author, never a Co-Authored-By or AI trailer. Then reply with the short hash(es) and the `git status -sb` line that proves nothing is ahead.",
+  },
+  {
+    id: "phone",
+    label: "Phone link",
+    message:
+      "Hexx, get me a link to try this project on my phone. Reuse a dev server and a cloudflared quick tunnel that are already running if they're alive: check before starting new ones, because restarting them too often hits Cloudflare's 429 limit. Start a new tunnel only if none is alive. Reply with the https link on its own line.",
+  },
+];
+
+export function resumeMessageFor(display: string): string {
+  return `${display}, pick up where you left off.`;
+}
+
+export function simplerMessageFor(display: string): string {
+  return `${display}, say that again, simpler.`;
+}
+
+export function deeperMessageFor(display: string): string {
+  return `${display}, go deeper on that.`;
+}
+
+/**
+ * The Parallel button (step 60d) sends the owner's own /parallel command to the
+ * builder. `claude -p` expands a slash command in the prompt as the CLI does.
+ */
+export const PARALLEL_MESSAGE = "/parallel";
+export const PARALLEL_LABEL = "Parallel";
+
+export function parallelConfirmWords(project: string): string {
+  return `Run parallel on ${project}? Builds every step left, pushes each wave.`;
+}
+
+/** What the owner's turn shows: a button's words for its message, else the message itself. */
+export function ownerWordsOf(text: string): string {
+  if (text.trim() === PARALLEL_MESSAGE) return PARALLEL_LABEL;
+  return QUICK_ASKS.find((ask) => ask.message === text.trim())?.label ?? text;
+}
+
+/** Hosts that give a local server a public https address for a while: cloudflared, Tailscale, ngrok and the like. */
+const TUNNEL_LINK =
+  /https:\/\/(?:[a-z0-9-]+\.)+(?:trycloudflare\.com|ts\.net|ngrok-free\.app|ngrok\.app|ngrok\.io|loca\.lt|lhr\.life|serveo\.net)(?::\d+)?(?:\/[^\s<>()\[\]"'`]*)?/gi;
+
+/** The last tunnel link in a reply, without trailing punctuation; null when there is none. */
+export function tunnelLinkOf(text: string): string | null {
+  const found = text.match(TUNNEL_LINK);
+  return found === null ? null : found[found.length - 1].replace(/[.,;:!?*_]+$/, "");
+}
+
+/**
  * The news with the answering crew member (`agent`, by its file's name, such
  * as "hexx") at work in the house while its chat answers, so they walk over
  * and light a window as any working agent does. A dark house stays dark: the

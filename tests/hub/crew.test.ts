@@ -73,3 +73,44 @@ describe("who answers a message", () => {
     expect(routeMessage([], "hello there")).toBeNull();
   });
 });
+
+// Step 60: from a real chat, "test it on my phone, start a tunnel" went to C, and a follow-up lost its agent.
+describe("who answers a follow-up", () => {
+  it("is whoever answered last, when the message names nobody and fits nobody's job", () => {
+    const crew = inventedCrew();
+    expect(routeMessage(crew, "so tell me what happened so i can fix it", { lastAgent: "carmina" })).toMatchObject({ agent: { name: "carmina" }, how: "followed" });
+    expect(routeMessage(crew, "ok go on", { lastAgent: "sora" })).toMatchObject({ agent: { name: "sora" }, how: "followed" });
+    expect(routeMessage(crew, "ok go on", { lastAgent: "gone-agent" })).toMatchObject({ agent: { name: "hexx" }, how: "default" });
+  });
+
+  it("goes elsewhere only when another agent is named or the words clearly fit another's job", () => {
+    const crew = inventedCrew();
+    expect(routeMessage(crew, "mello, review it", { lastAgent: "hexx" })).toMatchObject({ agent: { name: "mello" }, how: "named" });
+    expect(routeMessage(crew, "is this plan any good", { lastAgent: "hexx" })).toMatchObject({ agent: { name: "jig" }, how: "matched" });
+  });
+
+  it("sends phone, tunnel, server, restart, deploy and link work to the builder, even after another agent", () => {
+    const crew = inventedCrew();
+    expect(routeMessage(crew, "ah so test it on my phone? Start a tunnel")).toMatchObject({ agent: { name: "hexx" }, how: "job" });
+    for (const message of ["restart so i can test on my phone", "is the server up", "deployed yet?", "send me the link", "restarting it"]) {
+      expect(routeMessage(crew, message, { lastAgent: "sora" })).toMatchObject({ agent: { name: "hexx" }, how: "job" });
+    }
+    expect(routeMessage(crew, "C, test it on my phone")).toMatchObject({ agent: { name: "carmina" }, how: "named" });
+  });
+
+  it("lets \"test\" alone move a message only when there is nobody to follow", () => {
+    const crew = inventedCrew();
+    expect(routeMessage(crew, "now test it", { lastAgent: "hexx" })).toMatchObject({ agent: { name: "hexx" }, how: "followed" });
+    expect(routeMessage(crew, "now test it")).toMatchObject({ agent: { name: "carmina" }, how: "matched" });
+  });
+
+  it("sends a screenshot with no words to Sora, and one that says it shows a bug to the builder", () => {
+    const crew = inventedCrew();
+    expect(routeMessage(crew, "", { hasScreenshot: true, lastAgent: "hexx" })).toMatchObject({ agent: { name: "sora" }, how: "job" });
+    expect(routeMessage(crew, "broken", { hasScreenshot: true, lastAgent: "sora" })).toMatchObject({ agent: { name: "hexx" }, how: "job" });
+    expect(routeMessage(crew, "this error again", { hasScreenshot: true })).toMatchObject({ agent: { name: "hexx" }, how: "job" });
+    expect(routeMessage(crew, "what about this", { hasScreenshot: true, lastAgent: "jig" })).toMatchObject({ agent: { name: "jig" }, how: "followed" });
+    expect(routeMessage(crew, "", { hasScreenshot: true })).toMatchObject({ agent: { name: "sora" } });
+    expect(routeMessage(crew.filter((agent) => agent.name !== "sora"), "", { hasScreenshot: true })).toMatchObject({ agent: { name: "hexx" }, how: "default" });
+  });
+});

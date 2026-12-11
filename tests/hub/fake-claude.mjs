@@ -3,6 +3,8 @@
 // saves the session where Claude Code saves one (under CLAUDE_CONFIG_DIR), and
 // writes down every call it gets. What it does depends on the message:
 //   "slow"           answers one word, then waits a long time before the rest
+//   "/parallel"      is saved as the real CLI saves a slash command (its marker,
+//                    then the command's text as a meta entry), then works slowly
 //   "push"           is refused, as a command the house's rule doesn't allow
 //   "read the plan"  needs a yes to read PLAN.md: like the real CLI, it starts
 //                    the server in --mcp-config, calls --permission-prompt-tool
@@ -60,9 +62,14 @@ const save = (body) => appendFileSync(sessionFile, `${JSON.stringify({ sessionId
 const delta = (text) => say({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } } });
 
 say({ type: "system", subtype: "init", session_id: sessionId });
-save({ type: "user", message: { role: "user", content: message } });
+if (message === "/parallel") {
+  save({ type: "user", message: { role: "user", content: "<command-message>parallel</command-message>\n<command-name>/parallel</command-name>" } });
+  save({ type: "user", isMeta: true, message: { role: "user", content: [{ type: "text", text: "When this command is invoked, build every remaining PLAN.md step." }] } });
+} else {
+  save({ type: "user", message: { role: "user", content: message } });
+}
 
-if (message.includes("slow")) {
+if (message.includes("slow") || message === "/parallel") {
   say({ type: "stream_event", event: { type: "message_start" } });
   delta("Thinking ");
   setTimeout(() => process.exit(0), 60_000);
@@ -90,6 +97,12 @@ if (message.includes("slow")) {
   say({ type: "assistant", message: { role: "assistant", content: [text] } });
   save({ type: "assistant", message: { role: "assistant", content: [text] } });
   say({ type: "result", subtype: "success", is_error: false, result: text.text, permission_denials: [{ tool_name: "Bash" }] });
+} else if (message.includes("try this project on my phone")) {
+  // Step 60b's Phone link button: a tunnel link on its own line, as the builder is asked to give it.
+  const text = { type: "text", text: "Tunnel is up:\nhttps://quiet-river-maple-stone.trycloudflare.com" };
+  say({ type: "assistant", message: { role: "assistant", content: [text] } });
+  save({ type: "assistant", message: { role: "assistant", content: [text] } });
+  say({ type: "result", subtype: "success", is_error: false, result: text.text, permission_denials: [] });
 } else {
   const reply = `You said: ${message}`;
   say({ type: "stream_event", event: { type: "message_start" } });

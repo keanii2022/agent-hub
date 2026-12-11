@@ -20,6 +20,17 @@ that project without leaving the desktop.
   agent needs a yes, the panel shows "Jig wants to read PLAN.md" with Allow and
   Deny. Every agent keeps its own Claude Code chat per house, so "Open the full
   view" picks it up in Terminal.
+  Sounds played with macOS's afplay: a blip on send, a chime when a reply
+  lands, a soft knock when an agent needs a yes. The speaker button in the header opens a
+  volume slider (0 is off).
+  One tap for the usual asks: Next step, What's left, Commit + push (the push
+  still waits for my Allow) and Phone link, plus Resume after a reply that was
+  stopped or cut short. Under each reply, Simplify and Elaborate ask that same
+  agent again. A strip under the header says the step, whether the work is
+  pushed, and whether a server is running from the project. A tunnel link a
+  reply gives is pinned on top with a QR code to scan with my phone.
+  Parallel asks once, then runs my /parallel on that house's plan: Hexx builds
+  every step left in waves, and each wave's push waits for my Allow.
 - **The "!" when an agent needs me.** Click it and the ask opens as an RPG
   dialog: who is asking, what they want, and approve or reject. Urgent asks get
   a red "!". The hub never answers for me.
@@ -29,7 +40,7 @@ that project without leaving the desktop.
   the crew is working, see what is waiting for me, add a line to its house,
   and tick a plan step.
 
-![The widget with the boxcutter crew's chat box open: the plan on top, messages answered by Hexx the builder, Jig the skeptic and Mello the reviewer, a text field and a button for the full view. The ledger runs under the village.](docs/screenshots/widget-chat.png)
+![The widget with the boxcutter crew's chat box open: the status strip and plan on top, messages answered by Hexx the builder, Jig the skeptic and Mello the reviewer with Simplify and Elaborate under each, the quick buttons, a text field and a button for the full view. The ledger runs under the village.](docs/screenshots/widget-chat.png)
 
 ## Run it
 
@@ -83,17 +94,22 @@ knows what the others did. Every house gets a fixed rule, written per house in
 
 - **Can:** read, edit and write files in its own project folder, search, look at
   `git status`, `diff` and `log`, run `npm test`.
-- **Can't:** push, delete, `curl` or `wget`, fetch or search the web, or touch
-  anything outside its folder. For anything bigger, it tells me to open the full
-  view.
-- **Asks me:** anything else the agent wants, and anything Claude Code's own
+- **Can't:** force push, delete, `curl` or `wget`, fetch or search the web, or
+  touch anything outside its folder. For anything bigger, it tells me to open
+  the full view.
+- **Asks me:** a plain `git push`, anything else the agent wants, and anything Claude Code's own
   safety checks stop, shows in the panel as Allow / Deny. Only my click answers
-  it; nothing is allowed by itself, and no answer in 5 minutes is a no. The
+  it; nothing is allowed by itself, and no answer in 15 minutes is a no. The
   chat's claude runs in the plain asking mode with the hub's own MCP server as
   its permission prompt tool (`mcp/permission-tool.ts`).
 - One message at a time, up to 4000 characters. Closing the box only hides it:
   the reply keeps going, and opening the house again shows how far it got. Stop
-  stops it, and a reply is cut off after 10 minutes.
+  stops it, and a reply is cut off after 25 minutes (10 of work plus a whole approval wait).
+- **Parallel** is the one exception, for that run only: it may also start
+  subagents and use git worktree, checkout, switch, branch, merge, add, commit,
+  rev-parse, `remote -v` and ls-remote, and gets 3 hours. A push still asks me,
+  force pushes and branch deletes stay refused, and the strip shows
+  "parallel · N working".
 
 The tests run against a fake `claude` command; one real conversation has
 been checked by hand.

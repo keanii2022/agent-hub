@@ -1,5 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { postNotice } from "./notices";
 
 // Approvals in the chat panel (step 55). When a reply needs something its
 // house's rule doesn't already allow, or one of Claude Code's own safety checks
@@ -9,7 +10,7 @@ import { join } from "node:path";
 // denied after a while. Nothing here ever answers by itself.
 
 /** How long a request waits for the owner before it is denied. */
-export const APPROVAL_TIMEOUT_MS = 5 * 60 * 1000;
+export const APPROVAL_TIMEOUT_MS = 15 * 60 * 1000;
 export const APPROVAL_CHECK_EVERY_MS = 250;
 
 /** The setting the chat hands its MCP server: which house, reply and agent a request belongs to, and where the notes are. */
@@ -17,8 +18,8 @@ export const CHAT_APPROVALS_VARIABLE = "HUB_CHAT_APPROVALS";
 
 export type ApprovalChoice = "allow" | "deny";
 
-/** Where one reply's requests go. */
-export type ChatApprovalsPlace = { chatsFolder: string; project: string; runId: string; agent: string };
+/** Where one reply's requests go, and the notice posted when one starts waiting (step 60), if any. */
+export type ChatApprovalsPlace = { chatsFolder: string; project: string; runId: string; agent: string; notice?: string[] };
 
 /** One request as the hub keeps it. `answer` is the owner's click, and only that. */
 export type ApprovalRequest = {
@@ -53,9 +54,10 @@ export function chatApprovalsPlaceFrom(setting: string | undefined): ChatApprova
   try {
     const place: unknown = JSON.parse(setting);
     if (!isRecord(place)) return null;
-    const { chatsFolder, project, runId, agent } = place;
+    const { chatsFolder, project, runId, agent, notice } = place;
     if (typeof chatsFolder !== "string" || typeof project !== "string" || typeof runId !== "string" || typeof agent !== "string") return null;
-    return { chatsFolder, project, runId, agent };
+    const isCommand = Array.isArray(notice) && notice.length > 0 && notice.every((word) => typeof word === "string");
+    return { chatsFolder, project, runId, agent, ...(isCommand && { notice: notice as string[] }) };
   } catch {
     return null;
   }
@@ -119,6 +121,7 @@ export async function askOwner(place: ChatApprovalsPlace, tool: string, input: R
   const file = requestFileOf(place.chatsFolder, place.project, id);
   mkdirSync(approvalsFolderOf(place.chatsFolder, place.project), { recursive: true });
   writeWhole(file, { id, runId: place.runId, agent: place.agent, tool, input, askedAt: clock.now().toISOString() } satisfies ApprovalRequest);
+  if (place.notice) postNotice(place.notice);
   const giveUpAt = Date.now() + clock.timeoutMs;
   try {
     while (Date.now() < giveUpAt) {

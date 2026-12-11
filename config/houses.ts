@@ -23,9 +23,10 @@ export type WakeableHouseEntry = HouseEntry & {
 
 /**
  * What a house's Claude may do when the owner talks to it from the widget.
- * The widget can't show a permission prompt, so anything not allowed here is
- * refused and the reply says to open the full view. Words as the claude CLI's
- * --allowedTools and --disallowedTools take them; a refusal beats an allowance.
+ * Anything allowed here runs; anything refused here never does; anything else
+ * (a plain git push, say) is asked of the owner as Allow / Deny in the panel.
+ * Words as the claude CLI's --allowedTools and --disallowedTools take them; a
+ * refusal beats an allowance.
  */
 export type HouseChatRule = {
   readonly allowedTools: readonly string[];
@@ -47,7 +48,10 @@ export const defaultChatRule: HouseChatRule = {
     "Bash(npm run test:*)",
   ],
   disallowedTools: [
-    "Bash(git push:*)",
+    // A push asks the owner (step 60); one that rewrites the remote's history never runs.
+    "Bash(git push --force:*)",
+    "Bash(git push -f:*)",
+    "Bash(git push --force-with-lease:*)",
     "Bash(rm:*)",
     "Bash(curl:*)",
     "Bash(wget:*)",
@@ -102,8 +106,8 @@ export type LookedHouseEntry = WakeableHouseEntry & { readonly chat?: HouseChatR
 //   chat     optional: what the house's Claude may do when the owner talks to
 //            it from the widget (clicking the house). Without it, the house
 //            gets defaultChatRule above: read and edit inside its own folder,
-//            read-only git, the project's tests; no push, no deleting, nothing
-//            from the web.
+//            read-only git, the project's tests; a push asks the owner, a
+//            force push, deleting and the web never run.
 //
 // A crew agent working in a project shows as a resident at work in that
 // project's house, read (never written) from the crew hook's file. Where

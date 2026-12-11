@@ -498,6 +498,47 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Goal:** the owner on the localhost:4040 web page: "Cut it fully". The Übersicht widget, the `hub:*` commands and the MCP server stay; the Next.js page, its routes, and everything only it used go.
   - **Done when:** no web page or Next.js is left, and the tests, the widget's browser test, the type check, `check:public` and `npm run widget:install` all pass.
 
+- [x] **Step 58: Quiet chat sounds**
+  - **Status:** done
+  - **Goal:** owner: "chat sounds would be nice, like very discreet early day AIM sounds". Original sounds made in code (no copied sound files): a soft blip on send, a gentle two-note chime when a reply lands, a soft double knock when an approval is waiting. Quiet by default, with a mute toggle in the panel that's remembered.
+
+- [x] **Step 59: Louder, adjustable sounds; panel fixes**
+  - **Status:** done
+  - **Goal:** owner: "make them louder and adjustable". A volume control in the panel, louder default. Also: the speaker button shows as an empty box, and the "Next:" line still cuts off with "…".
+
+- [x] **Step 60: The chat fits how the owner works**
+  - **Status:** done
+  - **Goal:** owner: "do research on my workflow, the way i work and the normal things i ask for, then incorporate a way to implement them into the chat". Built from a study of the owner's past requests. Known misses from a real chat: "test it on my phone, start a tunnel" went to C instead of Hexx; a follow-up got "No response requested."; an approval timed out unseen.
+
+  - **60a (routing and alerts):** follow-ups stay with the last agent unless another is named or it's clearly another's job; phone/tunnel/server/restart go to Hexx; fix "No response requested."; paste or drop a screenshot into the chat (no words: Sora, or Hexx if it reads as a bug); macOS notifications when a reply ends or an approval waits; git push asks the owner instead of being refused.
+  - **60b (buttons and status):** one-tap Next step / What's left / Commit + push / Resume; a phone-link button that reuses a running tunnel and pins the link with a QR code; a status strip (step, pushed or not, server up); Simplify / Elaborate under each reply.
+
+  - **60d (Parallel button):** owner: "add it cos then i will link this to my phone". A Parallel button in the house chat starts /parallel on that house's plan. For that run only, worktrees, commits and merges don't ask; pushes still ask once per wave; force pushes stay refused. Helpers show in the village and the strip says how many are working.
+
+- [ ] **Step 61: The hub on the phone**
+  - **Status:** not-started
+  - **Goal:** owner: "can it be a phone version of the hub? ... like an actual game app with chat etc". A game-style mobile web app (installable to the home screen), not the desktop village shrunk down: tap a pixel house card, then that house's crew chat with Allow/Deny, the step 60 buttons and status strip, sounds, and who's answering. Served from the Mac over Tailscale only, private, never public. Reuses the hub:chat commands and approvals.
+  - **Needs the owner:** install Tailscale on the Mac and phone and sign in.
+  - **Depends on:** 60.
+
+- [ ] **Step 62: The crew at work, and a look pass**
+  - **Status:** not-started
+  - **Goal:** owner: "show 3 hexx and make the walking a bit faster and make it look like they are working on the house … come up with different visual tasks, enough so where it doesnt get boring. include stuff like cigarette smoking and tired faces. do an entire pass on the hub and make it look better". Run as parallel waves.
+  - **62a Crew at work:** each working copy is its own resident (three Hexx means three); a faster walk; at the house they do visible work on a varied loop (hammering on the roof, a ladder and a paint roller, sawing planks, carrying boards, reading the blueprint, sparks from welding, sweeping up, a coffee break, a smoke break with a drifting cigarette trail, yawning, sweat drops, a tired face that gets worse the longer the run goes, stretching). No two workers do the same thing at once.
+  - **62b Village look:** houses, plaza, street, signs and light: a polish pass that keeps the pixel style; a house being worked on looks busy (scaffold, chimney smoke, light in the window).
+  - **62c Panel look:** the chat panel, status strip and buttons say more with icons and less with words; a newcomer gets it at a glance.
+  - **Depends on:** 60.
+
+- [ ] **Step 63: Break it, then fix it**
+  - **Status:** not-started
+  - **Goal:** testers try to break the village, the chat panel and the install; fixes land after.
+  - **Depends on:** 62.
+
+- [ ] **Step 64: Could someone else run this?**
+  - **Status:** not-started
+  - **Goal:** owner: "if i was to give this to someone to manage my agents - they should be able to catch on quickly without the hub overexplaining things in words". Reviewers suggest usability and style changes; the owner picks what gets built.
+  - **Depends on:** 63.
+
 ## Calls to review
 
 Choices made for the owner during the parallel run. Each is a best guess that can be changed.
