@@ -1,5 +1,5 @@
 import type { PlacedHouse } from "./place";
-import { signStateAt, type SignState } from "./signs";
+import { signStateAt, type SignBadge, type SignState } from "./signs";
 
 // What one house is showing at one moment. Drawing reads only this, so a later
 // step changes what a house shows by handing over a different status, without
@@ -22,6 +22,12 @@ export type HouseStatus = {
   readonly agentsAway?: number;
   /** How many of those out are working: crew at work on the house from outside, or an agent mid-job at the desk. Left out for none. */
   readonly workingAway?: number;
+  /** How far its plan is: "none" when the hub finds no plan with steps. Left out when nothing is known about plans. */
+  readonly plan?: "done" | "under way" | "none";
+  /** A question or an approval waits on the owner here. Left out for none. */
+  readonly needsYou?: boolean;
+  /** The owner has this house open. Left out when it isn't. */
+  readonly isPicked?: boolean;
 };
 
 export type HouseState = HouseStatus & {
@@ -29,7 +35,15 @@ export type HouseState = HouseStatus & {
   readonly sign: SignState | null;
   /** Crew are at work inside: scaffolding goes up, the chimney smokes and the yard catches the window light. */
   readonly isBusy: boolean;
+  readonly badge: SignBadge | null;
 };
+
+/** The one badge a house wears: "!" when it waits on the owner, beats a tick for a finished plan; nothing otherwise. */
+export function houseBadgeOf(status: HouseStatus): SignBadge | null {
+  if (status.needsYou === true) return "needs you";
+  if (status.plan === "done" && !status.isDark) return "done";
+  return null;
+}
 
 /** A house is busy while at least one of its agents is working, inside behind a bright window or out. */
 export function isHouseBusy(status: HouseStatus): boolean {
@@ -60,7 +74,9 @@ export function houseStateAt(
     ...status,
     litWindows,
     softWindows: status.isDark ? 0 : Math.max(0, Math.min(status.softWindows, house.windows.length - litWindows)),
-    sign: house.sign ? signStateAt(timeMs, house.listOrder, letters, !status.isDark) : null,
+    // A house with no plan keeps its sign dimmed, so the lit ones are the ones with work to show.
+    sign: house.sign ? signStateAt(timeMs, house.listOrder, letters, !status.isDark && status.plan !== "none") : null,
     isBusy: isHouseBusy(status),
+    badge: houseBadgeOf(status),
   };
 }

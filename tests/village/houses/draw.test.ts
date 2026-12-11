@@ -209,11 +209,10 @@ describe("a house with a project in it", () => {
 });
 
 describe("the sign", () => {
-  it("does not hide the sign's topper or its name", () => {
+  it("wears no badge with nothing to say: no tick and no red over a house with no news of its plan", () => {
     for (const house of projectHouses) {
-      const sign = house.sign!;
-      const topper: Rect = { ...sign.topperAt, width: 13, height: 10 };
-      expect(coloursIn(village, topper), house.name).toContain(signStyles[sign.style].topperBright);
+      const topper: Rect = { ...house.sign!.topperAt, width: 13, height: 10 };
+      expect(coloursIn(village, topper), house.name).not.toContain("lime");
       expect(coloursIn(village, topper), house.name).not.toContain("ember");
     }
   });

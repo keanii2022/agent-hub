@@ -205,7 +205,7 @@ export function drawHouse(surface: Surface, house: PlacedHouse, state: HouseStat
   if (state.isBusy) drawScaffold(surface, house);
 
   if (house.sign && state.sign) {
-    drawSign(surface, house.sign, state.sign);
+    drawSign(surface, house.sign, state.sign, state.badge, state.isPicked === true);
   }
   if (state.isBusy) drawChimneySmoke(surface, house, timeMs);
   if (state.note) {
