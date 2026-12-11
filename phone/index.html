@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d0b1a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Hub" />
+    <title>Hub</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/phone/icons/apple-touch-icon.png" />
+    <link rel="icon" href="/phone/icons/icon-192.png" />
+    <link rel="stylesheet" href="/phone/phone.css" />
+    <script type="module" src="/phone/phone.js"></script>
+  </head>
+  <body>
+    <main id="pair" class="screen" hidden>
+      <h1>Hub</h1>
+      <p id="pair-words">This phone isn't paired. On the Mac, run <code>npm run hub:phone -- pair</code> and open its link here.</p>
+    </main>
+
+    <main id="home" class="screen" hidden>
+      <header class="bar">
+        <h1>Hub</h1>
+        <button id="volume" class="icon" type="button"></button>
+      </header>
+      <ul id="cards" class="cards" aria-label="Houses"></ul>
+      <p id="home-said" class="said" role="status"></p>
+    </main>
+
+    <main id="chat" class="screen" hidden>
+      <header class="bar">
+        <button id="back" class="icon" type="button" aria-label="Back to the houses" title="Back"></button>
+        <div class="who">
+          <h1 id="house-name"></h1>
+          <p id="answering" aria-live="polite"><span class="dot"></span><span class="name"></span></p>
+        </div>
+      </header>
+      <ul id="status" class="chips" aria-label="Status"></ul>
+      <div id="plan" class="plan"></div>
+      <p id="pinned" class="pinned" hidden><a target="_blank" rel="noopener noreferrer"></a><button class="icon" type="button" aria-label="Unpin the link" title="Unpin"></button></p>
+      <ol id="log" class="log" aria-label="Conversation"></ol>
+      <p id="said" class="said" role="status"></p>
+      <div id="approvals" class="approvals"></div>
+      <div id="confirm" class="confirm" hidden>
+        <p></p>
+        <div class="row">
+          <button type="button" class="yes"></button>
+          <button type="button" class="no"></button>
+        </div>
+      </div>
+      <div id="quick" class="quick"></div>
+      <form id="composer" class="composer">
+        <textarea id="field" rows="1" aria-label="Message to the crew" placeholder="Message the crew" enterkeyhint="send"></textarea>
+        <button id="stop" class="icon" type="button" aria-label="Stop the reply" title="Stop" hidden></button>
+        <button id="send" class="icon send" type="submit" aria-label="Send" title="Send"></button>
+      </form>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,583 @@
+// The hub on the phone (step 61): a grid of pixel house cards, and each house's
+// crew chat. Served by scripts/hub/phone-server.ts, which answers the /api calls
+// with the same functions the widget's chat command uses. The village's drawing
+// code and palette come from the built widget package, and the chat's pure
+// helpers (glyphs, chips, colours, markdown, sounds) from the widget's own files,
+// so the phone and the desktop panel stay one look.
+
+import { chat as village, engine, houses, plaza } from "/village/index.js";
+import { GLYPH_SIZE, MESSAGE_LETTERS_AT_MOST, agentColourOf, glyphPixelsOf, replyLinesOf, speakerPixelsAt, statusChipsOf, sticksToNewest, turnLooksOf } from "/widget/chat.js";
+import { NOTES, startSounds } from "/widget/sounds.js";
+
+const CHAT_EVERY_MS = 2000;
+const HOME_EVERY_MS = 6000;
+const GLYPH_PIXEL = 3;
+// The widget's speaker glyph is 8 squares wide, one more than the others.
+const SPEAKER_WIDTH = 8;
+const PARALLEL_SESSION = ":parallel";
+const CANT_REACH_WORDS = "The phone couldn't reach the hub.";
+const TOO_LONG_WORDS = `That's too long for the chat box (${MESSAGE_LETTERS_AT_MOST.toLocaleString("en")} letters at most).`;
+const LIGHT_WORDS = { "needs-you": "needs you", working: "working", idle: "resting", dark: "dark" };
+const QUICK_GLYPHS = { next: "next", left: "left", commit: "commit", phone: "phone" };
+const VOLUME_STEPS = [0, 50, 100];
+const SILENT = 0.0001;
+
+const $ = (id) => document.getElementById(id);
+const screens = { pair: $("pair"), home: $("home"), chat: $("chat") };
+const palette = engine.palette;
+
+for (const [name, colour] of Object.entries(palette)) document.documentElement.style.setProperty(`--${name}`, colour);
+
+// ---- talking to the phone server
+
+class NotPaired extends Error {}
+
+async function api(path, body) {
+  const response = await fetch(`/api/${path}`, body === undefined ? { credentials: "same-origin" } : {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (response.status === 401) throw new NotPaired();
+  return response.json();
+}
+
+const houseApi = (project, what = "") => `houses/${encodeURIComponent(project)}${what === "" ? "" : `/${what}`}`;
+
+// ---- small pieces
+
+/** Lit squares as one box-shadow each, in the text's colour; hidden from screen readers, so the button's name speaks. */
+function pixelGlyph(pixels, { width = GLYPH_SIZE, pixel = GLYPH_PIXEL } = {}) {
+  const box = document.createElement("span");
+  box.className = "glyph";
+  box.setAttribute("aria-hidden", "true");
+  box.style.width = `${width * pixel}px`;
+  box.style.height = `${GLYPH_SIZE * pixel}px`;
+  const squares = document.createElement("i");
+  squares.style.width = `${pixel}px`;
+  squares.style.height = `${pixel}px`;
+  squares.style.boxShadow = pixels.map(([x, y]) => `${x * pixel}px ${y * pixel}px 0 currentColor`).join(", ");
+  box.append(squares);
+  return box;
+}
+
+const glyph = (name, pixel = GLYPH_PIXEL) => pixelGlyph(glyphPixelsOf(name), { pixel });
+
+/** A button that shows a glyph and says its words to screen readers and on a long press. */
+function iconButton(button, name, words) {
+  button.replaceChildren(typeof name === "string" ? glyph(name) : name);
+  button.setAttribute("aria-label", words);
+  button.title = words;
+  return button;
+}
+
+function glyphButton(name, words, look = "") {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = look;
+  button.append(glyph(name), document.createTextNode(words));
+  return button;
+}
+
+function replyNodes(text) {
+  return replyLinesOf(text).map((line) => {
+    const row = document.createElement(line.bullet ? "li" : "p");
+    for (const part of line.parts) {
+      if (part.kind === "text") row.append(part.text);
+      else {
+        const mark = document.createElement(part.kind === "bold" ? "strong" : "code");
+        mark.textContent = part.text;
+        row.append(mark);
+      }
+    }
+    return row;
+  });
+}
+
+const colourOf = (agent) => agentColourOf(agent, plaza.plazaLayout.cottages, palette);
+const signedName = (label) => label.split(" · ")[0];
+
+// ---- sounds: the widget's note recipes, played with Web Audio (Safari plays nothing before a tap)
+
+function webAudioPlayer() {
+  let audio = null;
+  let gain = 0;
+  return {
+    setGain(next) {
+      gain = next;
+    },
+    unlock() {
+      audio ??= new AudioContext();
+      if (audio.state === "suspended") audio.resume();
+    },
+    play(name) {
+      if (audio === null || gain <= 0) return;
+      const start = audio.currentTime + 0.01;
+      for (const note of NOTES[name]) {
+        const tone = audio.createOscillator();
+        const level = audio.createGain();
+        tone.type = note.type;
+        tone.frequency.setValueAtTime(note.from, start + note.at);
+        if (note.to !== undefined) tone.frequency.exponentialRampToValueAtTime(note.to, start + note.at + note.length);
+        // Exponential ramps can't reach 0, so each note starts and ends just above it, as make-sounds.ts renders them.
+        level.gain.setValueAtTime(SILENT, start + note.at);
+        level.gain.exponentialRampToValueAtTime(note.peak * gain, start + note.at + note.attack);
+        level.gain.exponentialRampToValueAtTime(SILENT, start + note.at + note.length);
+        tone.connect(level).connect(audio.destination);
+        tone.start(start + note.at);
+        tone.stop(start + note.at + note.length + 0.02);
+      }
+    },
+  };
+}
+
+const sounds = startSounds({ storage: localStorage, player: webAudioPlayer() });
+document.addEventListener("pointerdown", () => sounds.unlock(), { capture: true });
+
+function showVolume() {
+  const words = sounds.volume === 0 ? "Sounds off" : `Sounds at ${sounds.volume}%`;
+  iconButton($("volume"), pixelGlyph(speakerPixelsAt(sounds.volume), { width: SPEAKER_WIDTH }), words);
+  $("volume").dataset.volume = String(sounds.volume);
+}
+$("volume").addEventListener("click", () => {
+  sounds.setVolume(VOLUME_STEPS[(VOLUME_STEPS.indexOf(sounds.volume) + 1) % VOLUME_STEPS.length] ?? 0);
+  sounds.preview();
+  showVolume();
+});
+showVolume();
+
+// ---- screens and polling
+
+let timer = null;
+let openHouse = null;
+
+function show(name) {
+  for (const [key, screen] of Object.entries(screens)) screen.hidden = key !== name;
+}
+
+function pollAgain(step, everyMs) {
+  clearTimeout(timer);
+  timer = setTimeout(step, document.hidden ? everyMs * 3 : everyMs);
+}
+
+function lost(problem, said) {
+  if (problem instanceof NotPaired) {
+    clearTimeout(timer);
+    show("pair");
+    return true;
+  }
+  said.textContent = CANT_REACH_WORDS;
+  return false;
+}
+
+// ---- home: the house cards
+
+function houseCanvas(build, isDark) {
+  const sprite = houses.bodySprite(build, isDark);
+  const surface = engine.createSurface(houses.BODY_WIDTH, houses.BODY_HEIGHT + houses.ROWS_ABOVE_ROOF);
+  engine.drawSprite(surface, sprite, 0, 0);
+  const canvas = document.createElement("canvas");
+  canvas.width = surface.width;
+  canvas.height = surface.height;
+  canvas.getContext("2d").putImageData(new ImageData(surface.pixels, surface.width, surface.height), 0, 0);
+  canvas.setAttribute("aria-hidden", "true");
+  return canvas;
+}
+
+let shownCards = "";
+
+function showCards(list) {
+  const written = JSON.stringify(list);
+  if (written === shownCards) return;
+  shownCards = written;
+  $("cards").replaceChildren(
+    ...list.map((house) => {
+      const item = document.createElement("li");
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "card";
+      card.dataset.light = house.light;
+      card.dataset.project = house.project;
+      const who = house.answering ?? house.lastAgent;
+      card.setAttribute("aria-label", `${house.project}: ${LIGHT_WORDS[house.light]}${house.answering ? `, ${house.answering.display} answering` : ""}`);
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = house.project;
+      const badge = document.createElement("span");
+      badge.className = "badge";
+      badge.setAttribute("aria-hidden", "true");
+      badge.textContent = house.light === "needs-you" ? "!" : "";
+      const crew = document.createElement("span");
+      crew.className = "crew";
+      if (who !== null) {
+        const dot = document.createElement("span");
+        dot.className = "dot";
+        dot.style.setProperty("--agent-colour", colourOf(who.agent));
+        crew.append(dot, who.display);
+      }
+      card.append(houseCanvas(house.build, house.light === "dark"), badge, name, crew);
+      card.addEventListener("click", () => openChat(house.project));
+      item.append(card);
+      return item;
+    }),
+  );
+}
+
+async function homeStep() {
+  try {
+    const answer = await api("houses");
+    showCards(answer.houses);
+    $("home-said").textContent = answer.houses.length === 0 ? "No houses on the street yet." : "";
+  } catch (problem) {
+    if (lost(problem, $("home-said"))) return;
+  }
+  if (openHouse === null) pollAgain(homeStep, HOME_EVERY_MS);
+}
+
+function showHome() {
+  openHouse = null;
+  sounds.forget();
+  show("home");
+  homeStep();
+}
+
+// ---- chat: one house's crew
+
+let lastRead = null;
+let shownLog = "";
+let shownApprovals = "";
+const openedWhole = new Map();
+
+iconButton($("back"), "send", "Back to the houses");
+iconButton($("send"), "send", "Send");
+iconButton($("stop"), "stop", "Stop the reply");
+iconButton($("pinned").querySelector("button"), "close", "Unpin the link");
+
+function chatSaid(words) {
+  $("said").textContent = words;
+}
+
+function showAnswering(read) {
+  const who = read.answering ?? read.lastAgent;
+  const line = $("answering");
+  line.hidden = who === null;
+  if (who === null) return;
+  line.querySelector(".dot").style.setProperty("--agent-colour", colourOf(who.agent));
+  line.querySelector(".name").textContent = read.answering ? `${who.display} is answering` : `${who.display} last`;
+  line.dataset.live = read.answering ? "yes" : "no";
+}
+
+function showStatus(line) {
+  $("status").replaceChildren(
+    ...(line ? statusChipsOf(line) : []).map((chip) => {
+      const item = document.createElement("li");
+      item.dataset.tone = chip.tone;
+      item.title = chip.words;
+      item.setAttribute("aria-label", chip.words);
+      if (chip.glyph) item.append(glyph(chip.glyph, 2));
+      if (chip.text) item.append(chip.text);
+      return item;
+    }),
+  );
+}
+
+function showPlan(plan) {
+  $("plan").replaceChildren(
+    ...village.planHeaderLines(plan ?? null).map((words) => {
+      const line = document.createElement("p");
+      line.textContent = words;
+      return line;
+    }),
+  );
+}
+
+function showPinned(link) {
+  const pinned = $("pinned");
+  pinned.hidden = link === null || link === undefined;
+  if (pinned.hidden) return;
+  const anchor = pinned.querySelector("a");
+  anchor.href = link;
+  anchor.textContent = link;
+}
+
+function showLog(read) {
+  const written = JSON.stringify([read.turns, read.running]);
+  if (written === shownLog) return;
+  const log = $("log");
+  const gapBeforePx = log.scrollHeight - log.scrollTop - log.clientHeight;
+  const firstShow = shownLog === "";
+  shownLog = written;
+  const looks = turnLooksOf(read.turns, read.running);
+  log.replaceChildren(
+    ...read.turns.map((turn, at) => {
+      const item = document.createElement("li");
+      item.className = `turn ${turn.who}`;
+      item.dataset.age = looks[at].age;
+      if (looks[at].live) item.dataset.live = "yes";
+      if (turn.who === "you") {
+        item.append(...replyNodes(village.ownerWordsOf(turn.text)));
+        return item;
+      }
+      item.style.setProperty("--agent-colour", colourOf(turn.agent));
+      const name = document.createElement("span");
+      name.className = "signed";
+      name.textContent = signedName(turn.label);
+      item.append(name, ...replyNodes(turn.text));
+      if (looks[at].latestReply && !read.running && turn.agent !== PARALLEL_SESSION) {
+        const display = signedName(turn.label);
+        const chips = document.createElement("div");
+        chips.className = "chips-row";
+        for (const [words, message] of [["Simplify", village.simplerMessageFor(display)], ["Elaborate", village.deeperMessageFor(display)]]) {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.textContent = words;
+          chip.setAttribute("aria-label", `${words}: ask ${display} to ${words === "Simplify" ? "say it simpler" : "go deeper"}`);
+          chip.addEventListener("click", () => sendMessage(message));
+          chips.append(chip);
+        }
+        item.append(chips);
+      }
+      return item;
+    }),
+  );
+  if (sticksToNewest({ firstShow, gapBeforePx, pinAppeared: false })) log.scrollTop = log.scrollHeight;
+}
+
+function showApprovals(read) {
+  const written = JSON.stringify(read.approvals);
+  if (written === shownApprovals) return;
+  shownApprovals = written;
+  const colour = read.answering ? colourOf(read.answering.agent) : palette.lamp;
+  $("approvals").replaceChildren(
+    ...read.approvals.map((request) => {
+      const card = document.createElement("section");
+      card.className = "approval";
+      card.setAttribute("aria-label", request.words);
+      card.style.setProperty("--agent-colour", colour);
+      const words = document.createElement("p");
+      words.append(glyph("ask"), request.words);
+      const allow = glyphButton("allow", "Allow", "yes");
+      const deny = glyphButton("close", "Deny", "no");
+      const row = document.createElement("div");
+      row.className = "row";
+      row.append(deny, allow);
+      card.append(words);
+      if (request.truncated === true) {
+        const whole = document.createElement("pre");
+        const more = document.createElement("button");
+        iconButton(more, "more", "Show the whole request");
+        more.className = "icon";
+        more.setAttribute("aria-expanded", "false");
+        const opened = openedWhole.get(request.id);
+        whole.hidden = opened === undefined;
+        if (opened !== undefined) whole.textContent = opened;
+        else {
+          allow.disabled = true;
+          allow.title = "Open the whole request first";
+        }
+        more.addEventListener("click", async () => {
+          if (!whole.hidden) {
+            whole.hidden = true;
+            more.setAttribute("aria-expanded", "false");
+            return;
+          }
+          const answer = await api(houseApi(openHouse, `approvals/${encodeURIComponent(request.id)}`)).catch(() => null);
+          if (typeof answer?.fullWords !== "string") {
+            chatSaid(answer?.reason ?? CANT_REACH_WORDS);
+            return;
+          }
+          openedWhole.set(request.id, answer.fullWords);
+          whole.textContent = answer.fullWords;
+          whole.hidden = false;
+          more.setAttribute("aria-expanded", "true");
+          if (!deny.disabled) allow.disabled = false;
+          allow.removeAttribute("title");
+        });
+        words.append(more);
+        card.append(whole);
+      }
+      for (const [button, choice] of [[allow, "allow"], [deny, "deny"]]) {
+        button.addEventListener("click", async () => {
+          allow.disabled = true;
+          deny.disabled = true;
+          const outcome = await api(houseApi(openHouse, "answer"), { id: request.id, choice }).catch(() => null);
+          if (outcome?.answered !== true) chatSaid(outcome?.reason ?? CANT_REACH_WORDS);
+          chatStep();
+        });
+      }
+      card.append(row);
+      return card;
+    }),
+  );
+}
+
+function onItWords(read) {
+  const who = read.answering?.display ?? "The crew";
+  if (read.approvals.length > 0) return `${who} is waiting for you.`;
+  return read.working === null || read.working === "Thinking" ? `${who} is on it...` : `${who} is on it (${read.working})...`;
+}
+
+const quickButtons = village.QUICK_ASKS.map((ask) => {
+  const button = glyphButton(QUICK_GLYPHS[ask.id] ?? "next", ask.label);
+  button.addEventListener("click", () => sendMessage(ask.message));
+  return button;
+});
+const resumeButton = glyphButton("resume", "Resume");
+resumeButton.addEventListener("click", () => {
+  if (lastRead?.lastAgent) sendMessage(village.resumeMessageFor(lastRead.lastAgent.display));
+});
+const parallelButton = glyphButton("parallel", village.PARALLEL_LABEL);
+parallelButton.addEventListener("click", () => {
+  const confirm = $("confirm");
+  confirm.querySelector("p").textContent = village.parallelConfirmWords(openHouse);
+  confirm.hidden = false;
+});
+$("quick").append(...quickButtons, parallelButton, resumeButton);
+
+const confirmYes = $("confirm").querySelector(".yes");
+const confirmNo = $("confirm").querySelector(".no");
+confirmYes.append(glyph("allow"), "Run it");
+confirmNo.append(glyph("close"), "Not now");
+confirmNo.addEventListener("click", () => {
+  $("confirm").hidden = true;
+});
+confirmYes.addEventListener("click", async () => {
+  $("confirm").hidden = true;
+  const outcome = await api(houseApi(openHouse, "parallel"), { confirm: true }).catch(() => null);
+  if (outcome?.sent !== true) chatSaid(outcome?.reason ?? CANT_REACH_WORDS);
+  else sounds.sent();
+  chatStep();
+});
+
+function showRunning(read) {
+  const running = read.running;
+  for (const button of [...quickButtons, parallelButton, $("send")]) button.disabled = running;
+  resumeButton.hidden = running || !read.resumable;
+  $("stop").hidden = !running;
+  $("said").dataset.busy = running ? "yes" : "no";
+}
+
+function showRead(read) {
+  lastRead = read;
+  sounds.hear(read);
+  showAnswering(read);
+  showStatus(read.status);
+  showPlan(read.plan);
+  showPinned(read.pinned);
+  showLog(read);
+  showApprovals(read);
+  showRunning(read);
+  if (read.running) chatSaid(onItWords(read));
+  else if (read.note) chatSaid(read.note);
+  else if ($("said").dataset.kept !== "yes") chatSaid("");
+  delete $("said").dataset.kept;
+}
+
+async function chatStep() {
+  const project = openHouse;
+  if (project === null) return;
+  try {
+    const read = await api(houseApi(project));
+    if (project !== openHouse) return;
+    showRead(read);
+  } catch (problem) {
+    if (lost(problem, $("said"))) return;
+  }
+  if (project === openHouse) pollAgain(chatStep, CHAT_EVERY_MS);
+}
+
+async function sendMessage(text) {
+  if (openHouse === null || lastRead?.running) return;
+  if (text.length > MESSAGE_LETTERS_AT_MOST) {
+    chatSaid(TOO_LONG_WORDS);
+    return;
+  }
+  const outcome = await api(houseApi(openHouse, "send"), { message: text }).catch(() => null);
+  if (outcome?.sent === true) {
+    sounds.sent();
+    $("field").value = "";
+    fitField();
+  } else {
+    chatSaid(outcome?.reason ?? CANT_REACH_WORDS);
+    $("said").dataset.kept = "yes";
+  }
+  chatStep();
+}
+
+function fitField() {
+  const field = $("field");
+  field.style.height = "auto";
+  field.style.height = `${Math.min(field.scrollHeight, 6 * 20)}px`;
+}
+
+$("field").addEventListener("input", fitField);
+$("composer").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const text = $("field").value;
+  if (text.trim() !== "") sendMessage(text);
+});
+$("stop").addEventListener("click", async () => {
+  await api(houseApi(openHouse, "stop"), {}).catch(() => null);
+  chatStep();
+});
+$("pinned").querySelector("button").addEventListener("click", async () => {
+  await api(houseApi(openHouse, "unpin"), {}).catch(() => null);
+  chatStep();
+});
+$("back").addEventListener("click", () => {
+  if (history.state?.house) history.back();
+  else showHome();
+});
+
+function openChat(project, { push = true } = {}) {
+  if (push) history.pushState({ house: project }, "", `#${encodeURIComponent(project)}`);
+  openHouse = project;
+  lastRead = null;
+  shownLog = "";
+  shownApprovals = "";
+  openedWhole.clear();
+  sounds.forget();
+  $("house-name").textContent = project;
+  $("answering").hidden = true;
+  $("confirm").hidden = true;
+  $("log").replaceChildren();
+  $("approvals").replaceChildren();
+  chatSaid("");
+  show("chat");
+  chatStep();
+}
+
+window.addEventListener("popstate", (event) => {
+  if (event.state?.house) openChat(event.state.house, { push: false });
+  else showHome();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  if (openHouse === null) homeStep();
+  else chatStep();
+});
+
+// ---- start: pair once from the link's #token, then the houses
+
+async function start() {
+  if (location.pathname === "/pair" && location.hash.length > 1) {
+    const token = location.hash.slice(1);
+    // The token leaves the address bar before anything else happens.
+    history.replaceState(null, "", "/");
+    const outcome = await api("pair", { token }).catch(() => null);
+    if (outcome?.paired !== true) {
+      $("pair-words").textContent = outcome?.reason ?? CANT_REACH_WORDS;
+      show("pair");
+      return;
+    }
+  }
+  const house = decodeURIComponent(location.hash.slice(1));
+  if (house !== "") {
+    history.replaceState(null, "", "/");
+    history.pushState({ house }, "", `#${encodeURIComponent(house)}`);
+    openChat(house, { push: false });
+  } else showHome();
+}
+
+start();
