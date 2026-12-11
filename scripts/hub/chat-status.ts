@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import type { WakeableHouseEntry } from "../../config/houses";
 import { houseOfFolder } from "../../lib/feed/translators/house-folders";
 import type { ChatPlan } from "../../lib/village/chat";
+import { houseNotePath } from "./house-notes";
 
 // The status strip under the chat's header (step 60b): the current step, whether the
 // work is pushed, and whether a server runs from the house's folder. Worked out by
@@ -144,14 +144,14 @@ export function chatStatusOf(
   key: string,
   { now = Date.now(), run = commandRunner }: { now?: number; run?: CommandRunner } = {},
 ): string {
-  const file = join(place.chatsFolder, `${encodeURIComponent(place.project)}.status.json`);
+  const file = houseNotePath(place.chatsFolder, place.project, ".status.json");
   let kept: KeptStatus | null = null;
   try {
     kept = JSON.parse(readFileSync(file, "utf8")) as KeptStatus;
   } catch {
     kept = null;
   }
-  if (kept === null || kept.key !== key || now - kept.at >= STATUS_KEPT_MS || now < kept.at) {
+  if (kept === null || kept.key !== key || !Number.isFinite(kept.at) || now - kept.at >= STATUS_KEPT_MS || now < kept.at) {
     const git = gitWordsOf(gitStateOf(run("git", ["status", "--porcelain=v1", "-b"], place.folder) ?? ""));
     kept = { key, at: now, git, port: serverPortIn(realFolderOf(place.folder), run) };
     try {

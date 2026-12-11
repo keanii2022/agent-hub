@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import type { HouseWake, WakeableHouseEntry } from "../../config/houses";
 import { hubDatabasePath } from "../../lib/hub";
 import { isForSale } from "../../lib/village/houses/list";
+import { houseNotePath } from "./house-notes";
 
 // What `npm run hub:run` does, kept apart from the command so tests can hand
 // it their own houses, runs folder and launcher. Nothing here runs by itself:
@@ -49,12 +50,11 @@ export function hubRunsFolder(): string {
 export const NOT_UNDERSTOOD_WORDS = "The run button sent something the hub didn't understand, so nothing was started.";
 
 function runFiles(runsFolder: string, project: string) {
-  const name = encodeURIComponent(project);
   return {
-    started: join(runsFolder, `${name}.started.json`),
-    done: join(runsFolder, `${name}.done.json`),
-    log: join(runsFolder, `${name}.log`),
-    starting: join(runsFolder, `${name}.starting`),
+    started: houseNotePath(runsFolder, project, ".started.json"),
+    done: houseNotePath(runsFolder, project, ".done.json"),
+    log: houseNotePath(runsFolder, project, ".log"),
+    starting: houseNotePath(runsFolder, project, ".starting"),
   };
 }
 

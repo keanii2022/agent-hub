@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { agentSessionsOf, chatOfHouse, sendToHouse, stopHouseChat } from "../../../scripts/hub/talk-to-house";
+import { agentSessionsOf, carrierTokenOf, chatOfHouse, sendToHouse, stopHouseChat } from "../../../scripts/hub/talk-to-house";
 import { approvalsFolderOf } from "../../../scripts/hub/chat-approvals";
 import { chatStatusOf } from "../../../scripts/hub/chat-status";
 import { pinnedLinkOf, unpinLink } from "../../../scripts/hub/pinned-link";
@@ -20,6 +20,8 @@ function startedNote(place: ReturnType<typeof breakPlace>, body: unknown): void 
 }
 
 const STARTED = { runId: "run-1", startedAt: "2026-12-11T09:00:00Z", agent: "hexx", message: "hi", linesBefore: 0 };
+/** A started note's carrier as the hub vouches for it: this very process, alive. */
+const RUNNING = { pid: process.pid, carrier: carrierTokenOf(process.pid) };
 
 describe("sessions.json", () => {
   for (const [what, body] of [
@@ -65,7 +67,7 @@ describe("started, done and stream notes", () => {
 
   it("a stream full of junk, binary and half lines still shows the words it can read", () => {
     const place = breakPlace();
-    startedNote(place, { ...STARTED, pid: process.pid });
+    startedNote(place, { ...STARTED, ...RUNNING });
     const delta = (text: string) => JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text } } });
     writeFileSync(chatNote(place, P, "stream"), ["\u0000\u0001�", "null", "42", '{"type":"assistant","message":null}', delta("Hello "), '{"type":"stream_event"', delta("there")].join("\n"));
     const now = chatOfHouse(place.desk, P);
@@ -75,7 +77,7 @@ describe("started, done and stream notes", () => {
 
   it("a huge stream (200k deltas) still comes out whole", () => {
     const place = breakPlace();
-    startedNote(place, { ...STARTED, pid: process.pid });
+    startedNote(place, { ...STARTED, ...RUNNING });
     const line = JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: "ab" } } });
     writeFileSync(chatNote(place, P, "stream"), `${line}\n`.repeat(200_000));
     expect(chatOfHouse(place.desk, P).turns.at(-1)?.text).toHaveLength(400_000);
@@ -85,7 +87,7 @@ describe("started, done and stream notes", () => {
   // so the house looks busy forever, and Stop sends SIGTERM to the hub's own process
   // group (0) or to every process the owner has (-1). A dead carrier whose pid got
   // reused has the same shape: Stop kills a stranger. process.kill is faked here.
-  it.fails("Stop never signals a pid that can't be a carrier (0 or negative)", () => {
+  it("Stop never signals a pid that can't be a carrier (0 or negative)", () => {
     const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
     for (const pid of [0, -1]) {
       const place = breakPlace();
@@ -102,9 +104,9 @@ describe("approval requests on disk", () => {
   // crashes approvalsOf's sort (localeCompare of undefined), and one missing input
   // crashes approvalWordsOf. Either way the whole `read` throws and the panel says
   // it can't reach the crew, hiding the live reply.
-  it.fails("one broken request file doesn't take the whole chat down", () => {
+  it("one broken request file doesn't take the whole chat down", () => {
     const place = breakPlace();
-    startedNote(place, { ...STARTED, pid: process.pid });
+    startedNote(place, { ...STARTED, ...RUNNING });
     const folder = approvalsFolderOf(place.desk.chatsFolder, P);
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, "a.json"), JSON.stringify({ id: "a", runId: "run-1", tool: "Read", input: { file_path: "/x" }, askedAt: "2026-12-11T09:00:01Z" }));
@@ -114,7 +116,7 @@ describe("approval requests on disk", () => {
 
   it("garbage request files are skipped", () => {
     const place = breakPlace();
-    startedNote(place, { ...STARTED, pid: process.pid });
+    startedNote(place, { ...STARTED, ...RUNNING });
     const folder = approvalsFolderOf(place.desk.chatsFolder, P);
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, "x.json"), "{oops");
@@ -145,7 +147,7 @@ describe("status note", () => {
   // BUG: a kept status with the right key but no (or a non-number) "at" is never
   // refreshed: now - undefined is NaN, so neither age check fires. The strip shows
   // the file's git/port forever (here an empty git part and a port that is a sentence).
-  it.fails("a status note without a usable time is worked out fresh", () => {
+  it("a status note without a usable time is worked out fresh", () => {
     const place = breakPlace();
     mkdirSync(place.desk.chatsFolder, { recursive: true });
     writeFileSync(chatNote(place, P, "status"), JSON.stringify({ key: "k", port: "is a lie" }));

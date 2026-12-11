@@ -10,6 +10,7 @@
 //                    the server in --mcp-config, calls --permission-prompt-tool
 //                    with { tool_name, input, tool_use_id }, and holds the
 //                    answer to the same contract (step 55)
+//   "read the long plan"  the same, for a PLAN.md so deep its request is cut on the card
 //   anything else gets "You said: <message>".
 
 import { spawn } from "node:child_process";
@@ -73,8 +74,9 @@ if (message.includes("slow") || message === "/parallel") {
   say({ type: "stream_event", event: { type: "message_start" } });
   delta("Thinking ");
   setTimeout(() => process.exit(0), 60_000);
-} else if (message.includes("read the plan")) {
-  const tool = { type: "tool_use", id: "tool-1", name: "Read", input: { file_path: join(process.cwd(), "PLAN.md") } };
+} else if (message.includes("read the plan") || message.includes("read the long plan")) {
+  const deep = message.includes("read the long plan") ? "deep/".repeat(50) : "";
+  const tool = { type: "tool_use", id: "tool-1", name: "Read", input: { file_path: join(process.cwd(), `${deep}PLAN.md`) } };
   say({ type: "assistant", message: { role: "assistant", content: [tool] } });
   save({ type: "assistant", message: { role: "assistant", content: [tool] } });
   const decision = await askPermission(tool.name, tool.input);

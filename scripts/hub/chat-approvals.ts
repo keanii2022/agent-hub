@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { postNotice } from "./notices";
+import { houseNotePath } from "./house-notes";
 
 // Approvals in the chat panel (step 55). When a reply needs something its
 // house's rule doesn't already allow, or one of Claude Code's own safety checks
@@ -37,7 +38,7 @@ export type AnswerOutcome = { answered: true } | { answered: false; reason: stri
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function approvalsFolderOf(chatsFolder: string, project: string): string {
-  return join(chatsFolder, `${encodeURIComponent(project)}.approvals`);
+  return houseNotePath(chatsFolder, project, ".approvals");
 }
 
 function requestFileOf(chatsFolder: string, project: string, id: string): string {
@@ -73,6 +74,7 @@ function readRequest(path: string): ApprovalRequest | null {
   try {
     const request: unknown = JSON.parse(readFileSync(path, "utf8"));
     if (!isRecord(request) || typeof request.id !== "string" || typeof request.runId !== "string" || typeof request.tool !== "string") return null;
+    if (typeof request.askedAt !== "string" || !isRecord(request.input)) return null;
     return request as ApprovalRequest;
   } catch {
     return null;
