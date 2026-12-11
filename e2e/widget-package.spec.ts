@@ -1057,7 +1057,10 @@ test.describe("talking to a house's crew in the widget", () => {
       const chat = page.getByRole("dialog", { name: "Chat with the boxcutter crew" });
       const log = chat.getByRole("log");
 
-      await expect(chat.locator(".agent-hub-chat-status")).toHaveText(`Step 2 · 1 changed · not pushed yet · server :${server.port} up`);
+      // Step 62c: the strip is glyph chips, its words in the tooltip.
+      const strip = chat.locator(".agent-hub-chat-status");
+      await expect(strip).toHaveAttribute("title", `Step 2 · 1 changed · not pushed yet · server :${server.port} up`);
+      await expect(strip.locator("[data-tone]")).toHaveText(["2", "1", "", `:${server.port}`]);
       const quick = chat.locator(".agent-hub-chat-quick button:visible");
       await expect(quick).toHaveText(["Next step", "What's left", "Commit + push", "Phone link", "Parallel"]);
 
@@ -1090,6 +1093,8 @@ test.describe("talking to a house's crew in the widget", () => {
       await expect(pinned).toBeVisible();
       await expect(pinned).toContainText(link);
       await expect(log.locator("li").nth(-2)).toHaveText("YouPhone link");
+      // The pin takes room from the history, and the newest turn stays in view.
+      await expect.poll(() => log.evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeLessThanOrEqual(1);
       const modules = qrModulesOf(link)!;
       const drawnModules = await pinned.getByRole("img", { name: "QR code of the phone link" }).evaluate((canvas: HTMLCanvasElement, size) => {
         const pen = canvas.getContext("2d")!;
@@ -1151,7 +1156,7 @@ test.describe("talking to a house's crew in the widget", () => {
     const chat = page.getByRole("dialog", { name: "Chat with the boxcutter crew" });
     const log = chat.getByRole("log");
     const status = chat.locator(".agent-hub-chat-status");
-    await expect(status).toHaveText("Step 2 · 1 changed · not pushed yet · no server");
+    await expect(status).toHaveAttribute("title", "Step 2 · 1 changed · not pushed yet · no server");
 
     const words = "Run parallel on boxcutter? Builds every step left, pushes each wave.";
     const confirm = chat.getByRole("alertdialog", { name: words });
@@ -1169,14 +1174,15 @@ test.describe("talking to a house's crew in the widget", () => {
     await confirm.getByRole("button", { name: "Run" }).click();
     await expect(confirm).toBeHidden();
     await expect(log.locator("li")).toHaveText(["YouParallel", "Crew · parallelThinking"]);
-    await expect(status).toHaveText("parallel · 2 working");
+    await expect(status).toHaveAttribute("title", "parallel · 2 working");
+    await expect(status.locator("[data-tone]")).toHaveText(["2"]);
     await expect(parallel).toHaveAttribute("aria-disabled", "true");
     await parallel.click({ force: true });
     await expect(confirm).toBeHidden();
 
     await chat.getByRole("button", { name: "Stop the reply" }).click();
     await expect(chat.getByRole("status")).toHaveText(STOPPED_WORDS);
-    await expect(status).toHaveText("Step 2 · 1 changed · not pushed yet · no server");
+    await expect(status).toHaveAttribute("title", "Step 2 · 1 changed · not pushed yet · no server");
     await expect(log.locator("li").first()).toHaveText("YouParallel");
   });
 
