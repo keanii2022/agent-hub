@@ -246,6 +246,8 @@ export type SignState = {
   /** How far round a tube frame its glint has run, in pixels. It keeps counting; the frame wraps it. */
   readonly glintStep: number;
   readonly topperIsBright: boolean;
+  /** The whole sign stutters off for a blink, now and then, the way old neon does. */
+  readonly isFlickering: boolean;
 };
 
 const BULB_STEP_MS = 260;
@@ -255,6 +257,11 @@ export const BULBS_IN_A_RUN = 3;
 const BUZZ_EVERY_MS = 5300;
 const BUZZ_STAGGER_MS = 900;
 const BUZZ_FLASH_MS = 90;
+// Rarer than a letter buzzing out, and never at the same time: the stutter lands mid-round.
+const FLICKER_EVERY_MS = 11700;
+const FLICKER_STAGGER_MS = 2300;
+/** Off, on, off: a stutter of a quarter of a second. */
+const FLICKER_PATTERN_MS = [70, 50, 110] as const;
 const TOPPER_ROUND_MS = 1400;
 const TOPPER_DIM_MS = 300;
 // Small, so that every sign in the village has its topper bright in the same saved frame.
@@ -263,7 +270,9 @@ const TOPPER_STAGGER_MS = 100;
 /** What a sign is doing at one moment. `turn` staggers the signs so they never blink together. */
 export function signStateAt(timeMs: number, turn: number, letters: number, isLit: boolean = true): SignState {
   const time = Math.max(0, timeMs);
-  if (!isLit) return { isLit: false, letterOut: null, bulbStep: 0, glintStep: 0, topperIsBright: false };
+  if (!isLit) {
+    return { isLit: false, letterOut: null, bulbStep: 0, glintStep: 0, topperIsBright: false, isFlickering: false };
+  }
 
   const buzzEvery = BUZZ_EVERY_MS + turn * BUZZ_STAGGER_MS;
   const untilNextBuzz = buzzEvery - (time % buzzEvery);
@@ -279,7 +288,15 @@ export function signStateAt(timeMs: number, turn: number, letters: number, isLit
     bulbStep: Math.floor(time / BULB_STEP_MS) % BULBS_IN_A_RUN,
     glintStep: Math.floor(time / GLINT_STEP_MS) + turn * 17,
     topperIsBright: sinceTopperRound >= TOPPER_DIM_MS,
+    isFlickering: isFlickeringAt(time, turn),
   };
+}
+
+function isFlickeringAt(time: number, turn: number): boolean {
+  const every = FLICKER_EVERY_MS + turn * FLICKER_STAGGER_MS;
+  const sinceStart = (time + every / 2) % every;
+  const [firstOff, backOn, secondOff] = FLICKER_PATTERN_MS;
+  return sinceStart < firstOff || (sinceStart >= firstOff + backOn && sinceStart < firstOff + backOn + secondOff);
 }
 
 function isOnChequer(x: number, y: number): boolean {
@@ -326,16 +343,33 @@ function framePixels(board: Rect): Point[] {
   return pixels;
 }
 
-function drawFrame(surface: Surface, board: Rect, style: SignStyle, state: SignState): void {
-  const pixels = framePixels(board);
+type Frame = { readonly pixels: readonly Point[]; readonly corners: ReadonlySet<number> };
+
+const frameBySign = new WeakMap<PlacedSign, Frame>();
+
+/** Worked out once per sign: drawing runs every frame. */
+function frameOf(sign: PlacedSign): Frame {
+  let frame = frameBySign.get(sign);
+  if (!frame) {
+    const { board } = sign;
+    frame = {
+      pixels: framePixels(board),
+      corners: new Set([0, board.width - 3, board.width + board.height - 6, 2 * board.width + board.height - 9]),
+    };
+    frameBySign.set(sign, frame);
+  }
+  return frame;
+}
+
+function drawFrame(surface: Surface, sign: PlacedSign, style: SignStyle, state: SignState, isLit: boolean): void {
+  const { pixels, corners } = frameOf(sign);
   if (style.frame === "tube") {
-    const colour = state.isLit ? style.frameBright : style.frameDim;
-    const corners = new Set([0, board.width - 3, board.width + board.height - 6, 2 * board.width + board.height - 9]);
+    const colour = isLit ? style.frameBright : style.frameDim;
     // A bent tube has round corners: the corner pixels stay dark.
     pixels.forEach((pixel, index) => {
       if (!corners.has(index)) setPixel(surface, pixel.x, pixel.y, colour);
     });
-    if (!state.isLit) return;
+    if (!isLit) return;
     // A hot spot runs round the tube, the way the gas in a real one never sits still.
     for (let part = 0; part < GLINT_LENGTH; part += 1) {
       const index = (state.glintStep + part) % pixels.length;
@@ -346,36 +380,49 @@ function drawFrame(surface: Surface, board: Rect, style: SignStyle, state: SignS
   pixels.forEach((pixel, index) => {
     if (index % 2 !== 0) return;
     const bulb = index / 2;
-    const isBright = state.isLit && (bulb + state.bulbStep) % BULBS_IN_A_RUN !== 0;
+    const isBright = isLit && (bulb + state.bulbStep) % BULBS_IN_A_RUN !== 0;
     setPixel(surface, pixel.x, pixel.y, isBright ? style.frameBright : style.frameDim);
   });
 }
 
-function drawLetters(surface: Surface, sign: PlacedSign, style: SignStyle, state: SignState): void {
-  const letterPitch = GLYPH_WIDTH + LETTER_GAP;
-  let lettersBefore = 0;
-  const tubes: { x: number; y: number; glows: boolean }[] = [];
+type Tube = { readonly x: number; readonly y: number; readonly letter: number };
 
-  sign.lines.forEach((line, lineNumber) => {
-    const at = sign.lineAt[lineNumber];
-    cachedInkOf(line).forEach((row, y) => {
-      row.forEach((hasInk, x) => {
-        if (!hasInk) return;
-        const letter = lettersBefore + Math.floor(x / letterPitch);
-        tubes.push({ x: at.x + x, y: at.y + y, glows: state.isLit && state.letterOut !== letter });
+const tubesBySign = new WeakMap<PlacedSign, readonly Tube[]>();
+
+/** Every lit pixel of the name, with the letter it belongs to. Worked out once per sign. */
+function tubesOf(sign: PlacedSign): readonly Tube[] {
+  let tubes = tubesBySign.get(sign);
+  if (!tubes) {
+    const letterPitch = GLYPH_WIDTH + LETTER_GAP;
+    const found: Tube[] = [];
+    let lettersBefore = 0;
+    sign.lines.forEach((line, lineNumber) => {
+      const at = sign.lineAt[lineNumber];
+      cachedInkOf(line).forEach((row, y) => {
+        row.forEach((hasInk, x) => {
+          if (hasInk) found.push({ x: at.x + x, y: at.y + y, letter: lettersBefore + Math.floor(x / letterPitch) });
+        });
       });
+      lettersBefore += lettersIn(line);
     });
-    lettersBefore += lettersIn(line);
-  });
+    tubes = found;
+    tubesBySign.set(sign, tubes);
+  }
+  return tubes;
+}
 
-  for (const tube of tubes.filter((candidate) => candidate.glows)) {
+function drawLetters(surface: Surface, sign: PlacedSign, style: SignStyle, state: SignState, isLit: boolean): void {
+  const tubes = tubesOf(sign);
+  const glows = (tube: Tube): boolean => isLit && state.letterOut !== tube.letter;
+  for (const tube of tubes) {
+    if (!glows(tube)) continue;
     setPixel(surface, tube.x - 1, tube.y, style.lettersGlow);
     setPixel(surface, tube.x + 1, tube.y, style.lettersGlow);
     setPixel(surface, tube.x, tube.y - 1, style.lettersGlow);
     setPixel(surface, tube.x, tube.y + 1, style.lettersGlow);
   }
   for (const tube of tubes) {
-    setPixel(surface, tube.x, tube.y, tube.glows ? style.letters : style.lettersGlow);
+    setPixel(surface, tube.x, tube.y, glows(tube) ? style.letters : style.lettersGlow);
   }
 }
 
@@ -436,10 +483,11 @@ function topperSprite(topper: SignTopper, colour: ColourName): Sprite {
 export function drawSign(surface: Surface, sign: PlacedSign, state: SignState): void {
   const style: SignStyle = signStyles[sign.style];
   const { board } = sign;
-  if (state.isLit) drawHalo(surface, board, style);
+  const isLit = state.isLit && !state.isFlickering;
+  if (isLit) drawHalo(surface, board, style);
   fillRect(surface, board.x, board.y, board.width, board.height, "ink");
-  drawFrame(surface, board, style, state);
-  drawLetters(surface, sign, style, state);
+  drawFrame(surface, sign, style, state, isLit);
+  drawLetters(surface, sign, style, state, isLit);
   drawSprite(
     surface,
     topperSprite(style.topper, state.topperIsBright ? style.topperBright : style.topperDim),

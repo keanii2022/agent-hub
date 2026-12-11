@@ -59,6 +59,15 @@ describe("Main Street", () => {
     }
   });
 
+  it("hangs every board in one row, above the tallest roof", () => {
+    const tops = new Set(plazaLayout.mainStreet.map((place) => placeBoardOf(place).y));
+    expect(tops.size).toBe(1);
+    for (const place of plazaLayout.mainStreet) {
+      const board = placeBoardOf(place);
+      expect(board.y + board.height).toBeLessThan(areaOf(place).y);
+    }
+  });
+
   it("is drawn in the plaza", () => {
     const surface = createSurface(wholeScreen.width, wholeScreen.height);
     drawVillage(surface, plazaStateAt(4200));

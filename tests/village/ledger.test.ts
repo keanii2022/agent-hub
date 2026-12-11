@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { WakeableHouseEntry } from "../../config/houses";
 import { commitsToday, readLedger } from "../../scripts/hub/ledger";
 import { colourAt } from "../../lib/village/engine";
-import { describeLedger, ledgerHeight, ledgerRowsFrom, ledgerSurface, type LedgerRow } from "../../lib/village/ledger";
+import { LEDGER_WIDTH, describeLedger, ledgerHeight, ledgerRowsFrom, ledgerSurface, type LedgerRow } from "../../lib/village/ledger";
 
 // Every plan, folder and repo here is invented and lives in a scratch folder.
 
@@ -143,6 +143,19 @@ describe("the ledger's picture", () => {
     expect(colourAt(surface, 105, 22)).toBe("grass");
     expect(colourAt(surface, 238, 22)).toBe("slate");
     expect(colourAt(surface, 0, 0)).toBe("ink");
+  });
+
+  it("lines the commit counts up on their last digit, under the end of their heading", () => {
+    const rightmostInk = (surface: ReturnType<typeof ledgerSurface>, top: number): number => {
+      for (let x = LEDGER_WIDTH - 2; x > 0; x -= 1) {
+        for (let y = top; y < top + 7; y += 1) if (colourAt(surface, x, y) === "lamp" || colourAt(surface, x, y) === "sand") return x;
+      }
+      return -1;
+    };
+    const one = ledgerSurface([{ project: "a", steps: null, commitsToday: 7 }]);
+    const many = ledgerSurface([{ project: "a", steps: null, commitsToday: 1234 }]);
+    expect(rightmostInk(one, 19)).toBe(rightmostInk(many, 19));
+    expect(rightmostInk(one, 5)).toBe(rightmostInk(one, 19));
   });
 
   it("says the ledger in words", () => {

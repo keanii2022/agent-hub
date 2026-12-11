@@ -4,6 +4,7 @@ import { mainStreetDrawables } from "../street/draw";
 import { drawSprite, fillRect, setPixel, type ColourName, type Sprite, type Surface } from "../engine";
 import { drawBackdrop } from "./ground";
 import { liesFlat, plazaLayout, type Point, type Rect } from "./layout";
+import { PETALS, birdAt, petalAt, type Bird, type MovingPoint } from "./life";
 import {
   LAMP_GLASS,
   chair,
@@ -126,12 +127,33 @@ export function plazaDrawables(state: PlazaState): Drawable[] {
   ];
 }
 
-/** The still backdrop, the stars, and the litter lying flat on the ground. */
+// Kept between frames, so the moving bits of life make no new objects.
+const bird: Bird = { x: 0, y: 0, wingsUp: false };
+const petal: MovingPoint = { x: 0, y: 0 };
+
+function drawBird(surface: Surface, timeMs: number): void {
+  if (!birdAt(timeMs, bird)) return;
+  const tipRow = bird.wingsUp ? -1 : 1;
+  setPixel(surface, bird.x, bird.y, "ink");
+  for (let side = -1; side <= 1; side += 2) {
+    setPixel(surface, bird.x + side, bird.y, "ink");
+    setPixel(surface, bird.x + 2 * side, bird.y + tipRow, "ink");
+  }
+}
+
+function drawPetals(surface: Surface, timeMs: number): void {
+  for (let index = 0; index < PETALS; index += 1) {
+    if (petalAt(index, timeMs, petal)) setPixel(surface, petal.x, petal.y, index % 2 === 0 ? "pink" : "rose");
+  }
+}
+
+/** The still backdrop, the stars, a passing bird, and the litter lying flat on the ground. */
 export function drawPlazaGround(surface: Surface, state: PlazaState): void {
   drawBackdrop(surface);
   for (const star of state.stars) {
     setPixel(surface, star.at.x, star.at.y, star.bright ? "cream" : "stone");
   }
+  drawBird(surface, state.timeMs);
   for (const butt of flatClutter) {
     drawStandingOn(surface, clutterSprites[butt.kind], butt.at, butt.mirrored);
   }
@@ -160,7 +182,7 @@ export function drawFocusMark(surface: Surface, around: Rect, colour: ColourName
   for (const arm of arms) fillRect(surface, arm.x, arm.y, arm.width, arm.height, colour);
 }
 
-/** What floats over everything: smoke, sparks, fireflies and the focus mark. */
+/** What floats over everything: smoke, sparks, fireflies, falling petals and the focus mark. */
 export function drawPlazaAir(surface: Surface, state: PlazaState): void {
   for (const puff of state.smoke) {
     setPixel(surface, puff.at.x, puff.at.y, puff.thin ? "stone" : "mist");
@@ -175,6 +197,7 @@ export function drawPlazaAir(surface: Surface, state: PlazaState): void {
   for (const firefly of state.fireflies) {
     if (firefly.glowing) setPixel(surface, firefly.at.x, firefly.at.y, "lime");
   }
+  drawPetals(surface, state.timeMs);
   if (state.computer.hasFocus) drawFocusMark(surface, plazaLayout.desk.computerBounds);
 }
 

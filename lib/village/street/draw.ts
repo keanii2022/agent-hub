@@ -2,7 +2,7 @@ import { crew } from "../../../config/houses";
 import { drawSmallText, smallTextWidth, SMALL_LETTER_HEIGHT } from "../crew/cottage";
 import { drawSprite, fillRect, setPixel, spriteFromRows, type ColourKey, type ColourName, type Sprite, type Surface } from "../engine";
 import type { Drawable } from "../plaza/draw";
-import type { MainStreetPlace, Point, Rect } from "../plaza/layout";
+import { plazaLayout, type MainStreetPlace, type Point, type Rect } from "../plaza/layout";
 import type { MainStreetPlaceName } from "./places";
 
 // The places on Main Street: a post office with a back room and a pager on its
@@ -170,17 +170,36 @@ export function pagerScreenOf(postOffice: MainStreetPlace): Rect {
 const BOARD_PADDING = 2;
 const POST_ROWS = 2;
 
+const BOARD_HEIGHT = SMALL_LETTER_HEIGHT + 2 * BOARD_PADDING;
+const boardTops = new WeakMap<MainStreetPlace, number>();
+
+/**
+ * The boards of the places on one street hang in a row at one height, over
+ * the tallest roof, so they read as one line however tall each place is.
+ */
+function boardTopOn(place: MainStreetPlace): number {
+  let top = boardTops.get(place);
+  if (top === undefined) {
+    const sameStreet = plazaLayout.mainStreet.filter((other) => other.foot.y === place.foot.y);
+    const highestRoof = Math.min(topLeftOf(place).y, ...sameStreet.map((other) => topLeftOf(other).y));
+    top = highestRoof - POST_ROWS - BOARD_HEIGHT;
+    boardTops.set(place, top);
+  }
+  return top;
+}
+
 /** The board standing over the place, posts left out. */
 export function placeBoardOf(place: MainStreetPlace): Rect {
   const width = smallTextWidth(place.sign) + 2 * BOARD_PADDING;
-  const height = SMALL_LETTER_HEIGHT + 2 * BOARD_PADDING;
-  return { x: middleOf(place) - Math.ceil(width / 2), y: topLeftOf(place).y - POST_ROWS - height, width, height };
+  return { x: middleOf(place) - Math.ceil(width / 2), y: boardTopOn(place), width, height: BOARD_HEIGHT };
 }
 
 function drawPlaceBoard(surface: Surface, place: MainStreetPlace): void {
   const board = placeBoardOf(place);
   const bottom = board.y + board.height;
-  for (const postX of [middleOf(place) - 6, middleOf(place) + 5]) fillRect(surface, postX, bottom, 1, POST_ROWS, "bark");
+  const postRows = topLeftOf(place).y - bottom;
+  fillRect(surface, middleOf(place) - 6, bottom, 1, postRows, "bark");
+  fillRect(surface, middleOf(place) + 5, bottom, 1, postRows, "bark");
   fillRect(surface, board.x, board.y, board.width, board.height, "ink");
   fillRect(surface, board.x + 1, board.y + 1, board.width - 2, board.height - 2, "wood");
   fillRect(surface, board.x + 1, board.y + board.height - 2, board.width - 2, 1, "bark");

@@ -31,6 +31,7 @@ export {
 export {
   defaultHouseStatus,
   houseStateAt,
+  isHouseBusy,
   type HouseState,
   type HouseStatus,
   type StatusOf,

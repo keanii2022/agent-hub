@@ -146,7 +146,8 @@ describe("thirty projects", () => {
   it("a five-digit commit count still fits, leaving the right edge as it was", () => {
     const busy = ledgerSurface([{ project: "busy", steps: { done: 1, total: 1 }, commitsToday: 99999 }]);
     const quiet = ledgerSurface([{ project: "busy", steps: { done: 1, total: 1 }, commitsToday: null }]);
-    for (let x = 340; x < LEDGER_WIDTH; x += 1) {
+    // The count ends under the end of its heading, with the panel's margin and frame clear after it.
+    for (let x = LEDGER_WIDTH - 8; x < LEDGER_WIDTH; x += 1) {
       for (let y = 0; y < busy.height; y += 1) expect(colourAt(busy, x, y)).toBe(colourAt(quiet, x, y));
     }
   });

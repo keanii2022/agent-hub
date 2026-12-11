@@ -16,7 +16,7 @@ import type { Rect } from "../plaza/layout";
 // the light in the windows is drawn over them from the house's state.
 
 export const BODY_WIDTH = 61;
-const ROOF_ROWS = 22;
+export const ROOF_ROWS = 22;
 const WALL_ROWS = 30;
 export const BODY_HEIGHT = ROOF_ROWS + WALL_ROWS;
 

@@ -163,6 +163,8 @@ function pavingColourAt(x: number, y: number, onEdge: boolean): ColourName {
 }
 
 const LAMP_POOL = { radiusX: 30, radiusY: 12 };
+/** The bright heart of a lamp's pool, right under the glass: one more step of light. */
+const LAMP_CORE = 0.42;
 
 const lightPools: readonly Ellipse[] = [
   ...plazaLayout.lampPosts.map((lamp) => ({ centre: { x: lamp.x, y: lamp.y + 2 }, ...LAMP_POOL })),
@@ -220,6 +222,32 @@ function isInSpot(spot: Ellipse, x: number, y: number, solidPart: number): boole
   return reach <= solidPart || (reach <= 1 && isOnChequer(x, y));
 }
 
+const lampCores: readonly Ellipse[] = lightPools.slice(0, plazaLayout.lampPosts.length);
+
+// The grass sinks into the dark towards the sides and the near corners, so
+// the eye stays on the middle. The far edge is the horizon, which stays lit.
+const VIGNETTE_STARTS = 0.92;
+const VIGNETTE_SOLID = 1.08;
+
+function vignetteReach(x: number, y: number): number {
+  const middleX = (plazaLayout.width - 1) / 2;
+  const middleY = (HORIZON_Y + plazaLayout.height - 1) / 2;
+  const down = Math.max(0, y - middleY) / (plazaLayout.height - 1 - middleY);
+  return Math.hypot((x - middleX) / middleX, down);
+}
+
+function isInVignette(x: number, y: number): boolean {
+  const reach = vignetteReach(x, y);
+  if (reach >= VIGNETTE_SOLID) return true;
+  if (reach >= (VIGNETTE_STARTS + VIGNETTE_SOLID) / 2) return isOnChequer(x, y);
+  return reach >= VIGNETTE_STARTS && isOnSparseDots(x, y);
+}
+
+function isInCore(pool: Ellipse, x: number, y: number): boolean {
+  const reach = reachInEllipse(pool, x, y);
+  return reach <= LAMP_CORE || (reach <= LAMP_CORE + 0.16 && isOnChequer(x, y));
+}
+
 function groundColourAt(x: number, y: number, kind: GroundKind, onEdge: boolean): ColourName {
   const colour =
     kind === "paving"
@@ -231,8 +259,14 @@ function groundColourAt(x: number, y: number, kind: GroundKind, onEdge: boolean)
   const lit = lightPools.some((pool) => isInSpot(pool, x, y, 0.8));
   // A shadow inside a pool of light cancels out. Darkening then brightening is
   // not the same thing: the two ladders of tones do not mirror each other.
-  if (shaded === lit) return colour;
-  return (shaded ? oneStepDarker[colour] : oneStepBrighter[colour]) ?? colour;
+  const toned = shaded === lit ? colour : ((shaded ? oneStepDarker[colour] : oneStepBrighter[colour]) ?? colour);
+  // Weeds in the paving joints stay weeds: a brighter one would read as grass.
+  const isWeed = kind === "paving" && (toned === "moss" || toned === "leaf");
+  if (lit && !shaded && !isWeed && lampCores.some((core) => isInCore(core, x, y))) {
+    return oneStepBrighter[toned] ?? toned;
+  }
+  if (kind === "grass" && isInVignette(x, y)) return oneStepDarker[toned] ?? toned;
+  return toned;
 }
 
 function paintBackdrop(surface: Surface): void {

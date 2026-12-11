@@ -1,4 +1,4 @@
-import { createSurface, drawText, fillRect, SCREEN_WIDTH, type Surface } from "../engine";
+import { createSurface, drawText, fillRect, measureText, SCREEN_WIDTH, type ColourName, type Surface } from "../engine";
 
 // The ledger docked under the village: one row per project with its step bar
 // and today's commits, in the village's own font and colours. The hub reads
@@ -24,7 +24,8 @@ const BAR_X = 104;
 const BAR_WIDTH = 136;
 const BAR_HEIGHT = 5;
 const COUNT_X = 246;
-const COMMITS_X = 300;
+/** Numbers line up on their last digit, under the end of their heading. */
+const RIGHT_EDGE = LEDGER_WIDTH - NAME_X;
 
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
@@ -52,19 +53,33 @@ function shortName(project: string): string {
   return project.length > NAME_LETTERS ? `${project.slice(0, NAME_LETTERS - 1)}.` : project;
 }
 
-function drawRow(surface: Surface, row: LedgerRow, top: number): void {
+function drawRightAligned(surface: Surface, text: string, top: number, colour: ColourName): void {
+  drawText(surface, text, RIGHT_EDGE - measureText(text).width, top, colour);
+}
+
+function drawBar(surface: Surface, done: number, total: number, top: number): void {
+  const isDone = done === total;
+  const filled = Math.round((done / total) * BAR_WIDTH);
+  fillRect(surface, BAR_X, top, BAR_WIDTH, BAR_HEIGHT, "slate");
+  fillRect(surface, BAR_X, top + BAR_HEIGHT - 1, BAR_WIDTH, 1, "dusk");
+  fillRect(surface, BAR_X, top, filled, BAR_HEIGHT, isDone ? "lamp" : "grass");
+  // A lighter top edge makes the bar read as a filled tube rather than a flat stripe.
+  fillRect(surface, BAR_X, top, filled, 1, isDone ? "cream" : "lime");
+  fillRect(surface, BAR_X, top + BAR_HEIGHT - 1, filled, 1, isDone ? "sunset" : "leaf");
+}
+
+function drawRow(surface: Surface, row: LedgerRow, top: number, isShaded: boolean): void {
+  if (isShaded) fillRect(surface, 1, top - 2, surface.width - 2, ROW_STEP, "dusk");
   drawText(surface, shortName(row.project), NAME_X, top, "cream");
   if (row.steps === null) {
     drawText(surface, "no plan", BAR_X, top, "stone");
   } else {
     const { done, total } = row.steps;
-    const barTop = top + 2;
-    fillRect(surface, BAR_X, barTop, BAR_WIDTH, BAR_HEIGHT, "slate");
-    fillRect(surface, BAR_X, barTop, Math.round((done / total) * BAR_WIDTH), BAR_HEIGHT, done === total ? "lamp" : "grass");
-    drawText(surface, `${done}/${total}`, COUNT_X, top, "cream");
+    drawBar(surface, done, total, top + 2);
+    drawText(surface, `${done}/${total}`, COUNT_X, top, done === total ? "lamp" : "cream");
   }
   if (row.commitsToday !== null) {
-    drawText(surface, String(row.commitsToday), COMMITS_X, top, row.commitsToday > 0 ? "lamp" : "stone");
+    drawRightAligned(surface, String(row.commitsToday), top, row.commitsToday > 0 ? "lamp" : "stone");
   }
 }
 
@@ -74,10 +89,11 @@ export function drawLedger(surface: Surface, rows: readonly LedgerRow[]): void {
   fillRect(surface, 1, 1, surface.width - 2, surface.height - 2, "night");
   drawText(surface, "project", NAME_X, TOP, "sand");
   drawText(surface, "steps", BAR_X, TOP, "sand");
-  drawText(surface, "commits today", COMMITS_X, TOP, "sand");
+  drawRightAligned(surface, "commits today", TOP, "sand");
   const firstRow = TOP + ROW_STEP + HEADER_GAP;
-  fillRect(surface, NAME_X, firstRow - 2, surface.width - 2 * NAME_X, 1, "slate");
-  rows.forEach((row, index) => drawRow(surface, row, firstRow + index * ROW_STEP));
+  fillRect(surface, NAME_X, firstRow - 3, surface.width - 2 * NAME_X, 1, "slate");
+  // Every other row a shade lighter, so a long ledger is easy to follow across.
+  rows.forEach((row, index) => drawRow(surface, row, firstRow + index * ROW_STEP, index % 2 === 1));
 }
 
 /** The ledger as a fresh surface, ready to show. */

@@ -28,8 +28,8 @@ import {
 } from "./helpers";
 
 const NIGHT_SKY = "dusk";
-const allGlowing: SignState = { isLit: true, letterOut: null, bulbStep: 0, glintStep: 0, topperIsBright: true };
-const switchedOff: SignState = { isLit: false, letterOut: null, bulbStep: 0, glintStep: 0, topperIsBright: false };
+const allGlowing: SignState = { isLit: true, letterOut: null, bulbStep: 0, glintStep: 0, topperIsBright: true, isFlickering: false };
+const switchedOff: SignState = { isLit: false, letterOut: null, bulbStep: 0, glintStep: 0, topperIsBright: false, isFlickering: false };
 
 function signOnTheSky(sign: PlacedSign, state: SignState): Surface {
   const surface = createSurface();
@@ -291,3 +291,24 @@ describe("the sky the signs stand against", () => {
     }
   });
 });
+
+describe("the neon flicker", () => {
+  it("stutters the whole sign now and then, briefly, and never in the saved frame", () => {
+    const moments = Array.from({ length: 60_000 / 10 }, (_, step) => step * 10);
+    const flickering = moments.filter((timeMs) => signStateAt(timeMs, 1, 9).isFlickering);
+    expect(flickering.length).toBeGreaterThan(0);
+    expect(flickering.length / moments.length).toBeLessThan(0.05);
+    for (let turn = 0; turn < 5; turn += 1) expect(signStateAt(SCREENSHOT_MS, turn, 9).isFlickering).toBe(false);
+    expect(signStateAt(flickering[0], 1, 9, false).isFlickering).toBe(false);
+  });
+
+  it("draws a flickering sign with no halo and its tubes off", () => {
+    const [house] = villageHouses.filter((candidate) => candidate.sign !== null);
+    const on = signOnTheSky(house.sign!, allGlowing);
+    const stutter = signOnTheSky(house.sign!, { ...allGlowing, isFlickering: true });
+    const off = signOnTheSky(house.sign!, { ...switchedOff, topperIsBright: true });
+    expect(pixelsThatDiffer(stutter, on).length).toBeGreaterThan(0);
+    expect(pixelsThatDiffer(stutter, off)).toEqual([]);
+  });
+});
+

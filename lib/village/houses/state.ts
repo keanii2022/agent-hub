@@ -25,7 +25,14 @@ export type HouseStatus = {
 export type HouseState = HouseStatus & {
   /** The neon sign's lights; null when the house has no sign. */
   readonly sign: SignState | null;
+  /** Crew are at work inside: scaffolding goes up, the chimney smokes and the yard catches the window light. */
+  readonly isBusy: boolean;
 };
+
+/** A house is busy while at least one of its agents is working: one brightly lit window or more. */
+export function isHouseBusy(status: HouseStatus): boolean {
+  return !status.isDark && status.litWindows > 0;
+}
 
 /**
  * What a house shows when it is drawn without any news of its project: someone
@@ -52,5 +59,6 @@ export function houseStateAt(
     litWindows,
     softWindows: status.isDark ? 0 : Math.max(0, Math.min(status.softWindows, house.windows.length - litWindows)),
     sign: house.sign ? signStateAt(timeMs, house.listOrder, letters, !status.isDark) : null,
+    isBusy: isHouseBusy(status),
   };
 }
