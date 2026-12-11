@@ -522,6 +522,7 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Priority (owner, 2026-12-11, voice call):** build this now, ahead of everything else. Don't wait for Tailscale: build and test the phone version in the iPhone simulator (Xcode Simulator, Safari) against the hub running locally on the Mac. Leave the Tailscale hookup as the last piece; the owner installs Tailscale on the Mac and phone when he gets home, then it gets plugged in and tested on his real phone. Never expose it through a public tunnel (the hub can approve commands on the Mac). Commit locally; don't push or merge without the owner.
   - **Goal:** owner: "can it be a phone version of the hub? ... like an actual game app with chat etc". A game-style mobile web app (installable to the home screen), not the desktop village shrunk down: tap a pixel house card, then that house's crew chat with Allow/Deny, the step 60 buttons and status strip, sounds, and who's answering. Served from the Mac over Tailscale only, private, never public. Reuses the hub:chat commands and approvals.
   - **Needs the owner:** install Tailscale on the Mac and phone and sign in.
+  - **Run (owner, 2026-12-11):** don't stop until done: 61a build it in the iPhone simulator, 61b testers try to break it, 61c fix all of it, 61d reviewers look at usability and feng shui, 61e build those changes, 61f suggest more and build those too. Tailscale waits.
   - **Depends on:** 60.
 
 - [x] **Step 62: The crew at work, and a look pass**
