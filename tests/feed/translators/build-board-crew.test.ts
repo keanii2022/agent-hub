@@ -81,12 +81,15 @@ function villageFedBy(feeds: RealFeed[]): VillageState {
 
 const villageWithCrew = (file: object) => villageFedBy([crewFeed(writtenCrewFile(JSON.stringify(file)).path)]);
 
+/** Which crew members are at work in a project, each once however many copies of them there are. */
 function crewAtWork(village: VillageState, project: string): string[] {
   const agents = projectStateOf(village, project)?.agents ?? [];
-  return agents
-    .filter((agent) => agent.isWorking && ["hexx", "mello", "sora"].includes(agent.name))
-    .map((agent) => agent.name);
+  const names = agents.filter((agent) => agent.isWorking).map((agent) => agent.name.replace(/ \d+$/, ""));
+  return [...new Set(names)].filter((name) => ["hexx", "mello", "sora"].includes(name));
 }
+
+const residentsAt = (village: VillageState, project: string) =>
+  (projectStateOf(village, project)?.agents ?? []).map((agent) => [agent.name, agent.isWorking]);
 
 const crewAtHome = (village: VillageState, project: string) =>
   (projectStateOf(village, project)?.agents ?? [])
@@ -137,6 +140,53 @@ describe("crew residents in the village", () => {
     );
 
     expect(crewAtWork(village, "boxcutter")).toEqual(["hexx"]);
+  });
+
+  it("makes each copy of a crew member working in one house its own resident", () => {
+    const village = villageWithCrew(
+      crewFile([
+        run("a1", "hexx", "boxcutter", "working", 300),
+        run("a2", "hexx", "boxcutter", "working", 200),
+        run("a3", "hexx", "boxcutter", "working", 100),
+      ]),
+    );
+
+    expect(residentsAt(village, "boxcutter")).toEqual(
+      expect.arrayContaining([
+        ["hexx", true],
+        ["hexx 2", true],
+        ["hexx 3", true],
+      ]),
+    );
+    expect(residentsAt(village, "boxcutter")).toHaveLength(3);
+  });
+
+  it("shows at most three copies in one house: a fourth at once shares the third's resident", () => {
+    const file = crewFile([
+      run("a1", "hexx", "boxcutter", "working", 400),
+      run("a2", "hexx", "boxcutter", "working", 300),
+      run("a3", "hexx", "boxcutter", "working", 200),
+      run("a4", "hexx", "boxcutter", "working", 100),
+    ]);
+
+    expect(new Set(translateCrewFile(file).lines.map((line) => line.agent))).toEqual(new Set(["hexx", "hexx 2", "hexx 3"]));
+    expect(residentsAt(villageWithCrew(file), "boxcutter")).toHaveLength(3);
+  });
+
+  it("keeps a copy's resident from start to end, and gives a freed one to the next copy", () => {
+    const file = crewFile(
+      [run("a2", "hexx", "boxcutter", "working", 200), run("a3", "hexx", "boxcutter", "working", 50)],
+      [run("a1", "hexx", "boxcutter", "done", 300, 100)],
+    );
+    const agentOf = (id: string) => translateCrewFile(file).lines.find((line) => line.request === `crew-${id}`)?.agent;
+
+    expect([agentOf("a1"), agentOf("a2"), agentOf("a3")]).toEqual(["hexx", "hexx 2", "hexx"]);
+    expect(residentsAt(villageWithCrew(file), "boxcutter")).toEqual(
+      expect.arrayContaining([
+        ["hexx", true],
+        ["hexx 2", true],
+      ]),
+    );
   });
 
   it("sends a run in a project without a house to Main Street, never into a house", () => {

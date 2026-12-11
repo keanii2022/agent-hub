@@ -145,17 +145,14 @@ export function translateCrewFile(file: unknown, claims: FolderClaims = { houses
     else runs.push(run);
   }
 
-  // Several copies of one crew member can work in one house at once, and the
-  // house shows one resident for them. While any copy is still working, the
-  // others ending doesn't send the resident away.
-  const residentOf = (run: Run) => `${run.who}\n${run.project}`;
+  const residentOf = residentsOf(runs);
   const stillWorking = new Set(runs.filter((run) => run.status === "working").map(residentOf));
   const stillThere = new Set(runs.filter((run) => run.ended === null).map(residentOf));
 
   for (const run of runs) {
     const base = {
       project: run.project,
-      agent: run.who,
+      agent: residentNameOf(residentOf(run)),
       request: `crew-${run.id}`,
       details: CREW_LINE_DETAILS,
       demo: false,
@@ -181,6 +178,40 @@ export function translateCrewFile(file: unknown, claims: FolderClaims = { houses
 
   feed.lines.sort((first, second) => Date.parse(first.when) - Date.parse(second.when));
   return feed;
+}
+
+/** How many copies of one crew member a house shows at once. */
+export const MOST_COPIES_IN_A_HOUSE = 3;
+
+/** The resident name of a crew member's copy, counted from 0: "hexx", "hexx 2", "hexx 3". */
+export function copyName(who: string, copy: number): string {
+  return copy === 0 ? who : `${who} ${copy + 1}`;
+}
+
+const residentNameOf = (resident: string) => resident.slice(resident.indexOf("\n") + 1);
+
+/**
+ * Which resident each run is, as "project\nresident name". Each copy of a
+ * crew member working in one house at once is its own resident, up to
+ * `MOST_COPIES_IN_A_HOUSE`. A run takes the first copy that is free when it
+ * starts and keeps it until it ends, so a resident never changes name while
+ * the village watches. More copies than that at once share the last one.
+ */
+function residentsOf(runs: readonly Run[]): (run: Run) => string {
+  const byResident = new Map<Run, string>();
+  const busyUntilByGroup = new Map<string, number[]>();
+  const inStartOrder = [...runs].sort((first, second) => first.started - second.started || first.id.localeCompare(second.id));
+  for (const run of inStartOrder) {
+    const group = `${run.project}\n${run.who}`;
+    const busyUntil = busyUntilByGroup.get(group) ?? [];
+    busyUntilByGroup.set(group, busyUntil);
+    const free = busyUntil.findIndex((until) => until <= run.started);
+    const copy = free >= 0 ? free : Math.min(busyUntil.length, MOST_COPIES_IN_A_HOUSE - 1);
+    const until = run.ended ?? Number.POSITIVE_INFINITY;
+    busyUntil[copy] = free >= 0 || copy === busyUntil.length ? until : Math.max(busyUntil[copy], until);
+    byResident.set(run, `${run.project}\n${copyName(run.who, copy)}`);
+  }
+  return (run) => byResident.get(run)!;
 }
 
 function add(feed: CrewFeed, candidate: { [key: string]: JsonValue }) {

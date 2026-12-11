@@ -3,9 +3,12 @@ export {
   AGENT_HEIGHT,
   AGENT_WIDTH,
   agentPicturesFor,
+  agentWorkPicturesFor,
   agentPoints,
   type AgentLook,
   type AgentPictures,
+  type AgentWorkPictures,
+  type Tiredness,
 } from "./sprites";
 export {
   AGENT_PACE,
