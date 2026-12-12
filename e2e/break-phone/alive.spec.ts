@@ -182,3 +182,20 @@ test.describe("inside a house", () => {
     expect(await heard()).toEqual(doneChime);
   });
 });
+
+test.describe("typing in a house", () => {
+  test.use(iPhone15);
+  test("the text box glows in the village band as the owner types, then settles", async ({ page }) => {
+    await mockHub(page, street(5), { rocket: readOf("rocket", { turns: [] }) });
+    await page.goto(`${hub.origin}/#rocket`);
+    const composer = page.locator("#composer");
+    const field = page.locator("#field");
+    await field.click();
+    await expect(composer).not.toHaveAttribute("data-typing", "yes");
+    const borderBefore = await field.evaluate((box) => getComputedStyle(box).borderTopColor);
+    await field.pressSequentially("hi crew", { delay: 40 });
+    await expect(composer).toHaveAttribute("data-typing", "yes");
+    expect(await field.evaluate((box) => getComputedStyle(box).borderTopColor)).not.toBe(borderBefore);
+    await expect(composer).not.toHaveAttribute("data-typing", "yes", { timeout: 2000 });
+  });
+});

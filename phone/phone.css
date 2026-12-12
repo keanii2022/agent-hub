@@ -407,6 +407,13 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .composer .send { border-color: color-mix(in srgb, var(--lamp) 55%, var(--ink)); background-color: var(--lamp); color: var(--ink); }
 .composer .send:active { background-color: color-mix(in srgb, var(--lamp) 85%, var(--ink)); }
 .composer button[hidden] { display: none; }
+/* The typing pulse (widget/typing-pulse.js): each key a soft beat in the village band, a send one sweep round, the band spinning past 75 wpm. */
+@property --pulse-hue { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+@keyframes pulse-hue { to { --pulse-hue: 360deg; } }
+.composer[data-typing="yes"] textarea, .composer[data-sweep="yes"] textarea { border-color: var(--pulse-colour); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45), 0 0 var(--pulse-glow) var(--pulse-glow-colour); transition: border-color var(--pulse-ms, 160ms) ease-out, box-shadow var(--pulse-ms, 160ms) ease-out; }
+.composer[data-rainbow="yes"] textarea, .composer[data-sweep="yes"] textarea { border-color: transparent; background-image: linear-gradient(var(--well), var(--well)), conic-gradient(from var(--pulse-hue), var(--cyan), var(--pink), var(--lamp), var(--grass), var(--cyan)); background-origin: border-box; background-clip: padding-box, border-box; }
+.composer[data-rainbow="yes"] textarea { animation: pulse-hue 2.5s linear infinite; }
+.composer[data-sweep="yes"] textarea { animation: pulse-hue 800ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 #stop { border-color: var(--ember); background-color: color-mix(in srgb, var(--ember) 14%, var(--night)); color: var(--ember); }
 #stop .words { display: none; }
 #stop[data-big="yes"] { padding: 0 var(--space-4); gap: var(--space-2); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }

@@ -64,6 +64,24 @@ function fakes() {
 }
 
 describe("the pulse on a text box", () => {
+  it("reads a phone keyboard's Unidentified keys from the input that follows", () => {
+    vi.useFakeTimers();
+    const { field, panel, style, press, listeners } = fakes();
+    startTypingPulse({ field, panel, palette, now: () => 0, timers: globalThis });
+    listeners.input({ inputType: "insertText", data: "x" });
+    expect(panel.dataset.typing).toBeUndefined();
+    press("Unidentified");
+    listeners.input({ inputType: "insertText", data: " " });
+    expect(panel.dataset).toMatchObject({ typing: "yes", beat: "yes" });
+    const spaceGlow = style.get("--pulse-glow");
+    vi.advanceTimersByTime(SETTLE_MS + 1);
+    press("Unidentified");
+    listeners.input({ inputType: "deleteContentBackward", data: null });
+    expect(panel.dataset.typing).toBe("yes");
+    expect(Number.parseInt(style.get("--pulse-glow") ?? "0")).toBeLessThan(Number.parseInt(spaceGlow ?? "0"));
+    vi.useRealTimers();
+  });
+
   it("beats on a key, spins the band past the fast mark, and settles back to plain glass", () => {
     vi.useFakeTimers();
     let clock = 0;

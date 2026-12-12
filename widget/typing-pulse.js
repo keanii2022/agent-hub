@@ -68,6 +68,7 @@ export function startTypingPulse({ field, panel, palette, now = () => Date.now()
   let releaseTimer = null;
   let settleTimer = null;
   let sweepTimer = null;
+  let softKeyPending = false;
 
   const set = (name, value) => panel.style.setProperty(name, value);
   const flag = (name, on) => {
@@ -116,6 +117,11 @@ export function startTypingPulse({ field, panel, palette, now = () => Date.now()
 
   function onKeyDown(event) {
     if (reducedMotion(view) || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+    // Android soft keyboards send "Unidentified" here; the input event that follows says what it was.
+    if (event.key === "Unidentified") {
+      softKeyPending = true;
+      return;
+    }
     if (event.key === "Shift") {
       if (event.repeat || shiftHeld) return;
       shiftHeld = true;
@@ -127,10 +133,22 @@ export function startTypingPulse({ field, panel, palette, now = () => Date.now()
     if (event.key === "Enter" && !event.shiftKey) return;
     const counts = event.key.length === 1 || event.key === "Enter";
     if (!counts && event.key !== "Backspace" && event.key !== "Delete") return;
+    beatFor(event.key, counts);
+  }
+
+  function beatFor(key, counts) {
     if (counts) keyTimes.push(now());
     const { wpm, recent } = liveWpmOf(keyTimes, now());
     keyTimes = recent;
-    pulse(beatOf({ key: event.key, wpm, shiftHeld }), wpm);
+    pulse(beatOf({ key, wpm, shiftHeld }), wpm);
+  }
+
+  function onInput(event) {
+    if (!softKeyPending) return;
+    softKeyPending = false;
+    if (reducedMotion(view)) return;
+    if (event.inputType?.startsWith("delete")) beatFor("Backspace", false);
+    else if (typeof event.data === "string" && event.data !== "") beatFor(event.data.endsWith(" ") ? " " : event.data.slice(-1), true);
   }
 
   function onKeyUp(event) {
@@ -149,6 +167,7 @@ export function startTypingPulse({ field, panel, palette, now = () => Date.now()
 
   field.addEventListener("keydown", onKeyDown);
   field.addEventListener("keyup", onKeyUp);
+  field.addEventListener("input", onInput);
   field.addEventListener("blur", settle);
   settle();
   return {
@@ -158,6 +177,7 @@ export function startTypingPulse({ field, panel, palette, now = () => Date.now()
       settle();
       field.removeEventListener("keydown", onKeyDown);
       field.removeEventListener("keyup", onKeyUp);
+      field.removeEventListener("input", onInput);
       field.removeEventListener("blur", settle);
     },
   };

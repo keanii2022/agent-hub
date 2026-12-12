@@ -9,6 +9,7 @@ import { chat as village, engine, houses, plaza } from "/village/index.js";
 import { GLYPH_SIZE, agentColourOf, glyphPixelsOf, replyLinesOf, speakerPixelsAt, statusChipsOf, sticksToNewest, turnLooksOf } from "/widget/chat.js";
 import { HUB_MESSAGE_LETTERS_AT_MOST } from "/widget/hub-limits.js";
 import { NOTES, startSounds } from "/widget/sounds.js";
+import { startTypingPulse } from "/widget/typing-pulse.js";
 import { DONE_NOTES, HOTBAR_LABELS, answerNoteOf, cardTitleOf, logItemsOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
 import { cheerWorkshop, hideWorkshop, isCheering, showWorkshop, startWorkshop } from "/phone/house-scene.js";
 import { startKnocks, swipeToAnswer } from "/phone/knock.js";
@@ -866,10 +867,13 @@ $("field").addEventListener("input", () => {
   fitField();
   if (openHouse !== null) sessionStorage.setItem(draftKey(openHouse), $("field").value);
 });
+const typingPulse = startTypingPulse({ field: $("field"), panel: $("composer"), palette });
 $("composer").addEventListener("submit", (event) => {
   event.preventDefault();
   const text = $("field").value;
-  if (text.trim() !== "") sendMessage(text);
+  if (text.trim() === "") return;
+  typingPulse.sweep();
+  sendMessage(text);
 });
 $("stop").addEventListener("click", async () => {
   await api(houseApi(openHouse, "stop"), {}).catch(() => null);
