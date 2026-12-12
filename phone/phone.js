@@ -6,7 +6,8 @@
 // so the phone and the desktop panel stay one look.
 
 import { chat as village, engine, houses, plaza } from "/village/index.js";
-import { GLYPH_SIZE, MESSAGE_LETTERS_AT_MOST, agentColourOf, glyphPixelsOf, replyLinesOf, speakerPixelsAt, statusChipsOf, sticksToNewest, turnLooksOf } from "/widget/chat.js";
+import { GLYPH_SIZE, agentColourOf, glyphPixelsOf, replyLinesOf, speakerPixelsAt, statusChipsOf, sticksToNewest, turnLooksOf } from "/widget/chat.js";
+import { HUB_MESSAGE_LETTERS_AT_MOST } from "/widget/hub-limits.js";
 import { NOTES, startSounds } from "/widget/sounds.js";
 import { HOTBAR_LABELS, answerNoteOf, cardTitleOf, logItemsOf, statusLineOf, whatOf } from "/phone/chat-look.js";
 import { startKnocks, swipeToAnswer } from "/phone/knock.js";
@@ -25,7 +26,7 @@ const CANT_REACH_WORDS = "The phone couldn't reach the hub.";
 const TRY_AGAIN_WORDS = `${CANT_REACH_WORDS} Try again.`;
 // How long a refusal or problem stays in the status line before a poll may clear it.
 const KEEP_SAID_MS = 6000;
-const TOO_LONG_WORDS = `That's too long for the chat box (${MESSAGE_LETTERS_AT_MOST.toLocaleString("en")} letters at most).`;
+const TOO_LONG_WORDS = `That's too long for the chat box (${HUB_MESSAGE_LETTERS_AT_MOST.toLocaleString("en")} letters at most).`;
 const LIGHT_WORDS = { "needs-you": "needs you", working: "working", idle: "resting", dark: "dark" };
 const LIGHT_ORDER = { "needs-you": 0, working: 1, idle: 2, dark: 3 };
 // A Mac asleep over Tailscale can leave a fetch hanging for a minute or more; this lets the page say so sooner.
@@ -544,6 +545,7 @@ function showApprovals(read) {
   if (written === shownApprovals) return;
   shownApprovals = written;
   const display = read.answering?.display ?? "";
+  const hadFocus = $("approvals").contains(document.activeElement);
   $("approvals").replaceChildren(
     ...read.approvals.map((request) => {
       const what = whatOf(request.words, display);
@@ -614,7 +616,11 @@ function showApprovals(read) {
           done.className = "done";
           done.append(glyph("allow"), answerNoteOf("allow", what));
           card.dataset.answered = "allow";
+          // The focused button is about to go; the line that replaces it keeps keyboard focus in the chat.
+          const hadFocus = card.contains(document.activeElement);
+          done.tabIndex = -1;
           card.replaceChildren(done);
+          if (hadFocus) done.focus({ preventScroll: true });
           player.play("send");
         }
         const outcome = await api(houseApi(openHouse, "answer"), { id: request.id, choice }).catch(() => null);
@@ -644,6 +650,8 @@ function showApprovals(read) {
       return card;
     }),
   );
+  // Never onto the next card's buttons, where a second Enter would answer a request not yet read.
+  if (hadFocus) $("log").focus({ preventScroll: true });
 }
 
 function onItWords(read) {
@@ -793,7 +801,7 @@ async function chatStep() {
 
 async function sendMessage(text) {
   if (openHouse === null || lastRead?.running) return;
-  if (text.length > MESSAGE_LETTERS_AT_MOST) {
+  if (text.length > HUB_MESSAGE_LETTERS_AT_MOST) {
     keepSaying(TOO_LONG_WORDS);
     return;
   }

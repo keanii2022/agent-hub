@@ -27,6 +27,7 @@ const UNKNOWN_COLOUR = "mist";
 const DRAG_MS = 120;
 // Each one further back in the queue runs this far off the front's beat, so they don't drag and tap in step.
 const QUEUE_OFFSET_MS = 2900;
+const CHAT_CONTROLS = "#chat:not([hidden]) :is(#gone, #approvals, #confirm, #quick, #composer)";
 
 // Its right arm raised to knock, in the village's own arm colours, with a big knuckled fist at the glass.
 const KNOCKING_ARM = engine.spriteFromRows(
@@ -218,7 +219,8 @@ export function startKnocks({ open, play }) {
       if (!isFront) continue;
       if (!reducedMotion.matches) shake(beat);
       const waited = waitedOf(knocker.project, now);
-      if (!reducedMotion.matches && knocksBetween(heardUpTo, waited) > 0) play("approval");
+      // A hidden page still draws on each poll; it stays quiet, and only counts the knocks as heard.
+      if (!document.hidden && !reducedMotion.matches && knocksBetween(heardUpTo, waited) > 0) play("approval");
       heardUpTo = waited;
     }
     if (front === null) shake({ shake: 0 });
@@ -245,8 +247,17 @@ export function startKnocks({ open, play }) {
     frame = null;
   }
 
-  /** How far up from the bottom of the screen the street's bottom bar starts: the sill they stand behind. */
+  /**
+   * How far up from the bottom of the screen the layer stops. On the street:
+   * the bottom bar, the sill they stand behind. In a chat: the first row of
+   * controls (the request, quick replies, the composer), so no knocker ever
+   * sits over a button meant for this house, however short the screen.
+   */
   function sillOf() {
+    if (where === "chat") {
+      const tops = [...document.querySelectorAll(CHAT_CONTROLS)].map((element) => element.getBoundingClientRect()).filter((box) => box.height > 0).map((box) => box.top);
+      return tops.length === 0 ? 0 : Math.max(0, innerHeight - Math.min(...tops));
+    }
     const road = document.querySelector("#home:not([hidden]) #road:not([hidden])");
     return road === null ? 0 : Math.max(0, innerHeight - road.getBoundingClientRect().top);
   }
@@ -267,7 +278,7 @@ export function startKnocks({ open, play }) {
     for (const knocker of list) {
       if (shown.has(knocker.project)) continue;
       // Reduced motion knocks once, when they arrive, and stands still after.
-      if (reducedMotion.matches && knocker.project !== aside) play("approval");
+      if (reducedMotion.matches && knocker.project !== aside && !document.hidden) play("approval");
       since.set(knocker.project, now);
       shown.set(knocker.project, knockerNode(knocker));
     }
@@ -292,6 +303,8 @@ export function startKnocks({ open, play }) {
       keepGoing();
     }
   });
+  // Turning the phone moves the controls; with reduced motion no frame would follow it.
+  addEventListener("resize", redraw);
   reducedMotion.addEventListener("change", () => {
     if (reducedMotion.matches) {
       stop();

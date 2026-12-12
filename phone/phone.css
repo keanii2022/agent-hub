@@ -74,6 +74,8 @@ button {
 button:active { background-color: var(--dusk); transform: translateY(1px); box-shadow: var(--button-down); }
 button:disabled { opacity: 0.4; }
 button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+/* Focus parked here by the page after an answer, not a tab stop, so no ring. */
+[tabindex="-1"]:focus { outline: none; }
 
 .screen {
   display: flex;
@@ -98,6 +100,8 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 /* Headings in the village's pixel letters (phone/pixel-type.js): the words stay for screen readers and find-in-page, the SVG is what shows. */
 .pixel-words { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pixel-letters { display: block; }
+/* A name the pixel font can't draw shows in the heading's own text, size and colour. */
+.pixel-words.pixel-fallback { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: normal; overflow-wrap: anywhere; }
 :is(.bar, #pair) h1 .pixel-letters { filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.55)); }
 .icon { padding: 0; border-color: var(--slate); }
 
@@ -413,8 +417,8 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 
 /* The knock (step 61f): crew at the glass, on a layer over every screen. Only the crew member's body (the button) takes taps. */
 .knock { position: fixed; inset: 0; z-index: 20; pointer-events: none; overflow: hidden; }
-/* On the street the layer stops at the bottom bar, so whoever knocks stands behind it as behind a window sill, in the right-hand corner opposite the bar's words. */
-.knock[data-where="home"] { bottom: var(--sill, 0px); }
+/* On the street the layer stops at the bottom bar, so whoever knocks stands behind it as behind a window sill, in the right-hand corner opposite the bar's words. In a chat it stops above the first row of controls, so a knocker is cut off rather than sitting over Allow or Send. */
+.knock { bottom: var(--sill, 0px); }
 .knocker { position: absolute; right: calc(var(--space-3) + env(safe-area-inset-right) + var(--step) * var(--width) * 0.55); bottom: calc(var(--step) * 2 * var(--pixel, 4px) - var(--under-sill, 0px)); transform: scale(var(--grow, 1)); transform-origin: bottom center; }
 .knocker[hidden] { display: none; }
 .knocker canvas { display: block; image-rendering: pixelated; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55)); }

@@ -10,6 +10,7 @@ import type { StreetHouse } from "../../lib/village/houses/street";
 import { APPROVAL_TIMEOUT_MS, CHAT_APPROVALS_VARIABLE, answerApproval, approvalsOf, clearApprovals, type AnswerOutcome, type ChatApprovalsPlace } from "./chat-approvals";
 import { DEFAULT_AGENT, agentsFolderOf, crewLabelOf, crewOf, routeMessage, type CrewAgent } from "./crew";
 import { PERMISSION_TOOL_NAME } from "../../mcp/permission-tool";
+import { HUB_MESSAGE_LETTERS_AT_MOST } from "../../widget/hub-limits.js";
 import { answeredWords, noticeCommandOf, waitingWords } from "./notices";
 import { planBriefOf } from "./plan-brief";
 import { houseNotePath } from "./house-notes";
@@ -78,7 +79,7 @@ export const PARALLEL_ALLOWED_TOOLS = [
 /** "git branch" is allowed for listing and making branches; deleting one stays the owner's call, so it never runs. */
 export const PARALLEL_DISALLOWED_TOOLS = ["Bash(git branch -d:*)", "Bash(git branch -D:*)", "Bash(git branch --delete:*)"] as const;
 /** A message is something typed into a small box; anything far longer is refused, not cut. */
-export const MESSAGE_LETTERS_AT_MOST = 4000;
+export const MESSAGE_LETTERS_AT_MOST = HUB_MESSAGE_LETTERS_AT_MOST;
 
 export const DENIED_WORDS = "Something the crew asked to do wasn't allowed.";
 export const STOPPED_WORDS = "The reply stopped before it finished.";

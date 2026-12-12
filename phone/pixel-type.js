@@ -1,7 +1,7 @@
 // Headings in the village's own pixel letters (step 61h), drawn as an SVG of
 // rects in currentColor so CSS colour and filters still reach them. The real
 // words stay in the element, visually hidden, for screen readers, find-in-page
-// and anything that reads the text.
+// and anything that reads the text; they show instead when the font lacks a letter.
 
 import { engine } from "/village/index.js";
 import { fitPixelText, pixelRunsOf } from "/phone/pixel-look.js";
@@ -51,12 +51,19 @@ function draw(target) {
   const words = document.createElement("span");
   words.className = "pixel-words";
   words.textContent = text;
+  const drawn = options.upper ? text.toUpperCase() : text;
+  // The font has no CJK, Arabic, emoji and the like; rather than a row of hollow boxes, such a name shows as plain text in the heading's own font.
+  if (![...drawn].every((letter) => /\s/.test(letter) || engine.hasGlyph(letter))) {
+    words.classList.add("pixel-fallback");
+    target.replaceChildren(words);
+    return;
+  }
   // A hidden screen has no width yet; the ResizeObserver draws it once shown.
   if (room <= 0) {
     target.replaceChildren(words);
     return;
   }
-  const { scale, lines } = fitPixelText(engine, options.upper ? text.toUpperCase() : text, room, scales);
+  const { scale, lines } = fitPixelText(engine, drawn, room, scales);
   target.replaceChildren(words, pixelSvgOf(pixelRunsOf(engine, lines, options.align), scale));
 }
 

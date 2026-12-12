@@ -256,9 +256,9 @@ test("answered on the desktop while the phone shows the card: the card and that 
 
 // ---- the knocker over the card
 
-for (const [name, size] of [["375x667", { width: 375, height: 667 }], ["landscape", null]] as const) {
+for (const [name, size] of [["375x667", { width: 375, height: 667 }], ["landscape", null], ["short landscape 568x300", { width: 568, height: 300 }]] as const) {
   // Why (landscape): with four other houses waiting, the stacked knockers' bodies sit over Allow, so a tap on Allow opens another house.
-  (size === null ? test.fail : test)(`${name}: four other houses' knockers never sit over Allow, Deny or Send`, async ({ page }) => {
+  test(`${name}: four other houses' knockers never sit over Allow, Deny or Send`, async ({ page }) => {
     if (size !== null) await page.setViewportSize(size);
     else await page.setViewportSize(iPhone15Landscape.viewport);
     const reads = { mine: waitingRead("mine", [asking("c1")], ["y1", "y2", "y3", "y4"]) };
@@ -269,8 +269,15 @@ for (const [name, size] of [["375x667", { width: 375, height: 667 }], ["landscap
     await page.waitForTimeout(1200);
     for (const target of [card.getByRole("button", { name: "Allow" }), card.getByRole("button", { name: "Deny" }), page.locator("#composer button:not([hidden])")]) {
       await target.scrollIntoViewIfNeeded();
-      const hit = await hitAt(page, await centreOf(target));
-      expect(hit, await target.textContent() ?? "").not.toContain(".knocker");
+      const box = await target.boundingBox();
+      if (box === null) throw new Error("no box");
+      // Anywhere on the control, not just its middle: a finger lands near the edges too.
+      for (const across of [0.05, 0.5, 0.95]) {
+        for (const down of [0.05, 0.5, 0.95]) {
+          const hit = await hitAt(page, { x: box.x + box.width * across, y: box.y + box.height * down });
+          expect(hit, `${await target.textContent()} at ${across},${down}`).not.toContain(".knocker");
+        }
+      }
     }
   });
 }
@@ -317,7 +324,7 @@ for (const name of NAMES) {
   });
 }
 
-test.fail("a house name the pixel font has no letters for still reads as its name, not a row of hollow boxes", async ({ page }) => {
+test("a house name the pixel font has no letters for still reads as its name, not a row of hollow boxes", async ({ page }) => {
   // Why: pixel-type.js draws every unknown letter as the font's hollow "missing" box and hides the real words, so 日本語の家 shows as □□□□□.
   await liveMock(page, [house("日本語の家", "idle")], {});
   await page.goto(`${hub.origin}/#${encodeURIComponent("日本語の家")}`);
@@ -336,7 +343,7 @@ test.fail("a house name the pixel font has no letters for still reads as its nam
 
 // ---- the composer
 
-test.fail("a 5,000-letter message is stopped on the phone with the hub's real 4,000 cap", async ({ page }) => {
+test("a 5,000-letter message is stopped on the phone with the hub's real 4,000 cap", async ({ page }) => {
   // Why: phone.js takes MESSAGE_LETTERS_AT_MOST from widget/chat.js (20,000), but the hub refuses past 4,000 and its reason sends you to a "full view" the phone doesn't have.
   const posts = await liveMock(page, [house("solo")], { solo: readOf("solo") }, () => ({ sent: false, reason: "That message is too long for the chat box. Open the full view for it." }));
   await page.goto(`${hub.origin}/#solo`);
@@ -410,7 +417,7 @@ const goHidden = (page: Page, hidden: boolean) =>
     document.dispatchEvent(new Event("visibilitychange"));
   }, hidden);
 
-test.fail("a page in the background doesn't keep knocking out loud with each poll", async ({ page }) => {
+test("a page in the background doesn't keep knocking out loud with each poll", async ({ page }) => {
   // Why: knock.js stops its frames when hidden, but every chat poll still calls show() -> draw(), which plays the knock for all the beats missed.
   test.setTimeout(60_000);
   await countTones(page);
@@ -477,7 +484,7 @@ test("Tab reaches the knocker, Enter opens its house, and Esc does nothing harmf
   expect(answers(posts)).toEqual([]);
 });
 
-test.fail("Enter on Allow keeps keyboard focus inside the chat, not dropped to the page", async ({ page }) => {
+test("Enter on Allow keeps keyboard focus inside the chat, not dropped to the page", async ({ page }) => {
   // Why: answer() swaps the card's children for the "Allowed" line, removing the focused button, so focus falls to <body>.
   await liveMock(page, [house("keys", "needs-you")], { keys: waitingRead("keys", [asking("e2")]) });
   await page.goto(`${hub.origin}/#keys`);
