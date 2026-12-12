@@ -361,6 +361,7 @@ function showHouses(list) {
   showRoad(sorted);
   noteCrew(list);
   if (openHouse === null) knocks.show(sorted.filter((house) => house.light === "needs-you").map((house) => knockerOf(house.project)), { where: "home" });
+  readForPopup(list.filter((house) => house.light === "needs-you").map((house) => house.project));
   showStreet(sorted);
 }
 
@@ -703,6 +704,134 @@ function showApprovals(read) {
   if (hadFocus) $("log").focus({ preventScroll: true });
 }
 
+// ---- the big yes/no: any other house's request, over everything, until Allow or Deny
+
+// Tests of the knockers and the road bar switch it off: it sits over both.
+const POPUP_OFF = (() => {
+  try {
+    return sessionStorage.getItem("agent-hub-popup") === "off";
+  } catch {
+    return false;
+  }
+})();
+const popupPending = new Map();
+const popupAnswered = new Set();
+const popupBuzzed = new Set();
+const popupOpened = new Map();
+let popupWanted = new Set();
+let popupShown = null;
+
+/** Reads the houses that wait on a yes, then shows the first request not yet answered. */
+async function readForPopup(projects) {
+  if (POPUP_OFF) return;
+  popupWanted = new Set(projects);
+  for (const project of [...popupPending.keys()]) if (!popupWanted.has(project)) popupPending.delete(project);
+  await Promise.all(projects.map(async (project) => {
+    const read = await api(houseApi(project)).catch(() => null);
+    if (popupWanted.has(project)) popupPending.set(project, Array.isArray(read?.approvals) ? read.approvals : []);
+  }));
+  paintPopup();
+}
+
+function paintPopup() {
+  let next = null;
+  for (const [project, requests] of popupPending) {
+    const request = requests.find((each) => !popupAnswered.has(each.id));
+    if (project !== openHouse && request !== undefined) {
+      next = { project, request };
+      break;
+    }
+  }
+  const layer = $("popup");
+  if (next === null) {
+    layer.hidden = true;
+    popupShown = null;
+    return;
+  }
+  const wasHidden = layer.hidden;
+  layer.hidden = false;
+  if (popupShown?.request.id === next.request.id) return;
+  popupShown = next;
+  const { project, request } = next;
+  const risky = (request.risk ?? "risky") === "risky";
+  layer.querySelector(".popup-house").textContent = project;
+  layer.querySelector(".popup-line").textContent = request.words;
+  const why = layer.querySelector(".popup-why");
+  why.hidden = !risky;
+  why.textContent = request.why ?? "It reaches past this house's files.";
+  const whole = layer.querySelector(".popup-whole");
+  whole.hidden = true;
+  whole.textContent = popupOpened.get(request.id) ?? request.words;
+  const details = layer.querySelector(".popup-details");
+  details.textContent = "See details";
+  details.setAttribute("aria-expanded", "false");
+  layer.querySelector(".popup-said").textContent = "";
+  // A fresh Allow each time, so a risky request's hold never carries over to the next one.
+  const allow = layer.querySelector(".popup-yes").cloneNode(false);
+  layer.querySelector(".popup-yes").replaceWith(allow);
+  allow.textContent = risky ? "Hold to allow" : "Allow";
+  allow.disabled = request.truncated === true && !popupOpened.has(request.id);
+  if (risky) holdToAllow(allow, () => answerPopup("allow"));
+  else allow.addEventListener("click", () => answerPopup("allow"));
+  layer.querySelector(".popup-no").disabled = false;
+  if (!popupBuzzed.has(request.id)) {
+    popupBuzzed.add(request.id);
+    navigator.vibrate?.([180, 90, 180]);
+  }
+  if (wasHidden) layer.querySelector(".popup-no").focus({ preventScroll: true });
+}
+
+async function answerPopup(choice) {
+  const shown = popupShown;
+  if (shown === null) return;
+  const allow = $("popup").querySelector(".popup-yes");
+  const deny = $("popup").querySelector(".popup-no");
+  allow.disabled = true;
+  deny.disabled = true;
+  const outcome = await api(houseApi(shown.project, "answer"), { id: shown.request.id, choice }).catch(() => null);
+  if (outcome?.answered === true) {
+    popupAnswered.add(shown.request.id);
+    paintPopup();
+    return;
+  }
+  $("popup").querySelector(".popup-said").textContent = outcome?.reason ?? TRY_AGAIN_WORDS;
+  deny.disabled = false;
+  allow.disabled = shown.request.truncated === true && !popupOpened.has(shown.request.id);
+}
+
+$("popup").querySelector(".popup-no").addEventListener("click", () => answerPopup("deny"));
+$("popup").querySelector(".popup-details").addEventListener("click", async (event) => {
+  const details = event.currentTarget;
+  const whole = $("popup").querySelector(".popup-whole");
+  if (!whole.hidden || popupShown === null) {
+    whole.hidden = true;
+    details.textContent = "See details";
+    details.setAttribute("aria-expanded", "false");
+    return;
+  }
+  const { project, request } = popupShown;
+  if (request.truncated === true && !popupOpened.has(request.id)) {
+    const answer = await api(houseApi(project, `approvals/${encodeURIComponent(request.id)}`)).catch(() => null);
+    if (typeof answer?.fullWords !== "string") {
+      $("popup").querySelector(".popup-said").textContent = answer?.reason ?? TRY_AGAIN_WORDS;
+      return;
+    }
+    popupOpened.set(request.id, answer.fullWords);
+    whole.textContent = answer.fullWords;
+    const allow = $("popup").querySelector(".popup-yes");
+    if (!$("popup").querySelector(".popup-no").disabled) allow.disabled = false;
+  }
+  whole.hidden = false;
+  details.textContent = "Hide details";
+  details.setAttribute("aria-expanded", "true");
+});
+// While it is up, Esc does nothing: no answering or closing anything behind it.
+document.addEventListener("keydown", (event) => {
+  if ($("popup").hidden || event.key !== "Escape") return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}, { capture: true });
+
 function onItWords(read) {
   const who = read.answering?.display ?? "The crew";
   if (read.approvals.length > 0) return `${who} needs you.`;
@@ -821,6 +950,7 @@ function showRead(read) {
   showApprovals(read);
   showAsking();
   showElsewhere(read.othersNeedYou);
+  readForPopup(read.othersNeedYou ?? []);
   knockInChat(read);
   showRunning(read);
   if (read.running) chatSaid(onItWords(read));

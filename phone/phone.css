@@ -478,3 +478,22 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
   button, .composer textarea { transition: none; }
   button:active { transform: none; }
 }
+
+/* The big yes/no over everything, for a house whose chat isn't the one open. */
+.popup { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: max(var(--space-3), env(safe-area-inset-top)) var(--space-3) max(var(--space-3), env(safe-area-inset-bottom)); background: rgba(4, 6, 14, 0.6); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.popup[hidden] { display: none; }
+.popup-card { box-sizing: border-box; width: 100%; max-width: 560px; max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4, 20px); border: 1px solid var(--edge); border-radius: 20px; background: var(--night); box-shadow: 0 0 48px -12px var(--lamp), 0 24px 48px -20px rgba(0, 0, 0, 0.9); color: var(--cream); animation: rise-in 260ms var(--glide) backwards; }
+.popup-house { margin: 0; color: var(--lamp); font: 700 var(--text-xs)/1 var(--font-display); letter-spacing: 0.12em; text-transform: uppercase; }
+.popup-line { margin: 0; font: 600 20px/1.3 var(--font-ui); overflow-wrap: anywhere; }
+.popup-why { margin: 0; color: var(--mist); font: 500 var(--text-sm)/1.4 var(--font-ui); }
+.popup-why[hidden] { display: none; }
+.popup-details { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--cyan); font: 600 var(--text-sm)/1 var(--font-ui); text-decoration: underline; text-underline-offset: 3px; }
+.popup-whole { max-height: 40dvh; margin: 0; padding: var(--space-2) var(--space-3); overflow: auto; border: 1px solid var(--edge); border-radius: 10px; background: rgba(0, 0, 0, 0.4); font: 12.5px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.popup-whole[hidden] { display: none; }
+.popup-row { display: flex; gap: var(--space-2); }
+.popup-row button { flex: 1; min-width: 0; min-height: 60px; border: 0; border-radius: 14px; font: 700 18px/1 var(--font-ui); box-shadow: none; }
+.popup-row button:disabled { filter: grayscale(0.7) brightness(0.6); }
+.popup-yes { position: relative; overflow: hidden; background: var(--grass); color: var(--ink); }
+.popup-no { background: var(--ember); color: var(--cream); }
+.popup-said { margin: 0; color: var(--ember); font-size: var(--text-sm); }
+.popup-said:empty { display: none; }

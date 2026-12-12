@@ -83,5 +83,19 @@
         <button id="send" class="icon send" type="submit" aria-label="Send" title="Send"></button>
       </form>
     </main>
+    <div id="popup" class="popup" hidden>
+      <section class="popup-card" role="alertdialog" aria-modal="true" aria-labelledby="popup-line">
+        <p class="popup-house"></p>
+        <p id="popup-line" class="popup-line"></p>
+        <p class="popup-why" hidden></p>
+        <button class="popup-details" type="button" aria-expanded="false">See details</button>
+        <pre class="popup-whole" hidden></pre>
+        <div class="popup-row">
+          <button class="popup-yes" type="button">Allow</button>
+          <button class="popup-no" type="button">Deny</button>
+        </div>
+        <p class="popup-said" role="status"></p>
+      </section>
+    </div>
   </body>
 </html>

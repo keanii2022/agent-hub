@@ -5,6 +5,8 @@ import { house, mockHub, readOf } from "./mocked";
 // Step 61e: the street's order, the bottom bar, pairing the Home Screen
 // app with a code, and house links opened while the page is already open.
 test.use(iPhone15);
+// The big pop-up sits over the knockers and the road bar; popup.spec covers it.
+test.beforeEach(async ({ page }) => page.addInitScript(() => sessionStorage.setItem("agent-hub-popup", "off")));
 
 let hub: BootedHub;
 test.beforeAll(async () => {

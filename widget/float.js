@@ -9,10 +9,12 @@
 // A house that can be woken gets a run button under its door (run.js).
 // Moving, sizing and the close look at the village live in place.js.
 // In the close look, clicking a house opens a chat with its Claude (chat.js), docked beside the island; Esc closes it.
+// Any house's request for a yes also pops up big in the middle of the screen (approval-popup.js).
 // The ledger is docked under the plaza (ledger.js). Hovering a character shows its name.
 // The houses are the street the news names; the "+" and "move out" live in street.js.
 // News with `closeLook` (the owner's hotkey, `npm run hub:show`) opens the close look.
 
+import { startApprovalPopup } from "./approval-popup.js";
 import { startAsks } from "./ask.js";
 import { startChat } from "./chat.js";
 import { startLedger } from "./ledger.js";
@@ -151,7 +153,7 @@ function startIsland(host, village) {
   place.append(float, restartButton);
   host.replaceChildren(place);
 
-  const shown = { host, canvas, island, float, lens, computerSpot, paperworkSpot, houseSpots: [], chatting: null, chat: null, news: "loading", lastOutput: undefined, screen: null, asks: null, answered: new Set(), placement: null, runButtons: startRunButtons(lens, village), askerSpots: [], ledger, pointer: null, houses: village.houses.villageHouses, door: null, street: null };
+  const shown = { host, canvas, island, float, lens, computerSpot, paperworkSpot, houseSpots: [], chatting: null, chat: null, news: "loading", lastOutput: undefined, screen: null, asks: null, answered: new Set(), placement: null, runButtons: startRunButtons(lens, village), approvalPopup: startApprovalPopup(host, village), askerSpots: [], ledger, pointer: null, houses: village.houses.villageHouses, door: null, street: null };
   restartButton.addEventListener("click", () => restartWidget(shown, restartButton));
   shown.street = startStreet(lens, village, {
     canvas,
@@ -374,6 +376,7 @@ export function showFloatingVillage(host, village, commandResult, door) {
   shown.paperworkSpot.hidden = typeof news === "string" || village.desk.deskItemsFrom(news).length === 0;
   shown.asks.show(news, door);
   shown.runButtons.show(news, door, shown.houses);
+  shown.approvalPopup.show(news, door);
   shown.street.show(news, shown.houses, door);
   shown.ledger.show(news, FLOAT_PIXEL_SCALE);
 }

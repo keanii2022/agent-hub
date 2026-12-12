@@ -5,6 +5,8 @@ import { house, mockHub, readOf } from "./mocked";
 // Step 61f, part K: the crew knock on the glass, and the request card swipes.
 // On the real hub:phone server with the fake claude; each test uses its own houses.
 test.use(iPhone15);
+// The big pop-up sits over the knockers and the road bar; popup.spec covers it.
+test.beforeEach(async ({ page }) => page.addInitScript(() => sessionStorage.setItem("agent-hub-popup", "off")));
 
 // The street holds six houses, so tests share them and each leaves its house resting (answered) for the next.
 const ALLOW = "k-one";

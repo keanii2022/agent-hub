@@ -6,6 +6,8 @@ import { expectNoSidewaysOverflow, house, mockHub, readOf, type Approval } from 
 // headings, and the page around them. Five were real bugs, fixed in Step 61j; the
 // rest are guards that held.
 test.use(iPhone15);
+// The big pop-up sits over the knockers and the road bar; popup.spec covers it.
+test.beforeEach(async ({ page }) => page.addInitScript(() => sessionStorage.setItem("agent-hub-popup", "off")));
 
 let hub: BootedHub;
 const REAL = ["rt-one", "rt-two", "rt-three"];

@@ -162,7 +162,7 @@ async function openHarness(page: Page, { wallpaper, record, onRun, onDecide, cha
   await page.route(`${HARNESS}**`, (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/") return route.fulfill({ body: harnessPage(wallpaper), contentType: "text/html" });
-    if ([`${LIB}float.js`, `${LIB}ask.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`, `${LIB}street.js`, `${LIB}chat.js`, `${LIB}sounds.js`, `${LIB}qr.js`, `${LIB}typing-pulse.js`, `${LIB}make-space.js`].includes(path)) {
+    if ([`${LIB}float.js`, `${LIB}ask.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`, `${LIB}street.js`, `${LIB}chat.js`, `${LIB}sounds.js`, `${LIB}qr.js`, `${LIB}typing-pulse.js`, `${LIB}make-space.js`, `${LIB}approval-popup.js`].includes(path)) {
       return route.fulfill({ path: join(REPO, "widget", path.slice(LIB.length)), contentType: "text/javascript" });
     }
     if (path.startsWith(`${LIB}village/`)) {
@@ -1049,6 +1049,38 @@ test.describe("talking to a house's crew in the widget", () => {
     await request.getByRole("button", { name: "Deny" }).click();
     await expect(chat.getByRole("log").locator("li").last()).toHaveText(`Jig · skepticI couldn't read PLAN.md: ${OWNER_SAID_NO_WORDS}SimplifyElaborateTeach me`);
     await expect(chat.getByRole("status")).toHaveText(DENIED_WORDS);
+  });
+
+  test("any house's request also pops up big in the middle of the screen until Allow or Deny; Esc doesn't answer it", async ({ page }, testInfo) => {
+    const record = recordIn(testInfo.outputPath("record"));
+    boxcutterWithLongNextStep(record, testInfo.outputPath("projects"));
+    await openHarness(page, { wallpaper: true, record, chatEnvironment: fakeClaudeIn(testInfo.outputPath("chat")) });
+    await page.setViewportSize(ROOMY_SCREEN);
+    const fresh = await widgetRefresh(record);
+    await showRefresh(page, fresh);
+    await village(page).click();
+    await page.getByRole("button", { name: "Talk to boxcutter's crew", exact: true }).click();
+    const chat = page.getByRole("dialog", { name: "Chat with the boxcutter crew" });
+    await chat.getByRole("textbox").fill("read the plan");
+    await chat.getByRole("textbox").press("Enter");
+    await expect(chat.getByRole("group", { name: "Jig wants to read PLAN.md" })).toBeVisible();
+
+    // The news says a house is waiting on a yes.
+    const lines = fresh.output.trim().split("\n");
+    const news = { ...JSON.parse(lines.pop()!), approvalsWaiting: ["boxcutter"] };
+    await showRefresh(page, { output: [...lines, JSON.stringify(news)].join("\n") });
+    const popup = page.getByRole("alertdialog", { name: "Jig wants to read PLAN.md" });
+    await expect(popup).toBeVisible();
+    await expect(popup).toContainText("boxcutter");
+    const box = (await popup.boundingBox())!;
+    expect(Math.abs(box.x + box.width / 2 - ROOMY_SCREEN.width / 2)).toBeLessThan(2);
+    await popup.getByRole("button", { name: "See details" }).click();
+    await expect(popup.locator("pre")).toHaveText("Jig wants to read PLAN.md");
+    await page.keyboard.press("Escape");
+    await expect(popup).toBeVisible();
+    await popup.getByRole("button", { name: "Allow" }).click();
+    await expect(popup).toBeHidden();
+    await expect(chat.getByRole("log").locator("li").last()).toHaveText("Jig · skepticI read PLAN.md.SimplifyElaborateTeach me");
   });
 
   test("a request too long for the card can't be allowed until its whole text is opened; Deny always works", async ({ page }, testInfo) => {
