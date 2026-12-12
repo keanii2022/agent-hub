@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerNoteOf, cardTitleOf, logItemsOf, newlyWaiting, statusLineOf, whatOf } from "../../phone/chat-look.js";
+import { answerNoteOf, cardTitleOf, logItemsOf, newlyWaiting, statusLineOf, turnFinished, whatOf, workshopStateOf } from "../../phone/chat-look.js";
 
 // Step 61e: the phone chat's pure helpers.
 describe("the approval card's words", () => {
@@ -56,5 +56,24 @@ describe("other houses waiting", () => {
     expect(newlyWaiting([], ["a"])).toEqual(["a"]);
     expect(newlyWaiting(["a"], ["a", "b"])).toEqual(["b"]);
     expect(newlyWaiting(["a", "b"], ["b"])).toEqual([]);
+  });
+});
+
+// Step 61k: the house's strip and its "done" beat.
+describe("the house at work", () => {
+  const read = (running: boolean, agentTurns: number, approvals: string[] = []) => ({ running, approvals, turns: Array.from({ length: agentTurns }, () => ({ who: "agent" })) });
+
+  it("shows needs-you over working, and idle once nothing runs", () => {
+    expect(workshopStateOf(read(true, 1, ["a"]))).toBe("needs-you");
+    expect(workshopStateOf(read(true, 1))).toBe("working");
+    expect(workshopStateOf(read(false, 1))).toBe("idle");
+  });
+
+  it("counts a turn done when it stops running or a whole reply lands between polls, never on the first read", () => {
+    expect(turnFinished(null, read(false, 3))).toBe(false);
+    expect(turnFinished(read(true, 1), read(false, 2))).toBe(true);
+    expect(turnFinished(read(true, 1), read(true, 2))).toBe(false);
+    expect(turnFinished(read(false, 1), read(false, 2))).toBe(true);
+    expect(turnFinished(read(false, 2), read(false, 2))).toBe(false);
   });
 });

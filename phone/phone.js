@@ -9,7 +9,8 @@ import { chat as village, engine, houses, plaza } from "/village/index.js";
 import { GLYPH_SIZE, agentColourOf, glyphPixelsOf, replyLinesOf, speakerPixelsAt, statusChipsOf, sticksToNewest, turnLooksOf } from "/widget/chat.js";
 import { HUB_MESSAGE_LETTERS_AT_MOST } from "/widget/hub-limits.js";
 import { NOTES, startSounds } from "/widget/sounds.js";
-import { HOTBAR_LABELS, answerNoteOf, cardTitleOf, logItemsOf, statusLineOf, whatOf } from "/phone/chat-look.js";
+import { DONE_NOTES, HOTBAR_LABELS, answerNoteOf, cardTitleOf, logItemsOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
+import { cheerWorkshop, hideWorkshop, isCheering, showWorkshop, startWorkshop } from "/phone/house-scene.js";
 import { startKnocks, swipeToAnswer } from "/phone/knock.js";
 import { showPixelText } from "/phone/pixel-type.js";
 import { setAway, showStreet, startStreet, wakeStreet, windowGlassOf } from "/phone/street.js";
@@ -34,6 +35,8 @@ const API_WAIT_MS = 10000;
 const QUICK_GLYPHS = { next: "next", left: "left", commit: "commit", phone: "phone" };
 const VOLUME_STEPS = [0, 50, 100];
 const SILENT = 0.0001;
+/** The phone's master level before its compressor: the notes hit it hot, so 100% is loud on a phone speaker. */
+const MASTER_GAIN = 1.8;
 
 const $ = (id) => document.getElementById(id);
 const screens = { pair: $("pair"), home: $("home"), chat: $("chat") };
@@ -126,21 +129,36 @@ const signedName = (label) => label.split(" · ")[0];
 
 // ---- sounds: the widget's note recipes, played with Web Audio (Safari plays nothing before a tap)
 
+const RECIPES = { ...NOTES, done: DONE_NOTES };
+
 function webAudioPlayer() {
   let audio = null;
+  let bus = null;
   let gain = 0;
   return {
     setGain(next) {
       gain = next;
     },
     unlock() {
-      audio ??= new AudioContext();
+      if (audio === null) {
+        audio = new AudioContext();
+        // Step 61k: the notes go through a hot master and a compressor, so 100% is really loud and stacked notes never clip.
+        const squeeze = audio.createDynamicsCompressor();
+        squeeze.threshold.value = -12;
+        squeeze.knee.value = 6;
+        squeeze.ratio.value = 12;
+        squeeze.attack.value = 0.002;
+        squeeze.release.value = 0.12;
+        bus = audio.createGain();
+        bus.gain.value = MASTER_GAIN;
+        bus.connect(squeeze).connect(audio.destination);
+      }
       if (audio.state === "suspended") audio.resume();
     },
     play(name) {
       if (audio === null || gain <= 0) return;
       const start = audio.currentTime + 0.01;
-      for (const note of NOTES[name]) {
+      for (const note of RECIPES[name]) {
         const tone = audio.createOscillator();
         const level = audio.createGain();
         tone.type = note.type;
@@ -150,7 +168,16 @@ function webAudioPlayer() {
         level.gain.setValueAtTime(SILENT, start + note.at);
         level.gain.exponentialRampToValueAtTime(note.peak * gain, start + note.at + note.attack);
         level.gain.exponentialRampToValueAtTime(SILENT, start + note.at + note.length);
-        tone.connect(level).connect(audio.destination);
+        if (note.wobble !== undefined) {
+          const shake = audio.createOscillator();
+          const depth = audio.createGain();
+          shake.frequency.value = note.wobble.rate;
+          depth.gain.value = note.wobble.depth;
+          shake.connect(depth).connect(tone.frequency);
+          shake.start(start + note.at);
+          shake.stop(start + note.at + note.length + 0.02);
+        }
+        tone.connect(level).connect(bus);
         tone.start(start + note.at);
         tone.stop(start + note.at + note.length + 0.02);
       }
@@ -184,6 +211,7 @@ showVolume();
 // ---- the knock (step 61f): a waiting house's crew member at the glass
 
 const knocks = startKnocks({ open: (project) => openChat(project), play: (name) => player.play(name) });
+startWorkshop($("workshop"));
 let atTheGlass = new Set();
 knocks.onKnockersChange((projects) => {
   const now = new Set(projects);
@@ -401,10 +429,12 @@ function showAnswering(read) {
   line.hidden = who === null;
   if (who === null) return;
   line.querySelector(".dot").style.setProperty("--agent-colour", colourOf(who.agent));
-  const words = !read.answering ? `${who.display} replied last` : read.approvals.length > 0 ? `${who.display} needs you` : `${who.display} is on it`;
+  const state = isCheering() ? "done" : workshopStateOf(read);
+  const words = { done: `${who.display} is done`, "needs-you": `${who.display} needs you`, working: `${who.display} is working`, idle: `${who.display} replied last` }[state];
   const name = line.querySelector(".name");
   if (name.textContent !== words) name.textContent = words;
   line.dataset.live = read.answering ? "yes" : "no";
+  line.dataset.state = state;
 }
 
 const NO_PLAN_LINES = new Set(["No plan the hub can read.", "Now: no step marked current"]);
@@ -758,8 +788,13 @@ function showRunning(read) {
 }
 
 function showRead(read) {
+  const finished = turnFinished(lastRead, read);
   lastRead = read;
-  sounds.hear(read);
+  // A finished turn rings "done" in place of the reply chime, and only where it can be seen.
+  sounds.hear(read, finished ? ["reply"] : []);
+  if (finished && !document.hidden && sounds.volume > 0) player.play("done");
+  showWorkshop(workshopStateOf(read), read.answering ?? read.lastAgent);
+  if (finished) cheerWorkshop();
   showAnswering(read);
   showStatus(read);
   showPinned(read.pinned);
@@ -777,6 +812,7 @@ function showRead(read) {
 /** The server turned the house down (not on the street): say why, stop polling, offer the way back. */
 function showGone(reason) {
   clearTimeout(timer);
+  hideWorkshop();
   chatSaid(reason);
   $("chat").dataset.gone = "yes";
   $("gone").hidden = false;
@@ -864,6 +900,7 @@ function openChat(project, { push = true } = {}) {
   knocks.moveTo("chat", project);
   showTitle($("house-name"), project);
   $("answering").hidden = true;
+  hideWorkshop();
   $("confirm").hidden = true;
   $("log").replaceChildren();
   $("approvals").replaceChildren();

@@ -72,8 +72,15 @@ export function streetScaleOf(cssWidth, cssHeight) {
 
 /** Rows from the top of a row to the top of its house's picture: room for the manor's flag and a crane's jib. */
 export const HOUSE_TOP = 12;
-/** The house picture's width, as the village draws it. */
+/** The house picture's width and height (with its chimney), as the village draws it. */
 const HOUSE_WIDTH = 61;
+const PICTURE_ROWS = 57;
+/** Rows from the top of a row to the top of its house's sign, which hangs 2 rows under the ground. */
+export const SIGN_FROM = HOUSE_TOP + PICTURE_ROWS + 1;
+/** Rows between one row's sign and the next row's flag room, when rows are pulled together. */
+const ROW_GAP = 3;
+/** CSS pixels kept clear over the bottom bar: the street's foot fades into it. */
+const FOOT_ROOM = 8;
 /** Each lot keeps this much beside the house away from the road, for scaffolding. */
 export const OUTER_ROOM = 14;
 
@@ -83,7 +90,7 @@ export const OUTER_ROOM = 14;
  * a wider one runs the road down the middle with houses on both sides. Each
  * lot's `x` is its house's left edge; `side` is the side of the road it's on.
  */
-export function streetLayout(count, width) {
+export function streetLayout(count, width, rowHeight = ROW_HEIGHT) {
   const twoSided = width >= 2 * LOT_WIDTH + ROAD_WIDTH + 2 * EDGE;
   const perSide = twoSided ? Math.max(1, Math.floor((width - ROAD_WIDTH - 2 * EDGE) / 2 / LOT_WIDTH)) : 1;
   const perRow = twoSided ? perSide * 2 : 1;
@@ -98,7 +105,7 @@ export function streetLayout(count, width) {
   const lots = Array.from({ length: count }, (_, at) => {
     const row = Math.floor(at / perRow);
     const cell = at % perRow;
-    const y = SKY_HEIGHT + row * ROW_HEIGHT;
+    const y = SKY_HEIGHT + row * rowHeight;
     if (!twoSided) {
       const side = row % 2 === 0 ? "left" : "right";
       return { row, side, x: houseX(side === "left" ? EDGE : width - EDGE - LOT_WIDTH, side), y };
@@ -109,7 +116,33 @@ export function streetLayout(count, width) {
     const lotLeft = side === "left" ? middle - half - 2 - (out + 1) * LOT_WIDTH : middle + half + 2 + out * LOT_WIDTH;
     return { row, side, x: houseX(lotLeft, side), y };
   });
-  return { twoSided, rows, width, height: SKY_HEIGHT + rows * ROW_HEIGHT + 12, roadWidth: ROAD_WIDTH, roadXs, lots };
+  return { twoSided, rows, width, height: SKY_HEIGHT + rows * rowHeight + 12, rowHeight, roadWidth: ROAD_WIDTH, roadXs, lots };
+}
+
+/**
+ * The biggest street that shows every house at once, so home never scrolls.
+ * Pixel sizes step by whole device pixels (`pixel / pixelRatio` CSS pixels),
+ * so the art stays crisp between 1x and 2x; rows close up to just clear each
+ * sign. `signHeightOf(signScale, scale)` is a sign's CSS height, Infinity when
+ * its name can't fit on one line at that size. Bigger houses beat bigger signs.
+ * When even 1x won't fit (a long street), the street scrolls as it did in 61f.
+ */
+export function streetFitOf({ count, cssWidth, cssHeight, pixelRatio, signHeightOf }) {
+  const ratio = Math.max(1, Math.round(pixelRatio));
+  const most = streetScaleOf(cssWidth, cssHeight) * ratio;
+  for (let pixel = most; pixel >= ratio; pixel -= 1) {
+    const scale = pixel / ratio;
+    const width = Math.floor(cssWidth / scale);
+    for (const signScale of [2, 1]) {
+      const signRows = Math.ceil(signHeightOf(signScale, scale) / scale);
+      if (!Number.isFinite(signRows)) continue;
+      const rowHeight = Math.min(ROW_HEIGHT, SIGN_FROM + signRows + ROW_GAP);
+      const rows = streetLayout(count, width, rowHeight).rows;
+      const bottom = SKY_HEIGHT + (rows - 1) * rowHeight + SIGN_FROM + signRows;
+      if (bottom * scale + FOOT_ROOM <= cssHeight) return { scale, signScale, signRows, rowHeight, fits: true };
+    }
+  }
+  return { scale: most / ratio, signScale: 2, signRows: ROW_HEIGHT - SIGN_FROM, rowHeight: ROW_HEIGHT, fits: false };
 }
 
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -118,8 +151,8 @@ const smooth = (t) => t * t * (3 - 2 * t);
 export function roadXAt(layout, y) {
   const into = y - SKY_HEIGHT;
   if (into <= 0) return layout.roadXs[0];
-  const row = Math.min(layout.rows - 1, Math.floor(into / ROW_HEIGHT));
-  const bendFrom = (row + 1) * ROW_HEIGHT - BEND_ROWS;
+  const row = Math.min(layout.rows - 1, Math.floor(into / layout.rowHeight));
+  const bendFrom = (row + 1) * layout.rowHeight - BEND_ROWS;
   if (into < bendFrom) return layout.roadXs[row];
   const t = Math.min(1, (into - bendFrom) / BEND_ROWS);
   return Math.round(layout.roadXs[row] + (layout.roadXs[row + 1] - layout.roadXs[row]) * smooth(t));
