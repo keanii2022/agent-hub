@@ -50,17 +50,29 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 .said { margin: 0; min-height: 1.4em; color: var(--mist); font-size: 13px; display: flex; gap: 6px; align-items: center; }
 .said[data-busy="yes"]::before { content: ""; flex: none; width: 6px; height: 6px; background: var(--lamp); animation: blink 1s steps(2, jump-none) infinite; }
 
-#pair { justify-content: center; text-align: center; }
-#pair h1 { color: var(--lamp); }
-#pair code { color: var(--peach); }
+/* ---- pairing */
+
+#pair { justify-content: center; align-items: center; text-align: center; gap: 12px; overflow-y: auto; }
+#pair h1 { margin: 0; font-size: 20px; color: var(--lamp); }
+.pair-house canvas { display: block; width: 122px; height: auto; image-rendering: pixelated; }
+#pair-words { margin: 0; color: var(--cloud); }
+.steps { margin: 0; padding-left: 1.6em; max-width: 340px; display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.command { display: flex; width: 100%; margin-top: 6px; justify-content: flex-start; padding: 8px 10px; border-color: var(--peach); background: var(--ink); text-align: left; }
+.command code { color: var(--peach); overflow-wrap: anywhere; }
+#pair-code { display: flex; gap: 8px; }
+#code-field { width: 9ch; min-height: 44px; padding: 0 8px; border: 2px solid var(--stone); border-radius: 0; background: var(--night); color: var(--cream); font: inherit; font-size: 22px; letter-spacing: 4px; text-align: center; }
+#code-field:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+#pair-code button { border-color: var(--lamp); background: var(--lamp); color: var(--ink); font-weight: 700; }
+#pair[data-app="yes"] .in-safari, #pair:not([data-app="yes"]) .in-app { display: none; }
+.order { margin: 0; max-width: 340px; font-size: 13px; color: var(--mist); }
 
 /* ---- home: the house cards */
 
-.cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; overflow-y: auto; }
+.cards { flex: 1; min-height: 0; align-content: start; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; overflow-y: auto; }
 .card {
   position: relative;
   width: 100%;
-  min-height: 150px;
+  aspect-ratio: 4 / 5;
   flex-direction: column;
   justify-content: flex-end;
   gap: 4px;
@@ -69,27 +81,57 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
   background: linear-gradient(var(--dusk), var(--night) 70%, var(--moss) 70%, var(--pine));
   box-shadow: 4px 4px 0 var(--ink), inset 0 0 0 2px var(--night);
 }
-.card canvas { width: 100%; max-width: 122px; height: auto; image-rendering: pixelated; }
-.card .name { max-width: 100%; color: var(--cream); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card .crew { display: flex; align-items: center; gap: 6px; min-height: 1.2em; font-size: 12px; color: var(--mist); }
+.card .house { position: relative; display: block; width: 100%; max-width: 150px; }
+.card canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.card .name { max-width: 100%; color: var(--cream); font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .crew { max-width: 100%; display: flex; align-items: center; gap: 6px; min-height: 1.2em; font-size: 13px; color: var(--mist); overflow: hidden; white-space: nowrap; }
 .dot { flex: none; width: 8px; height: 8px; background: var(--agent-colour, var(--mist)); box-shadow: 0 0 0 1px var(--ink); }
 
+/* Lamp "!" is the one "needs you" mark (a quest marker); ember is kept for errors. */
 .card .badge { position: absolute; top: 6px; right: 6px; }
-.card[data-light="needs-you"] { border-color: var(--ember); }
+.card .badge:empty { display: none; }
+.card[data-light="needs-you"] { border-color: var(--lamp); }
+.card[data-light="needs-you"] .crew { color: var(--lamp); }
 .card[data-light="needs-you"] .badge {
   width: 28px; height: 28px; display: grid; place-items: center;
-  background: var(--ember); color: var(--cream); font-size: 20px; font-weight: 900;
+  background: var(--lamp); color: var(--ink); font-size: 20px; font-weight: 900;
   box-shadow: 2px 2px 0 var(--ink);
   animation: pulse 0.9s steps(2, jump-none) infinite;
 }
-.card[data-light="working"] { border-color: var(--lamp); }
-.card[data-light="working"] .badge {
-  width: 6px; height: 6px; top: 12px; right: 18px; background: var(--mist);
-  box-shadow: 6px -6px 0 var(--cloud), 0 -14px 0 var(--mist);
+.card[data-light="working"] { border-color: var(--teal); }
+/* Smoke rises from the chimney (x 42-50 of the 61-wide sprite), so it stays on the roof whatever the card's size. */
+.card .smoke {
+  position: absolute; top: 4%; right: calc(18% + 2px); width: 8px; height: 8px; background: var(--cloud);
+  box-shadow: 6px -10px 0 var(--cloud), 0 -20px 0 var(--cloud);
   animation: smoke 1.2s steps(3, jump-none) infinite;
 }
 .card[data-light="working"] canvas { animation: hammer 0.6s steps(2, jump-none) infinite; }
 .card[data-light="dark"] { opacity: 0.6; border-style: dashed; }
+
+body[data-offline="yes"] .card { filter: grayscale(1); opacity: 0.5; }
+body[data-offline="yes"] .card * { animation: none; }
+
+/* The bar along the bottom: full width, on a strip of dirt road, just above the safe area. */
+.road {
+  position: relative;
+  flex: none;
+  min-height: 56px;
+  margin: 0 calc(-12px - env(safe-area-inset-right)) -8px calc(-12px - env(safe-area-inset-left));
+  padding: 0 calc(16px + env(safe-area-inset-right)) 8px calc(16px + env(safe-area-inset-left));
+  justify-content: flex-start;
+  border: 0;
+  border-top: 2px solid var(--slate);
+  background: var(--night);
+  color: var(--mist);
+}
+.road[hidden] { display: none; }
+.road::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 8px;
+  background: repeating-linear-gradient(90deg, var(--sand) 0 10px, var(--clay) 10px 12px, var(--sand) 12px 22px, var(--wood) 22px 24px);
+}
+.road:disabled { opacity: 1; color: var(--mist); background: var(--night); }
+.road[data-tone="needs-you"] { border-top-color: var(--lamp); background: var(--lamp); color: var(--ink); font-weight: 700; }
+body[data-offline="yes"] .road { filter: grayscale(1); }
 
 /* ---- chat */
 

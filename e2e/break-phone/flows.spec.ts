@@ -51,6 +51,7 @@ function callsTo(house: string): number {
   return readFileSync(file, "utf8").trim().split("\n").filter((line) => line !== "" && JSON.parse(line).cwd.endsWith(`/${house}`)).length;
 }
 
+const MAC_ASLEEP = /^Mac not answering since \d{1,2}:\d\d.*, maybe asleep\.$/;
 const field = (page: Page) => page.getByRole("textbox", { name: "Message to the crew" });
 const sendButton = (page: Page) => page.getByRole("button", { name: "Send", exact: true });
 
@@ -176,13 +177,13 @@ test("the server going away says so, and coming back clears it and works again",
   test.setTimeout(60_000);
   await openHouse(page, ONE);
   await hub.stop();
-  await expect(page.locator("#said")).toHaveText("The phone couldn't reach the hub.", { timeout: 5000 });
+  await expect(page.locator("#said")).toHaveText(MAC_ASLEEP, { timeout: 5000 });
   await field(page).fill("while away");
-  await sendButton(page).tap();
-  await expect(page.locator("#said")).toHaveText("The phone couldn't reach the hub.");
+  await expect(sendButton(page)).toBeDisabled();
   await expect(field(page)).toHaveValue("while away");
   await hub.restart();
   await expect(page.locator("#said")).toHaveText("", { timeout: 6000 });
+  await expect(sendButton(page)).toBeEnabled();
   await sendButton(page).tap();
   await expect(page.locator(".turn.agent").last()).toContainText("You said: while away");
 });
@@ -191,10 +192,13 @@ test("going offline on the house grid says so and recovers", async ({ page, cont
   await page.goto(hub.pairLink);
   await expect(page.locator(".card").first()).toBeVisible();
   await context.setOffline(true);
-  await expect(page.locator("#home-said")).toHaveText("The phone couldn't reach the hub.", { timeout: 9000 });
+  await expect(page.locator("#home-said")).toHaveText(MAC_ASLEEP, { timeout: 9000 });
+  await expect(page.locator("body")).toHaveAttribute("data-offline", "yes");
   await expect(page.locator(".card").first()).toBeVisible();
+  expect(await page.locator(".card").first().evaluate((card) => getComputedStyle(card).filter)).toContain("grayscale");
   await context.setOffline(false);
   await expect(page.locator("#home-said")).toHaveText("", { timeout: 9000 });
+  await expect(page.locator("body")).not.toHaveAttribute("data-offline", /./);
 });
 
 test("a truncated request keeps Allow locked until 'more' is opened, then allows", async ({ page }) => {
