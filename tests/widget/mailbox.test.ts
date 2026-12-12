@@ -31,8 +31,14 @@ describe("the letter card", () => {
       ["You can", ["Page a crew member"]],
       ["Can't yet", ["Page from the phone"]],
       ["Try", ["51. Lock the box", "54. Snooze", "and 1 more"]],
-      ["Now", ["52. Ring twice · 4 of 9 done"]],
+      ["Now", ["52. Ring twice"]],
     ]);
+  });
+
+  it("carries the plan's progress with what's being built now, even with no step named", () => {
+    expect(letterSections(fullLetter).at(-1)?.progress).toEqual({ done: 4, total: 9 });
+    const between = letterSections({ ...fullLetter, now: null }).at(-1);
+    expect([between?.heading, between?.lines, between?.progress]).toEqual(["Now", [], { done: 4, total: 9 }]);
   });
 
   it("leaves out the parts with nothing in them", () => {
