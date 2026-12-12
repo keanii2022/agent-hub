@@ -9,8 +9,8 @@
 // A house that can be woken gets a run button under its door (run.js).
 // Moving, sizing and the close look at the village live in place.js.
 // In the close look, clicking a house opens a chat with its Claude (chat.js), docked beside the island; Esc closes it.
-// In the close look the camera is free (camera.js): scroll or pinch to zoom, drag to walk
-// around. A house's chat glides the camera to that house first, then the chat slides in.
+// In the close look the camera is free (camera.js): pinch, a mouse wheel or a double-click to
+// zoom, two fingers or a drag to walk around, + - 0 and the arrows on the keyboard. A house's chat glides the camera to that house first, then the chat slides in.
 // Any house's request for a yes also pops up big in the middle of the screen (approval-popup.js).
 // The ledger is docked under the plaza (ledger.js); a step finishing anywhere rings a chime (sounds.js). Hovering a character shows its name.
 // The houses are the street the news names; the "+" and "move out" live in street.js.
@@ -21,7 +21,7 @@ import { startAsks } from "./ask.js";
 import { HOUSE_ZOOM, startCamera } from "./camera.js";
 import { startChat } from "./chat.js";
 import { startLedger } from "./ledger.js";
-import { startPlacement } from "./place.js";
+import { ISLAND_EASE_MS, startPlacement } from "./place.js";
 import { startRunButtons } from "./run.js";
 import { afplayPlayer, startStepChime } from "./sounds.js";
 import { startStreet } from "./street.js";
@@ -69,7 +69,10 @@ const lookOf = (palette) => `
 .agent-hub-stage { position: relative; }
 /* The window the camera looks through: the lens grows inside it and never past it. */
 .agent-hub-window { position: relative; overflow: hidden; border-radius: 6px; }
-.agent-hub-lens { transform-origin: 0 0; will-change: transform; }
+/* Focused by a press on the picture so the keys reach the camera; never by Tab, so no ring. */
+.agent-hub-window:focus { outline: none; }
+/* No will-change: Safari would draw the lens once and blur it as it scales. */
+.agent-hub-lens { transform-origin: 0 0; }
 .agent-hub-place[data-zoomed="yes"] .agent-hub-window { cursor: grab; }
 .agent-hub-place[data-zoomed="yes"] .agent-hub-window[data-panning="yes"],
 .agent-hub-place[data-zoomed="yes"] .agent-hub-window[data-panning="yes"] * { cursor: grabbing; }
@@ -215,11 +218,12 @@ function startIsland(host, village) {
   shown.chat = startChat(host, village, {
     dock: (panel, house) => {
       panel.dataset.arriving = "yes";
-      shown.placement.dock(panel, (house.clickBounds.x + house.clickBounds.width / 2) / village.engine.SCREEN_WIDTH);
+      shown.arriving = panel;
+      // The island eases aside on the camera's clock, so the house doesn't drift on the way in.
+      const glideMs = shown.camera.glideTo({ zoom: HOUSE_ZOOM, ...cameraFocusOf(house.clickBounds, village.engine) });
+      shown.placement.dock(panel, (house.clickBounds.x + house.clickBounds.width / 2) / village.engine.SCREEN_WIDTH, glideMs > 0 ? glideMs : undefined);
       const islandBox = shown.float.getBoundingClientRect();
       panel.style.setProperty("--arrive-from", `${panel.getBoundingClientRect().left < islandBox.left ? 24 : -24}px`);
-      shown.arriving = panel;
-      shown.camera.glideTo({ zoom: HOUSE_ZOOM, ...cameraFocusOf(house.clickBounds, village.engine) });
     },
     undock: () => {
       shown.arriving = null;
@@ -230,7 +234,8 @@ function startIsland(host, village) {
       wake(shown);
     },
     onClose: (house) => {
-      shown.houseSpots.find((door) => door.house.project === house.project)?.spot.focus({ preventScroll: true });
+      const door = shown.houseSpots.find((spot) => spot.house.project === house.project);
+      if (door !== undefined) shown.camera.focusInPlace(door.spot);
       wake(shown);
     },
   });
@@ -309,6 +314,7 @@ function startIsland(host, village) {
   shown.camera = startCamera({
     lens,
     window: view,
+    keys: place,
     isFree: () => shown.placement?.isZoomed() ?? false,
     onSettled: () => {
       if (shown.arriving !== null) shown.arriving.dataset.arriving = "no";
@@ -321,7 +327,8 @@ function startIsland(host, village) {
     onZoom: (zoomed) => {
       if (!zoomed) {
         shown.chat.close({ giveFocusBack: false });
-        shown.camera.reset();
+        // The camera eases out on the island's clock as it shrinks back.
+        shown.camera.reset({ ms: ISLAND_EASE_MS });
       }
       showHouseSpots(shown, zoomed);
       wake(shown);

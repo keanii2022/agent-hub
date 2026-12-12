@@ -29,7 +29,8 @@ export const PANEL_WIDTH = 420;
 export const PANEL_GAP = 12;
 // Side by side only while the island keeps most of its close-look size; a smaller screen gets the panel over the island instead.
 const DOCK_KEEPS = 0.75;
-const EASE_MS = 600;
+/** How long the island eases to a new size or spot, unless told to take the camera's time. */
+export const ISLAND_EASE_MS = 600;
 const LOOK_ID = "agent-hub-place-look";
 
 const LOOK = `
@@ -45,7 +46,7 @@ const LOOK = `
 .agent-hub-stage { overflow: hidden; border-radius: 6px; }
 .agent-hub-lens { position: relative; }
 .agent-hub-place[data-easing="yes"] {
-  transition: left ${EASE_MS}ms ease-in-out, top ${EASE_MS}ms ease-in-out, transform ${EASE_MS}ms ease-in-out;
+  transition: left var(--ease-ms) ease-in-out, top var(--ease-ms) ease-in-out, transform var(--ease-ms) ease-in-out;
 }
 @media (prefers-reduced-motion: reduce) {
   .agent-hub-place[data-easing="yes"] { transition: none; }
@@ -303,8 +304,8 @@ function handle(page, className, label, text, tip) {
  * Wires the island in `place` up for moving, resizing and the close look.
  * `onZoom(zoomed)` is told when the close look starts or ends; `othersOnScreen()`
  * gives the boxes other desktop widgets take, for where the docked panel goes. In the close
- * look, `dock(panel, houseAt)` lays a side panel out beside the island (see
- * dockedLook) and `undock()` gives the island its whole close look back.
+ * look, `dock(panel, houseAt, easeMs)` lays a side panel out beside the island (see
+ * dockedLook), easing there over `easeMs` when given, and `undock()` gives the island its whole close look back.
  */
 export function startPlacement({ place, onZoom, othersOnScreen = () => [] }) {
   const page = place.ownerDocument;
@@ -363,13 +364,14 @@ export function startPlacement({ place, onZoom, othersOnScreen = () => [] }) {
     shrinkHandle.hidden = !zoomed;
   }
 
-  function easeInto(change) {
+  function easeInto(change, easeMs = ISLAND_EASE_MS) {
+    place.style.setProperty("--ease-ms", `${easeMs}ms`);
     place.dataset.easing = "yes";
     change();
     view.clearTimeout(easeTimer);
     easeTimer = view.setTimeout(() => {
       place.dataset.easing = "no";
-    }, EASE_MS + 50);
+    }, easeMs + 50);
   }
 
   function zoomTo(wantZoomed) {
@@ -443,9 +445,9 @@ export function startPlacement({ place, onZoom, othersOnScreen = () => [] }) {
   return {
     isZoomed: () => zoomed,
     zoomIn: () => zoomTo(true),
-    dock(panel, houseAt) {
+    dock(panel, houseAt, easeMs = ISLAND_EASE_MS) {
       docked = { panel, houseAt };
-      easeInto(layOut);
+      easeInto(layOut, easeMs);
     },
     undock() {
       if (docked === null) return;

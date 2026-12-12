@@ -825,6 +825,7 @@ test.describe("talking to a house's crew in the widget", () => {
     await expect(lens).toHaveAttribute("data-zoom", "3.00");
     const picture = await page.locator(".agent-hub-window").boundingBox();
     if (!picture) throw new Error("The widget shows no village window");
+    // A mouse wheel zooms toward the pointer; a two-finger scroll walks the picture.
     await page.mouse.move(picture.x + picture.width / 2, picture.y + picture.height / 2);
     await page.mouse.wheel(0, 400);
     await expect.poll(async () => Number(await lens.getAttribute("data-zoom"))).toBeLessThan(3);
@@ -836,6 +837,20 @@ test.describe("talking to a house's crew in the widget", () => {
     await expect.poll(() => lens.getAttribute("style")).not.toBe(zoomedOut);
     // A drag that walked the camera is not a click: no chat opened under the pointer.
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    const zoomNow = () => lens.getAttribute("data-zoom");
+    // The wheel's zoom has finished easing once it reads the same a moment apart.
+    await expect
+      .poll(async () => {
+        const before = await zoomNow();
+        await page.waitForTimeout(150);
+        return before === (await zoomNow());
+      })
+      .toBe(true);
+    const zoomBeforeSwipe = await zoomNow();
+    const beforeSwipe = await lens.getAttribute("style");
+    for (let swipe = 0; swipe < 4; swipe += 1) await page.locator(".agent-hub-window").dispatchEvent("wheel", { deltaX: 0, deltaY: 3, deltaMode: 0 });
+    await expect.poll(() => lens.getAttribute("style")).not.toBe(beforeSwipe);
+    await expect(lens).toHaveAttribute("data-zoom", zoomBeforeSwipe ?? "");
 
     await house.focus();
     await page.keyboard.press("Enter");
