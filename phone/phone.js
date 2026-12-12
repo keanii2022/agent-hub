@@ -35,6 +35,8 @@ const API_WAIT_MS = 10000;
 const QUICK_GLYPHS = { next: "next", left: "left", commit: "commit", phone: "phone" };
 const VOLUME_STEPS = [0, 50, 100];
 const SILENT = 0.0001;
+/** The phone's master level before its compressor: the notes hit it hot, so 100% is loud on a phone speaker. */
+const MASTER_GAIN = 1.8;
 
 const $ = (id) => document.getElementById(id);
 const screens = { pair: $("pair"), home: $("home"), chat: $("chat") };
@@ -131,13 +133,26 @@ const RECIPES = { ...NOTES, done: DONE_NOTES };
 
 function webAudioPlayer() {
   let audio = null;
+  let bus = null;
   let gain = 0;
   return {
     setGain(next) {
       gain = next;
     },
     unlock() {
-      audio ??= new AudioContext();
+      if (audio === null) {
+        audio = new AudioContext();
+        // Step 61k: the notes go through a hot master and a compressor, so 100% is really loud and stacked notes never clip.
+        const squeeze = audio.createDynamicsCompressor();
+        squeeze.threshold.value = -12;
+        squeeze.knee.value = 6;
+        squeeze.ratio.value = 12;
+        squeeze.attack.value = 0.002;
+        squeeze.release.value = 0.12;
+        bus = audio.createGain();
+        bus.gain.value = MASTER_GAIN;
+        bus.connect(squeeze).connect(audio.destination);
+      }
       if (audio.state === "suspended") audio.resume();
     },
     play(name) {
@@ -153,7 +168,16 @@ function webAudioPlayer() {
         level.gain.setValueAtTime(SILENT, start + note.at);
         level.gain.exponentialRampToValueAtTime(note.peak * gain, start + note.at + note.attack);
         level.gain.exponentialRampToValueAtTime(SILENT, start + note.at + note.length);
-        tone.connect(level).connect(audio.destination);
+        if (note.wobble !== undefined) {
+          const shake = audio.createOscillator();
+          const depth = audio.createGain();
+          shake.frequency.value = note.wobble.rate;
+          depth.gain.value = note.wobble.depth;
+          shake.connect(depth).connect(tone.frequency);
+          shake.start(start + note.at);
+          shake.stop(start + note.at + note.length + 0.02);
+        }
+        tone.connect(level).connect(bus);
         tone.start(start + note.at);
         tone.stop(start + note.at + note.length + 0.02);
       }

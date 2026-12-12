@@ -105,8 +105,8 @@ export function turnFinished(before, after) {
   return before.running || agentTurnsOf(after) > agentTurnsOf(before);
 }
 
-/** The "done" chime: two soft notes falling a fourth, a doorbell's ding-dong, set apart from the reply's rising pair and the knock's thuds. */
-export const DONE_NOTES = [[1047, 0], [784, 0.16]].flatMap(([from, at]) => [
-  { type: "sine", from, at, attack: 0.02, length: 0.42, peak: 0.55 },
-  { type: "triangle", from: from / 2, at, attack: 0.02, length: 0.3, peak: 0.12 },
+/** The "done" chime: three notes rising up a major chord, a buddy signing on; set apart from the reply's two-note ding and the knock's buzz. */
+export const DONE_NOTES = [[784, 0, 0.16], [988, 0.085, 0.16], [1175, 0.17, 0.34]].flatMap(([from, at, length]) => [
+  { type: "triangle", from, at, attack: 0.004, length, peak: 0.8 },
+  { type: "sine", from, at, attack: 0.004, length, peak: 0.55 },
 ]);

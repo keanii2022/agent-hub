@@ -1,5 +1,6 @@
 // Renders the chat's sounds (NOTES in widget/sounds.js) into widget/sounds/*.wav:
-// 16-bit mono PCM at 44.1kHz, normalized to a 0.9 peak. The files are committed;
+// 16-bit mono PCM at 44.1kHz, driven through a soft clip and normalized to a
+// 0.98 peak (step 61k: hot, so 100% is really loud). The files are committed;
 // run this again only when a recipe changes:
 //   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/hub/make-sounds.ts
 
@@ -7,10 +8,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { NOTES } from "../../widget/sounds.js";
 
-type Note = { type: "sine" | "triangle"; from: number; to?: number; at: number; attack: number; length: number; peak: number };
+type Note = { type: "sine" | "triangle" | "square" | "sawtooth"; from: number; to?: number; at: number; attack: number; length: number; peak: number; wobble?: { rate: number; depth: number } };
 
 const RATE = 44100;
-const PEAK = 0.9;
+const PEAK = 0.98;
+/** How hard the soft clip is driven: tanh(DRIVE * x) lifts the quiet tail and rounds the loudest peaks instead of cutting them. */
+const DRIVE = 3;
 /** Web Audio's exponential ramps can't reach 0, so the notes start and end here, as they did there. */
 const SILENT = 0.0001;
 /** Each oscillator ran this long past its note, as in the Web Audio version. */
@@ -29,6 +32,8 @@ function envelope(note: Note, t: number): number {
 function wave(type: Note["type"], phase: number): number {
   if (type === "sine") return Math.sin(2 * Math.PI * phase);
   const cycle = phase - Math.floor(phase);
+  if (type === "square") return cycle < 0.5 ? 1 : -1;
+  if (type === "sawtooth") return 2 * cycle - 1;
   return 1 - 4 * Math.abs(cycle - 0.5);
 }
 
@@ -43,17 +48,25 @@ function render(notes: Note[]): Float64Array {
       const t = at / RATE - note.at;
       if (t > note.length + TAIL) break;
       samples[at] += envelope(note, t) * wave(note.type, phase);
-      const frequency = t < glide ? exponentialRamp(note.from, to, t / glide) : to;
+      const shake = note.wobble === undefined ? 0 : note.wobble.depth * Math.sin(2 * Math.PI * note.wobble.rate * t);
+      const frequency = (t < glide ? exponentialRamp(note.from, to, t / glide) : to) + shake;
       phase += frequency / RATE;
     }
   }
   return samples;
 }
 
-function wavFile(samples: Float64Array): Buffer {
+/** Normalized, soft-clipped, then normalized again to PEAK: louder on the ear at the same peak, and never a hard clip. */
+function mastered(samples: Float64Array): Float64Array {
   const loudest = Math.max(...samples.map(Math.abs));
+  const clipped = samples.map((sample) => Math.tanh((DRIVE * sample) / loudest));
+  const after = Math.max(...clipped.map(Math.abs));
+  return clipped.map((sample) => (sample / after) * PEAK);
+}
+
+function wavFile(samples: Float64Array): Buffer {
   const data = Buffer.alloc(samples.length * 2);
-  samples.forEach((sample, at) => data.writeInt16LE(Math.round((sample / loudest) * PEAK * 32767), at * 2));
+  mastered(samples).forEach((sample, at) => data.writeInt16LE(Math.round(sample * 32767), at * 2));
   const header = Buffer.alloc(44);
   header.write("RIFF", 0);
   header.writeUInt32LE(36 + data.length, 4);

@@ -1,5 +1,5 @@
-// The chat's sounds (steps 58 and 59): a blip on send, a two-note chime when a
-// reply lands, a double knock when an approval is waiting. They are WAV files
+// The chat's sounds (steps 58, 59 and 61k): a bloop on send, a two-note ding when a
+// reply lands, a double buzz when an approval is waiting. They are WAV files
 // rendered from the note recipes below and played with macOS's afplay. Only what
 // changed since the last answer the box saw makes a sound, so opening the panel
 // or loading the widget is silent. The owner's volume is kept in localStorage.
@@ -122,17 +122,30 @@ export function startSounds({ storage, player }) {
 /**
  * The notes of each sound, the recipe scripts/hub/make-sounds.ts renders into
  * widget/sounds/<name>.wav. Each note ramps up from silence over `attack` and
- * back down by `length` (seconds), so it never clicks; `to` glides the pitch.
+ * back down by `length` (seconds), so it never clicks; `to` glides the pitch,
+ * and `wobble` shakes it (`rate` times a second, `depth` Hz either way).
+ * Step 61k: short and bright, in the spirit of early-2000s chat apps. Our own
+ * recipes, made from scratch, with nothing sampled.
  */
 export const NOTES = {
-  send: [{ type: "sine", from: 540, to: 820, at: 0, attack: 0.012, length: 0.12, peak: 0.8 }],
-  // Two notes a fifth apart, each a sine warmed by a quiet triangle.
-  reply: [[587, 0], [880, 0.11]].flatMap(([from, at]) => [
-    { type: "sine", from, at, attack: 0.018, length: 0.19, peak: 0.75 },
-    { type: "triangle", from, at, attack: 0.018, length: 0.17, peak: 0.18 },
+  // A bubbly "bloop": a tiny pop, then a sine swept up an octave and a half.
+  send: [
+    { type: "sine", from: 1900, to: 1100, at: 0, attack: 0.002, length: 0.022, peak: 0.45 },
+    { type: "sine", from: 360, to: 1150, at: 0.006, attack: 0.006, length: 0.12, peak: 1 },
+    { type: "triangle", from: 360, to: 1150, at: 0.006, attack: 0.006, length: 0.1, peak: 0.3 },
+  ],
+  // A plinky ding up a major third: a bell sine with a short square "plink" on each note.
+  reply: [[988, 0], [1245, 0.09]].flatMap(([from, at]) => [
+    { type: "sine", from, at, attack: 0.003, length: 0.24, peak: 0.85 },
+    { type: "square", from, at, attack: 0.002, length: 0.06, peak: 0.16 },
+    { type: "triangle", from: from * 2, at, attack: 0.002, length: 0.09, peak: 0.12 },
   ]),
-  // 6ms in: louder than step 58, a 4ms attack began to tick.
-  approval: [0, 0.14].map((at) => ({ type: "sine", from: 190, to: 120, at, attack: 0.006, length: 0.075, peak: 0.9 })),
+  // A cute buzz, twice: a wobbling saw over a round square, low and short.
+  approval: [0, 0.17].flatMap((at) => [
+    { type: "sawtooth", from: 170, to: 150, at, attack: 0.006, length: 0.12, peak: 0.42, wobble: { rate: 32, depth: 22 } },
+    { type: "square", from: 340, to: 300, at, attack: 0.006, length: 0.11, peak: 0.16, wobble: { rate: 32, depth: 30 } },
+    { type: "sine", from: 170, to: 150, at, attack: 0.006, length: 0.12, peak: 0.6 },
+  ]),
 };
 
 const AFPLAY = "/usr/bin/afplay";
