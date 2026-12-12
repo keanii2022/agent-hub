@@ -149,6 +149,27 @@ describe("reading a plan written as tick boxes", () => {
     ]);
   });
 
+  it("leaves out steps taken off the plan, and reads \"in progress\" as being worked on now", () => {
+    const plan = [
+      "## 14. 3D globe",
+      "**Status:** dropped — no 3D world for now",
+      "## 16. Badge line",
+      "**Status:** superseded",
+      "## 18. Video moment",
+      "**Status:** parked",
+      "## 64. Client portal",
+      "**Status:** done",
+      "## 65. Free tools",
+      "**Status:** in progress. Keani's words: go",
+      "## 69. Starter kit",
+      "**Status:** pending",
+    ].join("\n");
+    const progress = progressOfPlan(plan);
+    expect(progress?.total).toBe(3);
+    expect(progress?.done).toBe(1);
+    expect(progress?.currentSteps).toEqual([{ number: "65", name: "Free tools" }]);
+  });
+
   it("only takes the first status line under a step", () => {
     const plan = "- [ ] **Step 1: Dig**\n  - **Status:** not-started\n  - **Status:** done\n";
     expect(progressOfPlan(plan)).toMatchObject({ total: 1, done: 0 });

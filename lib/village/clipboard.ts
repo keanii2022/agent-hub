@@ -70,6 +70,9 @@ const ANY_HEADING = /^#{1,6}(?: |$)/;
 // - **Status:** current
 const STATUS_LINE = /^\s*(?:[-*+] +)?(?:\*\*Status:?\*\*:?|Status:) *(\S.*)$/;
 const CODE_FENCE = /^ {0,3}(?:```|~~~)/;
+// Steps the owner took off the plan: never counted, never offered as what's next.
+const SET_ASIDE_STATUS = /^(?:dropped|superseded|parked|cancell?ed|cut|skipped|abandoned|replaced)\b/;
+const CURRENT_STATUS = /^(?:current|in[ -]progress|building|started)\b/;
 
 function withoutMarkup(words: string): string {
   return words
@@ -128,9 +131,10 @@ export function stepsOfPlan(planText: string): PlanStep[] {
   const planHasStatusLines = found.some((step) => step.status !== null);
   return found
     .filter((step) => step.status !== null || (step.isBox && !planHasStatusLines))
+    .filter((step) => !SET_ASIDE_STATUS.test(step.status ?? ""))
     .map(({ number, name, isTicked, status }) => {
       const isDone = isTicked || /^done\b/.test(status ?? "");
-      const isCurrent = !isDone && /^current\b/.test(status ?? "");
+      const isCurrent = !isDone && CURRENT_STATUS.test(status ?? "");
       return { number, name, state: isDone ? "done" : isCurrent ? "current" : "not yet" };
     });
 }
