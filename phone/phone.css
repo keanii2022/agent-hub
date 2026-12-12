@@ -95,19 +95,26 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 
 .who { flex: 1; min-width: 0; }
 .who h1 { display: block; }
-#answering { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--mist); }
+#answering { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mist); }
 #answering[hidden] { display: none; }
 #answering[data-live="yes"] .dot { animation: blink 1s steps(2, jump-none) infinite; }
 
-.chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
-.chips:empty { display: none; }
-.chips li { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid var(--slate); font-size: 12px; color: var(--cloud); }
-.chips li[data-tone="ok"] { color: var(--grass); }
-.chips li[data-tone="warn"] { color: var(--peach); }
-.chips li[data-tone="off"] { color: var(--stone); }
-.chips li[data-tone="live"] { color: var(--lamp); border-color: var(--lamp); }
+/* The one status line (step 61e): a pixel progress bar, the plan in mist, git in peach, the dev server in grass. Tapping it opens the plan lines. */
+.status { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; }
+.status[hidden] { display: none; }
+#status-line { flex: 1; min-width: 0; justify-content: flex-start; gap: 8px; padding: 0; border: 0; background: none; font-size: 13px; color: var(--mist); text-align: left; }
+#status-line .progress { flex: none; width: 48px; height: 6px; background: var(--slate); }
+#status-line .progress[hidden] { display: none; }
+#status-line .progress i { display: block; height: 100%; background: var(--lamp); }
+#status-line .words, #status-line .git { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#status-line .words { flex: 0 1 auto; }
+#status-line .git { flex: none; max-width: 50%; color: var(--peach); }
+#status-line .git:empty { display: none; }
+#server { flex: none; display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; color: var(--grass); }
+#server[hidden] { display: none; }
 
-.plan { font-size: 12px; color: var(--mist); }
+.plan { font-size: 13px; color: var(--mist); }
+.plan[hidden] { display: none; }
 .plan p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plan p:first-child { color: var(--lamp); }
 
@@ -117,7 +124,7 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 .pinned button { border: 0; }
 
 .log { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; overscroll-behavior: contain; }
-.turn { padding: 8px 10px; background: var(--night); border-left: 4px solid var(--agent-colour, var(--stone)); word-wrap: break-word; }
+.turn { padding: 8px 10px; background: var(--night); border-left: 4px solid var(--agent-colour, var(--stone)); word-wrap: break-word; font: 16px/1.5 -apple-system, system-ui, sans-serif; }
 .turn.you { align-self: flex-end; max-width: 85%; border-left: 0; border-right: 4px solid var(--cloud); background: var(--slate); }
 .turn[data-age="older"] { opacity: 0.6; }
 .turn[data-live="yes"] { border-left-style: dashed; }
@@ -125,41 +132,74 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 .turn li { margin-left: 1.2em; list-style: square; }
 .turn code { color: var(--peach); }
 .turn strong { color: var(--cream); }
-.signed { display: block; font-size: 12px; font-weight: 700; color: var(--agent-colour, var(--mist)); }
+.turn code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 14px; }
+.signed { display: block; font: 700 13px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--agent-colour, var(--mist)); }
 .chips-row { display: flex; gap: 6px; margin-top: 6px; }
-.chips-row button { min-height: 44px; font-size: 13px; color: var(--mist); }
+.chips-row button { min-height: 44px; border: 0; background: none; font: 13px ui-monospace, "SF Mono", Menlo, monospace; color: var(--mist); }
+.log .note { align-self: center; font-size: 13px; color: var(--mist); }
 
 /* On short screens the request gives up height after the log, its words and whole text shrinking (and scrolling) so Allow and Deny stay on screen. */
 .approvals { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 .approvals:empty { display: none; }
-.approval { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 10px; border: 3px solid var(--lamp); background: var(--night); box-shadow: 4px 4px 0 var(--ink); }
-.approval p { flex: 0 1 auto; min-height: 1.4em; overflow-y: auto; margin: 0 0 8px; display: flex; gap: 8px; align-items: flex-start; word-break: break-word; }
+/* Step 61e: the look follows the risk; what Allow approves never changes. */
+.approval { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 14px; border: 3px solid var(--lamp); background: var(--night); box-shadow: 4px 4px 0 var(--ink); }
+.approval[data-risk="read"] { border-color: var(--teal); }
+.approval[data-risk="risky"] { border-color: var(--ember); }
+.approval p { flex: 0 1 auto; min-height: 1.4em; overflow-y: auto; margin: 0 0 10px; display: flex; gap: 8px; align-items: flex-start; word-break: break-word; }
+.approval .title { font: 700 17px/1.4 -apple-system, system-ui, sans-serif; }
+.approval .why { font-size: 13px; color: var(--cloud); }
+.approval .done { margin: 0; font-weight: 700; color: var(--grass); }
+.approval .done .glyph { color: var(--grass); }
+.approval[data-answered] { border-color: var(--grass); }
 .approval p:has(.icon) { min-height: 44px; }
 .approval p .glyph { color: var(--lamp); margin-top: 2px; }
 .approval p .icon { margin-left: auto; }
-.approval pre { flex: 0 1 auto; min-height: 3em; max-height: 30dvh; overflow: auto; margin: 0 0 8px; padding: 8px; white-space: pre-wrap; word-break: break-word; background: var(--ink); color: var(--cloud); font-size: 12px; }
-.row { flex: none; display: flex; gap: 8px; }
-.row button { flex: 1; font-weight: 700; }
+.approval pre { flex: 0 1 auto; min-height: 3em; max-height: 30dvh; overflow: auto; margin: 0 0 10px; padding: 8px; white-space: pre-wrap; word-break: break-word; background: var(--ink); color: var(--cloud); font-size: 12px; }
+.row { flex: none; display: flex; gap: 12px; }
+.row button { flex: 1; min-height: 56px; font-weight: 700; text-align: center; }
 .yes { border-color: var(--grass); background: var(--grass); color: var(--ink); }
-.no { border-color: var(--ember); color: var(--ember); }
+.no { border-color: var(--stone); color: var(--cloud); }
+/* Hold to allow: a lamp fill crosses the button while it is held; let go early and nothing is sent. */
+.approval .yes { position: relative; overflow: hidden; isolation: isolate; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.approval .yes::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--lamp); transform: scaleX(0); transform-origin: left; }
+.approval .yes.holding::after { transform: scaleX(1); transition: transform 600ms linear; }
 
-.confirm { padding: 10px; border: 3px solid var(--violet); background: var(--night); }
+.confirm { padding: 14px; border: 3px solid var(--violet); background: var(--night); }
 .confirm[hidden] { display: none; }
-.confirm p { margin: 0 0 8px; }
+.confirm p { margin: 0 0 10px; font: 700 17px/1.4 -apple-system, system-ui, sans-serif; }
+.confirm .yes { border-color: var(--violet); background: var(--violet); color: var(--cream); }
 
-.quick { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: none; }
-.quick button { flex: none; font-size: 13px; }
+#chat[data-asking="yes"] :is(#quick, #said:not([data-kept="yes"])) { display: none; }
+#chat[data-asking="yes"] #log { opacity: 0.5; }
+
+/* The hotbar (step 61e): five equal slots, a glyph over its word; Resume takes Next's slot after a stopped reply. */
+.quick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; flex: none; }
+.quick button { min-width: 0; min-height: 56px; flex-direction: column; gap: 4px; padding: 0 2px; font: 11px/1 -apple-system, system-ui, sans-serif; }
+.quick button span:not(.glyph) { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: clip; }
 .quick .glyph { color: var(--lamp); }
+.quick .parallel { border-color: var(--violet); }
 .quick button[hidden] { display: none; }
+
+/* No faded mush: a disabled button is night, slate and stone. */
+#chat button:disabled { opacity: 1; background: var(--night); border-color: var(--slate); color: var(--stone); }
+#chat button:disabled .glyph { color: var(--stone); }
 
 .composer { display: flex; gap: 6px; align-items: flex-end; flex: none; }
 .composer textarea { flex: 1; min-height: 44px; max-height: 120px; padding: 10px; resize: none; border: 2px solid var(--stone); background: var(--night); font-size: 16px; line-height: 20px; }
 .composer .send { border-color: var(--lamp); background: var(--lamp); color: var(--ink); }
 .composer button[hidden] { display: none; }
+#stop { border-color: var(--ember); color: var(--ember); }
+#stop .words { display: none; }
+#stop[data-big="yes"] { padding: 0 14px; gap: 8px; font-weight: 700; }
+#stop[data-big="yes"] .words { display: inline; }
+
+/* Another house needs you: a lamp badge right by Back. */
+.elsewhere { margin-left: -10px; padding: 0; border-color: var(--lamp); background: var(--lamp); color: var(--ink); font-weight: 900; font-size: 20px; }
+.elsewhere[hidden] { display: none; }
 
 #gone { align-self: flex-start; flex: none; }
 #gone[hidden] { display: none; }
-#chat[data-gone="yes"] :is(#status, #plan, #pinned, #approvals, #confirm, #quick, #composer) { display: none; }
+#chat[data-gone="yes"] :is(#status, #plan, #pinned, #approvals, #confirm, #quick, #composer, #elsewhere) { display: none; }
 
 /* Short screens (iPhone SE, sideways, page zoom, the keyboard up): the rows that never shrink go, so the request and the composer stay on screen. */
 @media (max-height: 640px) {

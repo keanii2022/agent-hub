@@ -33,13 +33,17 @@
     <main id="chat" class="screen" hidden>
       <header class="bar">
         <button id="back" class="icon" type="button" aria-label="Back to the houses" title="Back"></button>
+        <button id="elsewhere" class="elsewhere" type="button" hidden>!</button>
         <div class="who">
           <h1 id="house-name"></h1>
           <p id="answering" aria-live="polite"><span class="dot"></span><span class="name"></span></p>
         </div>
       </header>
-      <ul id="status" class="chips" aria-label="Status"></ul>
-      <div id="plan" class="plan"></div>
+      <div id="status" class="status" hidden>
+        <button id="status-line" type="button" aria-label="The plan" aria-expanded="false" aria-controls="plan"><span class="progress" aria-hidden="true"><i></i></span><span class="words"></span><span class="git"></span></button>
+        <a id="server" target="_blank" rel="noopener noreferrer" hidden></a>
+      </div>
+      <div id="plan" class="plan" hidden></div>
       <p id="pinned" class="pinned" hidden><a target="_blank" rel="noopener noreferrer"></a><button class="icon" type="button" aria-label="Unpin the link" title="Unpin"></button></p>
       <ol id="log" class="log" aria-label="Conversation"></ol>
       <p id="said" class="said" role="status"></p>
@@ -48,8 +52,8 @@
       <div id="confirm" class="confirm" hidden>
         <p></p>
         <div class="row">
-          <button type="button" class="yes"></button>
           <button type="button" class="no"></button>
+          <button type="button" class="yes"></button>
         </div>
       </div>
       <div id="quick" class="quick"></div>

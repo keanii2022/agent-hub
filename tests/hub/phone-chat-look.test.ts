@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { answerNoteOf, cardTitleOf, logItemsOf, newlyWaiting, statusLineOf, whatOf } from "../../phone/chat-look.js";
+
+// Step 61e: the phone chat's pure helpers.
+describe("the approval card's words", () => {
+  it("names the crew once: the card drops the name the header already says", () => {
+    expect(whatOf("Jig wants to read PLAN.md", "Jig")).toBe("read PLAN.md");
+    expect(cardTitleOf("Jig wants to read PLAN.md", "Jig")).toBe("Read PLAN.md");
+    expect(whatOf("Jig wants to read PLAN.md", "Hexx")).toBe("Jig wants to read PLAN.md");
+    expect(cardTitleOf("Something else entirely", "")).toBe("Something else entirely");
+    expect(answerNoteOf("allow", "read PLAN.md")).toBe("Allowed: read PLAN.md");
+    expect(answerNoteOf("deny", "run git push")).toBe("Denied: run git push");
+  });
+});
+
+describe("the status line", () => {
+  const plan = { done: 49, total: 60, current: null, next: [{ number: "50", name: "ship it" }] };
+
+  it("says the plan, git only when not zero, and the dev server's port", () => {
+    expect(statusLineOf(plan, "Step 50 · 11 to push · 1 changed · server :3000 up")).toEqual({
+      progress: { done: 49, total: 60 },
+      planWords: "49/60 · Next: 50. ship it",
+      gitWords: "11 to push · 1 changed",
+      server: ":3000",
+      liveWords: "",
+    });
+    expect(statusLineOf(plan, "pushed · no server")).toMatchObject({ gitWords: "", server: null });
+    expect(statusLineOf(null, "no git · no server")).toEqual({ progress: null, planWords: "", gitWords: "", server: null, liveWords: "" });
+  });
+
+  it("prefers the current step, says when all is done, and shows a Parallel run", () => {
+    expect(statusLineOf({ ...plan, current: { number: "49", name: "polish" } }, null).planWords).toBe("49/60 · Next: 49. polish");
+    expect(statusLineOf({ done: 3, total: 3, current: null, next: [] }, null).planWords).toBe("3/3 · All done");
+    expect(statusLineOf(plan, "parallel · 3 working").liveWords).toBe("Parallel: 3 working");
+  });
+});
+
+describe("the log's answer lines", () => {
+  const turns = [{ who: "you" }, { who: "agent" }, { who: "you" }, { who: "agent" }];
+
+  it("sit after their exchange's last turn, and stay put while the reply grows", () => {
+    expect(logItemsOf(turns, [{ afterYou: 1, words: "Allowed: a" }, { afterYou: 2, words: "Denied: b" }])).toEqual([
+      { turnAt: 0 },
+      { turnAt: 1 },
+      { note: "Allowed: a" },
+      { turnAt: 2 },
+      { turnAt: 3 },
+      { note: "Denied: b" },
+    ]);
+    expect(logItemsOf(turns.slice(0, 3), [{ afterYou: 2, words: "Allowed: c" }])).toEqual([{ turnAt: 0 }, { turnAt: 1 }, { turnAt: 2 }, { note: "Allowed: c" }]);
+  });
+});
+
+describe("other houses waiting", () => {
+  it("chimes once per house that starts waiting", () => {
+    expect(newlyWaiting([], ["a"])).toEqual(["a"]);
+    expect(newlyWaiting(["a"], ["a", "b"])).toEqual(["b"]);
+    expect(newlyWaiting(["a", "b"], ["b"])).toEqual([]);
+  });
+});
