@@ -11,7 +11,9 @@ import {
   plansFolderFrom,
   progressOfPlan,
   stepsDoneWords,
+  repeatedNumbersOf,
   stepsOfPlan,
+  whiteboardLinesOf,
 } from "../../lib/village/clipboard";
 import { colourAt, createSurface, type ColourName } from "../../lib/village/engine";
 import { drawVillage } from "../../lib/village/houses";
@@ -168,6 +170,52 @@ describe("reading a plan written as tick boxes", () => {
     expect(progress?.total).toBe(3);
     expect(progress?.done).toBe(1);
     expect(progress?.currentSteps).toEqual([{ number: "65", name: "Free tools" }]);
+  });
+
+  it("keeps built steps apart as waiting on the owner, never as the next job", () => {
+    const plan = [
+      "## 50. Phone",
+      "**Status:** done",
+      "## 51. Lock the box",
+      "**Status:** built (2026-11-26), waiting on Keani's real-iPhone feel test",
+      "## 70. Leads tab",
+      "**Status:** built as the Leads tool on the Desk (Step 71), waiting on Keani's tap-through",
+      "## 69. Starter kit",
+      "**Status:** pending",
+    ].join("\n");
+    const progress = progressOfPlan(plan);
+    expect(progress?.total).toBe(4);
+    expect(progress?.steps).toEqual(["done", "waiting", "waiting", "not yet"]);
+    expect(whiteboardLinesOf(plan)?.map((line) => line.number)).toEqual(["69"]);
+  });
+
+  it("counts an unmarked numbered heading as a step not yet done, reading a bold lead line or heading tail", () => {
+    const plan = [
+      "## 59. Live chat",
+      "**Status:** done",
+      "## 60. Port and launch",
+      "**Built 2026-12-07, not pushed:** the site runs on Next.js.",
+      "## 66. Crew review fixes (Keani 2026-12-04, built)",
+      "## 67. The road from here (Keani 2026-12-04)",
+      "Some notes.",
+    ].join("\n");
+    expect(stepsOfPlan(plan).map((step) => `${step.number}:${step.state}`)).toEqual([
+      "59:done",
+      "60:waiting",
+      "66:waiting",
+      "67:not yet",
+    ]);
+  });
+
+  it("reads later and moved as taken off the plan", () => {
+    const plan = ["## 1. A", "**Status:** later", "## 2. B", "**Status:** moved to the other plan", "## 3. C", "**Status:** pending"].join("\n");
+    expect(stepsOfPlan(plan).map((step) => step.number)).toEqual(["3"]);
+  });
+
+  it("names a step number the plan uses twice", () => {
+    const plan = ["## 65. Jack and Jacques", "Notes.", "## 65. Free tools", "**Status:** in progress", "## 66. Fixes", "**Status:** pending"].join("\n");
+    expect(repeatedNumbersOf(stepsOfPlan(plan))).toEqual(["65"]);
+    expect(progressOfPlan(plan)?.currentSteps).toEqual([{ number: "65", name: "Free tools" }]);
   });
 
   it("only takes the first status line under a step", () => {

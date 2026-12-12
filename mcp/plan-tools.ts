@@ -69,7 +69,7 @@ function summaryLine({ project, plan }: ProjectPlan): string {
   return `${project}: ${state}${current.length > 0 ? ` · next: ${current.join(", ")}` : ""}`;
 }
 
-const STEP_MARKS = { done: "[x]", current: "[>]", "not yet": "[ ]" } as const;
+const STEP_MARKS = { done: "[x]", current: "[>]", waiting: "[~]", "not yet": "[ ]" } as const;
 
 export const boardTool = {
   name: "board",

@@ -45,7 +45,8 @@ export const clipboardOnTheDesk: Drawable = { footY: desk.footY, draw: drawClipb
 
 // ---- Reading one plan ----
 
-export type StepState = "done" | "current" | "not yet";
+/** "waiting" is built but not yet tried by the owner: not done, and not the crew's next job. */
+export type StepState = "done" | "current" | "waiting" | "not yet";
 
 /** A step as its plan names it: "12" and "Decisions from the desk". */
 export type StepName = { number: string; name: string };
@@ -71,8 +72,16 @@ const ANY_HEADING = /^#{1,6}(?: |$)/;
 const STATUS_LINE = /^\s*(?:[-*+] +)?(?:\*\*Status:?\*\*:?|Status:) *(\S.*)$/;
 const CODE_FENCE = /^ {0,3}(?:```|~~~)/;
 // Steps the owner took off the plan: never counted, never offered as what's next.
-const SET_ASIDE_STATUS = /^(?:dropped|superseded|parked|cancell?ed|cut|skipped|abandoned|replaced)\b/;
+const SET_ASIDE_STATUS =
+  /^(?:dropped|superseded|parked|cancell?ed|cut|skipped|abandoned|replaced|moved|later|deferred|someday|on hold|won'?t do|wontfix)\b/;
 const CURRENT_STATUS = /^(?:current|in[ -]progress|building|started)\b/;
+const WAITING_STATUS = /^built\b|\bwaiting on\b|\bneeds? (?:keani|you|the owner)\b/;
+// Where a plan has no status line, a step can still say it in a bold lead line ("**Built 2026-12-07, not pushed:**")
+// or at the end of its heading ("Crew review fixes (Keani 2026-12-04, built)").
+const BOLD_LEAD_STATUS = /^\s*\*\*(done|built|dropped|superseded|parked|later|moved)\b/i;
+// An unmarked heading under one of these is an idea, not a step.
+const SET_ASIDE_SECTION = /^#{1,6} +(?:later|parked|ideas?|after\b|someday|backlog|not planned|calls to review|notes)/i;
+const HEADING_TAIL_STATUS = /[(,]\s*(done|built|dropped|superseded|parked|later|moved)\s*\)\s*$/i;
 
 function withoutMarkup(words: string): string {
   return words
@@ -85,7 +94,13 @@ type StepBeingRead = StepName & {
   isTicked: boolean;
   status: string | null;
   isBox: boolean;
+  isHeading?: boolean;
+  isInSetAsideSection?: boolean;
 };
+
+function headingLevel(line: string): number {
+  return /^#+/.exec(line)?.[0].length ?? 0;
+}
 
 /**
  * The steps of a plan, in its own order. Two ways of writing a step are
@@ -99,6 +114,7 @@ export function stepsOfPlan(planText: string): PlanStep[] {
   const found: StepBeingRead[] = [];
   let open: StepBeingRead | null = null;
   let insideCode = false;
+  let setAsideLevel: number | null = null;
 
   for (const line of planText.split(/\r?\n/)) {
     if (CODE_FENCE.test(line)) {
@@ -106,6 +122,12 @@ export function stepsOfPlan(planText: string): PlanStep[] {
       continue;
     }
     if (insideCode) continue;
+
+    if (ANY_HEADING.test(line)) {
+      const level = headingLevel(line);
+      if (setAsideLevel !== null && level <= setAsideLevel) setAsideLevel = null;
+      if (setAsideLevel === null && SET_ASIDE_SECTION.test(line)) setAsideLevel = level;
+    }
 
     const box = CHECKBOX_STEP.exec(line);
     const heading = box ? null : HEADING_STEP.exec(line);
@@ -116,12 +138,13 @@ export function stepsOfPlan(planText: string): PlanStep[] {
       open = name === "" ? null : { number, name, isTicked: tick !== " ", status: null, isBox: true };
     } else if (heading) {
       const name = withoutMarkup(heading[2]);
-      open = name === "" ? null : { number: heading[1], name, isTicked: false, status: null, isBox: false };
+      const tail = HEADING_TAIL_STATUS.exec(name);
+      open = name === "" ? null : { number: heading[1], name, isTicked: false, status: tail ? tail[1].toLowerCase() : null, isBox: false, isHeading: true, isInSetAsideSection: setAsideLevel !== null };
     } else if (ANY_HEADING.test(line)) {
       open = null;
       continue;
     } else {
-      const status = STATUS_LINE.exec(line);
+      const status = STATUS_LINE.exec(line) ?? BOLD_LEAD_STATUS.exec(line);
       if (status && open && open.status === null) open.status = withoutMarkup(status[1]).toLowerCase();
       continue;
     }
@@ -129,13 +152,16 @@ export function stepsOfPlan(planText: string): PlanStep[] {
   }
 
   const planHasStatusLines = found.some((step) => step.status !== null);
+  // In a plan of status lines, a numbered heading the owner never marked is still a step, just not done.
   return found
-    .filter((step) => step.status !== null || (step.isBox && !planHasStatusLines))
+    .filter((step) => step.status !== null || (step.isBox && !planHasStatusLines) || (step.isHeading && planHasStatusLines && !step.isInSetAsideSection))
     .filter((step) => !SET_ASIDE_STATUS.test(step.status ?? ""))
     .map(({ number, name, isTicked, status }) => {
-      const isDone = isTicked || /^done\b/.test(status ?? "");
-      const isCurrent = !isDone && CURRENT_STATUS.test(status ?? "");
-      return { number, name, state: isDone ? "done" : isCurrent ? "current" : "not yet" };
+      const words = status ?? "";
+      const isDone = isTicked || /^done\b/.test(words);
+      const isCurrent = !isDone && CURRENT_STATUS.test(words);
+      const isWaiting = !isDone && !isCurrent && WAITING_STATUS.test(words);
+      return { number, name, state: isDone ? "done" : isCurrent ? "current" : isWaiting ? "waiting" : "not yet" };
     });
 }
 
@@ -151,6 +177,14 @@ export function progressOfPlan(planText: string): PlanProgress | null {
       .filter((step) => step.state === "current")
       .map(({ number, name }) => ({ number, name })),
   };
+}
+
+/** Step numbers the plan uses more than once, so a number alone can't name a step. */
+export function repeatedNumbersOf(steps: readonly StepName[]): string[] {
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const { number } of steps) (seen.has(number) ? repeated : seen).add(number);
+  return [...repeated];
 }
 
 // ---- The board ----
@@ -213,7 +247,7 @@ export type HouseWhiteboard = { project: string; lines: WhiteboardLine[] | null 
 export function whiteboardLinesOf(planText: string): WhiteboardLine[] | null {
   const steps = stepsOfPlan(planText);
   if (steps.length === 0) return null;
-  const toDo = steps.filter((step) => step.state !== "done");
+  const toDo = steps.filter((step) => step.state === "current" || step.state === "not yet");
   const current = toDo.filter((step) => step.state === "current");
   const rest = toDo.filter((step) => step.state !== "current");
   return [...current, ...rest]
