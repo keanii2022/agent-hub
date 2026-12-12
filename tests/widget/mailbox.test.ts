@@ -30,7 +30,7 @@ describe("the letter card", () => {
       [null, ["A pager for the crew."]],
       ["You can", ["Page a crew member"]],
       ["Can't yet", ["Page from the phone"]],
-      ["Try", ["51. Lock the box", "54. Snooze", "and 1 more"]],
+      ["Your turn", ["51. Lock the box", "54. Snooze", "and 1 more"]],
       ["Now", ["52. Ring twice"]],
     ]);
   });

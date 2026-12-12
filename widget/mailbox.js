@@ -15,7 +15,7 @@ const LETTER_SIZE_PX = { largest: 13, smallest: 8.5, step: 0.5 };
 const SECTION_LOOKS = {
   "You can": { tone: "lime", mark: "✓" },
   "Can't yet": { tone: "pink", mark: "✕" },
-  Try: { tone: "lamp", mark: "→" },
+  "Your turn": { tone: "lamp", mark: "→" },
   Now: { tone: "cyan", mark: "●" },
 };
 const OPENING_MS = 1800;
@@ -284,7 +284,7 @@ export function letterSections(letter) {
     { heading: null, lines: letter.what ? [letter.what] : [], isList: false },
     { heading: "You can", lines: (letter.youCan ?? []).slice(0, CARD_ITEMS_AT_MOST), isList: true },
     { heading: "Can't yet", lines: (letter.cantYet ?? []).slice(0, CARD_ITEMS_AT_MOST), isList: true },
-    { heading: "Try", lines: firstFew((letter.waitingOnYou ?? []).map(shortStep)), isList: true },
+    { heading: "Your turn", lines: firstFew((letter.waitingOnYou ?? []).map(shortStep)), isList: true },
     { heading: "Now", lines: letter.now ? [shortStep(letter.now)] : [], isList: false, progress },
   ];
   return sections.filter((section) => section.lines.length > 0 || (section.progress ?? null) !== null);
