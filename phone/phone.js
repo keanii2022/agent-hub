@@ -21,6 +21,9 @@ const TRY_AGAIN_WORDS = `${CANT_REACH_WORDS} Try again.`;
 const KEEP_SAID_MS = 6000;
 const TOO_LONG_WORDS = `That's too long for the chat box (${MESSAGE_LETTERS_AT_MOST.toLocaleString("en")} letters at most).`;
 const LIGHT_WORDS = { "needs-you": "needs you", working: "working", idle: "resting", dark: "dark" };
+const LIGHT_ORDER = { "needs-you": 0, working: 1, idle: 2, dark: 3 };
+// A Mac asleep over Tailscale can leave a fetch hanging for a minute or more; this lets the page say so sooner.
+const API_WAIT_MS = 10000;
 const QUICK_GLYPHS = { next: "next", left: "left", commit: "commit", phone: "phone" };
 const VOLUME_STEPS = [0, 50, 100];
 const SILENT = 0.0001;
@@ -36,12 +39,21 @@ for (const [name, colour] of Object.entries(palette)) document.documentElement.s
 class NotPaired extends Error {}
 
 async function api(path, body) {
-  const response = await fetch(`/api/${path}`, body === undefined ? { credentials: "same-origin" } : {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  const signal = AbortSignal.timeout(API_WAIT_MS);
+  let response;
+  try {
+    response = await fetch(`/api/${path}`, body === undefined ? { credentials: "same-origin", signal } : {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (problem) {
+    macWentQuiet();
+    throw problem;
+  }
+  macAnswered();
   if (response.status === 401) throw new NotPaired();
   return response.json();
 }
@@ -173,27 +185,95 @@ function pollAgain(step, everyMs) {
 
 function lost(problem, said) {
   if (problem instanceof NotPaired) {
-    clearTimeout(timer);
-    show("pair");
+    showPair();
     return true;
   }
-  if (said.textContent !== CANT_REACH_WORDS) said.textContent = CANT_REACH_WORDS;
+  const words = quietSince === null ? CANT_REACH_WORDS : `Mac not answering since ${quietSince.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, maybe asleep.`;
+  if (said.textContent !== words) said.textContent = words;
   return false;
+}
+
+// ---- the Mac asleep or out of reach: greyed cards, no sending, back by itself with the next poll that lands
+
+let lastHeard = null;
+let quietSince = null;
+
+function macAnswered() {
+  lastHeard = new Date();
+  if (quietSince === null) return;
+  quietSince = null;
+  delete document.body.dataset.offline;
+}
+
+function macWentQuiet() {
+  if (quietSince !== null) return;
+  quietSince = lastHeard ?? new Date();
+  document.body.dataset.offline = "yes";
+  // The next chat read that lands sets these again from the house's state.
+  for (const button of document.querySelectorAll("#quick button, #send")) button.disabled = true;
 }
 
 // ---- home: the house cards
 
-function houseCanvas(build, isDark) {
+const windowGlass = new Map();
+
+/** Each window's glass in the house sprite: the house placed on a plaza lot, then moved back to the sprite's corner. */
+function windowGlassOf(build) {
+  if (!windowGlass.has(build)) {
+    const [placed] = houses.placeHouses([{ project: build, lot: plaza.plazaLayout.houseLots[0].name, build, sign: houses.signStyleNames[0], props: [] }]);
+    windowGlass.set(
+      build,
+      placed.windows.map((window) => {
+        const glass = houses.glassOfWindow(build, window);
+        return { ...glass, x: glass.x - placed.body.x, y: glass.y - placed.body.y + houses.ROWS_ABOVE_ROOF };
+      }),
+    );
+  }
+  return windowGlass.get(build);
+}
+
+function houseCanvas(build, isDark, isLit = false) {
   const sprite = houses.bodySprite(build, isDark);
   const surface = engine.createSurface(houses.BODY_WIDTH, houses.BODY_HEIGHT + houses.ROWS_ABOVE_ROOF);
   engine.drawSprite(surface, sprite, 0, 0);
   const canvas = document.createElement("canvas");
   canvas.width = surface.width;
   canvas.height = surface.height;
-  canvas.getContext("2d").putImageData(new ImageData(surface.pixels, surface.width, surface.height), 0, 0);
+  const pen = canvas.getContext("2d");
+  pen.putImageData(new ImageData(surface.pixels, surface.width, surface.height), 0, 0);
+  if (isLit) {
+    pen.globalAlpha = 0.6;
+    pen.fillStyle = palette.lamp;
+    for (const glass of windowGlassOf(build)) pen.fillRect(glass.x, glass.y, glass.width, glass.height);
+  }
   canvas.setAttribute("aria-hidden", "true");
   return canvas;
 }
+
+function crewWords(house, who) {
+  if (house.light === "working") return who === null ? "on it" : `${who.display} · on it`;
+  if (house.light === "needs-you") return who === null ? "needs you" : `${who.display} · needs you`;
+  return null;
+}
+
+let roadHouse = null;
+
+/** The bar along the bottom: the first house that needs you, one tap away, or how quiet the street is. */
+function showRoad(sorted) {
+  const road = $("road");
+  const needy = sorted.find((house) => house.light === "needs-you");
+  const busy = sorted.filter((house) => house.light === "working").length;
+  roadHouse = needy?.project ?? null;
+  road.hidden = sorted.length === 0;
+  road.disabled = needy === undefined;
+  road.dataset.tone = needy === undefined ? "quiet" : "needs-you";
+  road.textContent = needy !== undefined ? `${needy.project} needs you →` : busy === 0 ? "All quiet." : `All quiet. ${busy} ${busy === 1 ? "crew" : "crews"} on it.`;
+  if (needy !== undefined) road.setAttribute("aria-label", `${needy.project} needs you: open it`);
+  else road.removeAttribute("aria-label");
+}
+$("road").addEventListener("click", () => {
+  if (roadHouse !== null) openChat(roadHouse);
+});
 
 let shownCards = "";
 
@@ -201,8 +281,10 @@ function showCards(list) {
   const written = JSON.stringify(list);
   if (written === shownCards) return;
   shownCards = written;
+  const sorted = [...list].sort((one, other) => LIGHT_ORDER[one.light] - LIGHT_ORDER[other.light]);
+  showRoad(sorted);
   $("cards").replaceChildren(
-    ...list.map((house) => {
+    ...sorted.map((house) => {
       const item = document.createElement("li");
       const card = document.createElement("button");
       card.type = "button";
@@ -220,13 +302,23 @@ function showCards(list) {
       badge.textContent = house.light === "needs-you" ? "!" : "";
       const crew = document.createElement("span");
       crew.className = "crew";
-      if (who !== null) {
+      const words = crewWords(house, who);
+      if (words !== null) {
         const dot = document.createElement("span");
         dot.className = "dot";
-        dot.style.setProperty("--agent-colour", colourOf(who.agent));
-        crew.append(dot, who.display);
+        if (who !== null) dot.style.setProperty("--agent-colour", colourOf(who.agent));
+        crew.append(dot, words);
       }
-      card.append(houseCanvas(house.build, house.light === "dark"), badge, name, crew);
+      const drawing = document.createElement("span");
+      drawing.className = "house";
+      drawing.append(houseCanvas(house.build, house.light === "dark", house.light === "working"));
+      if (house.light === "working") {
+        const smoke = document.createElement("span");
+        smoke.className = "smoke";
+        smoke.setAttribute("aria-hidden", "true");
+        drawing.append(smoke);
+      }
+      card.append(drawing, badge, name, crew);
       card.addEventListener("click", () => openChat(house.project));
       item.append(card);
       return item;
@@ -238,7 +330,8 @@ async function homeStep() {
   try {
     const answer = await api("houses");
     showCards(answer.houses);
-    $("home-said").textContent = answer.houses.length === 0 ? "No houses on the street yet." : "";
+    const words = answer.houses.length === 0 ? "No houses on the street yet." : "";
+    if ($("home-said").textContent !== words) $("home-said").textContent = words;
   } catch (problem) {
     if (lost(problem, $("home-said"))) return;
   }
@@ -609,10 +702,65 @@ window.addEventListener("popstate", (event) => {
   if (event.state?.house) openChat(event.state.house, { push: false });
   else showHome();
 });
+// A house link opened while the page is open only changes the #hash. Its popstate (no state) came first and showed the houses.
+window.addEventListener("hashchange", () => {
+  let house = "";
+  try {
+    house = decodeURIComponent(location.hash.slice(1));
+  } catch {
+    return;
+  }
+  if (house === "" || house === openHouse) return;
+  history.replaceState({ house }, "", location.hash);
+  openChat(house, { push: false });
+});
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
   if (openHouse === null) homeStep();
   else chatStep();
+});
+
+// ---- pairing: the link's #token in Safari, or a one-time code in the Home Screen app (its cookies are its own)
+
+const isHomeScreenApp = () => navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+
+function showPair(reason = "This phone isn't paired yet.") {
+  clearTimeout(timer);
+  $("pair").dataset.app = isHomeScreenApp() ? "yes" : "no";
+  if ($("pair-house").childElementCount === 0) $("pair-house").append(houseCanvas(houses.buildNames[0], false, true));
+  $("pair-words").textContent = reason;
+  show("pair");
+}
+
+async function copyWords(node) {
+  try {
+    await navigator.clipboard.writeText(node.textContent);
+    return true;
+  } catch {
+    // Plain http on a Tailscale address isn't a secure context, so there's no clipboard API: select and copy the old way.
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    return document.execCommand("copy");
+  }
+}
+
+$("pair-command").addEventListener("click", async () => {
+  const copied = await copyWords($("pair-command"));
+  $("pair-words").textContent = copied ? "Copied. Paste it in Terminal on the Mac." : "Couldn't copy. Type it in Terminal on the Mac.";
+});
+
+$("pair-code").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const code = $("code-field").value.replace(/\D/g, "");
+  const outcome = await api("pair", { code }).catch(() => null);
+  if (outcome?.paired !== true) {
+    $("pair-words").textContent = outcome?.reason ?? CANT_REACH_WORDS;
+    return;
+  }
+  $("code-field").value = "";
+  showHome();
 });
 
 // ---- start: pair once from the link's #token, then the houses
@@ -624,8 +772,7 @@ async function start() {
     history.replaceState(null, "", "/");
     const outcome = await api("pair", { token }).catch(() => null);
     if (outcome?.paired !== true) {
-      $("pair-words").textContent = outcome?.reason ?? CANT_REACH_WORDS;
-      show("pair");
+      showPair(outcome?.reason ?? CANT_REACH_WORDS);
       return;
     }
   }

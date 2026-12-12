@@ -16,7 +16,7 @@ function hubPhone(args: string[]) {
     ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "--disable-warning=ExperimentalWarning", "--import", "./scripts/hub/find-typescript.ts", "scripts/hub/phone-server.ts", ...args],
     { cwd: repo, encoding: "utf8", timeout: 20_000, env: { ...process.env, HUB_DATABASE_PATH: join(data, "hub.sqlite"), HUB_NOTIFIER: "" } },
   );
-  return { ...run, tokenFile: join(data, "phone-token") };
+  return { ...run, tokenFile: join(data, "phone-token"), codeFile: join(data, "phone-pair-code") };
 }
 
 describe("hub:phone on the command line", () => {
@@ -41,8 +41,19 @@ describe("hub:phone on the command line", () => {
     const run = hubPhone(["pair", "--host", "fd7a:115c:a1e0::1", "--port", "4999"]);
     expect(run.status).toBe(0);
     const token = readFileSync(run.tokenFile, "utf8").trim();
-    expect(run.stdout.trim()).toBe(`http://[fd7a:115c:a1e0::1]:4999/pair#${token}`);
+    const [link, codeLine] = run.stdout.trim().split("\n");
+    expect(link).toBe(`http://[fd7a:115c:a1e0::1]:4999/pair#${token}`);
     expect(run.stderr).not.toContain(token);
     expect(statSync(run.tokenFile).mode & 0o777).toBe(0o600);
+    const code = /the code (\d{6}) /.exec(codeLine)?.[1];
+    expect(JSON.parse(readFileSync(run.codeFile, "utf8")).code).toBe(code);
+    expect(statSync(run.codeFile).mode & 0o777).toBe(0o600);
+  });
+
+  it("only pair makes a code, and each pair makes a new one", () => {
+    const first = hubPhone(["new-token"]);
+    expect(existsSync(first.codeFile)).toBe(false);
+    const codes = new Set([hubPhone(["pair"]), hubPhone(["pair"])].map((run) => /the code (\d{6}) /.exec(run.stdout)?.[1]));
+    expect(codes.size).toBe(2);
   });
 });

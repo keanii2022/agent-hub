@@ -17,8 +17,19 @@
   </head>
   <body>
     <main id="pair" class="screen" hidden>
-      <h1>Hub</h1>
-      <p id="pair-words">This phone isn't paired. On the Mac, run <code>npm run hub:phone -- pair</code> and open its link here.</p>
+      <div id="pair-house" class="pair-house"></div>
+      <h1>Pair this phone</h1>
+      <p id="pair-words" role="status">This phone isn't paired yet.</p>
+      <ol class="steps">
+        <li>On the Mac, run this (tap to copy):<button id="pair-command" class="command" type="button"><code>npm run hub:phone -- pair</code></button></li>
+        <li class="in-safari">Open the link it prints, here in Safari.</li>
+        <li class="in-app">Type the 6-digit code it prints:</li>
+      </ol>
+      <form id="pair-code" class="in-app">
+        <input id="code-field" inputmode="numeric" autocomplete="one-time-code" maxlength="7" aria-label="Pair code" placeholder="123456" />
+        <button type="submit">Pair</button>
+      </form>
+      <p class="order">Pair in Safari first, then Add to Home Screen.</p>
     </main>
 
     <main id="home" class="screen" hidden>
@@ -28,6 +39,7 @@
       </header>
       <ul id="cards" class="cards" aria-label="Houses"></ul>
       <p id="home-said" class="said" role="status"></p>
+      <button id="road" class="road" type="button" disabled>All quiet.</button>
     </main>
 
     <main id="chat" class="screen" hidden>

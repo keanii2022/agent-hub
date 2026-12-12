@@ -4,8 +4,8 @@
 // address, every /api call needs the pairing cookie, and the Host and Origin
 // headers must name the server itself (DNS rebinding and cross-site posts).
 
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { BlockList, isIP } from "node:net";
 import { dirname, extname, join, resolve, sep } from "node:path";
@@ -27,6 +27,10 @@ export const PHONE_PORT = 4180;
 export const PHONE_HOST = "127.0.0.1";
 export const TOKEN_FILE_NAME = "phone-token";
 export const COOKIE_NAME = "hub_phone";
+export const PAIR_CODE_FILE_NAME = "phone-pair-code";
+export const PAIR_CODE_MINUTES = 10;
+/** Wrong codes a code takes before it is locked; a new code starts over. */
+export const PAIR_CODE_TRIES = 5;
 const COOKIE_DAYS = 365;
 /** A send carries at most the widget's 20000 letters; anything past this is not a chat call. */
 const BODY_BYTES_AT_MOST = 128 * 1024;
@@ -70,13 +74,17 @@ export function tokenFileOf(databasePath: string): string {
 }
 
 /** Written to a fresh 0600 draft and renamed over: a mode only applies to a file being created. */
+function writePrivately(file: string, text: string): void {
+  mkdirSync(dirname(file), { recursive: true });
+  const draft = `${file}.${process.pid}.draft`;
+  writeFileSync(draft, text, { mode: 0o600 });
+  chmodSync(draft, 0o600);
+  renameSync(draft, file);
+}
+
 export function newToken(tokenFile: string): string {
   const token = randomBytes(32).toString("base64url");
-  mkdirSync(dirname(tokenFile), { recursive: true });
-  const draft = `${tokenFile}.${process.pid}.draft`;
-  writeFileSync(draft, `${token}\n`, { mode: 0o600 });
-  chmodSync(draft, 0o600);
-  renameSync(draft, tokenFile);
+  writePrivately(tokenFile, `${token}\n`);
   return token;
 }
 
@@ -104,6 +112,63 @@ export function tokenOrNew(tokenFile: string): string {
 export function sameSecret(given: string, expected: string): boolean {
   const digest = (text: string) => createHash("sha256").update(text).digest();
   return timingSafeEqual(digest(given), digest(expected));
+}
+
+// ---- the pair code: for the Home Screen app, which can't open the pair link (it has its own cookies)
+
+/** The pair code's file, next to the token. `hub:phone -- pair` writes it; the running server reads it on every try. */
+export function pairCodeFileOf(tokenFile: string): string {
+  return join(dirname(tokenFile), PAIR_CODE_FILE_NAME);
+}
+
+/** `id` tells codes apart, so a lockout or a use ends that code and never the next one. */
+export type PairCode = { id: string; code: string; expiresAt: number };
+
+export function newPairCode(codeFile: string, now: number = Date.now()): PairCode {
+  const made: PairCode = { id: randomBytes(8).toString("hex"), code: String(randomInt(0, 1_000_000)).padStart(6, "0"), expiresAt: now + PAIR_CODE_MINUTES * 60_000 };
+  writePrivately(codeFile, `${JSON.stringify(made)}\n`);
+  return made;
+}
+
+function readPairCode(codeFile: string): PairCode | null {
+  try {
+    const read: unknown = JSON.parse(readFileSync(codeFile, "utf8"));
+    if (typeof read !== "object" || read === null) return null;
+    const { id, code, expiresAt } = read as Record<string, unknown>;
+    return typeof id === "string" && typeof code === "string" && /^\d{6}$/.test(code) && typeof expiresAt === "number" ? { id, code, expiresAt } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Trades the current pair code once: in time, before PAIR_CODE_TRIES wrong ones, and never again after. */
+export function pairCodeKeeper(codeFile: string, now: () => number = Date.now): { trade: (given: string) => boolean } {
+  const ended = new Set<string>();
+  const wrongTries = new Map<string, number>();
+
+  function end(code: PairCode): void {
+    ended.add(code.id);
+    wrongTries.delete(code.id);
+    // Gone from disk too, so a restarted server can't take it again; a newer code is left alone.
+    if (readPairCode(codeFile)?.id === code.id) rmSync(codeFile, { force: true });
+  }
+
+  return {
+    trade(given) {
+      const current = readPairCode(codeFile);
+      // Compared even with no live code, so a try takes the same time whatever the state.
+      const matches = sameSecret(given, current?.code ?? "------");
+      if (current === null || ended.has(current.id) || now() > current.expiresAt) return false;
+      if (matches) {
+        end(current);
+        return true;
+      }
+      const tries = (wrongTries.get(current.id) ?? 0) + 1;
+      wrongTries.set(current.id, tries);
+      if (tries >= PAIR_CODE_TRIES) end(current);
+      return false;
+    },
+  };
 }
 
 /** The cookie a paired phone carries: derived from the token, so a new token signs every phone out. */
@@ -271,6 +336,7 @@ const NOT_UNDERSTOOD = { sent: false, reason: "The phone sent something the hub 
 export function createPhoneServer({ host, port, tokenFile, deskNow, files }: PhoneServerOptions): Server {
   const allowedHosts = allowedHostsOf(host, port);
   const shown: ShownRequests = new Map();
+  const pairCodes = pairCodeKeeper(pairCodeFileOf(tokenFile));
 
   function serveFile(path: string, response: ServerResponse): void {
     const file = staticFileOf(path, files);
@@ -289,7 +355,12 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files }: Pho
   async function pair(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const body = await readBody(request);
     const token = readToken(tokenFile);
-    if (token === null || typeof body?.token !== "string" || !sameSecret(body.token, token)) {
+    if (typeof body?.code === "string") {
+      if (token === null || !pairCodes.trade(body.code)) {
+        send(response, 403, { paired: false, reason: "That code is wrong, used or old. Run hub:phone -- pair on the Mac for a new one." });
+        return;
+      }
+    } else if (token === null || typeof body?.token !== "string" || !sameSecret(body.token, token)) {
       send(response, 403, { paired: false, reason: "That pair link is old or wrong. Run hub:phone -- pair for a fresh one." });
       return;
     }

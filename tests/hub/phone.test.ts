@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { request as httpRequest, type Server } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -15,6 +15,10 @@ import {
   hasPairedCookie,
   headerRefusal,
   hostRefusal,
+  newPairCode,
+  PAIR_CODE_TRIES,
+  pairCodeFileOf,
+  pairCodeKeeper,
   pairLinkOf,
   phoneApprovalOf,
   readToken,
@@ -201,8 +205,73 @@ async function phoneHub() {
     throw new Error("The house never got there.");
   }
 
-  return { token, call, pair, readUntil };
+  return { token, tokenFile, call, pair, readUntil };
 }
+
+describe("the pair code", () => {
+  const MINUTE = 60_000;
+
+  function codeAt(start = 1_000_000) {
+    const codeFile = pairCodeFileOf(join(temporaryFolder(), "data", "phone-token"));
+    let now = start;
+    const made = newPairCode(codeFile, start);
+    return { codeFile, made, keeper: pairCodeKeeper(codeFile, () => now), wait: (ms: number) => (now += ms) };
+  }
+  const wrongOf = (code: string) => String((Number(code) + 1) % 1_000_000).padStart(6, "0");
+
+  it("is 6 digits in a private file next to the token, good for 10 minutes", () => {
+    const { codeFile, made } = codeAt();
+    expect(made.code).toMatch(/^\d{6}$/);
+    expect(made.expiresAt).toBe(1_000_000 + 10 * MINUTE);
+    expect(codeFile).toMatch(/data\/phone-pair-code$/);
+    expect(statSync(codeFile).mode & 0o777).toBe(0o600);
+  });
+
+  it("stops working after 10 minutes", () => {
+    const { made, keeper, wait } = codeAt();
+    wait(10 * MINUTE + 1);
+    expect(keeper.trade(made.code)).toBe(false);
+  });
+
+  it("works once, then is gone from disk", () => {
+    const { codeFile, made, keeper, wait } = codeAt();
+    wait(10 * MINUTE);
+    expect(keeper.trade(made.code)).toBe(true);
+    expect(keeper.trade(made.code)).toBe(false);
+    expect(existsSync(codeFile)).toBe(false);
+    expect(pairCodeKeeper(codeFile).trade(made.code)).toBe(false);
+  });
+
+  it("locks after 5 wrong tries until a new code is made", () => {
+    const first = codeAt();
+    for (let tries = 1; tries < PAIR_CODE_TRIES; tries += 1) expect(first.keeper.trade(wrongOf(first.made.code))).toBe(false);
+    expect(first.keeper.trade(first.made.code)).toBe(true);
+
+    const second = codeAt();
+    for (const wrong of [wrongOf(second.made.code), "", "12345", "1234567", "abcdef"]) expect(second.keeper.trade(wrong)).toBe(false);
+    expect(second.keeper.trade(second.made.code)).toBe(false);
+    const fresh = newPairCode(second.codeFile);
+    expect(second.keeper.trade(fresh.code)).toBe(true);
+  });
+
+  it("takes as long for a near miss as for a far one", () => {
+    const code = "482913";
+    const timeOf = (given: string) => {
+      const started = process.hrtime.bigint();
+      for (let at = 0; at < 20_000; at += 1) sameSecret(given, code);
+      return Number(process.hrtime.bigint() - started);
+    };
+    let near = Infinity;
+    let far = Infinity;
+    // Best of several interleaved rounds, so a GC pause on one side doesn't decide it.
+    for (let round = 0; round < 5; round += 1) {
+      near = Math.min(near, timeOf("482914"));
+      far = Math.min(far, timeOf("1"));
+    }
+    expect(near / far).toBeGreaterThan(0.5);
+    expect(near / far).toBeLessThan(2);
+  });
+});
 
 describe("the phone API, with a fake claude", () => {
   it("needs pairing, and pairs with an HttpOnly, strict cookie that isn't the token", async () => {
@@ -223,6 +292,21 @@ describe("the phone API, with a fake claude", () => {
     expect((await hub.call("GET", "/api/houses", undefined, { host: "rebound.example:4180" })).status).toBe(403);
     expect((await hub.call("POST", `/api/houses/${PHONE_PROJECT}/send`, { message: "hi" }, { origin: "http://evil.example" })).status).toBe(403);
     expect((await hub.call("POST", "/api/pair", { token: hub.token }, { origin: "" })).status).toBe(403);
+  });
+
+  it("trades a code made while it runs for the token's cookie, once, behind the Host and Origin checks", async () => {
+    const hub = await phoneHub();
+    const { code } = newPairCode(pairCodeFileOf(hub.tokenFile));
+    expect((await hub.call("POST", "/api/pair", { code }, { host: "rebound.example:4180" })).status).toBe(403);
+    expect((await hub.call("POST", "/api/pair", { code }, { origin: "http://evil.example" })).status).toBe(403);
+    expect((await hub.call("POST", "/api/pair", { code }, { origin: "" })).status).toBe(403);
+    const traded = await hub.call("POST", "/api/pair", { code });
+    expect(traded.status).toBe(200);
+    expect(String(traded.headers["set-cookie"])).toMatch(new RegExp(`^hub_phone=${cookieValueOf(hub.token)}; HttpOnly; SameSite=Strict; Path=/`));
+    const again = await hub.call("POST", "/api/pair", { code });
+    expect(again.status).toBe(403);
+    expect(again.body.reason).toMatch(/wrong, used or old/);
+    expect(again.headers["set-cookie"]).toBeUndefined();
   });
 
   it("sends, then reads the reply", async () => {

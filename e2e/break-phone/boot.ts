@@ -35,6 +35,7 @@ export type BootedHub = {
   stop: () => Promise<void>;
   restart: () => Promise<void>;
   rotateToken: () => void;
+  pairCode: () => string;
   close: () => Promise<void>;
 };
 
@@ -92,6 +93,13 @@ export async function bootHub(extraHouses: string[] = []): Promise<BootedHub> {
     rotateToken() {
       const said = spawnSync(process.execPath, [...NODE_FLAGS, "scripts/hub/phone-server.ts", "new-token", "--port", String(port)], { cwd: REPO, env, encoding: "utf8" }).stdout;
       pairLink = /Pair again: (\S+)/.exec(said)?.[1] ?? pairLink;
+    },
+    /** `hub:phone -- pair` while the server runs, and the one-time code it prints. */
+    pairCode() {
+      const said = spawnSync(process.execPath, [...NODE_FLAGS, "scripts/hub/phone-server.ts", "pair", "--port", String(port)], { cwd: REPO, env, encoding: "utf8" }).stdout;
+      const code = /the code (\d{6}) /.exec(said)?.[1];
+      if (code === undefined) throw new Error(`hub:phone -- pair printed no code: ${said}`);
+      return code;
     },
     async close() {
       await stop();
