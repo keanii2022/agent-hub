@@ -230,22 +230,32 @@ export function bigScale(box, screen, currentScale) {
  * it, the island's full height, on the side with more room around the island's
  * resting spot; the two grow around where the island rests. Otherwise the island
  * stays as the close look has it and the panel covers its far side from the house.
+ * `others` are the boxes other desktop widgets take: when the usual layout would
+ * cover one, the panel tries the other side, or keeps the island put and grows
+ * the other way, and takes whichever covers the least.
  */
-export function dockedLook(island, screen, rest, houseAt) {
+export function dockedLook(island, screen, rest, houseAt, others = []) {
   const closeLook = bigScale(island, screen, rest.scale);
   const resting = { spot: rest.spot, width: island.width * rest.scale, height: island.height * rest.scale };
   const besideScale = Math.min(closeLook, (screen.width - 2 * EDGE_GAP - PANEL_GAP - PANEL_WIDTH) / island.width);
   if (besideScale >= closeLook * DOCK_KEEPS) {
     const box = scaled(island, besideScale);
-    const both = aroundSpot({ width: box.width + PANEL_GAP + PANEL_WIDTH, height: box.height }, resting, screen);
+    const pair = { width: box.width + PANEL_GAP + PANEL_WIDTH, height: box.height };
+    const both = aroundSpot(pair, resting, screen);
     const restMiddle = rest.spot.x + (island.width * rest.scale) / 2;
-    const panelLeft = restMiddle > screen.width / 2;
-    return {
+    const usualLeft = restMiddle > screen.width / 2;
+    const besideAt = (at, panelLeft) => ({
       docked: true,
       scale: besideScale,
-      spot: { x: panelLeft ? both.x + PANEL_WIDTH + PANEL_GAP : both.x, y: both.y },
-      panel: { x: panelLeft ? both.x : Math.round(both.x + box.width + PANEL_GAP), y: both.y, width: PANEL_WIDTH, height: Math.round(box.height) },
-    };
+      spot: { x: panelLeft ? at.x + PANEL_WIDTH + PANEL_GAP : at.x, y: at.y },
+      panel: { x: panelLeft ? at.x : Math.round(at.x + box.width + PANEL_GAP), y: at.y, width: PANEL_WIDTH, height: Math.round(box.height) },
+    });
+    const usual = besideAt(both, usualLeft);
+    if (others.length === 0 || coveredBy(usual.panel, others) === 0) return usual;
+    const islandStays = aroundSpot(box, resting, screen);
+    const growing = (panelLeft) => besideAt(clampedSpot({ x: panelLeft ? islandStays.x - PANEL_GAP - PANEL_WIDTH : islandStays.x, y: islandStays.y }, pair, screen), panelLeft);
+    const tries = [usual, besideAt(both, !usualLeft), growing(!usualLeft), growing(usualLeft)];
+    return tries.reduce((best, next) => (coveredBy(next.panel, others) < coveredBy(best.panel, others) ? next : best));
   }
   const box = scaled(island, closeLook);
   const spot = aroundSpot(box, resting, screen);
@@ -257,6 +267,17 @@ export function dockedLook(island, screen, rest, houseAt) {
     spot,
     panel: { x: houseAt < 0.5 ? Math.round(spot.x + box.width - inset - width) : spot.x + inset, y: spot.y + inset, width, height: Math.round(box.height - 2 * inset) },
   };
+}
+
+/** How much of `box` the `others` cover, in square pixels. */
+export function coveredBy(box, others) {
+  let covered = 0;
+  for (const other of others) {
+    const width = Math.min(box.x + box.width, other.x + other.width) - Math.max(box.x, other.x);
+    const height = Math.min(box.y + box.height, other.y + other.height) - Math.max(box.y, other.y);
+    if (width > 0 && height > 0) covered += width * height;
+  }
+  return covered;
 }
 
 function addLookOnce(page) {
@@ -280,11 +301,12 @@ function handle(page, className, label, text, tip) {
 
 /**
  * Wires the island in `place` up for moving, resizing and the close look.
- * `onZoom(zoomed)` is told when the close look starts or ends. In the close
+ * `onZoom(zoomed)` is told when the close look starts or ends; `othersOnScreen()`
+ * gives the boxes other desktop widgets take, for where the docked panel goes. In the close
  * look, `dock(panel, houseAt)` lays a side panel out beside the island (see
  * dockedLook) and `undock()` gives the island its whole close look back.
  */
-export function startPlacement({ place, onZoom }) {
+export function startPlacement({ place, onZoom, othersOnScreen = () => [] }) {
   const page = place.ownerDocument;
   const view = page.defaultView;
   const storage = view.localStorage;
@@ -321,7 +343,7 @@ export function startPlacement({ place, onZoom }) {
     let shown = shownScale();
     let at = shownSpot();
     if (zoomed && docked !== null) {
-      const look = dockedLook(island, screen, { spot: at, scale: shown }, docked.houseAt);
+      const look = dockedLook(island, screen, { spot: at, scale: shown }, docked.houseAt, othersOnScreen());
       ({ scale: shown, spot: at } = look);
       Object.assign(docked.panel.style, { left: `${look.panel.x}px`, top: `${look.panel.y}px`, width: `${look.panel.width}px`, height: `${look.panel.height}px` });
       docked.panel.dataset.docked = look.docked ? "beside" : "over";

@@ -9,7 +9,8 @@
 // A house that can be woken gets a run button under its door (run.js).
 // Moving, sizing and the close look at the village live in place.js.
 // In the close look, clicking a house opens a chat with its Claude (chat.js), docked beside the island; Esc closes it.
-// While that chat is open the view glides in close to the house, like the phone's door, and back out when it closes.
+// In the close look the camera is free (camera.js): scroll or pinch to zoom, drag to walk
+// around. A house's chat glides the camera to that house first, then the chat slides in.
 // Any house's request for a yes also pops up big in the middle of the screen (approval-popup.js).
 // The ledger is docked under the plaza (ledger.js); a step finishing anywhere rings a chime (sounds.js). Hovering a character shows its name.
 // The houses are the street the news names; the "+" and "move out" live in street.js.
@@ -17,6 +18,7 @@
 
 import { startApprovalPopup } from "./approval-popup.js";
 import { startAsks } from "./ask.js";
+import { HOUSE_ZOOM, startCamera } from "./camera.js";
 import { startChat } from "./chat.js";
 import { startLedger } from "./ledger.js";
 import { startPlacement } from "./place.js";
@@ -25,8 +27,6 @@ import { afplayPlayer, startStepChime } from "./sounds.js";
 import { startStreet } from "./street.js";
 
 export const FLOAT_PIXEL_SCALE = 2;
-export const CAMERA_ZOOM = 2.2;
-const CAMERA_MS = 900;
 const LOOK_ID = "agent-hub-float-look";
 const WAITING_LABEL = "The village, waiting for its first news.";
 
@@ -69,13 +69,17 @@ const lookOf = (palette) => `
 .agent-hub-stage { position: relative; }
 /* The window the camera looks through: the lens grows inside it and never past it. */
 .agent-hub-window { position: relative; overflow: hidden; border-radius: 6px; }
-.agent-hub-lens {
-  transform-origin: var(--focus-x, 50%) var(--focus-y, 50%);
-  transition: transform ${CAMERA_MS}ms cubic-bezier(0.65, 0, 0.35, 1), transform-origin ${CAMERA_MS}ms cubic-bezier(0.65, 0, 0.35, 1);
+.agent-hub-lens { transform-origin: 0 0; will-change: transform; }
+.agent-hub-place[data-zoomed="yes"] .agent-hub-window { cursor: grab; }
+.agent-hub-place[data-zoomed="yes"] .agent-hub-window[data-panning="yes"],
+.agent-hub-place[data-zoomed="yes"] .agent-hub-window[data-panning="yes"] * { cursor: grabbing; }
+/* The chat waits, unseen, while the camera glides, then slides in from the island's side. */
+.agent-hub-chat[data-arriving] {
+  transition: box-shadow var(--pulse-ms, 400ms) ease-out, opacity 280ms ease-out, transform 280ms ease-out;
 }
-.agent-hub-lens[data-camera="in"] { transform: scale(${CAMERA_ZOOM}); }
+.agent-hub-chat[data-arriving="yes"] { opacity: 0; transform: translateX(var(--arrive-from, 0px)); }
 @media (prefers-reduced-motion: reduce) {
-  .agent-hub-lens { transition: none; }
+  .agent-hub-chat[data-arriving] { transition: none; transform: none; }
 }
 /* Styled as a corner handle (place.js), opposite the close look's ×, so it never covers the village. */
 .agent-hub-restart { right: 4px; top: 4px; z-index: 3; }
@@ -94,10 +98,26 @@ export function cameraFocusOf(bounds, screen) {
   return { x: (bounds.x + bounds.width / 2) / screen.SCREEN_WIDTH, y: (bounds.y + bounds.height * 0.45) / screen.SCREEN_HEIGHT };
 }
 
-function lookAt(lens, focus) {
-  lens.style.setProperty("--focus-x", `${(focus.x * 100).toFixed(2)}%`);
-  lens.style.setProperty("--focus-y", `${(focus.y * 100).toFixed(2)}%`);
-  lens.dataset.camera = "in";
+/**
+ * The other Übersicht widgets on the desktop share this page: the boxes they
+ * take, so the house chat can dock where it covers the fewest of them.
+ */
+export function otherWidgetBoxes(host) {
+  const page = host.ownerDocument;
+  let ours = host;
+  while (ours.parentElement !== null && ours.parentElement !== page.body && ours.parentElement.children.length === 1) ours = ours.parentElement;
+  const holder = ours.parentElement;
+  if (holder === null) return [];
+  const boxes = [];
+  for (const widget of holder.children) {
+    if (widget === ours || widget.tagName === "STYLE" || widget.tagName === "SCRIPT") continue;
+    // A widget's own box can be empty while what it draws sits in children placed on their own.
+    for (const part of [widget, ...widget.children]) {
+      const box = part.getBoundingClientRect();
+      if (box.width > 0 && box.height > 0) boxes.push({ x: box.left, y: box.top, width: box.width, height: box.height });
+    }
+  }
+  return boxes;
 }
 
 function looksLikeVillageState(body) {
@@ -184,7 +204,7 @@ function startIsland(host, village) {
   place.append(float, restartButton);
   host.replaceChildren(place);
 
-  const shown = { host, canvas, island, float, lens, computerSpot, paperworkSpot, houseSpots: [], chatting: null, chat: null, news: "loading", lastOutput: undefined, screen: null, asks: null, answered: new Set(), placement: null, runButtons: startRunButtons(lens, village), approvalPopup: startApprovalPopup(host, village), askerSpots: [], ledger, pointer: null, houses: village.houses.villageHouses, door: null, street: null, stepChime: null };
+  const shown = { host, canvas, island, float, lens, computerSpot, paperworkSpot, houseSpots: [], chatting: null, chat: null, news: "loading", lastOutput: undefined, screen: null, asks: null, answered: new Set(), placement: null, runButtons: startRunButtons(lens, village), approvalPopup: startApprovalPopup(host, village), askerSpots: [], ledger, pointer: null, houses: village.houses.villageHouses, door: null, street: null, stepChime: null, camera: null, arriving: null };
   shown.stepChime = startStepChime({ storage: host.ownerDocument.defaultView.localStorage, player: afplayPlayer(() => shown.door) });
   restartButton.addEventListener("click", () => restartWidget(shown, restartButton));
   shown.street = startStreet(lens, village, {
@@ -194,12 +214,16 @@ function startIsland(host, village) {
   // The chat panel lives beside the island, outside its scale and masks, so place.js can dock it.
   shown.chat = startChat(host, village, {
     dock: (panel, house) => {
+      panel.dataset.arriving = "yes";
       shown.placement.dock(panel, (house.clickBounds.x + house.clickBounds.width / 2) / village.engine.SCREEN_WIDTH);
-      lookAt(lens, cameraFocusOf(house.clickBounds, village.engine));
+      const islandBox = shown.float.getBoundingClientRect();
+      panel.style.setProperty("--arrive-from", `${panel.getBoundingClientRect().left < islandBox.left ? 24 : -24}px`);
+      shown.arriving = panel;
+      shown.camera.glideTo({ zoom: HOUSE_ZOOM, ...cameraFocusOf(house.clickBounds, village.engine) });
     },
     undock: () => {
+      shown.arriving = null;
       shown.placement.undock();
-      delete lens.dataset.camera;
     },
     onWorking: (project, agent) => {
       shown.chatting = project === null ? null : { project, agent };
@@ -282,10 +306,23 @@ function startIsland(host, village) {
     shown.pointer = null;
     wake(shown);
   });
+  shown.camera = startCamera({
+    lens,
+    window: view,
+    isFree: () => shown.placement?.isZoomed() ?? false,
+    onSettled: () => {
+      if (shown.arriving !== null) shown.arriving.dataset.arriving = "no";
+      shown.arriving = null;
+    },
+  });
   shown.placement = startPlacement({
     place,
+    othersOnScreen: () => otherWidgetBoxes(host),
     onZoom: (zoomed) => {
-      if (!zoomed) shown.chat.close({ giveFocusBack: false });
+      if (!zoomed) {
+        shown.chat.close({ giveFocusBack: false });
+        shown.camera.reset();
+      }
       showHouseSpots(shown, zoomed);
       wake(shown);
     },
@@ -390,6 +427,7 @@ export function showFloatingVillage(host, village, commandResult, door) {
     shown?.screen.stop();
     shown?.chat?.stop();
     shown?.placement?.stop();
+    shown?.camera?.stop();
     shown?.street?.stop();
     shown = startIsland(host, village);
   }

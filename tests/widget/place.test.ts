@@ -10,6 +10,7 @@ import {
   aroundSpot,
   bigScale,
   centredSpot,
+  coveredBy,
   clampedSpot,
   cornerSpot,
   dockedLook,
@@ -221,6 +222,26 @@ describe("the close look with the house chat open", () => {
   it("puts the chat on the right of an island that lives on the left", () => {
     const look = dockedLook(ISLAND, SCREEN, atRest(EDGE_GAP), 0.8);
     expect(look.panel.x).toBeGreaterThanOrEqual(look.spot.x + ISLAND.width * look.scale);
+  });
+
+  it("docks away from another desktop widget the usual side would cover", () => {
+    const rest = atRest(SCREEN.width - ISLAND.width - EDGE_GAP);
+    const usual = dockedLook(ISLAND, SCREEN, rest, 0.3);
+    // Another widget sits right where the chat would usually go, on the left.
+    const other = { x: usual.panel.x, y: usual.panel.y, width: 200, height: 300 };
+    const look = dockedLook(ISLAND, SCREEN, rest, 0.3, [other]);
+    expect(coveredBy(usual.panel, [other])).toBeGreaterThan(0);
+    expect(coveredBy(look.panel, [other])).toBeLessThan(coveredBy(usual.panel, [other]));
+    expect(look.docked).toBe(true);
+    // A widget the chat never touches changes nothing.
+    expect(dockedLook(ISLAND, SCREEN, rest, 0.3, [{ x: 0, y: 0, width: 5, height: 5 }])).toEqual(usual);
+  });
+
+  it("measures how much of a box other boxes cover", () => {
+    const box = { x: 0, y: 0, width: 100, height: 100 };
+    expect(coveredBy(box, [])).toBe(0);
+    expect(coveredBy(box, [{ x: 50, y: 50, width: 100, height: 100 }])).toBe(2500);
+    expect(coveredBy(box, [{ x: 100, y: 0, width: 10, height: 10 }])).toBe(0);
   });
 
   it("covers the island's far side from the house when the screen is too small for both", () => {

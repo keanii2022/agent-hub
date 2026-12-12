@@ -162,7 +162,7 @@ async function openHarness(page: Page, { wallpaper, record, onRun, onDecide, cha
   await page.route(`${HARNESS}**`, (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/") return route.fulfill({ body: harnessPage(wallpaper), contentType: "text/html" });
-    if ([`${LIB}float.js`, `${LIB}ask.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`, `${LIB}street.js`, `${LIB}chat.js`, `${LIB}sounds.js`, `${LIB}qr.js`, `${LIB}typing-pulse.js`, `${LIB}make-space.js`, `${LIB}approval-popup.js`].includes(path)) {
+    if ([`${LIB}float.js`, `${LIB}ask.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`, `${LIB}street.js`, `${LIB}chat.js`, `${LIB}sounds.js`, `${LIB}qr.js`, `${LIB}typing-pulse.js`, `${LIB}make-space.js`, `${LIB}approval-popup.js`, `${LIB}camera.js`].includes(path)) {
       return route.fulfill({ path: join(REPO, "widget", path.slice(LIB.length)), contentType: "text/javascript" });
     }
     if (path.startsWith(`${LIB}village/`)) {
@@ -757,10 +757,11 @@ test.describe("talking to a house's crew in the widget", () => {
     expect(await field.evaluate((element) => element.tagName)).toBe("TEXTAREA");
     await expect(field).not.toHaveAttribute("type", "password");
 
-    // Docked beside the island, outside it; the view glides in close to the house while the chat is open.
+    // Docked beside the island, outside it; the camera glides in close to the house, then the chat shows.
     await expect(chat).toHaveAttribute("data-docked", "beside");
     const lens = page.locator(".agent-hub-lens");
-    await expect(lens).toHaveAttribute("data-camera", "in");
+    await expect(lens).toHaveAttribute("data-zoom", "3.00");
+    await expect(chat).toHaveAttribute("data-arriving", "no");
     await expect.poll(() => chatSitsBesideIsland(page)).toBe(true);
     // The plan lines wrap instead of being cut off sideways, to two lines at most, the whole line in the title.
     for (const line of await chat.locator(".agent-hub-chat-plan p").all()) {
@@ -818,10 +819,25 @@ test.describe("talking to a house's crew in the widget", () => {
 
     await page.keyboard.press("Escape");
     await expect(chat).toBeHidden();
-    await expect(lens).not.toHaveAttribute("data-camera", "in");
     await expect(house).toBeFocused();
     await expect(page.locator(".agent-hub-place")).toHaveAttribute("data-zoomed", "yes");
+    // The camera stays where the chat left it: the owner walks on from there.
+    await expect(lens).toHaveAttribute("data-zoom", "3.00");
+    const picture = await page.locator(".agent-hub-window").boundingBox();
+    if (!picture) throw new Error("The widget shows no village window");
+    await page.mouse.move(picture.x + picture.width / 2, picture.y + picture.height / 2);
+    await page.mouse.wheel(0, 400);
+    await expect.poll(async () => Number(await lens.getAttribute("data-zoom"))).toBeLessThan(3);
+    const zoomedOut = await lens.getAttribute("style");
+    await page.mouse.wheel(0, -200);
+    await page.mouse.down();
+    await page.mouse.move(picture.x + picture.width / 2 + 60, picture.y + picture.height / 2 + 30, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(() => lens.getAttribute("style")).not.toBe(zoomedOut);
+    // A drag that walked the camera is not a click: no chat opened under the pointer.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
 
+    await house.focus();
     await page.keyboard.press("Enter");
     await expect(conversation.locator("li")).toHaveText(said);
 
