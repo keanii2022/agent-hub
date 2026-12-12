@@ -11,6 +11,7 @@ import type { PlacedHouse } from "../houses/place";
 import { villageHouses } from "../houses/village";
 import type { Point } from "../plaza/layout";
 import { placesInUse, type MainStreetPlaceName } from "../street/places";
+import { mailBotsIn, mailboxesIn, type MailBot, type MailboxInScene } from "./mailboxes";
 import { DOOR_AGENT_HEIGHT } from "./sprites";
 import {
   MANAGER,
@@ -70,6 +71,10 @@ export type DeliveryScene = {
   readonly atMs: number;
   /** Nothing is going on, so the "all quiet" sign stands by the desk. */
   readonly isAllQuiet: boolean;
+  /** A mailbox in front of each house the hub keeps mail for, its flag up for a letter not yet opened. */
+  readonly mailboxes: readonly MailboxInScene[];
+  /** Bots out of their houses for the mail. */
+  readonly mailBots: readonly MailBot[];
 };
 
 const MARK_BOB_MS = 500;
@@ -153,9 +158,11 @@ function speechOf(
   return walker ? [{ words: leg.says.words, over: overTheHeadOf(walker.at, AGENT_HEIGHT) }] : [];
 }
 
+/** `mailOpened` is the `writtenAt` of the letter the owner last opened at each house. */
 export function deliverySceneOf(
   state: DeliveryState,
   houses: readonly PlacedHouse[] = villageHouses,
+  mailOpened: Readonly<Record<string, string>> = {},
 ): DeliveryScene {
   const manager = managerIn(state, houses);
   const walkers = state.trips.flatMap((trip) => walkerOf(state, trip, houses));
@@ -175,5 +182,7 @@ export function deliverySceneOf(
     placesInUse: placesInUse(state.crew.map((member) => member.goal), state.pagerHasNews),
     atMs: state.atMs,
     isAllQuiet: isAllQuiet(state),
+    mailboxes: mailboxesIn(state.mail, houses, mailOpened),
+    mailBots: mailBotsIn(state.mail, state.atMs, houses),
   };
 }

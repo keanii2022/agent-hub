@@ -15,9 +15,10 @@ import type { PlacedHouse } from "../houses/place";
 import type { Drawable } from "../plaza/draw";
 import { desk, plazaLayout, type Point, type Rect } from "../plaza/layout";
 import { drawPlate, plateSizeFor, type PlateColours } from "../houses/signs";
+import { mailboxFootOf, type MailBot, type MailboxInScene } from "./mailboxes";
 import type { AgentAtTheDoor, DeliveryScene, SpeechBubble } from "./scene";
 import { ALL_QUIET_WORDS } from "./state";
-import { deskMark, doorAgentFeet, doorAgentPictures } from "./sprites";
+import { deskMark, doorAgentFeet, doorAgentPictures, mailboxFoot, mailboxPictures } from "./sprites";
 
 /** What drawing needs to know of one paper in the stack. */
 export type StackedPaper = { readonly isUrgent: boolean };
@@ -176,6 +177,20 @@ function drawAgentAtTheDoor(surface: Surface, agent: AgentAtTheDoor): void {
   drawSprite(surface, picture, agent.at.x - doorAgentFeet.x, agent.at.y - doorAgentFeet.y);
 }
 
+export function drawMailbox(surface: Surface, mailbox: MailboxInScene): void {
+  const foot = mailboxFootOf(mailbox.house);
+  const picture = mailbox.flagIsUp ? mailboxPictures.flagUp : mailboxPictures.flagDown;
+  drawSprite(surface, picture, foot.x - mailboxFoot.x, foot.y - mailboxFoot.y);
+}
+
+function drawMailBot(surface: Surface, bot: MailBot): void {
+  const picture = bot.holdsLetter ? doorAgentPictures.holdingPaperworkOut : doorAgentPictures.handsEmpty;
+  const facesLeft = bot.facing === "left";
+  // Mirrored about its feet, so turning round doesn't move where it stands.
+  const feetAcross = facesLeft ? picture.width - 1 - doorAgentFeet.x : doorAgentFeet.x;
+  drawSprite(surface, picture, Math.round(bot.at.x) - feetAcross, Math.round(bot.at.y) - doorAgentFeet.y, { flipX: facesLeft });
+}
+
 /**
  * Everything of the handover that stands in the plaza, to hand to `drawVillage`
  * as who is out: the manager, an agent at a door with the door open behind it,
@@ -193,6 +208,12 @@ export function deliveryDrawables(scene: DeliveryScene): Drawable[] {
       // It left in a hurry: its door stands open until it is back, which shows from across the plaza that it is out.
       { footY: walker.home.footY, draw: (surface: Surface) => drawOpenDoor(surface, walker.home) },
       ...walkingAgentDrawables(walker),
+    ]),
+    // Same foot as the house, and later in the list: it stands in the yard in front of it.
+    ...scene.mailboxes.map((mailbox) => ({ footY: mailbox.house.footY, draw: (surface: Surface) => drawMailbox(surface, mailbox) })),
+    ...scene.mailBots.flatMap((bot) => [
+      { footY: bot.house.footY, draw: (surface: Surface) => drawOpenDoor(surface, bot.house) },
+      { footY: bot.at.y, draw: (surface: Surface) => drawMailBot(surface, bot) },
     ]),
     // Same foot as the desk, and later in the list: it stands on the table.
     { footY: desk.footY, draw: (surface: Surface) => drawStack(surface, scene.stack) },

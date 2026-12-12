@@ -87,7 +87,7 @@ const HARNESS_PAGE = `<!doctype html>
   window.refresh({ output: "" });
 </script></body></html>`;
 
-const WIDGET_FILES = ["float.js", "ask.js", "run.js", "place.js", "ledger.js", "street.js", "chat.js", "sounds.js", "qr.js", "typing-pulse.js", "make-space.js", "approval-popup.js", "camera.js"];
+const WIDGET_FILES = ["float.js", "ask.js", "run.js", "place.js", "ledger.js", "street.js", "chat.js", "sounds.js", "qr.js", "typing-pulse.js", "make-space.js", "approval-popup.js", "camera.js", "mailbox.js"];
 
 /** The widget on a wallpaper, its village refreshed from an invented record, ready to click. */
 async function openWidget(page: Page, testInfo: TestInfo): Promise<void> {

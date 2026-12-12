@@ -15,12 +15,14 @@
 // The ledger is docked under the plaza (ledger.js); a step finishing anywhere rings a chime (sounds.js). Hovering a character shows its name.
 // The houses are the street the news names; the "+" and "move out" live in street.js.
 // News with `closeLook` (the owner's hotkey, `npm run hub:show`) opens the close look.
+// Each house has a mailbox in front; in the close look clicking it opens the crew's letter (mailbox.js).
 
 import { startApprovalPopup } from "./approval-popup.js";
 import { startAsks } from "./ask.js";
 import { HOUSE_ZOOM, startCamera } from "./camera.js";
 import { startChat } from "./chat.js";
 import { startLedger } from "./ledger.js";
+import { startMailboxes } from "./mailbox.js";
 import { ISLAND_EASE_MS, startPlacement } from "./place.js";
 import { startRunButtons } from "./run.js";
 import { afplayPlayer, startStepChime } from "./sounds.js";
@@ -210,6 +212,7 @@ function startIsland(host, village) {
   const shown = { host, canvas, island, float, lens, computerSpot, paperworkSpot, houseSpots: [], chatting: null, chat: null, news: "loading", lastOutput: undefined, screen: null, asks: null, answered: new Set(), placement: null, runButtons: startRunButtons(lens, village), approvalPopup: startApprovalPopup(host, village), askerSpots: [], ledger, pointer: null, houses: village.houses.villageHouses, door: null, street: null, stepChime: null, camera: null, arriving: null };
   shown.stepChime = startStepChime({ storage: host.ownerDocument.defaultView.localStorage, player: afplayPlayer(() => shown.door) });
   restartButton.addEventListener("click", () => restartWidget(shown, restartButton));
+  shown.mailboxes = startMailboxes(lens, stage, village, { storage: host.ownerDocument.defaultView.localStorage, onChange: () => wake(shown) });
   shown.street = startStreet(lens, village, {
     canvas,
     onVillage: (output) => showFloatingVillage(host, village, { output }, shown.door),
@@ -277,7 +280,7 @@ function startIsland(host, village) {
         shown.news,
         shown.houses,
       );
-      const scene = village.delivery.deliverySceneOf(delivery, shown.houses);
+      const scene = village.delivery.deliverySceneOf(delivery, shown.houses, shown.mailboxes.opened());
       // While a chat answers, the crew member answering is at work in the house, as any working agent is.
       const news = shown.chatting === null ? shown.news : village.chat.newsWithChatWorking(shown.news, shown.chatting.project, shown.chatting.agent);
       village.houses.drawVillage(
@@ -331,6 +334,7 @@ function startIsland(host, village) {
         shown.camera.reset({ ms: ISLAND_EASE_MS });
       }
       showHouseSpots(shown, zoomed);
+      shown.mailboxes.showSpots(zoomed);
       wake(shown);
     },
   });
@@ -436,6 +440,7 @@ export function showFloatingVillage(host, village, commandResult, door) {
     shown?.placement?.stop();
     shown?.camera?.stop();
     shown?.street?.stop();
+    shown?.mailboxes?.stop();
     shown = startIsland(host, village);
   }
   const news = newsFromCommand(commandResult);
@@ -461,6 +466,7 @@ export function showFloatingVillage(host, village, commandResult, door) {
   shown.runButtons.show(news, door, shown.houses);
   shown.approvalPopup.show(news, door);
   shown.street.show(news, shown.houses, door);
+  shown.mailboxes.show(news, door, shown.houses);
   shown.ledger.show(news, FLOAT_PIXEL_SCALE);
   if (typeof news !== "string") shown.stepChime.hear(village.ledger.ledgerRowsFrom(news));
 }

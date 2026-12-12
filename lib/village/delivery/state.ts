@@ -18,6 +18,7 @@ import { villageHouses } from "../houses/village";
 import type { VillageNews } from "../state/house-status";
 import { projectStateOf, type VillageState } from "../state/village-state";
 import { pagerHasNews } from "../street/places";
+import { mailAfterNews, mailAt, mailIsMoving, noMailYet, type MailState } from "./mailboxes";
 import { legsOfAnAgentsWalk, legsOfTheManagersTrip, type TripLeg } from "./trip";
 
 // What has been carried to the desk is history: the clock alone cannot say it.
@@ -99,6 +100,8 @@ export type DeliveryState = {
   readonly pagerHasNews: boolean;
   /** Some house on the street has an agent working, at the last news that said: its chimney smokes. */
   readonly someHouseIsBusy: boolean;
+  /** Each house's mailbox: its latest letter, and its bot out with the mail. */
+  readonly mail: MailState;
 };
 
 export type DeliveryEvent =
@@ -152,6 +155,7 @@ export function deliveryStartingAt(timeMs: number, seenBefore: readonly string[]
     crew: crewStartingAtHome(),
     pagerHasNews: false,
     someHouseIsBusy: false,
+    mail: noMailYet,
   };
 }
 
@@ -543,14 +547,19 @@ export function deliveryAfter(
   event: DeliveryEvent,
   houses: readonly PlacedHouse[] = villageHouses,
 ): DeliveryState {
-  const now = advancedTo(state, event.atMs, houses);
+  const advanced = advancedTo(state, event.atMs, houses);
+  const mail = mailAt(advanced.mail, advanced.atMs);
+  const now = mail === advanced.mail ? advanced : { ...advanced, mail };
   switch (event.type) {
     case "time passed":
       return now;
     case "news": {
       // He may be waiting at the very door the news is about, and it may be urgent.
       const heard = advancedTo(afterNews(now, event.waiting, event.agentsAtHome), now.atMs, houses);
-      return event.village ? afterCrewNews(heard, event.village, !now.hasHeardNews, houses) : heard;
+      if (!event.village) return heard;
+      const withCrew = afterCrewNews(heard, event.village, !now.hasHeardNews, houses);
+      const mailboxes = event.village.mailboxes;
+      return mailboxes ? { ...withCrew, mail: mailAfterNews(withCrew.mail, mailboxes, withCrew.atMs, houses) } : withCrew;
     }
     case "desk opened":
       return afterTheDeskIsOpened(now);
@@ -601,8 +610,8 @@ export function agentsAwayFrom(state: DeliveryState, project: string): string[] 
 
 /**
  * Whether the village has anything to show happening: someone on a trip to the
- * desk, paperwork still at a door for the manager to fetch, crew on a walk, or
- * a busy house, whose smoke and neon move.
+ * desk, paperwork still at a door for the manager to fetch, crew on a walk, a
+ * bot walking to or from its mailbox, or a busy house, whose smoke and neon move.
  * The manager's round alone doesn't count: with nothing to fetch, a page may
  * stop drawing and leave him where he stands until news comes.
  */
@@ -611,6 +620,7 @@ export function anythingIsMoving(state: DeliveryState, { busyHousesMove = true }
     state.trips.length > 0 ||
     state.paperwork.some((paper) => paper.place === "at the house") ||
     crewIsWalking(state.crew, state.atMs) ||
+    mailIsMoving(state.mail) ||
     (busyHousesMove && state.someHouseIsBusy)
   );
 }

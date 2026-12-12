@@ -10,6 +10,7 @@ export {
   drawDeliveryAir,
   drawDeskMark,
   drawSpeechBubble,
+  drawMailbox,
   drawStack,
   stackRowsFor,
   wrappedForABubble,
@@ -22,7 +23,35 @@ export {
   type DeliveryScene,
   type SpeechBubble,
 } from "./scene";
-export { DOOR_AGENT_HEIGHT, DOOR_AGENT_WIDTH, deskMark, doorAgentFeet, doorAgentPictures } from "./sprites";
+export {
+  DOOR_AGENT_HEIGHT,
+  DOOR_AGENT_WIDTH,
+  MAILBOX_HEIGHT,
+  MAILBOX_WIDTH,
+  deskMark,
+  doorAgentFeet,
+  doorAgentPictures,
+  mailboxFoot,
+  mailboxPictures,
+} from "./sprites";
+export {
+  isUnread,
+  mailAfterNews,
+  mailAt,
+  mailBotSpotOf,
+  mailBotsIn,
+  mailIsMoving,
+  mailboxBoundsOf,
+  mailboxFootOf,
+  mailboxesIn,
+  newLettersIn,
+  noMailYet,
+  type MailBot,
+  type MailLeg,
+  type MailState,
+  type MailWalk,
+  type MailboxInScene,
+} from "./mailboxes";
 export { characterAt, drawNameOver } from "./names";
 export {
   ALL_QUIET_WORDS,

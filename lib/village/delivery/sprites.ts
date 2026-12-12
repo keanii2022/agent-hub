@@ -10,6 +10,9 @@ const colours: ColourKey = {
   o: "sunset",
   l: "lamp",
   C: "cyan",
+  E: "ember",
+  w: "wood",
+  b: "bark",
 };
 
 /** The box the agent at the door is drawn in. Its bottom row is the ground it stands on. It faces right. */
@@ -82,3 +85,49 @@ export const deskMark = spriteFromRows(
   [".kkkk.", "kclllk", "kllllk", "kllllk", "kllllk", ".kllk.", ".kllk.", "..kk..", ".kkkk.", ".kllk.", ".kllk.", ".kkkk."],
   colours,
 );
+
+/** The mailbox in front of each house: its box is as wide as this, and the middle of its post's foot is `mailboxFoot`. */
+export const MAILBOX_WIDTH = 10;
+export const MAILBOX_HEIGHT = 16;
+export const mailboxFoot = { x: 4, y: MAILBOX_HEIGHT - 1 } as const;
+
+const mailboxPostRows = ["...kwk....", "...kwk....", "...kwk....", "...kwk....", "..kkwkk..."];
+
+// A grey tin box on a wooden post, seen from the side, its red flag on the
+// side nearer the door: raised when there is a letter the owner hasn't read.
+export const mailboxPictures = {
+  flagUp: spriteFromRows(
+    [
+      "......kkkk",
+      "......kEEk",
+      "......kEEk",
+      "..kkkkkkEk",
+      ".kuuuuukEk",
+      "kuiiiiikEk",
+      "kiiiiiikEk",
+      "kitiiiikkk",
+      "kiiiiiik..",
+      "kttttttk..",
+      "kkkkkkkk..",
+      ...mailboxPostRows,
+    ],
+    colours,
+  ),
+  flagDown: spriteFromRows(
+    [
+      "..........",
+      "..........",
+      "..........",
+      "..kkkkkk..",
+      ".kuuuuuk..",
+      "kuiikkkkkk",
+      "kiikEEEEEk",
+      "kitkkkkkkk",
+      "kiiiiiik..",
+      "kttttttk..",
+      "kkkkkkkk..",
+      ...mailboxPostRows,
+    ],
+    colours,
+  ),
+} as const;
