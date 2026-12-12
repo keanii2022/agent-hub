@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAIL_OPENED_KEY, deliveredWords, letterSections, loadMailOpened, mailCommandFor, markMailOpened } from "../../widget/mailbox.js";
+import { MAIL_OPENED_KEY, deliveredWords, fittingLetterSize, letterSections, loadMailOpened, mailCommandFor, markMailOpened } from "../../widget/mailbox.js";
 
 function memoryStorage() {
   const items = new Map<string, string>();
@@ -66,5 +66,16 @@ describe("the letters opened", () => {
     const storage = memoryStorage();
     storage.setItem(MAIL_OPENED_KEY, "not json");
     expect(loadMailOpened(storage)).toEqual({});
+  });
+});
+
+describe("the letter's size", () => {
+  it("stays at the largest size when the letter fits", () => {
+    expect(fittingLetterSize(() => false)).toBe(13);
+  });
+
+  it("steps down until the letter fits, and never below the smallest", () => {
+    expect(fittingLetterSize((size: number) => size > 11)).toBe(11);
+    expect(fittingLetterSize(() => true)).toBe(8.5);
   });
 });
