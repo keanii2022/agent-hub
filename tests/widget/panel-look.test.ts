@@ -18,25 +18,18 @@ describe("the chat panel's glyphs", () => {
 });
 
 describe("the status strip as chips", () => {
-  it("turns each part of the line into a glyph and its few letters, keeping the words as a tooltip", () => {
-    expect(statusChipsOf("Step 2 · 1 changed · not pushed yet · server :3000 up")).toEqual([
-      { glyph: "step", text: "2", words: "Step 2", tone: "plain" },
-      { glyph: "changed", text: "1", words: "1 changed", tone: "warn" },
-      { glyph: "commit", text: "", words: "not pushed yet", tone: "warn" },
-      { glyph: "server", text: ":3000", words: "server :3000 up", tone: "ok" },
+  it("says each part in plain words, leaving out the step and anything off", () => {
+    expect(statusChipsOf("Step 2 · 1 changed · not pushed yet · server :3000 up").map((chip) => [chip.text, chip.tone])).toEqual([
+      ["1 file changed, not saved", "warn"],
+      ["not on GitHub yet", "warn"],
+      ["site running", "ok"],
     ]);
-    expect(statusChipsOf("3 to push · no server").map((chip) => [chip.glyph, chip.text, chip.tone])).toEqual([
-      ["commit", "3", "warn"],
-      ["server", "", "off"],
-    ]);
-    expect(statusChipsOf("pushed · no git").map((chip) => [chip.glyph, chip.tone])).toEqual([
-      ["allow", "ok"],
-      ["branch", "off"],
-    ]);
+    expect(statusChipsOf("3 to push · no server").map((chip) => chip.text)).toEqual(["3 saves not on GitHub"]);
+    expect(statusChipsOf("pushed · no git").map((chip) => chip.text)).toEqual(["all on GitHub"]);
   });
 
-  it("shows a Parallel run as one live crew chip with its count", () => {
-    expect(statusChipsOf("parallel · 2 working")).toEqual([{ glyph: "crew", text: "2", words: "parallel · 2 working", tone: "live" }]);
+  it("shows a Parallel run as one live chip with its count", () => {
+    expect(statusChipsOf("parallel · 2 working")).toEqual([{ glyph: null, text: "2 agents working", words: "parallel · 2 working", tone: "live" }]);
   });
 
   it("keeps any part it doesn't know as plain words", () => {

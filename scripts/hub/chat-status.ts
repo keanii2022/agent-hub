@@ -50,6 +50,36 @@ export function gitWordsOf(state: GitState | null): string {
   return parts.length === 0 ? "pushed" : parts.join(" · ");
 }
 
+/** A day as git's --date=short writes it, in local time: "2026-12-12". */
+function localDayOf(ms: number): string {
+  const day = new Date(ms);
+  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Fun numbers from `git log --format=%cd --date=short` (one day per commit, newest first):
+ * saves today, the run of days in a row with a save, which day of the project it is, and all saves.
+ */
+export function funWordsOf(log: string, now: number): string {
+  const days = log.split("\n").filter((line) => /^\d{4}-\d{2}-\d{2}$/.test(line));
+  if (days.length === 0) return "";
+  const today = localDayOf(now);
+  const saved = new Set(days);
+  const parts: string[] = [];
+  const todayCount = days.filter((day) => day === today).length;
+  if (todayCount > 0) parts.push(`${todayCount} ${todayCount === 1 ? "save" : "saves"} today`);
+  let streak = 0;
+  // A streak still counts when today has no save yet: it runs up to yesterday.
+  for (let at = saved.has(today) ? now : now - DAY_MS; saved.has(localDayOf(at)); at -= DAY_MS) streak++;
+  if (streak >= 2) parts.push(`${streak}-day streak`);
+  const first = days[days.length - 1]!;
+  const age = Math.round((Date.parse(`${today}T12:00:00`) - Date.parse(`${first}T12:00:00`)) / DAY_MS) + 1;
+  parts.push(`day ${age}`, `${days.length.toLocaleString("en-US")} ${days.length === 1 ? "save" : "saves"} total`);
+  return parts.join(" · ");
+}
+
 /** `lsof -Fpn` output as one record per file: the process it belongs to and the file's name. */
 function lsofRecordsOf(output: string): { pid: number; name: string }[] {
   const records: { pid: number; name: string }[] = [];
@@ -154,9 +184,10 @@ function realFolderOf(folder: string): string {
 /** How long a worked-out git and server state is reused, unless the chat has moved on since. */
 export const STATUS_KEPT_MS = 15_000;
 
-type KeptStatus = { key: string; at: number; git: string; port: number | null };
+type KeptStatus = { key: string; at: number; git: string; port: number | null; fun?: string };
 
 const GIT_ARGS = ["status", "--porcelain=v1", "-b"];
+const LOG_ARGS = ["log", "--format=%cd", "--date=short"];
 
 function statusFileOf(place: { chatsFolder: string; project: string }): string {
   return houseNotePath(place.chatsFolder, place.project, ".status.json");
@@ -198,10 +229,20 @@ export function chatStatusOf(
   const file = statusFileOf(place);
   let kept = keptStatusIn(file, key, now);
   if (kept === null) {
-    kept = { key, at: now, git: gitWordsOf(gitStateOf(run("git", GIT_ARGS, place.folder) ?? "")), port: serverPortIn(realFolderOf(place.folder), run) };
+    kept = {
+      key,
+      at: now,
+      git: gitWordsOf(gitStateOf(run("git", GIT_ARGS, place.folder) ?? "")),
+      port: serverPortIn(realFolderOf(place.folder), run),
+      fun: funWordsOf(run("git", LOG_ARGS, place.folder) ?? "", now),
+    };
     keepStatus(file, kept);
   }
-  return statusLineOf(plan, kept.git, kept.port);
+  return withFun(statusLineOf(plan, kept.git, kept.port), kept.fun);
+}
+
+function withFun(line: string, fun: string | undefined): string {
+  return fun === undefined || fun === "" ? line : `${line} · ${fun}`;
 }
 
 /** Status lines being worked out right now, so reads that arrive together share one git and lsof run. */
@@ -220,9 +261,9 @@ export async function chatStatusOfAsync(
     const id = `${file}\n${key}`;
     let working = workingOut.get(id);
     if (working === undefined) {
-      working = Promise.all([run("git", GIT_ARGS, place.folder), serverPortInAsync(realFolderOf(place.folder), run)])
-        .then(([git, port]) => {
-          const fresh = { key, at: now, git: gitWordsOf(gitStateOf(git ?? "")), port };
+      working = Promise.all([run("git", GIT_ARGS, place.folder), serverPortInAsync(realFolderOf(place.folder), run), run("git", LOG_ARGS, place.folder)])
+        .then(([git, port, log]) => {
+          const fresh = { key, at: now, git: gitWordsOf(gitStateOf(git ?? "")), port, fun: funWordsOf(log ?? "", now) };
           keepStatus(file, fresh);
           return fresh;
         })
@@ -231,5 +272,5 @@ export async function chatStatusOfAsync(
     }
     kept = await working;
   }
-  return statusLineOf(plan, kept.git, kept.port);
+  return withFun(statusLineOf(plan, kept.git, kept.port), kept.fun);
 }

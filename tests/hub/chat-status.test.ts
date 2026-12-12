@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  funWordsOf,
   chatStatusOf,
   gitStateOf,
   gitWordsOf,
@@ -127,5 +128,18 @@ describe("the strip during a Parallel run (step 60d)", () => {
     expect(workingCrewIn(join(folder, "missing.json"), "kite-shop", houses)).toBe(0);
     expect(workingCrewIn(null, "kite-shop", houses)).toBe(0);
     expect(parallelLineOf(3)).toBe("parallel · 3 working");
+  });
+});
+
+describe("the fun numbers in the strip", () => {
+  const noon = (day: string) => Date.parse(`${day}T12:00:00`);
+  it("counts saves today, the streak, the project's day and all saves", () => {
+    const log = ["2026-12-12", "2026-12-12", "2026-12-11", "2026-12-10", "2026-12-01"].join("\n");
+    expect(funWordsOf(log, noon("2026-12-12"))).toBe("2 saves today · 3-day streak · day 12 · 5 saves total");
+  });
+  it("keeps a streak running to yesterday and leaves out what is zero or one", () => {
+    expect(funWordsOf("2026-12-11\n2026-12-10", noon("2026-12-12"))).toBe("2-day streak · day 3 · 2 saves total");
+    expect(funWordsOf("2026-12-01", noon("2026-12-12"))).toBe("day 12 · 1 save total");
+    expect(funWordsOf("", noon("2026-12-12"))).toBe("");
   });
 });

@@ -162,7 +162,7 @@ async function openHarness(page: Page, { wallpaper, record, onRun, onDecide, cha
   await page.route(`${HARNESS}**`, (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/") return route.fulfill({ body: harnessPage(wallpaper), contentType: "text/html" });
-    if ([`${LIB}float.js`, `${LIB}ask.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`, `${LIB}street.js`, `${LIB}chat.js`, `${LIB}sounds.js`, `${LIB}qr.js`, `${LIB}typing-pulse.js`, `${LIB}make-space.js`, `${LIB}approval-popup.js`, `${LIB}camera.js`].includes(path)) {
+    if ([`${LIB}float.js`, `${LIB}ask.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`, `${LIB}street.js`, `${LIB}chat.js`, `${LIB}sounds.js`, `${LIB}qr.js`, `${LIB}typing-pulse.js`, `${LIB}make-space.js`, `${LIB}approval-popup.js`, `${LIB}camera.js`, `${LIB}mailbox.js`].includes(path)) {
       return route.fulfill({ path: join(REPO, "widget", path.slice(LIB.length)), contentType: "text/javascript" });
     }
     if (path.startsWith(`${LIB}village/`)) {
@@ -750,7 +750,7 @@ test.describe("talking to a house's crew in the widget", () => {
     await expect(chat).toBeVisible();
     await expect(chat.locator("h2")).toHaveText("boxcutter crew");
     // The invented plan in e2e/plans, its next step's name made long: its text kept whole, never cut with "…".
-    await expect(chat.locator(".agent-hub-chat-plan p")).toHaveText(["1 of 3 steps done", "Now: 2. Parcel labels", `Next: ${LONG_NEXT_STEP}`]);
+    await expect(chat.locator(".agent-hub-chat-plan p")).toHaveText(["Working on step 2. Parcel labels · 1 of 3 done"]);
     const field = chat.getByRole("textbox", { name: "Message to the boxcutter crew" });
     await expect(field).toBeFocused();
     // Never a password field: Secure Event Input would mute the owner's key sounds.
@@ -763,17 +763,11 @@ test.describe("talking to a house's crew in the widget", () => {
     await expect(lens).toHaveAttribute("data-zoom", "3.00");
     await expect(chat).toHaveAttribute("data-arriving", "no");
     await expect.poll(() => chatSitsBesideIsland(page)).toBe(true);
-    // The plan lines wrap instead of being cut off sideways, to two lines at most, the whole line in the title.
+    // The plan lines wrap instead of being cut off sideways, the whole line in the title.
     for (const line of await chat.locator(".agent-hub-chat-plan p").all()) {
       expect(await line.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
       await expect(line).toHaveAttribute("title", (await line.textContent()) ?? "");
     }
-    const nextLine = chat.locator(".agent-hub-chat-plan p").last();
-    const lineHeight = await nextLine.evaluate((element) => parseFloat(getComputedStyle(element).lineHeight));
-    const nextBox = await nextLine.boundingBox();
-    expect(nextBox?.height).toBeCloseTo(2 * lineHeight, 0);
-    // Longer than two lines, so the rest is clipped.
-    expect(await nextLine.evaluate((element) => element.scrollHeight > element.clientHeight + 10)).toBe(true);
     // The text box fills the row beside Send, dark like the panel, with light words.
     const [form, send] = await Promise.all([chat.locator("form").boundingBox(), chat.getByRole("button", { name: "Send" }).boundingBox()]);
     const box = await field.boundingBox();
@@ -1189,10 +1183,10 @@ test.describe("talking to a house's crew in the widget", () => {
       const chat = page.getByRole("dialog", { name: "Chat with the boxcutter crew" });
       const log = chat.getByRole("log");
 
-      // Step 62c: the strip is glyph chips, its words in the tooltip.
+      // The strip in plain words; the step is in the plan line, so it is left out here.
       const strip = chat.locator(".agent-hub-chat-status");
       await expect(strip).toHaveAttribute("title", `Step 2 · 1 changed · not pushed yet · server :${server.port} up`);
-      await expect(strip.locator("[data-tone]")).toHaveText(["2", "1", "", `:${server.port}`]);
+      await expect(strip.locator("[data-tone]")).toHaveText(["1 file changed, not saved", "not on GitHub yet", "site running"]);
       const quick = chat.locator(".agent-hub-chat-quick button:visible");
       // Step 65: looks on the left, what commits or pushes on the right, a gap between.
       await expect(quick).toHaveText(["Next step", "What's left", "Phone link", "Make space", "Commit + push", "Parallel"]);
@@ -1344,7 +1338,7 @@ test.describe("talking to a house's crew in the widget", () => {
     await expect(confirm).toBeHidden();
     await expect(log.locator("li")).toHaveText(["YouParallel", "Crew · parallelThinking"]);
     await expect(status).toHaveAttribute("title", "parallel · 2 working");
-    await expect(status.locator("[data-tone]")).toHaveText(["2"]);
+    await expect(status.locator("[data-tone]")).toHaveText(["2 agents working"]);
     await expect(parallel).toHaveAttribute("aria-disabled", "true");
     await parallel.click({ force: true });
     await expect(confirm).toBeHidden();

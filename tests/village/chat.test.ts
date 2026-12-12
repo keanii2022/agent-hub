@@ -8,18 +8,15 @@ const PLAN = [1, 2, 3, 4, 5, 6]
   .join("\n");
 
 describe("the plan at the top of a house's chat", () => {
-  it("says the steps done of the total, the current step and the next three", () => {
-    const plan = chatPlanOf(stepsOfPlan(PLAN));
-    expect(planHeaderLines(plan)).toEqual([
-      "2 of 6 steps done",
-      "Now: 3. Step number 3",
-      "Next: 4. Step number 4 / 5. Step number 5 / 6. Step number 6",
-    ]);
+  it("says in one plain line the step being worked on and how far along the plan is", () => {
+    expect(planHeaderLines(chatPlanOf(stepsOfPlan(PLAN)))).toEqual(["Working on step 3. Step number 3 · 2 of 6 done"]);
+    const dated = PLAN.replace("Step number 3", "Free tools (Keani 2026-12-11)");
+    expect(planHeaderLines(chatPlanOf(stepsOfPlan(dated)))).toEqual(["Working on step 3. Free tools · 2 of 6 done"]);
   });
 
   it("says so plainly when there is no plan, or every step is done", () => {
     expect(planHeaderLines(chatPlanOf([]))).toEqual(["No plan the hub can read."]);
-    expect(planHeaderLines(chatPlanOf(stepsOfPlan(PLAN.replaceAll(/current|not started/g, "done"))))).toEqual(["6 of 6 steps done", "Every step is done."]);
+    expect(planHeaderLines(chatPlanOf(stepsOfPlan(PLAN.replaceAll(/current|not started/g, "done"))))).toEqual(["Every step is done (6 of 6 done)."]);
   });
 });
 

@@ -37,14 +37,18 @@ function stepWords(step: StepName): string {
   return `${step.number}. ${step.name}`;
 }
 
-/** The chat box's header lines: steps done, the current step, the next three. */
+/** A step as the header says it: the number and name, without the "(Keani 2026-12-11)" note at the end. */
+function shortStepWords(step: StepName): string {
+  return `${step.number}. ${step.name.replace(/\s*\([^()]*\)\s*$/, "")}`;
+}
+
+/** The chat box's header: one plain line, the step being worked on and how far along the plan is. */
 export function planHeaderLines(plan: ChatPlan): string[] {
   if (plan === null) return ["No plan the hub can read."];
-  const lines = [stepsDoneWords(plan.done, plan.total)];
-  if (plan.done === plan.total) return [...lines, "Every step is done."];
-  lines.push(plan.current === null ? "Now: no step marked current" : `Now: ${stepWords(plan.current)}`);
-  if (plan.next.length > 0) lines.push(`Next: ${plan.next.map(stepWords).join(" / ")}`);
-  return lines;
+  const progress = `${plan.done} of ${plan.total} done`;
+  if (plan.done === plan.total) return [`Every step is done (${progress}).`];
+  if (plan.current === null) return [`No step marked as being worked on · ${progress}`];
+  return [`Working on step ${shortStepWords(plan.current)} · ${progress}`];
 }
 
 /**

@@ -212,6 +212,12 @@ function lookOf(palette) {
 @keyframes agent-hub-chat-hue { to { --pulse-hue: 360deg; } }
 .agent-hub-chat[data-typing="yes"] textarea, .agent-hub-chat[data-sweep="yes"] textarea { border-color: var(--pulse-colour); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 var(--pulse-glow) var(--pulse-glow-colour); }
 .agent-hub-chat[data-rainbow="yes"] textarea, .agent-hub-chat[data-sweep="yes"] textarea { border-color: transparent; background-image: linear-gradient(${palette.night}, ${palette.night}), conic-gradient(from var(--pulse-hue), ${palette.cyan}, ${palette.pink}, ${palette.lamp}, ${palette.grass}, ${palette.cyan}); background-origin: border-box; background-clip: padding-box, border-box; }
+.agent-hub-chat .agent-hub-chat-pulse-rim { position: absolute; inset: 0; z-index: 2; padding: 5px; border-radius: inherit; pointer-events: none; opacity: 0; filter: drop-shadow(0 0 calc(var(--pulse-glow, 0px) * 3) var(--pulse-glow-colour, transparent)); transition: opacity var(--pulse-ms, 200ms) ease-out; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); background: var(--pulse-colour, transparent); }
+.agent-hub-chat[data-typing="yes"] .agent-hub-chat-pulse-rim, .agent-hub-chat[data-sweep="yes"] .agent-hub-chat-pulse-rim, .agent-hub-chat[data-rainbow="yes"] .agent-hub-chat-pulse-rim { opacity: 1; }
+.agent-hub-chat[data-rainbow="yes"] .agent-hub-chat-pulse-rim, .agent-hub-chat[data-sweep="yes"] .agent-hub-chat-pulse-rim { background: conic-gradient(from var(--pulse-hue), ${palette.cyan}, ${palette.pink}, ${palette.lamp}, ${palette.grass}, ${palette.cyan}); }
+.agent-hub-chat[data-rainbow="yes"] .agent-hub-chat-pulse-rim { animation: agent-hub-chat-hue 2.5s linear infinite; }
+.agent-hub-chat[data-sweep="yes"] .agent-hub-chat-pulse-rim { animation: agent-hub-chat-hue ${SWEEP_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.agent-hub-chat[data-typing="yes"], .agent-hub-chat[data-sweep="yes"] { box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(0, 0, 0, 0.35), 0 0 calc(var(--pulse-glow, 0px) * 16) calc(var(--pulse-glow, 0px) * 4) var(--pulse-glow-colour, transparent), 0 0 calc(var(--pulse-glow, 0px) * 4) calc(var(--pulse-glow, 0px) * 1) var(--pulse-colour, transparent), inset 0 0 calc(var(--pulse-glow, 0px) * 10) var(--pulse-glow-colour, transparent); }
 .agent-hub-chat[data-rainbow="yes"] textarea { animation: agent-hub-chat-hue 2.5s linear infinite; }
 .agent-hub-chat[data-sweep="yes"] textarea { animation: agent-hub-chat-hue ${SWEEP_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 /* The spark thread: from the working agent's name in the header, down the panel's edge, into their reply. */
@@ -307,6 +313,7 @@ function lookOf(palette) {
 .agent-hub-chat .agent-hub-chat-status [data-tone="warn"] { color: ${palette.sunset}; }
 .agent-hub-chat .agent-hub-chat-status [data-tone="off"] { color: ${palette.mist}; }
 .agent-hub-chat .agent-hub-chat-status [data-tone="live"] { color: ${palette.lamp}; }
+.agent-hub-chat .agent-hub-chat-status [data-tone="fun"] { color: ${palette.cyan}; }
 .agent-hub-chat .agent-hub-chat-status [data-tone="live"] .agent-hub-glyph { animation: agent-hub-chat-blink 1.2s ease-in-out infinite; }
 .agent-hub-chat .agent-hub-chat-status .agent-hub-chat-unseen, .agent-hub-chat .agent-hub-chat-unseen { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .agent-hub-chat .agent-hub-chat-pinned { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid ${seeThrough(palette.cyan, 0.4)}; border-radius: 14px; background: ${seeThrough(palette.night, 0.7)}; box-shadow: 0 0 20px -10px ${palette.cyan}; font: 11.5px/1.4 ${MONO}; animation: agent-hub-chat-lift 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -390,18 +397,18 @@ export function glyphPixelsOf(name) {
  */
 export function statusChipsOf(line) {
   const parallel = /^parallel · (\d+) working$/.exec(line);
-  if (parallel) return [{ glyph: "crew", text: parallel[1], words: line, tone: "live" }];
-  return line.split(" · ").map((words) => {
+  if (parallel) return [{ glyph: null, text: `${parallel[1]} agents working`, words: line, tone: "live" }];
+  return line.split(" · ").flatMap((words) => {
     let match;
-    if ((match = /^Step (.+)$/.exec(words))) return { glyph: "step", text: match[1], words, tone: "plain" };
-    if ((match = /^(\d+) changed$/.exec(words))) return { glyph: "changed", text: match[1], words, tone: "warn" };
-    if ((match = /^(\d+) to push$/.exec(words))) return { glyph: "commit", text: match[1], words, tone: "warn" };
-    if (words === "not pushed yet") return { glyph: "commit", text: "", words, tone: "warn" };
-    if (words === "pushed") return { glyph: "allow", text: "", words, tone: "ok" };
-    if (words === "no git") return { glyph: "branch", text: "", words, tone: "off" };
-    if ((match = /^server (:\d+) up$/.exec(words))) return { glyph: "server", text: match[1], words, tone: "ok" };
-    if (words === "no server") return { glyph: "server", text: "", words, tone: "off" };
-    return { glyph: null, text: words, words, tone: "plain" };
+    // The step is already in the plan line above; no git and no server say nothing worth reading.
+    if (/^Step /.test(words) || words === "no git" || words === "no server") return [];
+    if ((match = /^(\d+) changed$/.exec(words))) return [{ glyph: null, text: `${match[1]} ${match[1] === "1" ? "file" : "files"} changed, not saved`, words, tone: "warn" }];
+    if ((match = /^(\d+) to push$/.exec(words))) return [{ glyph: null, text: `${match[1]} ${match[1] === "1" ? "save" : "saves"} not on GitHub`, words, tone: "warn" }];
+    if (words === "not pushed yet") return [{ glyph: null, text: "not on GitHub yet", words, tone: "warn" }];
+    if (words === "pushed") return [{ glyph: null, text: "all on GitHub", words, tone: "ok" }];
+    if (/^server :\d+ up$/.test(words)) return [{ glyph: null, text: "site running", words, tone: "ok" }];
+    if (/^(\d+ saves? today|\d+-day streak|day \d+|[\d,]+ saves? total)$/.test(words)) return [{ glyph: null, text: words, words, tone: "fun" }];
+    return [{ glyph: null, text: words, words, tone: "plain" }];
   });
 }
 
@@ -1657,6 +1664,10 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     });
   });
 
+  const pulseRim = page.createElement("div");
+  pulseRim.className = "agent-hub-chat-pulse-rim";
+  pulseRim.setAttribute("aria-hidden", "true");
+  box.append(pulseRim);
   const typingPulse = startTypingPulse({ field, panel: box, palette });
   log.addEventListener("scroll", () => {
     if (!thread.hasAttribute("hidden") || running) drawThread();
