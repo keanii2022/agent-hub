@@ -761,7 +761,6 @@ test.describe("talking to a house's crew in the widget", () => {
     await expect(chat).toHaveAttribute("data-docked", "beside");
     const lens = page.locator(".agent-hub-lens");
     await expect(lens).toHaveAttribute("data-camera", "in");
-    await page.screenshot({ path: "/private/tmp/claude-501/s/270481566721/scratchpad/camera-in.png" });
     await expect.poll(() => chatSitsBesideIsland(page)).toBe(true);
     // The plan lines wrap instead of being cut off sideways, to two lines at most, the whole line in the title.
     for (const line of await chat.locator(".agent-hub-chat-plan p").all()) {
