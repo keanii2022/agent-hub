@@ -9,6 +9,7 @@
 // A house that can be woken gets a run button under its door (run.js).
 // Moving, sizing and the close look at the village live in place.js.
 // In the close look, clicking a house opens a chat with its Claude (chat.js), docked beside the island; Esc closes it.
+// While that chat is open the view glides in close to the house, like the phone's door, and back out when it closes.
 // Any house's request for a yes also pops up big in the middle of the screen (approval-popup.js).
 // The ledger is docked under the plaza (ledger.js). Hovering a character shows its name.
 // The houses are the street the news names; the "+" and "move out" live in street.js.
@@ -23,6 +24,8 @@ import { startRunButtons } from "./run.js";
 import { startStreet } from "./street.js";
 
 export const FLOAT_PIXEL_SCALE = 2;
+export const CAMERA_ZOOM = 2.2;
+const CAMERA_MS = 900;
 const LOOK_ID = "agent-hub-float-look";
 const WAITING_LABEL = "The village, waiting for its first news.";
 
@@ -63,6 +66,16 @@ const lookOf = (palette) => `
   mask-composite: intersect;
 }
 .agent-hub-stage { position: relative; }
+/* The window the camera looks through: the lens grows inside it and never past it. */
+.agent-hub-window { position: relative; overflow: hidden; border-radius: 6px; }
+.agent-hub-lens {
+  transform-origin: var(--focus-x, 50%) var(--focus-y, 50%);
+  transition: transform ${CAMERA_MS}ms cubic-bezier(0.65, 0, 0.35, 1), transform-origin ${CAMERA_MS}ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+.agent-hub-lens[data-camera="in"] { transform: scale(${CAMERA_ZOOM}); }
+@media (prefers-reduced-motion: reduce) {
+  .agent-hub-lens { transition: none; }
+}
 /* Styled as a corner handle (place.js), opposite the close look's ×, so it never covers the village. */
 .agent-hub-restart { right: 4px; top: 4px; z-index: 3; }
 .agent-hub-restart:disabled { cursor: progress; opacity: 1; }
@@ -71,6 +84,20 @@ const lookOf = (palette) => `
   border-radius: 6px;
 }
 `;
+
+/**
+ * Where the camera glides toward for a house, as shares of the picture (0 to 1): the
+ * middle of the house, so its sign and the crew at its door both stay in view.
+ */
+export function cameraFocusOf(bounds, screen) {
+  return { x: (bounds.x + bounds.width / 2) / screen.SCREEN_WIDTH, y: (bounds.y + bounds.height * 0.45) / screen.SCREEN_HEIGHT };
+}
+
+function lookAt(lens, focus) {
+  lens.style.setProperty("--focus-x", `${(focus.x * 100).toFixed(2)}%`);
+  lens.style.setProperty("--focus-y", `${(focus.y * 100).toFixed(2)}%`);
+  lens.dataset.camera = "in";
+}
 
 function looksLikeVillageState(body) {
   return typeof body === "object" && body !== null && typeof body.asOf === "string" && Array.isArray(body.projects);
@@ -146,7 +173,10 @@ function startIsland(host, village) {
   restartButton.textContent = "↻";
   restartButton.setAttribute("aria-label", "Restart the widget");
   restartButton.dataset.tip = "Restart: rebuild and reload";
-  stage.append(lens);
+  const view = page.createElement("div");
+  view.className = "agent-hub-window";
+  view.append(lens);
+  stage.append(view);
   island.append(stage);
   const ledger = startLedger(island, village);
   float.append(island);
@@ -161,8 +191,14 @@ function startIsland(host, village) {
   });
   // The chat panel lives beside the island, outside its scale and masks, so place.js can dock it.
   shown.chat = startChat(host, village, {
-    dock: (panel, house) => shown.placement.dock(panel, (house.clickBounds.x + house.clickBounds.width / 2) / village.engine.SCREEN_WIDTH),
-    undock: () => shown.placement.undock(),
+    dock: (panel, house) => {
+      shown.placement.dock(panel, (house.clickBounds.x + house.clickBounds.width / 2) / village.engine.SCREEN_WIDTH);
+      lookAt(lens, cameraFocusOf(house.clickBounds, village.engine));
+    },
+    undock: () => {
+      shown.placement.undock();
+      delete lens.dataset.camera;
+    },
     onWorking: (project, agent) => {
       shown.chatting = project === null ? null : { project, agent };
       wake(shown);

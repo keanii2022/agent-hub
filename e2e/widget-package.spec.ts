@@ -211,7 +211,8 @@ async function chatSitsBesideIsland(page: Page): Promise<boolean> {
 }
 
 async function wholeVillageFits(page: Page, size: { width: number; height: number }): Promise<boolean> {
-  const picture = await village(page).boundingBox();
+  // The window the camera looks through: with the camera in, the picture inside it is bigger on purpose.
+  const picture = await page.locator(".agent-hub-window").boundingBox();
   const stage = await page.locator(".agent-hub-stage").boundingBox();
   if (!picture || !stage) return false;
   const within = (inner: typeof picture, outer: { x: number; y: number; width: number; height: number }) =>
@@ -756,8 +757,11 @@ test.describe("talking to a house's crew in the widget", () => {
     expect(await field.evaluate((element) => element.tagName)).toBe("TEXTAREA");
     await expect(field).not.toHaveAttribute("type", "password");
 
-    // Docked beside the island, outside it, so the whole village stays in view.
+    // Docked beside the island, outside it; the view glides in close to the house while the chat is open.
     await expect(chat).toHaveAttribute("data-docked", "beside");
+    const lens = page.locator(".agent-hub-lens");
+    await expect(lens).toHaveAttribute("data-camera", "in");
+    await page.screenshot({ path: "/private/tmp/claude-501/s/270481566721/scratchpad/camera-in.png" });
     await expect.poll(() => chatSitsBesideIsland(page)).toBe(true);
     // The plan lines wrap instead of being cut off sideways, to two lines at most, the whole line in the title.
     for (const line of await chat.locator(".agent-hub-chat-plan p").all()) {
@@ -815,6 +819,7 @@ test.describe("talking to a house's crew in the widget", () => {
 
     await page.keyboard.press("Escape");
     await expect(chat).toBeHidden();
+    await expect(lens).not.toHaveAttribute("data-camera", "in");
     await expect(house).toBeFocused();
     await expect(page.locator(".agent-hub-place")).toHaveAttribute("data-zoomed", "yes");
 
