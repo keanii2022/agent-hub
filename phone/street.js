@@ -6,10 +6,14 @@
 // shine through the dark), and each frame lays the moving parts over them.
 
 import { agent, crew, engine, houses, plaza, stridePartAt } from "/village/index.js";
+import { lineWidthOf } from "/phone/pixel-look.js";
+import { showPixelText } from "/phone/pixel-type.js";
 import { HOUSE_TOP, OUTER_ROOM, ROW_HEIGHT, SCAFFOLD_MOST, SKY_HEIGHT, crewTaskOf, lifeAt, planStageOf, roadXAt, scaffoldOf, scatter, streetLayout, streetMoves, streetScaleOf, timeOfDay, tirednessAt } from "/phone/street-look.js";
 
 const palette = engine.palette;
 const FRAME_MS = 1000 / 30;
+/** House names in pixel letters, biggest first: one size for every sign on the street. */
+const SIGN_SCALES = [2, 1];
 const HOUSE_WIDTH = houses.BODY_WIDTH;
 const PICTURE_HEIGHT = houses.BODY_HEIGHT + houses.ROWS_ABOVE_ROOF;
 /** Where a crew member's feet go on the house picture's roof, and the ladder up to it: the plaza's roof station. */
@@ -824,12 +828,24 @@ function houseButton() {
   return item;
 }
 
+/** Twice over when every house's name fits its sign on one line, else once (a too-long name wraps). */
+function signScalesAt(room) {
+  const longest = Math.max(0, ...shown.map((lot) => [...lot.house.project].length));
+  return [SIGN_SCALES.find((scale) => lineWidthOf(engine, longest) * scale <= room) ?? SIGN_SCALES.at(-1)];
+}
+
+function sidePaddingOf(element) {
+  const style = getComputedStyle(element);
+  return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+}
+
 function dressButton(button, house) {
   button.dataset.light = house.light;
   button.dataset.project = house.project;
   button.setAttribute("aria-label", hooks.labelOf(house));
   button.querySelector(".badge").textContent = house.light === "needs-you" ? "!" : "";
-  button.querySelector(".name").textContent = house.project;
+  const sign = button.querySelector(".sign");
+  showPixelText(sign.querySelector(".name"), house.project, { scales: signScalesAt, upper: true, align: "center", watch: button, roomOf: (around) => around.clientWidth - sidePaddingOf(sign) });
   const words = button.querySelector(".crew");
   const said = hooks.crewWordsOf(house);
   const who = house.answering ?? house.lastAgent;

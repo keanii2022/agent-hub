@@ -10,11 +10,14 @@ import { GLYPH_SIZE, MESSAGE_LETTERS_AT_MOST, agentColourOf, glyphPixelsOf, repl
 import { NOTES, startSounds } from "/widget/sounds.js";
 import { HOTBAR_LABELS, answerNoteOf, cardTitleOf, logItemsOf, statusLineOf, whatOf } from "/phone/chat-look.js";
 import { startKnocks, swipeToAnswer } from "/phone/knock.js";
+import { showPixelText } from "/phone/pixel-type.js";
 import { setAway, showStreet, startStreet, wakeStreet, windowGlassOf } from "/phone/street.js";
 
 const CHAT_EVERY_MS = 2000;
 const HOME_EVERY_MS = 6000;
 const GLYPH_PIXEL = 3;
+/** Screen titles in pixel letters: twice over (the 20px title size), once for a long house name. */
+const TITLE_SCALES = [2, 1];
 // The widget's speaker glyph is 8 squares wide, one more than the others.
 const SPEAKER_WIDTH = 8;
 const PARALLEL_SESSION = ":parallel";
@@ -83,6 +86,10 @@ function pixelGlyph(pixels, { width = GLYPH_SIZE, pixel = GLYPH_PIXEL } = {}) {
 const glyph = (name, pixel = GLYPH_PIXEL) => pixelGlyph(glyphPixelsOf(name), { pixel });
 
 /** A button that shows a glyph and says its words to screen readers and on a long press. */
+function showTitle(heading, words) {
+  showPixelText(heading, words, { scales: TITLE_SCALES, upper: true, label: true });
+}
+
 function iconButton(button, name, words) {
   button.replaceChildren(typeof name === "string" ? glyph(name) : name);
   button.setAttribute("aria-label", words);
@@ -847,7 +854,7 @@ function openChat(project, { push = true } = {}) {
   openedWhole.clear();
   sounds.forget();
   knocks.moveTo("chat", project);
-  $("house-name").textContent = project;
+  showTitle($("house-name"), project);
   $("answering").hidden = true;
   $("confirm").hidden = true;
   $("log").replaceChildren();
@@ -935,6 +942,7 @@ $("pair-code").addEventListener("submit", async (event) => {
 // ---- start: pair once from the link's #token, then the houses
 
 async function start() {
+  for (const title of [screens.home.querySelector(".bar h1"), screens.pair.querySelector("h1")]) showTitle(title, title.textContent);
   if (location.pathname === "/pair" && location.hash.length > 1) {
     const token = location.hash.slice(1);
     // The token leaves the address bar before anything else happens.

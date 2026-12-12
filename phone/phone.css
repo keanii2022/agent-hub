@@ -88,16 +88,17 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 .bar { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; }
 .bar h1 {
   flex: 1;
+  min-width: 0;
   margin: 0;
   font: 800 var(--text-xl)/1.2 var(--font-display);
   color: var(--lamp);
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
+/* Headings in the village's pixel letters (phone/pixel-type.js): the words stay for screen readers and find-in-page, the SVG is what shows. */
+.pixel-words { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pixel-letters { display: block; }
+:is(.bar, #pair) h1 .pixel-letters { filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.55)); }
 .icon { padding: 0; border-color: var(--slate); }
 
 .glyph { position: relative; flex: none; display: inline-block; }
@@ -112,7 +113,7 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 /* ---- pairing */
 
 #pair { justify-content: center; align-items: center; text-align: center; gap: var(--space-4); overflow-y: auto; }
-#pair h1 { margin: 0; font: 800 var(--text-xl)/1.2 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--lamp); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55); }
+#pair h1 { align-self: stretch; display: flex; justify-content: center; margin: 0; font: 800 var(--text-xl)/1.2 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--lamp); }
 .pair-house canvas { display: block; width: 122px; height: auto; image-rendering: pixelated; }
 #pair-words { margin: 0; color: var(--cloud); }
 .steps { margin: 0; padding-left: 1.6em; max-width: 340px; display: flex; flex-direction: column; gap: var(--space-3); text-align: left; color: var(--cloud); }
@@ -137,8 +138,8 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
   background: var(--moss);
   transition: transform 0.32s var(--glide), opacity 0.32s var(--glide);
 }
-/* A soft shade along the top edge, so the scene sits under the header. */
-.street::before { content: ""; position: absolute; inset: 0 0 auto; height: 24px; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(13, 11, 26, 0.55), transparent); }
+/* The header's night eases into the scene, so a bright day sky has no hard edge under it. */
+.street::before { content: ""; position: absolute; inset: 0 0 auto; height: 40px; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(13, 11, 26, 0.92) 0%, rgba(13, 11, 26, 0.6) 30%, rgba(13, 11, 26, 0.25) 62%, rgba(13, 11, 26, 0.07) 85%, transparent 100%); }
 .street[data-opening="yes"] { opacity: 0.2; }
 #scene { position: absolute; top: 0; display: block; image-rendering: pixelated; pointer-events: none; }
 #houses { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
@@ -157,8 +158,12 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
   box-shadow: none;
 }
 .house:active { background: rgba(255, 209, 102, 0.12); transform: none; box-shadow: none; }
-/* The name on a little wooden sign in the yard: a lit top edge, a dark bottom, a hard shadow on the grass. */
+/* The name on a little wooden sign in the yard: a lit top edge, a dark bottom, a hard shadow on the grass.
+   Signs stand in front of a crew member knocking at the glass, so a bottom-row name stays readable; taps go through them. */
 .house .sign {
+  position: relative;
+  z-index: 21;
+  pointer-events: none;
   max-width: 100%;
   display: flex;
   flex-direction: column;
@@ -169,7 +174,8 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
   background: linear-gradient(180deg, color-mix(in srgb, var(--clay) 55%, var(--wood)) 0%, var(--wood) 45%, color-mix(in srgb, var(--wood) 80%, var(--bark)) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -2px 0 rgba(0, 0, 0, 0.22), 0 0 0 1px var(--bark), 0 3px 0 1px rgba(13, 11, 26, 0.75);
 }
-.house .name { max-width: 100%; color: var(--cream); font: 700 12px/1.25 var(--font-ui); letter-spacing: 0.02em; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.house .name { max-width: 100%; padding: 2px 0 1px; color: var(--cream); font: 700 12px/1.25 var(--font-ui); letter-spacing: 0.02em; }
+.house .name .pixel-letters { filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.45)); }
 .house .crew { max-width: 100%; display: flex; align-items: center; gap: var(--space-1); font: 600 10px/1.25 var(--font-ui); letter-spacing: 0.03em; color: var(--peach); overflow: hidden; white-space: nowrap; }
 .house .crew:empty { display: none; }
 .dot { flex: none; width: 8px; height: 8px; background: var(--agent-colour, var(--mist)); box-shadow: 0 0 0 1px var(--ink); }
@@ -187,7 +193,8 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
   box-shadow: 0 0 0 1px var(--ink), inset 0 -2px 0 rgba(0, 0, 0, 0.18), 2px 2px 0 1px var(--ink), 0 0 14px rgba(255, 209, 102, 0.55);
   animation: pulse 0.9s steps(2, jump-none) infinite;
 }
-.house[data-light="dark"] .sign { opacity: 0.7; }
+/* Dimmed, not see-through: a dark house's sign may stand in front of a knocking crew member. */
+.house[data-light="dark"] .sign { filter: brightness(0.7); }
 
 body[data-offline="yes"] :is(#scene, .house) { filter: grayscale(1); }
 body[data-offline="yes"] .house { opacity: 0.6; }
