@@ -151,7 +151,7 @@ test.describe("A5 at 320px wide", () => {
 
 test("A9: another house waiting shows a lamp badge by Back, and tapping it opens that house", async ({ page }) => {
   await openMocked(page, readOf("here", { othersNeedYou: ["needy"] }), ["needy"]);
-  const badge = page.getByRole("button", { name: "needy needs you" });
+  const badge = page.getByRole("button", { name: "needy needs you", exact: true });
   await expect(badge).toBeVisible();
   expect(await badge.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(255, 209, 102)");
   await badge.tap();

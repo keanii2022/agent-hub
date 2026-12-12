@@ -184,7 +184,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .approvals { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 .approvals:empty { display: none; }
 /* Step 61e: the look follows the risk; what Allow approves never changes. */
-.approval { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 14px; border: 3px solid var(--lamp); background: var(--night); box-shadow: 4px 4px 0 var(--ink); }
+.approval { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 14px; border: 3px solid var(--lamp); background: var(--night); box-shadow: 4px 4px 0 var(--ink); position: relative; touch-action: pan-y; }
 .approval[data-risk="read"] { border-color: var(--teal); }
 .approval[data-risk="risky"] { border-color: var(--ember); }
 .approval p { flex: 0 1 auto; min-height: 1.4em; overflow-y: auto; margin: 0 0 10px; display: flex; gap: 8px; align-items: flex-start; word-break: break-word; }
@@ -252,6 +252,24 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
   #chat :is(#plan, #status, #answering) { display: none; }
   .approval pre { max-height: 15dvh; }
 }
+
+/* The knock (step 61f): crew at the glass, on a layer over every screen. Only the crew member's body (the button) takes taps. */
+.knock { position: fixed; inset: 0; z-index: 20; pointer-events: none; overflow: hidden; }
+.knocker { position: absolute; right: calc(8px + env(safe-area-inset-right) + var(--step) * var(--width) * 0.5); bottom: calc(68px + env(safe-area-inset-bottom) + var(--step) * 18px); transform: scale(var(--grow, 1)); transform-origin: bottom center; }
+.knocker[hidden] { display: none; }
+.knocker canvas { display: block; image-rendering: pixelated; }
+.knocker[data-slot]:not([data-slot="0"]) canvas { filter: brightness(0.7); }
+.knocker button { position: absolute; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; pointer-events: auto; }
+.knocker button:focus-visible { outline: 3px solid var(--lamp); }
+.knocker button:disabled { pointer-events: none; }
+.knock[data-where="chat"] .knocker { bottom: auto; top: calc(64px + env(safe-area-inset-top) + var(--step) * 14px); }
+/* Inside the waiting house's own chat they step aside, half off the edge, so the request card shows. */
+.knocker[data-aside="yes"] { right: auto; left: calc(100% - var(--width) * 0.45); }
+
+.approval[data-swipe]::before { position: absolute; top: 10px; padding: 2px 8px; font-weight: 700; color: var(--ink); }
+.approval[data-swipe="allow"] { border-color: var(--grass); }
+.approval[data-swipe="allow"]::before { content: "Allow"; left: 10px; background: var(--grass); }
+.approval[data-swipe="deny"]::before { content: "Deny"; right: 10px; background: var(--ember); }
 
 @keyframes blink { 50% { opacity: 0; } }
 @keyframes pulse { 50% { transform: scale(1.2); } }

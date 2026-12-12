@@ -8,7 +8,8 @@
 import { chat as village, engine, houses, plaza } from "/village/index.js";
 import { GLYPH_SIZE, MESSAGE_LETTERS_AT_MOST, agentColourOf, glyphPixelsOf, replyLinesOf, speakerPixelsAt, statusChipsOf, sticksToNewest, turnLooksOf } from "/widget/chat.js";
 import { NOTES, startSounds } from "/widget/sounds.js";
-import { HOTBAR_LABELS, answerNoteOf, cardTitleOf, logItemsOf, newlyWaiting, statusLineOf, whatOf } from "/phone/chat-look.js";
+import { HOTBAR_LABELS, answerNoteOf, cardTitleOf, logItemsOf, statusLineOf, whatOf } from "/phone/chat-look.js";
+import { startKnocks, swipeToAnswer } from "/phone/knock.js";
 
 const CHAT_EVERY_MS = 2000;
 const HOME_EVERY_MS = 6000;
@@ -171,6 +172,50 @@ $("volume").addEventListener("click", () => {
 });
 showVolume();
 
+// ---- the knock (step 61f): a waiting house's crew member at the glass
+
+const knocks = startKnocks({ open: (project) => openChat(project), play: (name) => player.play(name) });
+knocks.onKnockersChange(() => {
+  // TODO(61f street): once phone/street.js lands, call street.setAway(house, true) for each house in
+  // this list and setAway(house, false) for the ones that left, so the crew at the glass leave the village.
+});
+/** Who answers in each house, from the last houses read: the chat's othersNeedYou names only the house. */
+const crewOfHouse = new Map();
+const UNKNOWN_CREW = { agent: null, display: "The crew" };
+let askedWhoAt = 0;
+
+function knockerOf(project) {
+  const who = crewOfHouse.get(project) ?? UNKNOWN_CREW;
+  return { project, agent: who.agent, display: who.display };
+}
+
+function noteCrew(list) {
+  for (const house of list) {
+    const who = house.answering ?? house.lastAgent;
+    if (who) crewOfHouse.set(house.project, who);
+  }
+}
+
+/** In a chat, whoever else needs the owner, and the open house's own crew stepped aside while its request shows. */
+function knockInChat(read) {
+  const who = read.answering ?? read.lastAgent;
+  if (who) crewOfHouse.set(openHouse, who);
+  const others = read.othersNeedYou ?? [];
+  const waiting = others.map(knockerOf);
+  if (read.approvals.length > 0) waiting.push(knockerOf(openHouse));
+  knocks.show(waiting, { where: "chat", aside: openHouse });
+  // A house opened by link has no houses read yet: ask once a minute at most who's knocking.
+  if (others.some((project) => !crewOfHouse.has(project)) && Date.now() - askedWhoAt > 60000) {
+    askedWhoAt = Date.now();
+    api("houses")
+      .then((answer) => {
+        noteCrew(answer.houses);
+        if (lastRead !== null) knockInChat(lastRead);
+      })
+      .catch(() => {});
+  }
+}
+
 // ---- screens and polling
 
 let timer = null;
@@ -285,6 +330,8 @@ function showCards(list) {
   shownCards = written;
   const sorted = [...list].sort((one, other) => LIGHT_ORDER[one.light] - LIGHT_ORDER[other.light]);
   showRoad(sorted);
+  noteCrew(list);
+  if (openHouse === null) knocks.show(sorted.filter((house) => house.light === "needs-you").map((house) => knockerOf(house.project)), { where: "home" });
   $("cards").replaceChildren(
     ...sorted.map((house) => {
       const item = document.createElement("li");
@@ -344,6 +391,7 @@ function showHome() {
   openHouse = null;
   sounds.forget();
   show("home");
+  knocks.moveTo("home");
   homeStep();
 }
 
@@ -358,11 +406,11 @@ const openedWhole = new Map();
 const draftKey = (project) => `draft:${project}`;
 // How long a risky request's Allow is held down before it answers (step 61e).
 const HOLD_MS = 600;
+const LOCKED_WORDS = "Open the whole request first.";
 /** The Allow and Deny lines each house's log shows, kept while the page is open: project -> [{ afterYou, words }]. */
 const answerNotes = new Map();
 // Set by an Allow, cleared when the reply ends: the Stop button shows its word, big, until then.
 let allowedThisReply = false;
-let waitingElsewhere = null;
 
 iconButton($("back"), "send", "Back to the houses");
 iconButton($("send"), "send", "Send");
@@ -627,6 +675,13 @@ function showApprovals(read) {
       if (risk === "risky") holdToAllow(allow, () => answer("allow"));
       else allow.addEventListener("click", () => answer("allow"));
       deny.addEventListener("click", () => answer("deny"));
+      swipeToAnswer(card, {
+        risk,
+        isLocked: () => request.truncated === true && !openedWhole.has(request.id),
+        canAnswer: () => !deny.disabled,
+        answer,
+        onLocked: () => keepSaying(LOCKED_WORDS),
+      });
       return card;
     }),
   );
@@ -706,11 +761,9 @@ function showAsking() {
   $("chat").dataset.asking = asking ? "yes" : "no";
 }
 
-/** Another house waits on the owner: a lamp badge by Back, one chime when it starts, a tap opens it. */
+/** Another house waits on the owner: a lamp badge by Back, a tap opens it. Its crew member knocks on the glass (phone/knock.js). */
 function showElsewhere(others) {
   const list = others ?? [];
-  if (waitingElsewhere !== null && newlyWaiting(waitingElsewhere, list).length > 0) player.play("approval");
-  waitingElsewhere = list;
   const badge = $("elsewhere");
   badge.hidden = list.length === 0;
   if (list.length === 0) return;
@@ -747,6 +800,7 @@ function showRead(read) {
   showApprovals(read);
   showAsking();
   showElsewhere(read.othersNeedYou);
+  knockInChat(read);
   showRunning(read);
   if (read.running) chatSaid(onItWords(read));
   else if (Date.now() < keptUntil) return;
@@ -838,9 +892,9 @@ function openChat(project, { push = true } = {}) {
   shownStatus = "";
   keptUntil = 0;
   allowedThisReply = false;
-  waitingElsewhere = null;
   openedWhole.clear();
   sounds.forget();
+  knocks.moveTo("chat", project);
   $("house-name").textContent = project;
   $("answering").hidden = true;
   $("confirm").hidden = true;
@@ -888,6 +942,7 @@ const isHomeScreenApp = () => navigator.standalone === true || matchMedia("(disp
 
 function showPair(reason = "This phone isn't paired yet.") {
   clearTimeout(timer);
+  knocks.show([]);
   $("pair").dataset.app = isHomeScreenApp() ? "yes" : "no";
   if ($("pair-house").childElementCount === 0) $("pair-house").append(houseCanvas(houses.buildNames[0], false, true));
   $("pair-words").textContent = reason;
