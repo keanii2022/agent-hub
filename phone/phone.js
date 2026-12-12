@@ -942,7 +942,10 @@ $("pair-code").addEventListener("submit", async (event) => {
 // ---- start: pair once from the link's #token, then the houses
 
 async function start() {
-  for (const title of [screens.home.querySelector(".bar h1"), screens.pair.querySelector("h1")]) showTitle(title, title.textContent);
+  // The street's own name is its sign over the town: a size up from a house's, so it holds its own next to the sound button.
+  const homeTitle = screens.home.querySelector(".bar h1");
+  showPixelText(homeTitle, homeTitle.textContent, { scales: [3, 2], upper: true, label: true });
+  showTitle(screens.pair.querySelector("h1"), screens.pair.querySelector("h1").textContent);
   if (location.pathname === "/pair" && location.hash.length > 1) {
     const token = location.hash.slice(1);
     // The token leaves the address bar before anything else happens.

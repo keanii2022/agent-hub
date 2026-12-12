@@ -757,6 +757,20 @@ function fit() {
   return true;
 }
 
+/** Village rows under the ground that the house's button reaches, for a sign of up to three lines. */
+const SIGN_ROOM = 30;
+/** Village rows under the ground that a one-line sign and its crew line take. */
+const FIRST_SIGN_ROWS = 24;
+
+/** The middle of the top of what's actually built on the lot (the tent's peak, the chimney, or a flag), where its "!" floats. */
+function markOf(lot) {
+  if (lot.stage === "tent") return { x: lot.body.left + 16.5, y: lot.ground - TENT_HEIGHT - 1 };
+  // Sitting on the roof's ridge; a manor's flag keeps the middle, so there it sits on the roof's far half.
+  const ridge = lot.top + houses.ROWS_ABOVE_ROOF + 2;
+  if (lot.stage === "cottage") return { x: lot.body.left + COTTAGE_WIDTH / 2, y: ridge };
+  return { x: lot.left + (lot.flag ? (lot.outward < 0 ? 14 : HOUSE_WIDTH - 14) : HOUSE_WIDTH / 2), y: ridge };
+}
+
 function placeButtons() {
   for (const lot of shown) {
     const button = lot.button;
@@ -765,9 +779,31 @@ function placeButtons() {
     button.style.left = `${offsetX + x * scale}px`;
     button.style.top = `${y * scale}px`;
     button.style.width = `${(HOUSE_WIDTH + 8) * scale}px`;
-    button.style.height = `${(lot.ground + 22 - y) * scale}px`;
+    button.style.height = `${(lot.ground + SIGN_ROOM - y) * scale}px`;
+    // The sign hangs from the foundation and grows down, so a long name never climbs over the door.
+    button.style.setProperty("--sign-top", `${(lot.ground + 2 - y) * scale}px`);
+    const mark = markOf(lot);
+    button.style.setProperty("--badge-x", `${Math.round((mark.x - x) * scale)}px`);
+    button.style.setProperty("--badge-y", `${Math.round((mark.y - y) * scale)}px`);
   }
   list.style.setProperty("--street-height", `${layout.height * scale}px`);
+  keepFirstRowWhole();
+}
+
+let wholeFor = "";
+
+/**
+ * On a short screen (sideways) the sky would push the first row's signs out of
+ * sight, so the street opens scrolled just far enough to show them whole.
+ * Once a size: after that, the owner's own scrolling stands.
+ */
+function keepFirstRowWhole() {
+  const first = shown[0];
+  const size = `${wrap.clientWidth}x${wrap.clientHeight}`;
+  if (first === undefined || first.ground === undefined || size === wholeFor) return;
+  wholeFor = size;
+  const least = Math.ceil((first.ground + FIRST_SIGN_ROWS) * scale - wrap.clientHeight);
+  if (least > 0 && list.scrollTop < least) list.scrollTop = least;
 }
 
 function relayout() {

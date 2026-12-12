@@ -103,8 +103,10 @@ export function streetLayout(count, width) {
       const side = row % 2 === 0 ? "left" : "right";
       return { row, side, x: houseX(side === "left" ? EDGE : width - EDGE - LOT_WIDTH, side), y };
     }
-    const side = cell < perSide ? "left" : "right";
-    const lotLeft = side === "left" ? middle - half - 2 - (perSide - cell) * LOT_WIDTH : middle + half + 2 + (cell - perSide) * LOT_WIDTH;
+    // Nearest the road first, a side each in turn, so a short row sits balanced on the road instead of piling up on its left.
+    const side = cell % 2 === 0 ? "left" : "right";
+    const out = Math.floor(cell / 2);
+    const lotLeft = side === "left" ? middle - half - 2 - (out + 1) * LOT_WIDTH : middle + half + 2 + out * LOT_WIDTH;
     return { row, side, x: houseX(lotLeft, side), y };
   });
   return { twoSided, rows, width, height: SKY_HEIGHT + rows * ROW_HEIGHT + 12, roadWidth: ROAD_WIDTH, roadXs, lots };

@@ -141,6 +141,8 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 /* The header's night eases into the scene, so a bright day sky has no hard edge under it. */
 .street::before { content: ""; position: absolute; inset: 0 0 auto; height: 40px; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(13, 11, 26, 0.92) 0%, rgba(13, 11, 26, 0.6) 30%, rgba(13, 11, 26, 0.25) 62%, rgba(13, 11, 26, 0.07) 85%, transparent 100%); }
 .street[data-opening="yes"] { opacity: 0.2; }
+/* The street runs on under the bar: a soft dusk at its foot, so a row cut by the screen's edge reads as the road going on. */
+.street::after { content: ""; position: absolute; inset: auto 0 0; height: 32px; z-index: 1; pointer-events: none; background: linear-gradient(0deg, rgba(13, 11, 26, 0.55) 0%, rgba(13, 11, 26, 0.2) 55%, transparent 100%); }
 #scene { position: absolute; top: 0; display: block; image-rendering: pixelated; pointer-events: none; }
 #houses { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 #houses::after { content: ""; display: block; height: var(--street-height, 0); }
@@ -150,19 +152,17 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
   min-width: 44px;
   min-height: 44px;
   flex-direction: column;
-  justify-content: flex-end;
-  padding: 0;
+  justify-content: flex-start;
+  padding: var(--sign-top, 0) 0 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
 .house:active { background: rgba(255, 209, 102, 0.12); transform: none; box-shadow: none; }
-/* The name on a little wooden sign in the yard: a lit top edge, a dark bottom, a hard shadow on the grass.
-   Signs stand in front of a crew member knocking at the glass, so a bottom-row name stays readable; taps go through them. */
+/* The name on a little wooden sign hung from the house's foundation: a lit top edge, a dark bottom, a hard shadow on the grass. Taps go through it. */
 .house .sign {
   position: relative;
-  z-index: 21;
   pointer-events: none;
   max-width: 100%;
   display: flex;
@@ -181,8 +181,9 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 .dot { flex: none; width: 8px; height: 8px; background: var(--agent-colour, var(--mist)); box-shadow: 0 0 0 1px var(--ink); }
 .house .crew .dot { width: 6px; height: 6px; }
 
-/* Lamp "!" is the one "needs you" mark (a quest marker); ember is kept for errors. */
-.house .badge { position: absolute; top: -6px; right: 0; }
+/* Lamp "!" is the one "needs you" mark (a quest marker); ember is kept for errors.
+   It floats over the middle of its own building's top (street.js sets --badge-x/y), so it never reads as a lamp post's. */
+.house .badge { position: absolute; left: calc(var(--badge-x, 100%) - 14px); top: calc(var(--badge-y, 0px) - 28px); }
 .house .badge:empty { display: none; }
 .house[data-light="needs-you"] .crew { color: var(--lamp); }
 .house[data-light="needs-you"] .badge {
@@ -191,9 +192,8 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
   background: linear-gradient(180deg, color-mix(in srgb, var(--lamp) 70%, var(--cream)), var(--lamp) 55%, color-mix(in srgb, var(--lamp) 80%, var(--sunset)));
   color: var(--ink); font: 900 18px/1 var(--font-display);
   box-shadow: 0 0 0 1px var(--ink), inset 0 -2px 0 rgba(0, 0, 0, 0.18), 2px 2px 0 1px var(--ink), 0 0 14px rgba(255, 209, 102, 0.55);
-  animation: pulse 0.9s steps(2, jump-none) infinite;
+  animation: hop 0.9s steps(2, jump-none) infinite;
 }
-/* Dimmed, not see-through: a dark house's sign may stand in front of a knocking crew member. */
 .house[data-light="dark"] .sign { filter: brightness(0.7); }
 
 body[data-offline="yes"] :is(#scene, .house) { filter: grayscale(1); }
@@ -242,7 +242,8 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .who h1 { display: block; }
 #answering { margin: 2px 0 0; display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); line-height: 1.3; color: var(--mist); }
 #answering[hidden] { display: none; }
-#answering[data-live="yes"] .dot { animation: blink 1s steps(2, jump-none) infinite; }
+/* Dims rather than vanishes, so the words beside it don't look like they jump in from the left. */
+#answering[data-live="yes"] .dot { animation: dim 1s steps(2, jump-none) infinite; }
 
 /* The one status line (step 61e): a pixel progress bar, the plan in mist, git in peach, the dev server in grass. Tapping it opens the plan lines.
    Step 61g: the plan words get the whole width and wrap to a second line before they're cut; git sits under them. */
@@ -412,7 +413,9 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 
 /* The knock (step 61f): crew at the glass, on a layer over every screen. Only the crew member's body (the button) takes taps. */
 .knock { position: fixed; inset: 0; z-index: 20; pointer-events: none; overflow: hidden; }
-.knocker { position: absolute; right: calc(8px + env(safe-area-inset-right) + var(--step) * var(--width) * 0.5); bottom: calc(68px + env(safe-area-inset-bottom) + var(--step) * 18px); transform: scale(var(--grow, 1)); transform-origin: bottom center; }
+/* On the street the layer stops at the bottom bar, so whoever knocks stands behind it as behind a window sill, in the right-hand corner opposite the bar's words. */
+.knock[data-where="home"] { bottom: var(--sill, 0px); }
+.knocker { position: absolute; right: calc(var(--space-3) + env(safe-area-inset-right) + var(--step) * var(--width) * 0.55); bottom: calc(var(--step) * 2 * var(--pixel, 4px) - var(--under-sill, 0px)); transform: scale(var(--grow, 1)); transform-origin: bottom center; }
 .knocker[hidden] { display: none; }
 .knocker canvas { display: block; image-rendering: pixelated; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55)); }
 .knocker[data-slot]:not([data-slot="0"]) canvas { filter: brightness(0.7); }
@@ -430,7 +433,9 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .approval[data-swipe="deny"]::before { content: "Deny"; right: 10px; background: var(--ember); }
 
 @keyframes blink { 50% { opacity: 0; } }
-@keyframes pulse { 50% { transform: scale(1.2); } }
+@keyframes dim { 50% { opacity: 0.3; } }
+/* A whole 2px hop: a scale would land the pixel "!" on half pixels. */
+@keyframes hop { 50% { translate: 0 -2px; } }
 /* Opacity and glow only: a moving transform would leave tap targets measuring a hair under 44px mid-animation. */
 @keyframes rise-in { from { opacity: 0; } 60% { opacity: 1; filter: brightness(1.25); } }
 @keyframes settle-in { from { opacity: 0; } }

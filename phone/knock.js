@@ -15,6 +15,11 @@ const TIP = crew.agentPoints.cigaretteTip.down;
 // Pixel art reads best on whole-number scales, so the front of the queue is drawn this big at most, and each one behind a step smaller.
 const SCALE_AT_MOST = 8;
 const SCALE_AT_LEAST = 2;
+// The front one takes about this much of the screen's width (and at most this much of its height): big enough to notice, small enough to leave the street readable.
+const WIDTH_PART = 0.42;
+const HEIGHT_PART = 0.4;
+// On the street they stand behind the bottom bar, as at a window sill: these rows of their legs are hidden under it.
+const ROWS_UNDER_SILL = 8;
 // Drawing at 15 frames a second keeps the chunky pixel feel and spares the battery.
 const FRAME_MS = 66;
 const SHOWN_AT_MOST = 4;
@@ -59,8 +64,8 @@ function drawSmoke(surface, timeMs, puffs) {
     // A thin wisp that curls wider as it rises.
     const x = AT.x + TIP.x + 1 + Math.round(rise * 4 + Math.sin(rise * 7 + timeMs / 700) * rise * 2);
     const y = AT.y + TIP.y - 1 - Math.round(rise * 14);
-    const size = rise < 0.55 ? 1 : 2;
-    engine.fillRect(surface, x, y, size, size, rise < 0.6 ? "cloud" : "mist");
+    // One pixel each, fading from cloud to mist: blown up to the glass, anything bigger reads as grey blocks.
+    engine.setPixel(surface, x, y, rise < 0.5 ? "cloud" : "mist");
   }
 }
 
@@ -99,7 +104,7 @@ function drawKnocker(surface, knocker, beat, timeMs, { still, arriving }) {
     // Reduced motion: a lamp "!" over the head instead of the knocking.
     engine.fillRect(surface, AT.x + 9, 2, 2, 7, "lamp");
     engine.fillRect(surface, AT.x + 9, 11, 2, 2, "lamp");
-  } else if (beat.hasCig && !arriving) drawSmoke(surface, timeMs, beat.mood === "chain" || beat.mood === "hard" ? 9 : 6);
+  } else if (beat.hasCig && !arriving) drawSmoke(surface, timeMs, beat.mood === "chain" || beat.mood === "hard" ? 6 : 4);
 }
 
 /**
@@ -144,7 +149,8 @@ export function startKnocks({ open, play }) {
 
   function place(node, knocker, slot) {
     const isAside = knocker.project === aside;
-    const frontScale = Math.max(SCALE_AT_LEAST, Math.min(SCALE_AT_MOST, Math.floor((innerWidth * 0.62) / BOX_WIDTH)) - (where === "chat" ? 2 : 0));
+    const fits = Math.min(Math.floor((innerWidth * WIDTH_PART) / BOX_WIDTH), Math.floor((innerHeight * HEIGHT_PART) / BOX_HEIGHT));
+    const frontScale = Math.max(SCALE_AT_LEAST, Math.min(SCALE_AT_MOST, fits) - (where === "chat" ? 1 : 0));
     const scale = Math.max(SCALE_AT_LEAST, frontScale - (isAside ? 1 : slot));
     if (node.scale !== scale) {
       node.scale = scale;
@@ -158,6 +164,8 @@ export function startKnocks({ open, play }) {
     node.box.style.zIndex = String(SHOWN_AT_MOST - slot);
     node.box.style.setProperty("--step", String(slot));
     node.box.style.setProperty("--width", `${BOX_WIDTH * scale}px`);
+    node.box.style.setProperty("--pixel", `${scale}px`);
+    node.box.style.setProperty("--under-sill", `${ROWS_UNDER_SILL * scale}px`);
     node.button.disabled = isAside;
     node.button.setAttribute("aria-label", `${knocker.display} is knocking: ${knocker.project} needs you`);
     if (isAside) node.box.setAttribute("aria-hidden", "true");
@@ -191,6 +199,7 @@ export function startKnocks({ open, play }) {
   }
 
   function draw(now) {
+    layer.style.setProperty("--sill", `${sillOf()}px`);
     const queue = queueOf(waiting, since).slice(0, SHOWN_AT_MOST);
     const knocking = queue.filter((knocker) => knocker.project !== aside);
     const first = knocking[0]?.project ?? null;
@@ -234,6 +243,12 @@ export function startKnocks({ open, play }) {
   function stop() {
     if (frame !== null) cancelAnimationFrame(frame);
     frame = null;
+  }
+
+  /** How far up from the bottom of the screen the street's bottom bar starts: the sill they stand behind. */
+  function sillOf() {
+    const road = document.querySelector("#home:not([hidden]) #road:not([hidden])");
+    return road === null ? 0 : Math.max(0, innerHeight - road.getBoundingClientRect().top);
   }
 
   function redraw() {
