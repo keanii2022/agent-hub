@@ -44,7 +44,7 @@ async function sendWithoutTouching(page: Page, house: string, message: string): 
 
 test("nothing plays before a tap, even when a reply lands", async ({ page }) => {
   await page.goto(hub.pairLink);
-  await expect(page.locator(".card").first()).toBeVisible();
+  await expect(page.locator(".house").first()).toBeVisible();
   await page.goto("about:blank");
   await page.goto(`${hub.origin}/#quiet`);
   await expect(page.locator("#house-name")).toHaveText("quiet");
@@ -57,7 +57,7 @@ test("nothing plays before a tap, even when a reply lands", async ({ page }) => 
 
 test("after a tap, a reply that lands plays its chime", async ({ page }) => {
   await page.goto(hub.pairLink);
-  await page.locator(".card", { hasText: "loud" }).tap();
+  await page.locator(".house", { hasText: "loud" }).tap();
   await expect(page.locator("#house-name")).toHaveText("loud");
   await page.waitForTimeout(500);
   expect((await audio(page)).made).toBe(1);
@@ -102,7 +102,7 @@ test("with sounds off, a reply after a tap plays nothing", async ({ page }) => {
   await page.locator("#volume").tap();
   await page.locator("#volume").tap();
   await expect(page.locator("#volume")).toHaveAttribute("aria-label", "Sounds off");
-  await page.locator(".card", { hasText: "muted" }).tap();
+  await page.locator(".house", { hasText: "muted" }).tap();
   const before = (await audio(page)).started;
   await sendWithoutTouching(page, "muted", "shh");
   await expect(page.locator(".turn.agent")).toContainText("You said: shh");
@@ -113,7 +113,7 @@ test("with sounds off, a reply after a tap plays nothing", async ({ page }) => {
 // Fixed in 61c. Was: sounds unlock only on pointerdown, so someone using a keyboard (Enter on the volume button) never hears the preview.
 test("Enter on the volume button with a keyboard plays the preview", async ({ page }) => {
   await page.goto(hub.pairLink);
-  await expect(page.locator(".card").first()).toBeVisible();
+  await expect(page.locator(".house").first()).toBeVisible();
   await page.locator("#volume").focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#volume")).toHaveAttribute("aria-label", "Sounds at 100%");

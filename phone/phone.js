@@ -1,4 +1,4 @@
-// The hub on the phone (step 61): a grid of pixel house cards, and each house's
+// The hub on the phone (step 61): a living street of pixel houses (step 61f, phone/street.js), and each house's
 // crew chat. Served by scripts/hub/phone-server.ts, which answers the /api calls
 // with the same functions the widget's chat command uses. The village's drawing
 // code and palette come from the built widget package, and the chat's pure
@@ -10,6 +10,7 @@ import { GLYPH_SIZE, MESSAGE_LETTERS_AT_MOST, agentColourOf, glyphPixelsOf, repl
 import { NOTES, startSounds } from "/widget/sounds.js";
 import { HOTBAR_LABELS, answerNoteOf, cardTitleOf, logItemsOf, statusLineOf, whatOf } from "/phone/chat-look.js";
 import { startKnocks, swipeToAnswer } from "/phone/knock.js";
+import { setAway, showStreet, startStreet, wakeStreet, windowGlassOf } from "/phone/street.js";
 
 const CHAT_EVERY_MS = 2000;
 const HOME_EVERY_MS = 6000;
@@ -175,9 +176,12 @@ showVolume();
 // ---- the knock (step 61f): a waiting house's crew member at the glass
 
 const knocks = startKnocks({ open: (project) => openChat(project), play: (name) => player.play(name) });
-knocks.onKnockersChange(() => {
-  // TODO(61f street): once phone/street.js lands, call street.setAway(house, true) for each house in
-  // this list and setAway(house, false) for the ones that left, so the crew at the glass leave the village.
+let atTheGlass = new Set();
+knocks.onKnockersChange((projects) => {
+  const now = new Set(projects);
+  for (const project of atTheGlass) if (!now.has(project)) setAway(project, false);
+  for (const project of now) if (!atTheGlass.has(project)) setAway(project, true);
+  atTheGlass = now;
 });
 /** Who answers in each house, from the last houses read: the chat's othersNeedYou names only the house. */
 const crewOfHouse = new Map();
@@ -240,7 +244,7 @@ function lost(problem, said) {
   return false;
 }
 
-// ---- the Mac asleep or out of reach: greyed cards, no sending, back by itself with the next poll that lands
+// ---- the Mac asleep or out of reach: a grey street, no sending, back by itself with the next poll that lands
 
 let lastHeard = null;
 let quietSince = null;
@@ -260,24 +264,7 @@ function macWentQuiet() {
   for (const button of document.querySelectorAll("#quick button, #send")) button.disabled = true;
 }
 
-// ---- home: the house cards
-
-const windowGlass = new Map();
-
-/** Each window's glass in the house sprite: the house placed on a plaza lot, then moved back to the sprite's corner. */
-function windowGlassOf(build) {
-  if (!windowGlass.has(build)) {
-    const [placed] = houses.placeHouses([{ project: build, lot: plaza.plazaLayout.houseLots[0].name, build, sign: houses.signStyleNames[0], props: [] }]);
-    windowGlass.set(
-      build,
-      placed.windows.map((window) => {
-        const glass = houses.glassOfWindow(build, window);
-        return { ...glass, x: glass.x - placed.body.x, y: glass.y - placed.body.y + houses.ROWS_ABOVE_ROOF };
-      }),
-    );
-  }
-  return windowGlass.get(build);
-}
+// ---- home: the street
 
 function houseCanvas(build, isDark, isLit = false) {
   const sprite = houses.bodySprite(build, isDark);
@@ -322,63 +309,27 @@ $("road").addEventListener("click", () => {
   if (roadHouse !== null) openChat(roadHouse);
 });
 
-let shownCards = "";
+startStreet({
+  wrap: $("street"),
+  list: $("houses"),
+  canvas: $("scene"),
+  onOpen: (project) => openChat(project),
+  labelOf: (house) => `${house.project}: ${LIGHT_WORDS[house.light]}${house.answering ? `, ${house.answering.display} answering` : ""}`,
+  crewWordsOf: (house) => crewWords(house, house.answering ?? house.lastAgent),
+});
 
-function showCards(list) {
-  const written = JSON.stringify(list);
-  if (written === shownCards) return;
-  shownCards = written;
+function showHouses(list) {
   const sorted = [...list].sort((one, other) => LIGHT_ORDER[one.light] - LIGHT_ORDER[other.light]);
   showRoad(sorted);
   noteCrew(list);
   if (openHouse === null) knocks.show(sorted.filter((house) => house.light === "needs-you").map((house) => knockerOf(house.project)), { where: "home" });
-  $("cards").replaceChildren(
-    ...sorted.map((house) => {
-      const item = document.createElement("li");
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = "card";
-      card.dataset.light = house.light;
-      card.dataset.project = house.project;
-      const who = house.answering ?? house.lastAgent;
-      card.setAttribute("aria-label", `${house.project}: ${LIGHT_WORDS[house.light]}${house.answering ? `, ${house.answering.display} answering` : ""}`);
-      const name = document.createElement("span");
-      name.className = "name";
-      name.textContent = house.project;
-      const badge = document.createElement("span");
-      badge.className = "badge";
-      badge.setAttribute("aria-hidden", "true");
-      badge.textContent = house.light === "needs-you" ? "!" : "";
-      const crew = document.createElement("span");
-      crew.className = "crew";
-      const words = crewWords(house, who);
-      if (words !== null) {
-        const dot = document.createElement("span");
-        dot.className = "dot";
-        if (who !== null) dot.style.setProperty("--agent-colour", colourOf(who.agent));
-        crew.append(dot, words);
-      }
-      const drawing = document.createElement("span");
-      drawing.className = "house";
-      drawing.append(houseCanvas(house.build, house.light === "dark", house.light === "working"));
-      if (house.light === "working") {
-        const smoke = document.createElement("span");
-        smoke.className = "smoke";
-        smoke.setAttribute("aria-hidden", "true");
-        drawing.append(smoke);
-      }
-      card.append(drawing, badge, name, crew);
-      card.addEventListener("click", () => openChat(house.project));
-      item.append(card);
-      return item;
-    }),
-  );
+  showStreet(sorted);
 }
 
 async function homeStep() {
   try {
     const answer = await api("houses");
-    showCards(answer.houses);
+    showHouses(answer.houses);
     const words = answer.houses.length === 0 ? "No houses on the street yet." : "";
     if ($("home-said").textContent !== words) $("home-said").textContent = words;
   } catch (problem) {
@@ -392,6 +343,7 @@ function showHome() {
   sounds.forget();
   show("home");
   knocks.moveTo("home");
+  wakeStreet();
   homeStep();
 }
 

@@ -37,7 +37,10 @@
         <h1>Hub</h1>
         <button id="volume" class="icon" type="button"></button>
       </header>
-      <ul id="cards" class="cards" aria-label="Houses"></ul>
+      <div id="street" class="street">
+        <canvas id="scene" aria-hidden="true"></canvas>
+        <ul id="houses" aria-label="Houses"></ul>
+      </div>
       <p id="home-said" class="said" role="status"></p>
       <button id="road" class="road" type="button" disabled>All quiet.</button>
     </main>

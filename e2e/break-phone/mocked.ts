@@ -7,8 +7,8 @@ import { expect, type Page } from "@playwright/test";
 export type Turn = { who: "you"; text: string } | { who: "agent"; agent: string; label: string; text: string };
 export type Approval = { id: string; words: string; truncated?: boolean; risk?: "read" | "change" | "risky"; why?: string };
 
-export function house(project: string, light = "idle") {
-  return { project, build: "brick office", light, answering: null, lastAgent: { agent: "hexx", display: "Hexx" } };
+export function house(project: string, light = "idle", steps: { done: number; total: number } | null = null) {
+  return { project, build: "brick office", light, answering: null as { agent: string; display: string } | null, lastAgent: { agent: "hexx", display: "Hexx" }, steps };
 }
 
 export function readOf(project: string, more: Partial<Record<string, unknown>> = {}) {

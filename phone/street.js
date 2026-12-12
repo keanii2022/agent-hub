@@ -1,0 +1,924 @@
+// The phone's home screen as a living street (step 61f): one canvas under a
+// list of real house buttons. The houses, the crew and their moves are the
+// desktop village's own sprites from the built package; this file only lays
+// them out on a winding road and lights them for the phone's time of day.
+// The scene is baked once into two layers (the ground, and the lights that
+// shine through the dark), and each frame lays the moving parts over them.
+
+import { agent, crew, engine, houses, plaza, stridePartAt } from "/village/index.js";
+import { HOUSE_TOP, OUTER_ROOM, ROW_HEIGHT, SCAFFOLD_MOST, SKY_HEIGHT, crewTaskOf, lifeAt, planStageOf, roadXAt, scaffoldOf, scatter, streetLayout, streetMoves, streetScaleOf, timeOfDay, tirednessAt } from "/phone/street-look.js";
+
+const palette = engine.palette;
+const FRAME_MS = 1000 / 30;
+const HOUSE_WIDTH = houses.BODY_WIDTH;
+const PICTURE_HEIGHT = houses.BODY_HEIGHT + houses.ROWS_ABOVE_ROOF;
+/** Where a crew member's feet go on the house picture's roof, and the ladder up to it: the plaza's roof station. */
+const ROOF_FEET = { x: 13, y: houses.ROWS_ABOVE_ROOF + 20 };
+const LADDER_X = 4;
+const GROUND_Y = PICTURE_HEIGHT - 1;
+const DOOR = { x: houses.DOOR.x, y: houses.DOOR.y + houses.ROWS_ABOVE_ROOF, width: houses.DOOR.width, height: houses.DOOR.height };
+const CHIMNEY_TOP = { x: 46, y: 0 };
+/** Each crew member is drawn on a small surface of its own, then laid on the street: room for a ladder below and a hammer above. */
+const SCRATCH = { width: 60, height: 100, feetX: 30, feetY: 64 };
+const OPEN_MS = 320;
+const OPEN_ZOOM = 2.6;
+const STAGE_KEY = (project) => `street-stage:${project}`;
+const NIGHT_TINT = { dawn: ["rose", 0.12], day: null, dusk: ["plum", 0.32], night: ["night", 0.55] };
+const SKY_BANDS = {
+  dawn: ["plum", "mauve", "rose", "sunset", "peach"],
+  day: ["teal", "teal", "cyan", "cyan", "cloud"],
+  dusk: ["dusk", "plum", "mauve", "rose", "sunset"],
+  night: ["ink", "ink", "night", "night", "dusk"],
+};
+
+// ---- pictures: village sprites as canvases, made once
+
+const pictures = new Map();
+
+function canvasOf(key, paint, width, height) {
+  if (!pictures.has(key)) {
+    const surface = engine.createSurface(width, height);
+    paint(surface);
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext("2d").putImageData(new ImageData(surface.pixels, width, height), 0, 0);
+    pictures.set(key, canvas);
+  }
+  return pictures.get(key);
+}
+
+const spritePictures = new WeakMap();
+
+function pictureOf(sprite) {
+  if (!spritePictures.has(sprite)) {
+    const surface = engine.createSurface(sprite.width, sprite.height);
+    engine.drawSprite(surface, sprite, 0, 0);
+    const canvas = document.createElement("canvas");
+    canvas.width = sprite.width;
+    canvas.height = sprite.height;
+    canvas.getContext("2d").putImageData(new ImageData(surface.pixels, sprite.width, sprite.height), 0, 0);
+    spritePictures.set(sprite, canvas);
+  }
+  return spritePictures.get(sprite);
+}
+
+const madeSprites = new Map();
+
+/** A sprite made here from the village's (a cottage, a moon), made once. */
+function madeSprite(key, make) {
+  if (!madeSprites.has(key)) madeSprites.set(key, make());
+  return madeSprites.get(key);
+}
+
+/** Columns of a sprite kept side by side: the house's two ends and its door make a cottage. */
+function columnsOf(sprite, ranges) {
+  const kept = ranges.flatMap(([from, to]) => Array.from({ length: to - from }, (_, at) => from + at));
+  const pixels = [];
+  for (let row = 0; row < sprite.height; row += 1) for (const column of kept) pixels.push(sprite.pixels[row * sprite.width + column]);
+  return { width: kept.length, height: sprite.height, pixels };
+}
+
+// The left window, the door, and the roof's right slope: every build's windows sit clear of these cuts.
+const COTTAGE_COLUMNS = [
+  [0, 38],
+  [56, 61],
+];
+const COTTAGE_WIDTH = 43;
+const COTTAGE_LEFT = (HOUSE_WIDTH - COTTAGE_WIDTH) / 2;
+const WING_COLUMNS = [
+  [0, 9],
+  [52, 61],
+];
+const WING_WIDTH = 18;
+const WING_OVERLAP = 6;
+
+const houseSprite = (build, isDark) => houses.bodySprite(build, isDark);
+
+function buildingCanvas(build, isDark, stage) {
+  const key = `${build}|${isDark}|${stage}`;
+  if (stage === "cottage") return pictureOf(madeSprite(key, () => columnsOf(houseSprite(build, isDark), COTTAGE_COLUMNS)));
+  if (stage === "wing") return pictureOf(madeSprite(key, () => columnsOf(houseSprite(build, isDark), WING_COLUMNS)));
+  return pictureOf(houseSprite(build, isDark));
+}
+
+const TENT_WIDTH = 33;
+const TENT_LEFT = 14;
+const TENT_HEIGHT = 22;
+
+function tentCanvas(colour) {
+  return canvasOf(
+    `tent|${colour}`,
+    (surface) => {
+      for (let row = 0; row < TENT_HEIGHT; row += 1) {
+        const half = Math.round((row * (TENT_WIDTH - 1)) / 2 / (TENT_HEIGHT - 1));
+        const left = 16 - half;
+        engine.fillRect(surface, left, row, half * 2 + 1, 1, row % 4 === 3 ? "clay" : "sand");
+        engine.setPixel(surface, left, row, "ink");
+        engine.setPixel(surface, 16 + half, row, "ink");
+      }
+      for (let row = 8; row < TENT_HEIGHT; row += 1) {
+        const half = Math.round((row - 8) / 3);
+        engine.fillRect(surface, 16 - half, row, half * 2 + 1, 1, "bark");
+      }
+      engine.fillRect(surface, 16, 0, 1, TENT_HEIGHT, "wood");
+      engine.fillRect(surface, 15, 0, 3, 1, colour);
+    },
+    TENT_WIDTH,
+    TENT_HEIGHT,
+  );
+}
+
+const MOON_ROWS = ["..ccc..", ".cc....", "cc.....", "cc.....", "cc.....", "cc.....", "cc.....", ".cc....", "..ccc.."];
+const moonCanvas = () => pictureOf(madeSprite("moon", () => engine.spriteFromRows(MOON_ROWS, { c: "cream" })));
+
+const CAT_ROWS = ["k.k......", "kkk......", "kkkkkkkk.", ".kkkkkkkk"];
+const catCanvas = (tail) => pictureOf(madeSprite(`cat|${tail}`, () => engine.spriteFromRows(tail ? [CAT_ROWS[0], "kkk.....k", ...CAT_ROWS.slice(2)] : CAT_ROWS, { k: "bark" })));
+
+// ---- the houses' window glass, as the cards drew it
+
+const windowGlass = new Map();
+
+/** Each window's glass in the house sprite: the house placed on a plaza lot, then moved back to the sprite's corner. */
+export function windowGlassOf(build) {
+  if (!windowGlass.has(build)) {
+    const [placed] = houses.placeHouses([{ project: build, lot: plaza.plazaLayout.houseLots[0].name, build, sign: houses.signStyleNames[0], props: [] }]);
+    windowGlass.set(
+      build,
+      placed.windows.map((window) => {
+        const glass = houses.glassOfWindow(build, window);
+        return { ...glass, x: glass.x - placed.body.x, y: glass.y - placed.body.y + houses.ROWS_ABOVE_ROOF };
+      }),
+    );
+  }
+  return windowGlass.get(build);
+}
+
+/** The cottage keeps only the glass of the columns it keeps, moved in with them. */
+function cottageGlassOf(build) {
+  let shift = 0;
+  const kept = [];
+  for (const [from, to] of COTTAGE_COLUMNS) {
+    for (const glass of windowGlassOf(build)) if (glass.x >= from && glass.x + glass.width <= to) kept.push({ ...glass, x: glass.x - from + shift + COTTAGE_LEFT });
+    shift += to - from;
+  }
+  return kept;
+}
+
+function hasChimney(build) {
+  const sprite = houseSprite(build, false);
+  return sprite.pixels[CHIMNEY_TOP.y * sprite.width + CHIMNEY_TOP.x] !== null;
+}
+
+// ---- the street's state
+
+let wrap = null;
+let list = null;
+let canvas = null;
+let hooks = null;
+let layout = null;
+let scale = 1;
+let pixelRatio = 1;
+let offsetX = 0;
+let viewHeight = 0;
+let ground = null;
+let lights = null;
+let baked = "";
+let shown = [];
+let shownKey = "";
+let time = "day";
+let frameId = 0;
+let lastFrameAt = -Infinity;
+let dirty = true;
+let frames = 0;
+let opening = null;
+const scratch = { surface: null, canvas: null };
+/** Where each house's crew member stands or walks to, by project. */
+const crewOf = new Map();
+const away = new Set();
+const motion = matchMedia("(prefers-reduced-motion: reduce)");
+
+const isReduced = () => motion.matches;
+const isOffline = () => document.body.dataset.offline === "yes";
+const clockMs = () => performance.now();
+
+function stageNameOf(house) {
+  let highest = 0;
+  try {
+    highest = Number(localStorage.getItem(STAGE_KEY(house.project)) ?? 0) || 0;
+  } catch {
+    // Private browsing can refuse storage; the house is then only as big as its plan says.
+  }
+  const { stage, flag } = planStageOf(house.steps ?? null, highest);
+  if (stage > highest) {
+    try {
+      localStorage.setItem(STAGE_KEY(house.project), String(stage));
+    } catch {
+      // As above.
+    }
+  }
+  return { stage: ["tent", "cottage", "house", "manor"][stage], flag };
+}
+
+function colourNameOf(who) {
+  return plaza.plazaLayout.cottages.find((cottage) => cottage.name === who?.agent)?.colour ?? "cloud";
+}
+
+/** Everything one house draws from, worked out once each time the list changes. */
+function lotOf(house, at) {
+  const place = layout.lots[at];
+  const { stage, flag } = stageNameOf(house);
+  const who = house.answering ?? house.lastAgent ?? null;
+  const outward = place.side === "left" ? -1 : 1;
+  const inward = -outward;
+  const top = place.y + HOUSE_TOP;
+  const left = place.x;
+  const ground = top + GROUND_Y;
+  // The building's own columns inside the lot's 61: a tent and a cottage stand in the middle of it.
+  const shift = stage === "tent" ? TENT_LEFT : stage === "cottage" ? COTTAGE_LEFT : 0;
+  const body = { left: left + shift, right: left + shift + (stage === "tent" ? TENT_WIDTH : stage === "cottage" ? COTTAGE_WIDTH : HOUSE_WIDTH) };
+  // The manor's wing stands on the side away from the road.
+  if (stage === "manor" && outward < 0) body.left -= WING_WIDTH - WING_OVERLAP;
+  if (stage === "manor" && outward > 0) body.right += WING_WIDTH - WING_OVERLAP;
+  // Scaffolding goes up away from the road too, unless that would run off the screen.
+  const scaffoldSide = (outward < 0 ? body.left - OUTER_ROOM >= 0 : body.right + OUTER_ROOM <= layout.width) ? outward : -outward;
+  const roofFeet = stage === "tent" ? null : { x: left + shift + ROOF_FEET.x, y: top + ROOF_FEET.y };
+  const innerEdge = place.side === "left" ? body.right : body.left;
+  const spots = {
+    roof: roofFeet,
+    ladder: roofFeet === null ? null : { x: left + shift + LADDER_X, top: roofFeet.y, bottom: ground },
+    // Beside the tent, on its road side.
+    yard: { x: left + (place.side === "left" ? 54 : 6), y: ground + 1 },
+    // Round the side of the house, a step back, clear of its wall.
+    back: { x: innerEdge + inward * 12, y: ground - 4 },
+    door: { x: left + shift + DOOR.x + DOOR.width + 6, y: ground + 1 },
+  };
+  const chimney = stage === "cottage" ? { x: body.left + 31, y: top - 1, stub: true } : { x: left + CHIMNEY_TOP.x + 1, y: top - 1, stub: !hasChimney(house.build) };
+  return { house, place, stage, flag, who, colour: colourNameOf(who), outward, scaffoldSide, top, left, shift, body, ground, spots, chimney };
+}
+
+/** Where a house's crew member stands for its light, and how. */
+function postOf(lot) {
+  const task = crewTaskOf(lot.house.light);
+  if (task === null || (lot.who === null && task === "smoke break")) return null;
+  // On the roof they face along it, as at the plaza's roof station; beside a tent they face the tent.
+  if (task === "hammering" && lot.spots.roof !== null) return { at: lot.spots.roof, facing: "right", task, onRoof: true };
+  if (task === "hammering") return { at: lot.spots.yard, facing: lot.place.side === "left" ? "left" : "right", task, onRoof: false };
+  if (task === "smoke break") return { at: lot.spots.back, facing: "down", task, onRoof: false };
+  return { at: lot.spots.door, facing: "down", task: null, onRoof: false };
+}
+
+// ---- walking between posts: by the ladder to and from a roof, straight across the street otherwise
+
+function pathBetween(from, fromLadder, to, toLadder) {
+  const points = [from];
+  if (fromLadder !== null) points.push({ x: fromLadder.x, y: fromLadder.top }, { x: fromLadder.x, y: fromLadder.bottom });
+  if (toLadder !== null) points.push({ x: toLadder.x, y: toLadder.bottom }, { x: toLadder.x, y: toLadder.top });
+  points.push(to);
+  let length = 0;
+  for (let at = 1; at < points.length; at += 1) length += Math.abs(points[at].x - points[at - 1].x) + Math.abs(points[at].y - points[at - 1].y);
+  return { points, length };
+}
+
+/** Where a walker is along a path of straight legs, each walked across then down, and which way it faces. */
+function alongPath(path, walked) {
+  let left = walked;
+  for (let at = 1; at < path.points.length; at += 1) {
+    const from = path.points[at - 1];
+    const to = path.points[at];
+    const across = Math.abs(to.x - from.x);
+    const down = Math.abs(to.y - from.y);
+    if (left <= across) return { at: { x: from.x + Math.sign(to.x - from.x) * left, y: from.y }, facing: to.x >= from.x ? "right" : "left" };
+    left -= across;
+    if (left <= down) return { at: { x: to.x, y: from.y + Math.sign(to.y - from.y) * left }, facing: to.y >= from.y ? "down" : "up" };
+    left -= down;
+  }
+  return null;
+}
+
+function placeOf(member, now) {
+  if (member.walk !== null) {
+    const walked = ((now - member.walk.since) / 1000) * crew.CREW_PACE;
+    const place = alongPath(member.walk.path, walked);
+    if (place !== null) return { ...place, walked };
+    member.walk = null;
+  }
+  return { at: member.post.at, facing: member.post.facing, walked: null };
+}
+
+function settleCrew(lots, now) {
+  const seen = new Set();
+  for (const lot of lots) {
+    const project = lot.house.project;
+    seen.add(project);
+    const post = postOf(lot);
+    const before = crewOf.get(project);
+    if (post === null) {
+      crewOf.delete(project);
+      continue;
+    }
+    const ladder = post.onRoof ? lot.spots.ladder : null;
+    if (before === undefined || isReduced()) {
+      crewOf.set(project, { post, ladder, walk: null, since: now });
+      continue;
+    }
+    if (before.post.at.x === post.at.x && before.post.at.y === post.at.y && before.post.task === post.task) continue;
+    const from = placeOf(before, now);
+    const path = pathBetween(from.at, before.post.onRoof && before.walk === null ? before.ladder : null, post.at, ladder);
+    crewOf.set(project, { post, ladder, walk: { path, since: now }, since: now });
+  }
+  for (const project of crewOf.keys()) if (!seen.has(project)) crewOf.delete(project);
+}
+
+// ---- baking the still layers
+
+const fill = (pen, colour, x, y, width, height) => {
+  pen.fillStyle = palette[colour];
+  pen.fillRect(x, y, width, height);
+};
+
+function bakeSky(pen) {
+  const bands = SKY_BANDS[time];
+  const band = Math.ceil(SKY_HEIGHT / bands.length);
+  bands.forEach((colour, at) => fill(pen, colour, 0, at * band, layout.width, band));
+  // A dither row between bands, so the sky reads as pixel art and not as stripes.
+  for (let at = 1; at < bands.length; at += 1) for (let x = at % 2; x < layout.width; x += 2) fill(pen, bands[at - 1], x, at * band, 1, 1);
+  if (time === "night") {
+    for (let at = 0; at < 40; at += 1) fill(pen, at % 5 === 0 ? "cream" : "mist", Math.floor(scatter(at, 7) * layout.width), Math.floor(scatter(at, 8) * (SKY_HEIGHT - 12)), 1, 1);
+    pen.drawImage(moonCanvas(), layout.width - 30, 6);
+  } else {
+    const sun = time === "day" ? { x: layout.width - 34, y: 6, colour: "lamp" } : time === "dawn" ? { x: 14, y: 22, colour: "peach" } : { x: layout.width - 24, y: 24, colour: "sunset" };
+    fill(pen, sun.colour, sun.x, sun.y + 2, 12, 8);
+    fill(pen, sun.colour, sun.x + 2, sun.y, 8, 12);
+    fill(pen, "cream", sun.x + 3, sun.y + 3, 3, 3);
+  }
+  // Far hills along the bottom of the sky.
+  for (let x = 0; x < layout.width; x += 1) {
+    const hill = Math.round(5 + 4 * Math.sin(x / 17) + 2 * Math.sin(x / 7 + 1));
+    fill(pen, time === "night" ? "pine" : "moss", x, SKY_HEIGHT - hill, 1, hill);
+  }
+}
+
+function bakeGround(pen) {
+  fill(pen, time === "night" ? "moss" : "leaf", 0, SKY_HEIGHT, layout.width, layout.height - SKY_HEIGHT);
+  for (let at = 0; at < (layout.width * layout.height) / 40; at += 1) {
+    const x = Math.floor(scatter(at, 11) * layout.width);
+    const y = SKY_HEIGHT + Math.floor(scatter(at, 12) * (layout.height - SKY_HEIGHT));
+    const pick = scatter(at, 13);
+    if (pick < 0.6) fill(pen, "grass", x, y, 1, 1);
+    else if (pick < 0.9) fill(pen, "moss", x, y, 1, 2);
+    else if (pick < 0.94) fill(pen, "peach", x, y, 1, 1);
+    else if (pick < 0.97) fill(pen, "rose", x, y, 1, 1);
+    else fill(pen, "lamp", x, y, 1, 1);
+  }
+  // The road, stamped a square a row so its bends stay as wide as its straights.
+  const half = Math.floor(layout.roadWidth / 2);
+  for (const [colour, grow] of [
+    ["wood", 1],
+    ["sand", 0],
+  ]) {
+    for (let y = SKY_HEIGHT - 2; y < layout.height; y += 1) fill(pen, colour, roadXAt(layout, y) - half - grow, y, layout.roadWidth + grow * 2, 2);
+  }
+  for (let y = SKY_HEIGHT; y < layout.height; y += 3) {
+    const middle = roadXAt(layout, y);
+    if (scatter(y, 21) < 0.5) fill(pen, "clay", middle - half + 3 + Math.floor(scatter(y, 22) * (layout.roadWidth - 6)), y, 2, 1);
+    if (scatter(y, 23) < 0.25) fill(pen, "stone", middle - half + 2 + Math.floor(scatter(y, 24) * (layout.roadWidth - 4)), y, 1, 1);
+  }
+}
+
+/** One lamppost a row, the plaza's own, at the road's edge where it runs straight. */
+function lampsOf() {
+  const half = Math.floor(layout.roadWidth / 2);
+  return Array.from({ length: layout.rows }, (_, row) => {
+    const y = SKY_HEIGHT + row * ROW_HEIGHT + 40;
+    const x = roadXAt(layout, y) + (row % 2 === 0 ? -half - 5 : half + 5);
+    return { x, y, left: x - Math.floor(plaza.lampPost.width / 2), top: y - plaza.lampPost.height + 1 };
+  });
+}
+
+/** The lamp's head with its glass, the rows drawn again over the dark once lit. */
+const LAMP_HEAD_ROWS = 10;
+const LAMP_PANE = { x: 3, y: 4, width: 7, height: 5 };
+/** Rings of light round a lit lamp, widest first: the plaza's halo, as see-through pools over the dark. */
+const LAMP_GLOW = [
+  [12, "wood", 0.18],
+  [8, "sunset", 0.2],
+  [5, "lamp", 0.25],
+];
+
+function bakeLampposts(pen) {
+  const post = pictureOf(plaza.lampPost);
+  for (const lamp of lampsOf()) {
+    pen.drawImage(post, lamp.left, lamp.top);
+    fill(pen, "stone", lamp.left + LAMP_PANE.x, lamp.top + LAMP_PANE.y, LAMP_PANE.width, LAMP_PANE.height);
+    fill(pen, "mist", lamp.left + LAMP_PANE.x + 1, lamp.top + LAMP_PANE.y + 1, 2, 1);
+  }
+}
+
+const TREES = ["oak", "blossom", "pine", "sapling"];
+const PLANTS = ["bush", "flowering bush", "fern", "pink flowers", "violet flowers"];
+const PLANTED_A_ROW = 3;
+const TRIES_A_ROW = 14;
+
+/** Trees and bushes from the plaza, scattered the same way every time wherever they clear the houses, the road and the lamps. */
+function plantingsOf(lots) {
+  const half = Math.floor(layout.roadWidth / 2);
+  const lamps = lampsOf();
+  const taken = lots.map((lot) => ({ left: lot.body.left - OUTER_ROOM - 4, right: lot.body.right + OUTER_ROOM + 4, top: lot.top - 10, bottom: lot.ground + 26 }));
+  const planted = [];
+  for (let row = 0; row < layout.rows; row += 1) {
+    let kept = 0;
+    for (let tried = 0; tried < TRIES_A_ROW && kept < PLANTED_A_ROW; tried += 1) {
+      const pick = scatter(row, tried, 31);
+      const isTree = pick < 0.4;
+      const kind = isTree ? TREES[Math.floor(scatter(row, tried, 32) * TREES.length)] : PLANTS[Math.floor(scatter(row, tried, 33) * PLANTS.length)];
+      const sprites = isTree ? plaza.treeSprites[kind] : { trunk: plaza.plantSprites[kind], leaves: null, bareTrunkRows: 0 };
+      const width = Math.max(sprites.trunk.width, sprites.leaves?.width ?? 0);
+      const height = sprites.leaves === null ? sprites.trunk.height : sprites.bareTrunkRows + sprites.leaves.height;
+      const foot = {
+        x: Math.round(width / 2 + scatter(row, tried, 34) * (layout.width - width)),
+        y: Math.round(SKY_HEIGHT + row * ROW_HEIGHT + height + scatter(row, tried, 35) * (ROW_HEIGHT - height)),
+      };
+      const box = { left: foot.x - width / 2, right: foot.x + width / 2, top: foot.y - height, bottom: foot.y };
+      const overlaps = (other) => box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top;
+      if (taken.some(overlaps)) continue;
+      let onRoad = false;
+      for (let y = box.top; y <= box.bottom && !onRoad; y += 3) onRoad = Math.abs(foot.x - roadXAt(layout, y)) < half + width / 2 + 2;
+      if (onRoad || lamps.some((lamp) => Math.abs(lamp.x - foot.x) < width / 2 + 8 && Math.abs(lamp.y - foot.y) < 20)) continue;
+      taken.push(box);
+      planted.push({ foot, sprites, mirrored: scatter(row, tried, 36) < 0.5 });
+      kept += 1;
+    }
+  }
+  return planted;
+}
+
+function bakePlanting(pen, { foot, sprites, mirrored }) {
+  const stand = (sprite, y) => {
+    const picture = pictureOf(sprite);
+    const x = foot.x - Math.floor(sprite.width / 2);
+    if (!mirrored) return pen.drawImage(picture, x, y - sprite.height + 1);
+    pen.save();
+    pen.translate(x + sprite.width, 0);
+    pen.scale(-1, 1);
+    pen.drawImage(picture, 0, y - sprite.height + 1);
+    pen.restore();
+  };
+  stand(sprites.trunk, foot.y);
+  if (sprites.leaves !== null) stand(sprites.leaves, foot.y - sprites.bareTrunkRows);
+}
+
+function bakeScaffold(pen, lot, pieces) {
+  const columnLeft = (column) => (lot.scaffoldSide < 0 ? lot.body.left - 7 * (column + 1) : lot.body.right + 7 * column);
+  for (let piece = 0; piece < pieces; piece += 1) {
+    const column = Math.floor(piece / (SCAFFOLD_MOST / 2));
+    const level = piece % (SCAFFOLD_MOST / 2);
+    const x = columnLeft(column);
+    const y = lot.ground - 9 * (level + 1) + 1;
+    fill(pen, "wood", x, y, 1, 9);
+    fill(pen, "wood", x + 6, y, 1, 9);
+    fill(pen, "sand", x, y, 7, 1);
+    fill(pen, "bark", x + 1, y + 1, 5, 1);
+    for (let step = 0; step < 5; step += 1) fill(pen, "clay", x + 1 + step, y + 7 - step, 1, 1);
+  }
+}
+
+/** A little yellow crane behind the house, its arm over the roof. */
+function bakeCrane(pen, lot) {
+  const mast = lot.outward < 0 ? lot.body.left + 6 : lot.body.right - 8;
+  const top = lot.top - 8;
+  fill(pen, "lamp", mast, top, 2, lot.ground - top);
+  for (let y = top + 2; y < lot.ground; y += 4) fill(pen, "sunset", mast, y, 2, 1);
+  const reach = 30;
+  const jibLeft = lot.outward < 0 ? mast : mast - reach + 2;
+  fill(pen, "lamp", jibLeft, top, reach, 2);
+  fill(pen, "slate", lot.outward < 0 ? mast - 6 : mast + 2, top, 6, 3);
+  const hookX = lot.outward < 0 ? mast + reach - 4 : mast - reach + 5;
+  fill(pen, "stone", hookX, top + 2, 1, 10);
+  fill(pen, "slate", hookX - 1, top + 12, 3, 2);
+}
+
+function bakeHouse(pen, light, lot) {
+  const { house, stage, left, top, ground } = lot;
+  const isDark = house.light === "dark";
+  const scaffold = scaffoldOf(house.steps ?? null);
+  if (scaffold.crane) bakeCrane(pen, lot);
+  // A shadow on the grass under the house.
+  fill(pen, "moss", left - 1, ground + 1, HOUSE_WIDTH + 2, 2);
+  if (stage === "tent") {
+    pen.drawImage(tentCanvas(lot.colour), lot.body.left, ground - TENT_HEIGHT + 1);
+  } else if (stage === "cottage") {
+    pen.drawImage(buildingCanvas(house.build, isDark, "cottage"), lot.body.left, top);
+  } else {
+    if (stage === "manor") {
+      pen.drawImage(buildingCanvas(house.build, isDark, "wing"), lot.outward < 0 ? lot.body.left : left + HOUSE_WIDTH - WING_OVERLAP, top);
+    }
+    pen.drawImage(buildingCanvas(house.build, isDark, "house"), left, top);
+    if (lot.flag) {
+      const pole = left + 30;
+      fill(pen, "stone", pole, top - 9, 1, 14);
+      fill(pen, lot.colour === "cloud" ? "ember" : lot.colour, pole + 1, top - 9, 7, 4);
+      fill(pen, "ink", pole + 1, top - 6, 7, 1);
+    }
+  }
+  // A stovepipe where the build has no chimney, so a working house has somewhere to smoke from.
+  if (house.light === "working" && stage !== "tent" && lot.chimney.stub) {
+    fill(pen, "slate", lot.chimney.x - 2, top + 1, 4, 8);
+    fill(pen, "ink", lot.chimney.x - 2, top + 1, 4, 1);
+  }
+  bakeScaffold(pen, lot, scaffold.pieces);
+  // Lit windows: all evening and night in a lived-in house, by day only where the crew works.
+  const isLit = !isDark && (time !== "day" || house.light === "working");
+  if (!isLit || stage === "tent") return;
+  const glass = stage === "cottage" ? cottageGlassOf(house.build) : windowGlassOf(house.build);
+  light.globalAlpha = time === "day" ? 0.6 : 0.85;
+  for (const pane of glass) fill(light, "lamp", left + pane.x, top + pane.y, pane.width, pane.height);
+  light.globalAlpha = 1;
+}
+
+function bake(lots) {
+  const key = JSON.stringify([layout.width, layout.height, time, lots.map((lot) => [lot.house.project, lot.house.build, lot.house.light, lot.house.steps, lot.stage, lot.flag, lot.colour])]);
+  if (key === baked && ground !== null) return;
+  baked = key;
+  ground ??= document.createElement("canvas");
+  lights ??= document.createElement("canvas");
+  for (const layer of [ground, lights]) {
+    layer.width = layout.width;
+    layer.height = layout.height;
+  }
+  const pen = ground.getContext("2d");
+  const light = lights.getContext("2d");
+  light.clearRect(0, 0, layout.width, layout.height);
+  bakeSky(pen);
+  bakeGround(pen);
+  bakeLampposts(pen);
+  // Back first, so whatever stands nearer covers what's behind it.
+  const standing = [...lots.map((lot) => ({ footY: lot.ground, draw: () => bakeHouse(pen, light, lot) })), ...plantingsOf(lots).map((planting) => ({ footY: planting.foot.y, draw: () => bakePlanting(pen, planting) }))];
+  for (const thing of standing.sort((one, other) => one.footY - other.footY)) thing.draw();
+}
+
+// ---- each frame
+
+function drawFigure(pen, figure, feet, ladder) {
+  if (scratch.surface === null) {
+    scratch.surface = engine.createSurface(SCRATCH.width, SCRATCH.height);
+    scratch.canvas = document.createElement("canvas");
+    scratch.canvas.width = SCRATCH.width;
+    scratch.canvas.height = SCRATCH.height;
+  }
+  scratch.surface.pixels.fill(0);
+  const shiftX = SCRATCH.feetX - Math.round(feet.x);
+  const shiftY = SCRATCH.feetY - Math.round(feet.y);
+  crew.drawCrewFigure(scratch.surface, {
+    ...figure,
+    at: { x: SCRATCH.feetX, y: SCRATCH.feetY },
+    depthY: 0,
+    ladder: ladder === null ? null : { x: ladder.x + shiftX, top: ladder.top + shiftY, bottom: ladder.bottom + shiftY },
+  });
+  scratch.canvas.getContext("2d").putImageData(new ImageData(scratch.surface.pixels, SCRATCH.width, SCRATCH.height), 0, 0);
+  pen.drawImage(scratch.canvas, Math.round(feet.x) - SCRATCH.feetX, Math.round(feet.y) - SCRATCH.feetY);
+}
+
+function drawCrew(pen, lots, now, reduced) {
+  const tiredness = tirednessAt(new Date());
+  for (const lot of lots) {
+    const project = lot.house.project;
+    const member = crewOf.get(project);
+    if (member === undefined || away.has(project)) continue;
+    const place = placeOf(member, now);
+    const isWalking = place.walked !== null;
+    const look = { stripe: lot.colour, bulb: lot.colour, isWornOut: false, tiredness };
+    const figure = {
+      name: project,
+      facing: place.facing,
+      stride: isWalking ? stridePartAt(place.walked, agent.AGENT_STRIDE_PART_PIXELS) : null,
+      look,
+      task: isWalking ? null : member.post.task,
+      msIntoTask: reduced ? 0 : Math.round(now - member.since),
+    };
+    drawFigure(pen, figure, place.at, !isWalking && member.post.onRoof ? member.ladder : null);
+  }
+}
+
+function drawSmoke(pen, lot, now, reduced) {
+  if (lot.house.light !== "working" || lot.stage === "tent") return;
+  const from = lot.chimney;
+  const puffs = reduced ? [0.3] : [0, 1 / 3, 2 / 3].map((offset) => (now / 2400 + offset) % 1);
+  for (const age of puffs) {
+    const size = age < 0.25 ? 3 : age < 0.6 ? 4 : 5;
+    const x = Math.round(from.x - 1 + age * 8 + Math.sin(age * 9) * 1.5);
+    const y = Math.round(from.y - age * 18) - size;
+    pen.globalAlpha = 0.9 * (1 - age * age);
+    fill(pen, "cream", x, y, size, size - 1);
+    fill(pen, "mist", x + 1, y + size - 1, size - 1, 1);
+  }
+  pen.globalAlpha = 1;
+}
+
+/** The first quiet house with a roof gets the cat, asleep on its ridge. */
+function drawCat(pen, lots, now, reduced) {
+  const lot = lots.find((each) => (each.house.light === "idle" || each.house.light === "dark") && (each.stage === "house" || each.stage === "manor"));
+  if (lot === undefined) return;
+  const x = lot.left + 12;
+  const y = lot.top + houses.ROWS_ABOVE_ROOF - 4;
+  const flick = !reduced && now % 4200 < 300;
+  pen.drawImage(catCanvas(flick), x, y);
+  if (reduced) return;
+  const rise = (now / 1600) % 1;
+  pen.globalAlpha = 1 - rise;
+  const zx = x + 2 + Math.round(rise * 3);
+  const zy = y - 3 - Math.round(rise * 8);
+  fill(pen, "cream", zx, zy, 3, 1);
+  fill(pen, "cream", zx + 1, zy + 1, 1, 1);
+  fill(pen, "cream", zx, zy + 2, 3, 1);
+  pen.globalAlpha = 1;
+}
+
+function drawLamps(pen, lit) {
+  if (!lit) return;
+  const post = pictureOf(plaza.lampPost);
+  for (const lamp of lampsOf()) {
+    const glass = { x: lamp.left + plaza.LAMP_GLASS.x, y: lamp.top + plaza.LAMP_GLASS.y };
+    for (const [reach, colour, alpha] of LAMP_GLOW) {
+      pen.globalAlpha = alpha;
+      for (let y = -reach; y <= reach; y += 1) {
+        const across = Math.round(Math.sqrt(reach * reach - y * y));
+        fill(pen, colour, glass.x - across, glass.y + y, across * 2 + 1, 1);
+      }
+    }
+    pen.globalAlpha = 1;
+    pen.drawImage(post, 0, 0, post.width, LAMP_HEAD_ROWS, lamp.left, lamp.top, post.width, LAMP_HEAD_ROWS);
+  }
+}
+
+function drawDoorOpening(pen, lot, progress) {
+  const x = lot.left + lot.shift + DOOR.x;
+  const y = lot.top + DOOR.y;
+  fill(pen, "ink", x + 1, y + 1, DOOR.width - 2, DOOR.height - 1);
+  pen.globalAlpha = progress;
+  fill(pen, "lamp", x + 2, y + 3, DOOR.width - 4, DOOR.height - 3);
+  pen.globalAlpha = 1;
+  const panel = Math.max(1, Math.round((DOOR.width - 2) * (1 - progress)));
+  fill(pen, "wood", x + 1, y + 1, panel, DOOR.height - 1);
+  fill(pen, "bark", x + panel, y + 1, 1, DOOR.height - 1);
+}
+
+function draw(now) {
+  const reduced = isReduced();
+  const pen = canvas.getContext("2d");
+  const zoom = scale * pixelRatio;
+  const scrolled = Math.round(list.scrollTop * pixelRatio);
+  pen.setTransform(1, 0, 0, 1, 0, 0);
+  pen.clearRect(0, 0, canvas.width, canvas.height);
+  pen.imageSmoothingEnabled = false;
+  pen.setTransform(zoom, 0, 0, zoom, 0, -scrolled);
+  pen.drawImage(ground, 0, 0);
+  const top = list.scrollTop / scale;
+  const life = lifeAt({ time, ms: now, width: layout.width, height: layout.height, reduced });
+  for (const cloud of life.clouds) {
+    fill(pen, "cream", cloud.x, cloud.y + 2, 18, 3);
+    fill(pen, "cream", cloud.x + 4, cloud.y, 9, 3);
+    fill(pen, "cloud", cloud.x + 1, cloud.y + 5, 17, 1);
+  }
+  const lots = shown;
+  for (const lot of lots) drawSmoke(pen, lot, now, reduced);
+  drawCat(pen, lots, now, reduced);
+  drawCrew(pen, lots, now, reduced);
+  if (opening !== null) {
+    const lot = lots.find((each) => each.house.project === opening.project);
+    if (lot !== undefined && lot.stage !== "tent") drawDoorOpening(pen, lot, Math.min(1, (now - opening.since) / OPEN_MS));
+  }
+  const tint = NIGHT_TINT[time];
+  if (tint !== null) {
+    pen.globalAlpha = tint[1];
+    fill(pen, tint[0], 0, Math.max(SKY_HEIGHT, Math.floor(top)), layout.width, viewHeight + 1);
+    pen.globalAlpha = 1;
+  }
+  pen.drawImage(lights, 0, 0);
+  drawLamps(pen, life.lampsLit);
+  for (const fly of life.fireflies) {
+    if (!fly.lit) continue;
+    pen.globalAlpha = 0.35;
+    fill(pen, "lamp", fly.x - 1, fly.y - 1, 3, 3);
+    pen.globalAlpha = 1;
+    fill(pen, "lime", fly.x, fly.y, 1, 1);
+  }
+  frames += 1;
+}
+
+// ---- the loop: about 30 frames a second, none while hidden, none once still
+
+const canRun = () => !document.hidden && layout !== null && wrap.offsetParent !== null;
+
+function tick(now) {
+  frameId = 0;
+  if (!canRun()) return;
+  const moving = streetMoves({ reduced: isReduced(), offline: isOffline(), opening: opening !== null });
+  if (dirty || (moving && now - lastFrameAt >= FRAME_MS - 1)) {
+    draw(now);
+    lastFrameAt = now;
+    dirty = false;
+  }
+  if (moving) wake();
+}
+
+function wake() {
+  if (frameId === 0 && canRun()) frameId = requestAnimationFrame(tick);
+}
+
+function redraw() {
+  dirty = true;
+  wake();
+}
+
+// ---- sizing: a whole scale, square pixels
+
+function fit() {
+  const width = wrap.clientWidth;
+  const height = wrap.clientHeight;
+  if (width === 0 || height === 0) return false;
+  scale = streetScaleOf(width, height);
+  pixelRatio = Math.max(1, Math.round(devicePixelRatio || 1));
+  const worldWidth = Math.floor(width / scale);
+  offsetX = Math.floor((width - worldWidth * scale) / 2);
+  viewHeight = Math.ceil(height / scale);
+  layout = streetLayout(shown.length, worldWidth);
+  // A short street still fills the screen with grass and road.
+  layout.height = Math.max(layout.height, viewHeight);
+  canvas.width = worldWidth * scale * pixelRatio;
+  canvas.height = viewHeight * scale * pixelRatio;
+  canvas.style.width = `${worldWidth * scale}px`;
+  canvas.style.height = `${viewHeight * scale}px`;
+  canvas.style.left = `${offsetX}px`;
+  return true;
+}
+
+function placeButtons() {
+  for (const lot of shown) {
+    const button = lot.button;
+    const x = lot.left - 4;
+    const y = lot.top + 4;
+    button.style.left = `${offsetX + x * scale}px`;
+    button.style.top = `${y * scale}px`;
+    button.style.width = `${(HOUSE_WIDTH + 8) * scale}px`;
+    button.style.height = `${(lot.ground + 22 - y) * scale}px`;
+  }
+  list.style.setProperty("--street-height", `${layout.height * scale}px`);
+}
+
+function relayout() {
+  const houseList = shown.map((lot) => lot.house);
+  if (!fit()) return;
+  shown = houseList.map((house, at) => ({ ...lotOf(house, at), button: shown[at].button }));
+  settleCrew(shown, clockMs());
+  for (const member of crewOf.values()) member.walk = null;
+  bake(shown);
+  placeButtons();
+  redraw();
+}
+
+// ---- tapping a house: its door swings open and the view zooms in
+
+function openHouse(project) {
+  if (opening !== null) return;
+  const lot = shown.find((each) => each.house.project === project);
+  if (isReduced() || lot === undefined) {
+    hooks.onOpen(project);
+    return;
+  }
+  opening = { project, since: clockMs() };
+  const doorX = offsetX + (lot.left + lot.shift + DOOR.x + DOOR.width / 2) * scale;
+  const doorY = (lot.top + DOOR.y + DOOR.height / 2) * scale - list.scrollTop;
+  wrap.style.transformOrigin = `${doorX}px ${doorY}px`;
+  wrap.dataset.opening = "yes";
+  wrap.style.transform = `scale(${OPEN_ZOOM})`;
+  wake();
+  setTimeout(() => {
+    opening = null;
+    delete wrap.dataset.opening;
+    wrap.style.transform = "";
+    hooks.onOpen(project);
+  }, OPEN_MS);
+}
+
+// ---- the page's side
+
+function houseButton() {
+  const item = document.createElement("li");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "house";
+  const badge = document.createElement("span");
+  badge.className = "badge";
+  badge.setAttribute("aria-hidden", "true");
+  const sign = document.createElement("span");
+  sign.className = "sign";
+  const name = document.createElement("span");
+  name.className = "name";
+  const words = document.createElement("span");
+  words.className = "crew";
+  sign.append(name, words);
+  button.append(badge, sign);
+  button.addEventListener("click", () => openHouse(button.dataset.project));
+  item.append(button);
+  return item;
+}
+
+function dressButton(button, house) {
+  button.dataset.light = house.light;
+  button.dataset.project = house.project;
+  button.setAttribute("aria-label", hooks.labelOf(house));
+  button.querySelector(".badge").textContent = house.light === "needs-you" ? "!" : "";
+  button.querySelector(".name").textContent = house.project;
+  const words = button.querySelector(".crew");
+  const said = hooks.crewWordsOf(house);
+  const who = house.answering ?? house.lastAgent;
+  if (said === null) words.replaceChildren();
+  else {
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    if (who !== null) dot.style.setProperty("--agent-colour", palette[colourNameOf(who)]);
+    words.replaceChildren(dot, said);
+  }
+}
+
+/**
+ * Puts the street on the page: `wrap` holds the canvas and the list of house
+ * buttons. `onOpen(project)` opens a house's chat; `labelOf(house)` and
+ * `crewWordsOf(house)` are the words the buttons say.
+ */
+export function startStreet(parts) {
+  ({ wrap, list, canvas } = parts);
+  hooks = parts;
+  list.addEventListener("scroll", redraw, { passive: true });
+  new ResizeObserver(relayout).observe(wrap);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) redraw();
+  });
+  motion.addEventListener("change", () => {
+    for (const member of crewOf.values()) member.walk = null;
+    redraw();
+  });
+}
+
+/** Shows the houses, already sorted, top to bottom. Cheap to call on every poll: it redraws only what changed. */
+export function showStreet(sorted) {
+  const now = new Date();
+  const nextTime = timeOfDay(now);
+  const key = JSON.stringify(sorted);
+  if (key === shownKey && nextTime === time && layout !== null) {
+    wake();
+    return;
+  }
+  time = nextTime;
+  const items = [...list.children];
+  while (items.length < sorted.length) {
+    const item = houseButton();
+    list.append(item);
+    items.push(item);
+  }
+  for (const item of items.splice(sorted.length)) item.remove();
+  shownKey = key;
+  shown = sorted.map((house, at) => ({ house, button: items[at].firstChild }));
+  shown.forEach((lot) => dressButton(lot.button, lot.house));
+  if (!fit()) {
+    layout = null;
+    return;
+  }
+  shown = sorted.map((house, at) => ({ ...lotOf(house, at), button: items[at].firstChild }));
+  settleCrew(shown, clockMs());
+  bake(shown);
+  placeButtons();
+  redraw();
+}
+
+/** Wakes the street after its screen comes back; it sleeps by itself while hidden. */
+export function wakeStreet() {
+  if (layout === null && shown.length > 0) showStreet(shown.map((lot) => lot.house));
+  else redraw();
+}
+
+// ---- hooks for the knock (part K, phone/knock.js): the crew member who walks out to the glass
+
+/**
+ * Where a house's crew member stands right now, in the page's CSS pixels
+ * (their feet), with their colour; null when the house has no crew out.
+ */
+export function crewSpotOf(project) {
+  const member = crewOf.get(project);
+  if (member === undefined || layout === null) return null;
+  const { at } = placeOf(member, clockMs());
+  const box = canvas.getBoundingClientRect();
+  const lot = shown.find((each) => each.house.project === project);
+  return { x: box.left + at.x * scale, y: box.top + at.y * scale - list.scrollTop, colour: lot === undefined ? "cloud" : lot.colour };
+}
+
+/** Takes a house's crew member off the street while they're away at the glass (true), or puts them back (false). */
+export function setAway(project, isAway) {
+  if (isAway) away.add(project);
+  else away.delete(project);
+  redraw();
+}
+
+/** How many frames the street has drawn: lets a test see it sleep. */
+export const framesDrawn = () => frames;

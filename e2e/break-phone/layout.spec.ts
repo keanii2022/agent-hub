@@ -52,10 +52,10 @@ for (const screen of SCREENS) {
   test.describe(screen.name, () => {
     test.use(screen.use);
 
-    test("the house grid has no sideways overflow and every button is at least 44px", async ({ page }) => {
+    test("the street has no sideways overflow and every button is at least 44px", async ({ page }) => {
       await mockHub(page, Array.from({ length: 7 }, (_, at) => house(`house-${at}`, at === 0 ? "needs-you" : "idle")));
       await page.goto(hub.origin);
-      await expect(page.locator(".card")).toHaveCount(7);
+      await expect(page.locator(".house")).toHaveCount(7);
       await expectNoSidewaysOverflow(page);
       expect(await smallButtons(page)).toEqual([]);
     });
@@ -107,7 +107,7 @@ test.describe("iPhone 15 accessibility", () => {
       );
     expect(await nameless()).toEqual([]);
     await page.getByRole("button", { name: "Back to the houses" }).tap();
-    await expect(page.locator(".card")).toHaveCount(4);
+    await expect(page.locator(".house")).toHaveCount(4);
     expect(await nameless()).toEqual([]);
     await expect(page.locator("#volume")).toHaveAttribute("aria-label", /^Sounds/);
   });
@@ -134,16 +134,16 @@ test.describe("iPhone 15 accessibility", () => {
     expect(at("Stop the reply")).toBe(-1);
   });
 
-  test("reduced motion stops every animation, on the grid and in a working chat", async ({ page }) => {
+  test("reduced motion stops every animation, on the street and in a working chat", async ({ page }) => {
     await mockHub(page, [house("needy", "needs-you"), house("making", "working")], {
       making: readOf("making", { running: true, answering: { agent: "hexx", display: "Hexx" }, turns: [{ who: "you", text: "go" }] }),
     });
     await page.goto(hub.origin);
-    await expect(page.locator(".card")).toHaveCount(2);
+    await expect(page.locator(".house")).toHaveCount(2);
     expect(await page.evaluate(() => document.getAnimations().length)).toBeGreaterThan(0);
     await page.emulateMedia({ reducedMotion: "reduce" });
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
-    await page.locator(".card", { hasText: "making" }).tap();
+    await page.locator(".house", { hasText: "making" }).tap();
     await expect(page.locator("#said")).toContainText("on it");
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   });
