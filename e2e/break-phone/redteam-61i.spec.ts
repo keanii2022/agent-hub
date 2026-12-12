@@ -3,8 +3,8 @@ import { bootHub, iPhone15, iPhone15Landscape, type BootedHub } from "./boot";
 import { expectNoSidewaysOverflow, house, mockHub, readOf, type Approval } from "./mocked";
 
 // Step 61i: red team on the phone hub's behaviour: the knock, the swipe, the pixel
-// headings, and the page around them. Tests marked test.fail are real bugs found
-// here, left failing on purpose as Hexx's target; the rest are guards that held.
+// headings, and the page around them. Five were real bugs, fixed in Step 61j; the
+// rest are guards that held.
 test.use(iPhone15);
 
 let hub: BootedHub;
