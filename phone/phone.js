@@ -9,6 +9,7 @@ import { chat as village, engine, houses, plaza } from "/village/index.js";
 import { GLYPH_SIZE, agentColourOf, glyphPixelsOf, replyLinesOf, speakerPixelsAt, statusChipsOf, sticksToNewest, turnLooksOf } from "/widget/chat.js";
 import { HUB_MESSAGE_LETTERS_AT_MOST } from "/widget/hub-limits.js";
 import { NOTES, startSounds } from "/widget/sounds.js";
+import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
 import { startTypingPulse } from "/widget/typing-pulse.js";
 import { DONE_NOTES, HOTBAR_LABELS, answerNoteOf, cardTitleOf, logItemsOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
 import { cheerWorkshop, hideWorkshop, isCheering, showWorkshop, startWorkshop } from "/phone/house-scene.js";
@@ -404,6 +405,7 @@ let allowedThisReply = false;
 iconButton($("back"), "send", "Back to the houses");
 iconButton($("send"), "send", "Send");
 iconButton($("stop"), "stop", "Stop the reply");
+iconButton($("space"), "space", "Make space: clear the screen, earlier talk stays a scroll up");
 iconButton($("pinned").querySelector("button"), "close", "Unpin the link");
 
 const stopWords = document.createElement("span");
@@ -488,15 +490,16 @@ function showPinned(link) {
 
 function showLog(read) {
   const notes = answerNotes.get(openHouse) ?? [];
-  const written = JSON.stringify([read.turns, read.running, notes]);
+  const spaces = spacesOf(localStorage, openHouse, read.turns.length);
+  const written = JSON.stringify([read.turns, read.running, notes, spaces]);
   if (written === shownLog) return;
   const log = $("log");
   const gapBeforePx = log.scrollHeight - log.scrollTop - log.clientHeight;
   const firstShow = shownLog === "";
   shownLog = written;
   const looks = turnLooksOf(read.turns, read.running);
-  log.replaceChildren(
-    ...logItemsOf(read.turns, notes).map((entry) => {
+  const entries = logItemsOf(read.turns, notes);
+  const items = entries.map((entry) => {
       const item = document.createElement("li");
       if ("note" in entry) {
         item.className = "note";
@@ -521,20 +524,35 @@ function showLog(read) {
         const display = signedName(turn.label);
         const chips = document.createElement("div");
         chips.className = "chips-row";
-        for (const [words, message] of [["Simplify", village.simplerMessageFor(display)], ["Elaborate", village.deeperMessageFor(display)]]) {
+        for (const [words, message, purpose] of [
+          ["Simplify", village.simplerMessageFor(display), "say it simpler"],
+          ["Elaborate", village.deeperMessageFor(display), "go deeper"],
+          ["Teach me", village.teachMessageFor(display), "teach you what they're doing"],
+        ]) {
           const chip = document.createElement("button");
           chip.type = "button";
           chip.textContent = words;
-          chip.setAttribute("aria-label", `${words}: ask ${display} to ${words === "Simplify" ? "say it simpler" : "go deeper"}`);
+          chip.setAttribute("aria-label", `${words}: ask ${display} to ${purpose}`);
           chip.addEventListener("click", () => sendMessage(message));
           chips.append(chip);
         }
         item.append(chips);
       }
       return item;
-    }),
-  );
+    });
+  const turnsUpTo = (_, at) => ("note" in entries[at] ? null : entries[at].turnAt + 1);
+  log.replaceChildren(...withSpaceAfter(items, spaces, spacer, turnsUpTo));
   if (sticksToNewest({ firstShow, gapBeforePx, pinAppeared: false })) log.scrollTop = log.scrollHeight;
+}
+
+function spacer() {
+  const item = document.createElement("li");
+  item.className = "space";
+  item.setAttribute("aria-label", "Space made here; earlier talk is above");
+  const words = document.createElement("span");
+  words.textContent = "earlier talk is above";
+  item.append(words);
+  return item;
 }
 
 function noteAnswer(choice, what) {
@@ -868,12 +886,27 @@ $("field").addEventListener("input", () => {
   if (openHouse !== null) sessionStorage.setItem(draftKey(openHouse), $("field").value);
 });
 const typingPulse = startTypingPulse({ field: $("field"), panel: $("composer"), palette });
-$("composer").addEventListener("submit", (event) => {
-  event.preventDefault();
+function sendFromField() {
   const text = $("field").value;
   if (text.trim() === "") return;
   typingPulse.sweep();
   sendMessage(text);
+}
+$("composer").addEventListener("submit", (event) => {
+  event.preventDefault();
+  sendFromField();
+});
+// The keyboard's key says "send", so Enter sends; Shift+Enter still starts a new line.
+$("field").addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  sendFromField();
+});
+$("space").addEventListener("click", () => {
+  if (lastRead === null || openHouse === null) return;
+  makeSpace(localStorage, openHouse, lastRead.turns.length);
+  showLog(lastRead);
+  $("log").scrollTop = $("log").scrollHeight;
 });
 $("stop").addEventListener("click", async () => {
   await api(houseApi(openHouse, "stop"), {}).catch(() => null);

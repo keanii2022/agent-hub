@@ -329,9 +329,21 @@ export function houseThreadOf(turns: readonly ChatTurn[], answering: string): st
   ].join("\n");
 }
 
-/** Everything appended to a reply's system prompt: the plan's basics, then the shared thread; "" when there is neither. */
+/**
+ * How the crew talks in the house chat. The chat is the owner's easy view of the work, so
+ * replies stay short and about the goal; the technical side waits for Teach me or Elaborate.
+ */
+export const HOUSE_CHAT_VOICE = [
+  "How to talk in this chat: it's the owner's easy view of the work, like texting a teammate.",
+  "- Keep it to one to three short sentences in plain words.",
+  "- Talk about the goal and what changed for the person using the thing, not how. Leave out test counts, file names, hashes, line numbers and tool output.",
+  "- When a choice about direction, looks or what comes next belongs to the owner, end with one short question and your pick in it.",
+  "- When the owner taps Teach me or asks you to go deeper, drop these limits: explain the technical side so they learn, defining each term once.",
+].join("\n");
+
+/** Everything appended to a reply's system prompt: how to talk here, the plan's basics, then the shared thread. */
 export function houseContextOf(planBrief: string, houseThread: string): string {
-  return [planBrief, houseThread].filter((part) => part !== "").join("\n\n");
+  return [HOUSE_CHAT_VOICE, planBrief, houseThread].filter((part) => part !== "").join("\n\n");
 }
 
 /** A screenshot sent with a message is at most this big, and only a PNG or a JPEG. */

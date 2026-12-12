@@ -137,7 +137,7 @@ export function installWidget({ widgetsFolder, repo = REPO, nodeFolder = dirname
   const widgetFolder = join(widgetsFolder, WIDGET_FOLDER_NAME);
   const lib = join(widgetFolder, "lib");
   mkdirSync(lib, { recursive: true });
-  const widgetFiles = ["float.js", "ask.js", "run.js", "place.js", "ledger.js", "street.js", "chat.js", "sounds.js", "qr.js", "typing-pulse.js", "sounds"];
+  const widgetFiles = ["float.js", "ask.js", "run.js", "place.js", "ledger.js", "street.js", "chat.js", "sounds.js", "qr.js", "typing-pulse.js", "make-space.js", "sounds"];
   // Links to files a later version deleted would still load in Übersicht, so they go.
   for (const name of readdirSync(lib)) {
     if (name !== "village" && !widgetFiles.includes(name)) unlinkSync(join(lib, name));

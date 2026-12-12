@@ -41,6 +41,7 @@ import {
   turnsOfSession,
   type ChatDesk,
   type ChatNow,
+  HOUSE_CHAT_VOICE,
 } from "../../scripts/hub/talk-to-house";
 import { houseListOf } from "../../lib/hub/street-file";
 import type { StreetHouse } from "../../lib/village/houses/street";
@@ -273,8 +274,9 @@ describe("talking to a house's crew, with a fake claude", () => {
       await untilAnswered(desk);
     }
     const [first, second] = calls().map(({ args }) => args);
-    expect(first).not.toContain("--append-system-prompt");
-    const thread = second[second.indexOf("--append-system-prompt") + 1];
+    // The first message has no thread yet, only how to talk in the chat.
+    expect(first[first.indexOf("--append-system-prompt") + 1]).toBe(HOUSE_CHAT_VOICE);
+    const thread = second[second.indexOf("--append-system-prompt") + 1].slice(HOUSE_CHAT_VOICE.length + 2);
     expect(thread.split("\n").slice(2, 4)).toEqual(["Owner: build the login page", "Hexx · builder: You said: build the login page"]);
     expect(second.slice(second.indexOf("--system-prompt-snapshot"), second.indexOf("--system-prompt-snapshot") + 2)).toEqual(["--system-prompt-snapshot", "off"]);
   });
@@ -494,6 +496,8 @@ describe("follow-ups, the thread's framing, and notices", () => {
     expect(args.slice(-2)).toEqual(["--", "hexx, so tell me what happened so i can fix it"]);
     expect(args[args.indexOf("--append-system-prompt") + 1]).toBe(
       [
+        HOUSE_CHAT_VOICE,
+        "",
         "Earlier in this house's chat, which the whole crew shares (oldest first; all of it already answered):",
         "",
         "Owner: C, try to break the login",

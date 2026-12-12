@@ -58,19 +58,19 @@ export const QUICK_ASKS: readonly QuickAsk[] = [
   {
     id: "next",
     label: "Next step",
-    message: "Hexx, build the current step in PLAN.md (or the next one not done). Run the tests. Don't commit. Reply in short lines: did / left.",
+    message: "Hexx, build the current step in PLAN.md (or the next one not done). Run the tests. Don't commit. Reply in a sentence or two: what I can try now, and what's next.",
   },
   {
     id: "left",
     label: "What's left",
     message:
-      "Hexx, in three short lines: what's done and what's left in PLAN.md, and whether anything is uncommitted or unpushed. Read only: change nothing.",
+      "Hexx, in two or three short sentences: where the project stands against its goal, what's left, and whether anything isn't on GitHub yet. Read only: change nothing.",
   },
   {
     id: "commit",
     label: "Commit + push",
     message:
-      "Hexx, commit the finished work and push it, following my commit rules in CLAUDE.md: one commit per step, a short step-named message, my usual author, never a Co-Authored-By or AI trailer. Then reply with the short hash(es) and the `git status -sb` line that proves nothing is ahead.",
+      "Hexx, commit the finished work and push it, following my commit rules in CLAUDE.md: one commit per step, a short step-named message, my usual author, never a Co-Authored-By or AI trailer. Check `git status -sb` shows nothing ahead, then reply in one line that it's on GitHub.",
   },
   {
     id: "phone",
@@ -92,6 +92,12 @@ export function deeperMessageFor(display: string): string {
   return `${display}, go deeper on that.`;
 }
 
+const TEACH_MESSAGE = /^[^,]+, teach me: what are you doing here and why\?/;
+
+export function teachMessageFor(display: string): string {
+  return `${display}, teach me: what are you doing here and why? Get technical so I learn, explain each term once, use this project as the example, and end with one quick question to check I got it.`;
+}
+
 /**
  * The Parallel button (step 60d) sends the owner's own /parallel command to the
  * builder. `claude -p` expands a slash command in the prompt as the CLI does.
@@ -106,6 +112,7 @@ export function parallelConfirmWords(project: string): string {
 /** What the owner's turn shows: a button's words for its message, else the message itself. */
 export function ownerWordsOf(text: string): string {
   if (text.trim() === PARALLEL_MESSAGE) return PARALLEL_LABEL;
+  if (TEACH_MESSAGE.test(text.trim())) return "Teach me";
   return QUICK_ASKS.find((ask) => ask.message === text.trim())?.label ?? text;
 }
 

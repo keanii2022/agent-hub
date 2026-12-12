@@ -162,7 +162,7 @@ async function openHarness(page: Page, { wallpaper, record, onRun, onDecide, cha
   await page.route(`${HARNESS}**`, (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/") return route.fulfill({ body: harnessPage(wallpaper), contentType: "text/html" });
-    if ([`${LIB}float.js`, `${LIB}ask.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`, `${LIB}street.js`, `${LIB}chat.js`, `${LIB}sounds.js`, `${LIB}qr.js`, `${LIB}typing-pulse.js`].includes(path)) {
+    if ([`${LIB}float.js`, `${LIB}ask.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`, `${LIB}street.js`, `${LIB}chat.js`, `${LIB}sounds.js`, `${LIB}qr.js`, `${LIB}typing-pulse.js`, `${LIB}make-space.js`].includes(path)) {
       return route.fulfill({ path: join(REPO, "widget", path.slice(LIB.length)), contentType: "text/javascript" });
     }
     if (path.startsWith(`${LIB}village/`)) {
@@ -805,7 +805,7 @@ test.describe("talking to a house's crew in the widget", () => {
       "Youis this plan any good",
       "Jig · skepticYou said: is this plan any good",
       "Youmello, review it",
-      "Mello · reviewerYou said: mello, review itSimplifyElaborate",
+      "Mello · reviewerYou said: mello, review itSimplifyElaborateTeach me",
     ];
     await expect(conversation.locator("li")).toHaveText(said);
     // "Who got it" shows a moment after each send, then goes.
@@ -1036,7 +1036,7 @@ test.describe("talking to a house's crew in the widget", () => {
     // The card says it already.
     await expect(chat.getByRole("status")).toHaveText("");
     await request.getByRole("button", { name: "Allow" }).click();
-    await expect(chat.getByRole("log").locator("li").last()).toHaveText("Jig · skepticI read PLAN.md.SimplifyElaborate");
+    await expect(chat.getByRole("log").locator("li").last()).toHaveText("Jig · skepticI read PLAN.md.SimplifyElaborateTeach me");
     await expect(request).toBeHidden();
     await expect(chat.getByRole("status")).toHaveText("");
 
@@ -1047,7 +1047,7 @@ test.describe("talking to a house's crew in the widget", () => {
     await expect(chat.getByRole("button", { name: "Give it to someone else" })).toBeHidden({ timeout: 10_000 });
     await expect(chat).toHaveScreenshot("widget-chat-approval-2x.png", { maxDiffPixels: 0, threshold: 0 });
     await request.getByRole("button", { name: "Deny" }).click();
-    await expect(chat.getByRole("log").locator("li").last()).toHaveText(`Jig · skepticI couldn't read PLAN.md: ${OWNER_SAID_NO_WORDS}SimplifyElaborate`);
+    await expect(chat.getByRole("log").locator("li").last()).toHaveText(`Jig · skepticI couldn't read PLAN.md: ${OWNER_SAID_NO_WORDS}SimplifyElaborateTeach me`);
     await expect(chat.getByRole("status")).toHaveText(DENIED_WORDS);
   });
 
@@ -1074,7 +1074,7 @@ test.describe("talking to a house's crew in the widget", () => {
     await expect(whole).toHaveText(`Jig wants to read ${"deep/".repeat(50)}PLAN.md`);
     await expect(allow).not.toHaveAttribute("aria-disabled", "true");
     await allow.click();
-    await expect(chat.getByRole("log").locator("li").last()).toHaveText("Jig · skepticI read PLAN.md.SimplifyElaborate");
+    await expect(chat.getByRole("log").locator("li").last()).toHaveText("Jig · skepticI read PLAN.md.SimplifyElaborateTeach me");
     await expect(request).toBeHidden();
 
     await field.fill("read the long plan again");
@@ -1082,7 +1082,7 @@ test.describe("talking to a house's crew in the widget", () => {
     await expect(request).toBeVisible();
     await expect(request.getByRole("button", { name: "Allow" })).toHaveAttribute("aria-disabled", "true");
     await request.getByRole("button", { name: "Deny" }).click();
-    await expect(chat.getByRole("log").locator("li").last()).toHaveText(`Jig · skepticI couldn't read PLAN.md: ${OWNER_SAID_NO_WORDS}SimplifyElaborate`);
+    await expect(chat.getByRole("log").locator("li").last()).toHaveText(`Jig · skepticI couldn't read PLAN.md: ${OWNER_SAID_NO_WORDS}SimplifyElaborateTeach me`);
   });
 
   /** A tiny web server running from `folder`, as a dev server would; resolves with its port and a way to stop it. */
@@ -1127,9 +1127,9 @@ test.describe("talking to a house's crew in the widget", () => {
       await expect(strip.locator("[data-tone]")).toHaveText(["2", "1", "", `:${server.port}`]);
       const quick = chat.locator(".agent-hub-chat-quick button:visible");
       // Step 65: looks on the left, what commits or pushes on the right, a gap between.
-      await expect(quick).toHaveText(["Next step", "What's left", "Phone link", "Commit + push", "Parallel"]);
+      await expect(quick).toHaveText(["Next step", "What's left", "Phone link", "Make space", "Commit + push", "Parallel"]);
       const [row, phone, commit, parallelBox] = await Promise.all(
-        [chat.locator(".agent-hub-chat-quick"), chat.getByRole("button", { name: "Phone link" }), chat.getByRole("button", { name: "Commit + push" }), chat.getByRole("button", { name: "Parallel", exact: true })].map((each) => each.boundingBox()),
+        [chat.locator(".agent-hub-chat-quick"), chat.getByRole("button", { name: /^Make space/ }), chat.getByRole("button", { name: "Commit + push" }), chat.getByRole("button", { name: "Parallel", exact: true })].map((each) => each.boundingBox()),
       );
       expect(parallelBox!.x + parallelBox!.width).toBeCloseTo(row!.x + row!.width, 0);
       expect(commit!.y > phone!.y + phone!.height || commit!.x - (phone!.x + phone!.width) >= 12).toBe(true);
@@ -1137,7 +1137,7 @@ test.describe("talking to a house's crew in the widget", () => {
       // A button sends its fixed message to the builder; the owner's turn shows the button's words.
       await page.keyboard.type("is this plan any good");
       await page.keyboard.press("Enter");
-      await expect(log.locator("li").last()).toHaveText("Jig · skepticYou said: is this plan any goodSimplifyElaborate");
+      await expect(log.locator("li").last()).toHaveText("Jig · skepticYou said: is this plan any goodSimplifyElaborateTeach me");
       await chat.getByRole("button", { name: "What's left" }).click();
       await expect(log.locator("li").nth(2)).toHaveText("YouWhat's left");
       await expect(log.locator("li").last()).toContainText("Hexx · builder");
@@ -1145,8 +1145,10 @@ test.describe("talking to a house's crew in the widget", () => {
       // Disabled while a reply runs; Resume shows once it is stopped, and goes to whoever gave it.
       await chat.getByRole("textbox").fill("be slow");
       await chat.getByRole("button", { name: "Send" }).click();
-      await expect(quick).toHaveCount(5);
-      for (const button of await quick.all()) await expect(button).toHaveAttribute("aria-disabled", "true");
+      // Make space stays on: clearing the screen while waiting is fine.
+      const asks = chat.locator('.agent-hub-chat-quick button:visible:not([data-ask="space"])');
+      await expect(asks).toHaveCount(5);
+      for (const button of await asks.all()) await expect(button).toHaveAttribute("aria-disabled", "true");
       await expect(log.locator("li").last()).toHaveText("Hexx · builderThinking");
       await chat.getByRole("button", { name: "Stop the reply" }).click();
       await expect(chat.getByRole("status")).toHaveText(STOPPED_WORDS);
@@ -1157,7 +1159,7 @@ test.describe("talking to a house's crew in the widget", () => {
       const resume = endCard.getByRole("button", { name: "Resume" });
       await expect(resume).toBeVisible();
       await resume.click();
-      await expect(log.locator("li").last()).toHaveText("Hexx · builderYou said: Hexx, pick up where you left off.SimplifyElaborate");
+      await expect(log.locator("li").last()).toHaveText("Hexx · builderYou said: Hexx, pick up where you left off.SimplifyElaborateTeach me");
       await expect(resume).toBeHidden();
       await expect(endCard).toBeHidden();
 
@@ -1198,7 +1200,7 @@ test.describe("talking to a house's crew in the widget", () => {
       await expect(log.locator("li").nth(1).getByRole("button", { name: /^Simplify/ })).toHaveCount(0);
       await log.locator("li").last().getByRole("button", { name: /^Simplify/ }).click();
       await expect(log.locator("li").nth(-2)).toHaveText("YouHexx, say that again, simpler.");
-      await expect(log.locator("li").last()).toHaveText("Hexx · builderYou said: Hexx, say that again, simpler.SimplifyElaborate");
+      await expect(log.locator("li").last()).toHaveText("Hexx · builderYou said: Hexx, say that again, simpler.SimplifyElaborateTeach me");
       await expect(log.locator(".agent-hub-chat-chips")).toHaveCount(1);
 
       // A reply's **bold**, `code` and "- " bullets show as such; anything else, tags included, stays text.
@@ -1306,9 +1308,31 @@ test.describe("talking to a house's crew in the widget", () => {
     await expect(picker.getByRole("button", { name: "Jig" })).toHaveCount(0);
     await picker.getByRole("button", { name: "Mello" }).click();
     await expect(log.locator("li").nth(-2)).toHaveText("YouMello, is this plan any good");
-    await expect(log.locator("li").last()).toHaveText("Mello · reviewerYou said: Mello, is this plan any goodSimplifyElaborate");
+    await expect(log.locator("li").last()).toHaveText("Mello · reviewerYou said: Mello, is this plan any goodSimplifyElaborateTeach me");
     await expect(routed).toHaveAttribute("aria-label", "Sent to Mello");
     await expect(routed).toBeHidden({ timeout: 10_000 });
+  });
+
+  test("Enter sends, the reply above keeps its bubble as the next turn comes, and Make space clears the screen", async ({ page }, testInfo) => {
+    const { chat } = await openBoxcutterChat(page, testInfo);
+    const log = chat.getByRole("log");
+    await chat.getByRole("textbox").fill("is this plan any good");
+    await chat.getByRole("textbox").press("Enter");
+    await expect(log.locator("li").last()).toHaveText("Jig · skepticYou said: is this plan any goodSimplifyElaborateTeach me");
+    // Rebuilding every bubble on each update made the one above flicker: the same element must stay.
+    await log.locator("li").last().evaluate((item) => item.setAttribute("data-marked", "kept"));
+    await chat.getByRole("textbox").fill("mello, review it");
+    await chat.getByRole("textbox").press("Enter");
+    await expect(log.locator("li").last()).toContainText("Mello");
+    await expect(log.locator('li[data-marked="kept"]')).toHaveAttribute("data-age", "older");
+    await expect(log.locator('li[data-marked="kept"] .agent-hub-chat-chips')).toHaveCount(0);
+
+    await chat.getByRole("button", { name: /^Make space/ }).click();
+    await expect(log.locator(".agent-hub-chat-space")).toHaveCount(1);
+    const [view, last] = await Promise.all([log.boundingBox(), log.locator("li:not(.agent-hub-chat-space)").last().boundingBox()]);
+    expect(last!.y + last!.height).toBeLessThanOrEqual(view!.y + 18);
+    await chat.getByRole("button", { name: /^Make space/ }).click();
+    await expect(log.locator(".agent-hub-chat-space")).toHaveCount(1);
   });
 
   // Step 43: the close look used to crop the picture, cutting off boxcutter and the signs.

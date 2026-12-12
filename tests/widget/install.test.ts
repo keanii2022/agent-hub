@@ -47,7 +47,7 @@ describe("the widget install command", () => {
     const fresh = libNames.filter((name) => name.startsWith(FRESH_PREFIX));
     expect(fresh).toHaveLength(1);
     expect(readlinkSync(join(widgetFolder, "lib", fresh[0]))).toBe(".");
-    expect(libNames.filter((name) => !fresh.includes(name))).toEqual(["ask.js", "chat.js", "float.js", "ledger.js", "place.js", "qr.js", "run.js", "sounds", "sounds.js", "street.js", "typing-pulse.js", "village"]);
+    expect(libNames.filter((name) => !fresh.includes(name))).toEqual(["ask.js", "chat.js", "float.js", "ledger.js", "make-space.js", "place.js", "qr.js", "run.js", "sounds", "sounds.js", "street.js", "typing-pulse.js", "village"]);
     expect(readlinkSync(join(widgetFolder, "lib", "float.js"))).toBe(join(repo, "widget", "float.js"));
     expect(readlinkSync(join(widgetFolder, "lib", "ask.js"))).toBe(join(repo, "widget", "ask.js"));
     expect(readlinkSync(join(widgetFolder, "lib", "run.js"))).toBe(join(repo, "widget", "run.js"));

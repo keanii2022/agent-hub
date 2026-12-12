@@ -260,7 +260,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 /* Inside the house (step 61k): the crew at the bench, one canvas, square pixels. */
 .workshop { position: relative; flex: none; height: 96px; overflow: hidden; border: 1px solid var(--edge); border-radius: var(--radius-panel); background: var(--night); box-shadow: var(--shine), inset 0 -10px 16px -10px rgba(0, 0, 0, 0.6); }
 .workshop[hidden] { display: none; }
-.workshop canvas { display: block; image-rendering: pixelated; }
+.workshop canvas { display: block; max-width: 100%; image-rendering: pixelated; }
 .workshop .done-tag { position: absolute; top: var(--space-2); right: var(--space-2); padding: 3px var(--space-2) 2px; border-radius: 3px; background: var(--grass); color: var(--ink); font: 800 var(--text-xs)/1.4 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; box-shadow: 0 0 0 1px var(--ink), inset 0 1px 0 rgba(255, 255, 255, 0.35), 2px 2px 0 1px var(--ink); animation: rise-in 320ms var(--glide) backwards; }
 .workshop .done-tag[hidden] { display: none; }
 
@@ -330,9 +330,12 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .turn code { padding: 1px 4px; border-radius: 3px; background: rgba(13, 11, 26, 0.55); box-shadow: inset 0 0 0 1px rgba(248, 194, 125, 0.14); color: var(--peach); font: 500 14px/1 var(--font-code); }
 .signed { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font: 800 var(--text-xs)/1.6 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; color: color-mix(in srgb, var(--agent-colour, var(--mist)) 75%, var(--cream)); }
 .signed::before { content: ""; flex: none; width: 6px; height: 6px; background: var(--agent-colour, var(--mist)); box-shadow: 0 0 0 1px var(--ink); }
-.chips-row { display: flex; gap: var(--space-1); margin: var(--space-1) 0 -6px -8px; }
+.chips-row { display: flex; flex-wrap: wrap; column-gap: var(--space-1); margin: var(--space-1) 0 -6px -8px; }
 .chips-row button { min-height: 44px; padding: 0 var(--space-2); border: 0; background: none; box-shadow: none; font: 600 var(--text-sm)/1 var(--font-ui); letter-spacing: 0.02em; color: var(--mist); }
 .chips-row button:active { color: var(--cream); background: rgba(255, 255, 255, 0.06); transform: none; }
+/* Make space: a blank screen under the talk so far; scrolling up still finds it. */
+.log .space { flex: none; align-self: stretch; height: 100%; display: flex; justify-content: center; border-top: 1px dashed var(--edge); }
+.log .space span { margin-top: 4px; font-size: var(--text-xs); color: var(--mist); opacity: 0.7; }
 .log .note { align-self: center; padding: 2px var(--space-3); border-radius: 999px; background: rgba(151, 160, 191, 0.08); font-size: var(--text-sm); color: var(--mist); }
 
 /* On short screens the request gives up height after the log, its words and whole text shrinking (and scrolling) so Allow and Deny stay on screen. */
@@ -401,7 +404,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 #chat button:disabled .glyph { color: var(--stone); filter: none; }
 
 .composer { display: flex; gap: var(--space-2); align-items: flex-end; flex: none; }
-.composer textarea { flex: 1; min-height: 44px; max-height: 120px; padding: 11px var(--space-3); resize: none; border: 1px solid var(--slate); border-radius: var(--radius-panel); background: var(--well); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45); font-family: var(--font-ui); font-size: 16px; line-height: 20px; transition: border-color 140ms var(--glide); }
+.composer textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 120px; padding: 11px var(--space-3); resize: none; border: 1px solid var(--slate); border-radius: var(--radius-panel); background: var(--well); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45); font-family: var(--font-ui); font-size: 16px; line-height: 20px; transition: border-color 140ms var(--glide); }
 .composer textarea::placeholder { color: var(--mist); opacity: 1; }
 .composer textarea:focus { border-color: color-mix(in srgb, var(--lamp) 55%, var(--slate)); }
 .composer .send { border-color: color-mix(in srgb, var(--lamp) 55%, var(--ink)); background-color: var(--lamp); color: var(--ink); }

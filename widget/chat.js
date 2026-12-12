@@ -24,6 +24,7 @@
 import { qrModulesOf } from "./qr.js";
 import { afplayPlayer, startSounds } from "./sounds.js";
 import { SWEEP_MS, startTypingPulse } from "./typing-pulse.js";
+import { makeSpace, spacesOf, withSpaceAfter } from "./make-space.js";
 
 const LOOK_ID = "agent-hub-chat-look";
 const ASK_EVERY_MS = 500;
@@ -148,12 +149,15 @@ function lookOf(palette) {
 /* The history fades a little toward the top, so the newest exchange holds the eye. */
 .agent-hub-chat ol { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0 -6px 0 0; padding: 10px 6px 2px 0; -webkit-mask: linear-gradient(transparent, #000 18px); mask: linear-gradient(transparent, #000 18px); scrollbar-width: thin; scrollbar-color: ${hairline} transparent; }
 .agent-hub-chat ol::-webkit-scrollbar { width: 6px; }
+.agent-hub-chat ol > li.agent-hub-chat-space { width: 100%; max-width: none; height: calc(100% + 10px); margin: 0; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; display: flex; align-items: flex-start; justify-content: center; border-top: 1px dashed ${hairline}; }
+.agent-hub-chat ol > li.agent-hub-chat-space span { margin-top: 4px; color: ${palette.mist}; font-size: 10px; letter-spacing: 0.04em; opacity: 0.7; }
 .agent-hub-chat ol::-webkit-scrollbar-thumb { border-radius: 3px; background: ${seeThrough("#ffffff", 0.14)}; }
 .agent-hub-chat[data-loaded="yes"] ol:empty { flex: 0; }
 /* Cool for them, warm for you: crew turns are steel glass with a breath of their colour, the owner's are plum warmed by the lamp. */
 .agent-hub-chat li { width: fit-content; max-width: 86%; box-sizing: border-box; margin: 0 0 6px; padding: 6px 11px 7px; border: 1px solid ${seeThrough("#ffffff", 0.08)}; border-radius: 14px 14px 14px 6px; background: linear-gradient(180deg, color-mix(in srgb, var(--agent-colour) 6%, ${seeThrough(palette.mist, 0.09)}), ${seeThrough(palette.mist, 0.05)}); box-shadow: inset 0 1px 0 ${seeThrough("#ffffff", 0.06)}; white-space: pre-wrap; overflow-wrap: anywhere; color: ${palette.cloud}; font-size: 12.5px; }
 .agent-hub-chat li[data-who="you"] { margin-left: auto; border-color: ${seeThrough(palette.peach, 0.14)}; border-radius: 14px 14px 6px 14px; background: linear-gradient(180deg, ${seeThrough(palette.mauve, 0.42)}, ${seeThrough(palette.plum, 0.5)}); }
-/* Older turns recede: smaller and quieter, still easy to read when looking back. */
+/* Older turns recede: smaller and quieter, still easy to read when looking back. A bubble stays put across updates, so the change glides. */
+.agent-hub-chat li { transition: font-size 320ms ease-out, color 320ms ease-out, background 320ms ease-out, border-color 320ms ease-out, box-shadow 320ms ease-out; }
 .agent-hub-chat li[data-age="older"] { font-size: 12px; color: ${palette.mist}; }
 .agent-hub-chat li[data-age="older"][data-who="you"] { color: ${palette.cloud}; }
 .agent-hub-chat li[data-age="current"] { font-size: 13.5px; line-height: 1.5; color: ${palette.cream}; box-shadow: 0 8px 22px -12px rgba(0, 0, 0, 0.6), inset 0 1px 0 ${seeThrough("#ffffff", 0.08)}; }
@@ -368,6 +372,7 @@ export const GLYPH_ROWS = {
   bubble: ["#######", "#.....#", "#.#.#.#", "#.....#", "#######", ".##....", ".#....."],
   down: ["...#...", "...#...", "...#...", "#..#..#", ".#.#.#.", "..###..", "...#..."],
   more: [".......", ".......", ".......", "##.#.##", "##.#.##", ".......", "......."],
+  space: ["#######", ".......", "...#...", "..###..", ".#.#.#.", "...#...", "......."],
 };
 const QUICK_GLYPHS = { next: "next", left: "left", commit: "commit", phone: "phone" };
 
@@ -845,9 +850,21 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   parallelConfirm.append(parallelWords, parallelRow);
   const safeGroup = page.createElement("div");
   const costlyGroup = page.createElement("div");
+  const spaceButton = quickButton("space", "Make space");
+  spaceButton.dataset.ask = "space";
+  spaceButton.setAttribute("aria-label", "Make space: clear the screen, earlier talk stays a scroll up");
+  spaceButton.addEventListener("click", () => {
+    if (house === null || shownTurnsNow === null) return;
+    makeSpace(spaceStorage, house.project, shownTurnsNow.turns.length);
+    showTurns(shownTurnsNow.turns, shownTurnsNow.isRunning);
+    log.scrollTop = log.scrollHeight;
+  });
   safeGroup.append(...quickButtons.slice(0, safe.length));
+  // Its own group, so it takes the free spot left of Commit + push instead of a line to itself.
+  const spaceGroup = page.createElement("div");
+  spaceGroup.append(spaceButton);
   costlyGroup.append(...quickButtons.slice(safe.length), parallelButton);
-  quickRow.append(safeGroup, costlyGroup);
+  quickRow.append(safeGroup, spaceGroup, costlyGroup);
   // How a reply that didn't end well ended, its last step, and one big Resume (or Parallel again, for a Parallel run).
   const endCard = page.createElement("div");
   endCard.className = "agent-hub-chat-end";
@@ -892,6 +909,11 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   let running = false;
   let asking = null;
   let shownTurns = "";
+  /** The turns last drawn, so Make space can draw them again with the new room. */
+  let shownTurnsNow = null;
+  /** Each turn's bubble as last drawn, with what it showed, so unchanged turns are kept rather than rebuilt. */
+  const shownItems = [];
+  const spaceStorage = page.defaultView.localStorage;
   let shownApprovals = "";
   let seenApprovals = new Set();
   /** How many turns the log showed last time, so only new ones glide in; null before the first show. */
@@ -1206,19 +1228,22 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     return null;
   }
 
-  /** Simplify / Elaborate under a reply: each asks the crew member who gave it, by name. */
+  const chipPurposeOf = (words) => ({ Simplify: "say it simpler", Elaborate: "go deeper", "Teach me": "teach you what they're doing" })[words];
+
+  /** Simplify / Elaborate / Teach me under a reply: each asks the crew member who gave it, by name. */
   function chipsFor(name) {
     const chips = page.createElement("div");
     chips.className = "agent-hub-chat-chips";
     const asks = [
       ["Simplify", village.chat.simplerMessageFor(name)],
       ["Elaborate", village.chat.deeperMessageFor(name)],
+      ["Teach me", village.chat.teachMessageFor(name)],
     ];
     chips.append(...asks.map(([words, message]) => {
       const chip = page.createElement("button");
       chip.type = "button";
       chip.textContent = words;
-      chip.setAttribute("aria-label", `${words}: ask ${name} to ${words === "Simplify" ? "say it simpler" : "go deeper"}`);
+      chip.setAttribute("aria-label", `${words}: ask ${name} to ${chipPurposeOf(words)}`);
       chip.setAttribute("aria-disabled", String(running));
       chip.addEventListener("click", () => sendMessage(message));
       return chip;
@@ -1259,20 +1284,29 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
 
   /** Only the latest finished agent reply gets chips, and none while a reply runs or under a Parallel run's report. */
   function showTurns(turns, isRunning) {
-    const written = JSON.stringify([turns, isRunning]);
+    const spaces = spacesOf(spaceStorage, house.project, turns.length);
+    const written = JSON.stringify([turns, isRunning, spaces]);
     if (written === shownTurns) return;
     shownTurns = written;
+    shownTurnsNow = { turns, isRunning };
     const looks = turnLooksOf(turns, isRunning);
     const before = shownTurnCount;
     shownTurnCount = turns.length;
-    log.replaceChildren(
-      ...turns.map((turn, at) => {
+    const items = turns.map((turn, at) => {
+        const chipsWanted = looks[at].latestReply && !isRunning && turn.agent !== PARALLEL_SESSION;
+        // A turn that hasn't changed keeps its bubble: rebuilding every bubble each update made the one above flicker.
+        const key = JSON.stringify([turn, looks[at].live]);
+        const kept = shownItems[at];
+        if (kept?.key === key && streaming.at !== at) {
+          dressTurn(kept.item, looks[at]);
+          showChips(kept.item, turn, chipsWanted);
+          return kept.item;
+        }
         const item = page.createElement("li");
+        shownItems[at] = { key, item };
         item.dataset.who = turn.who;
-        item.dataset.age = looks[at].age;
-        if (looks[at].newest) item.dataset.newest = "yes";
+        dressTurn(item, looks[at]);
         if (before !== null && at >= before) item.dataset.fresh = "yes";
-        if (looks[at].live) item.dataset.live = "yes";
         item.style.setProperty("--agent-colour", turn.who === "you" ? palette[OWNER_COLOUR] : colourOf(turn.agent));
         const who = page.createElement("b");
         if (turn.who === "you") who.textContent = "You";
@@ -1293,7 +1327,7 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
           if (!looks[at].live) streaming = { at: -1, words: 0 };
         }
         item.append(who, words);
-        if (looks[at].latestReply && !isRunning && turn.agent !== PARALLEL_SESSION) item.append(chipsFor(signedName(turn.label)));
+        showChips(item, turn, chipsWanted);
         if (turn.who === "you" && typeof turn.screenshot === "string") {
           const image = page.createElement("img");
           image.alt = "Screenshot";
@@ -1301,8 +1335,44 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
           showScreenshot(image, turn.screenshot);
         }
         return item;
-      }),
-    );
+      });
+    shownItems.length = turns.length;
+    placeInLog(withSpaceAfter(items, spaces, spacer));
+  }
+
+  /** A bubble's age, newest and live marks, set in place so a kept bubble can glide between looks. */
+  function dressTurn(item, look) {
+    item.dataset.age = look.age;
+    for (const [mark, on] of [["newest", look.newest], ["live", look.live]]) {
+      if (on) item.dataset[mark] = "yes";
+      else delete item.dataset[mark];
+    }
+  }
+
+  /** Simplify / Elaborate / Teach me under the latest reply only, and only while nobody's answering. */
+  function showChips(item, turn, wanted) {
+    const chips = item.querySelector(":scope > .agent-hub-chat-chips");
+    if (!wanted) chips?.remove();
+    else if (chips === null) item.append(chipsFor(signedName(turn.label)));
+  }
+
+  /** Puts the log in this order, moving only what changed: a bubble taken out and put back replays its entrance. */
+  function placeInLog(nodes) {
+    nodes.forEach((node, at) => {
+      if (log.children[at] !== node) log.insertBefore(node, log.children[at] ?? null);
+    });
+    while (log.children.length > nodes.length) log.lastElementChild.remove();
+  }
+
+  /** A blank screen's height under the talk so far, with a faint note that it's still up there. */
+  function spacer() {
+    const item = page.createElement("li");
+    item.className = "agent-hub-chat-space";
+    item.setAttribute("aria-label", "Space made here; earlier talk is above");
+    const note = page.createElement("span");
+    note.textContent = "earlier talk is above";
+    item.append(note);
+    return item;
   }
 
   /** Lays the spark thread from the working agent's name to their reply, or hides it when either is out of sight. */
@@ -1409,6 +1479,7 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     round += 1;
     sounds.forget();
     shownTurns = "";
+    shownItems.length = 0;
     shownApprovals = "";
     seenApprovals = new Set();
     shownTurnCount = null;
@@ -1569,9 +1640,11 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     else picker.querySelector("button")?.focus({ preventScroll: true });
   });
 
+  // Enter calls this straight away: Übersicht's web view may lack form.requestSubmit.
+  const sendFromField = () => sendMessage(field.value.trim(), { shot: attached, fromField: true });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    sendMessage(field.value.trim(), { shot: attached, fromField: true });
+    sendFromField();
   });
 
   unpin.addEventListener("click", () => {
@@ -1613,7 +1686,7 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     // isComposing: Enter that picks a word in an input method isn't a send.
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
     event.preventDefault();
-    form.requestSubmit();
+    sendFromField();
   });
 
   fullView.addEventListener("click", () => {

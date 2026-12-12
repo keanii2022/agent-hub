@@ -150,7 +150,7 @@ test.describe("inside a house", () => {
     await mockHub(page, street(5), { rocket: finished });
     await page.goto(`${hub.origin}/#rocket`);
     await expect(page.locator("#workshop")).toHaveAttribute("data-state", "idle");
-    await page.locator("#log").tap();
+    await page.locator("#log").tap({ position: { x: 4, y: 4 } });
     await page.waitForTimeout(2500);
     expect(await heard()).toEqual([]);
 
@@ -197,5 +197,30 @@ test.describe("typing in a house", () => {
     await expect(composer).toHaveAttribute("data-typing", "yes");
     expect(await field.evaluate((box) => getComputedStyle(box).borderTopColor)).not.toBe(borderBefore);
     await expect(composer).not.toHaveAttribute("data-typing", "yes", { timeout: 2000 });
+  });
+
+  test("Enter sends, and Make space clears the screen with the talk still a scroll up", async ({ page }) => {
+    const sent: unknown[] = [];
+    const turns = [{ who: "you" as const, text: "go" }, agentSaid("Finished earlier.")];
+    await mockHub(page, street(5), { rocket: readOf("rocket", { turns }) }, (_, body) => {
+      if (body !== null) sent.push(body);
+      return { sent: true, answered: true };
+    });
+    await page.goto(`${hub.origin}/#rocket`);
+    await page.locator("#field").fill("hi crew");
+    await page.locator("#field").press("Enter");
+    await expect.poll(() => sent.length).toBe(1);
+    await page.locator("#field").fill("one");
+    await page.locator("#field").press("Shift+Enter");
+    await expect(page.locator("#field")).toHaveValue("one\n");
+    expect(sent).toHaveLength(1);
+
+    await page.getByRole("button", { name: /^Make space/ }).tap();
+    const log = page.locator("#log");
+    await expect(log.locator(".space")).toHaveCount(1);
+    const [view, last] = await Promise.all([log.boundingBox(), log.locator(".turn").last().boundingBox()]);
+    expect(last!.y + last!.height).toBeLessThanOrEqual(view!.y);
+    await page.reload();
+    await expect(page.locator("#log .space")).toHaveCount(1);
   });
 });

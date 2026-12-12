@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { deeperMessageFor, ownerWordsOf, QUICK_ASKS, resumeMessageFor, simplerMessageFor } from "../../lib/village/chat";
+import { deeperMessageFor, ownerWordsOf, QUICK_ASKS, resumeMessageFor, simplerMessageFor, teachMessageFor } from "../../lib/village/chat";
 import { crewOf, routeMessage } from "../../scripts/hub/crew";
 import { writeInventedCrew } from "./crew-fixture";
 
@@ -43,6 +43,8 @@ describe("Resume and the chips under a reply", () => {
     expect(routeMessage(crew, resumeMessageFor("Jig"), { lastAgent: "jig" })).toMatchObject({ agent: { name: "jig" } });
     expect(routeMessage(crew, simplerMessageFor("C"), { lastAgent: "hexx" })).toMatchObject({ agent: { name: "carmina" }, how: "named" });
     expect(routeMessage(crew, deeperMessageFor("Big Bro"), { lastAgent: "hexx" })).toMatchObject({ agent: { name: "big-bro" }, how: "named" });
+    expect(routeMessage(crew, teachMessageFor("Mello"), { lastAgent: "hexx" })).toMatchObject({ agent: { name: "mello" }, how: "named" });
+    expect(ownerWordsOf(teachMessageFor("Mello"))).toBe("Teach me");
     expect(resumeMessageFor("Hexx")).toBe("Hexx, pick up where you left off.");
   });
 });
