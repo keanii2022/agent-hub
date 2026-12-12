@@ -41,3 +41,5 @@ export {
   type PlazaInput,
   type PlazaState,
 } from "./state";
+// Step 61f: the phone street plants the plaza's own trees, bushes and lampposts.
+export { LAMP_GLASS, lampPost, plantSprites, treeSprites } from "./sprites";

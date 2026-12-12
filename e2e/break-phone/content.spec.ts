@@ -36,8 +36,8 @@ test("a seventh house on the street isn't shown: the street holds six", async ({
   const seven = await bootHub(["two", "three", "four", "five", "six", "seven"]);
   try {
     await page.goto(seven.pairLink);
-    await expect(page.locator(".card")).toHaveCount(6);
-    await expect(page.locator(".card .name", { hasText: "seven" })).toHaveCount(0);
+    await expect(page.locator(".house")).toHaveCount(6);
+    await expect(page.locator(".house .name", { hasText: "seven" })).toHaveCount(0);
   } finally {
     await seven.close();
   }
@@ -45,23 +45,23 @@ test("a seventh house on the street isn't shown: the street holds six", async ({
 
 test("HTML, emoji and bidi house names show as plain text on the cards and in the chat", async ({ page }) => {
   await page.goto(hub.pairLink);
-  await expect(page.locator(".card")).toHaveCount(5);
-  await expect(page.locator(".card .name", { hasText: XSS_HOUSE })).toHaveCount(1);
-  await expect(page.locator("#cards img")).toHaveCount(0);
-  await expect(page.locator(".card .name", { hasText: EMOJI_HOUSE })).toHaveCount(1);
-  await page.locator(".card", { hasText: XSS_HOUSE }).tap();
+  await expect(page.locator(".house")).toHaveCount(5);
+  await expect(page.locator(".house .name", { hasText: XSS_HOUSE })).toHaveCount(1);
+  await expect(page.locator("#houses img")).toHaveCount(0);
+  await expect(page.locator(".house .name", { hasText: EMOJI_HOUSE })).toHaveCount(1);
+  await page.locator(".house", { hasText: XSS_HOUSE }).tap();
   await expect(page.locator("#house-name")).toHaveText(XSS_HOUSE);
   await page.waitForTimeout(500);
   expect(await xssRan(page)).toBe(0);
   await page.getByRole("button", { name: "Back to the houses" }).tap();
-  await page.locator(".card", { hasText: BIDI_HOUSE }).tap();
+  await page.locator(".house", { hasText: BIDI_HOUSE }).tap();
   await expect(page.locator("#house-name")).toHaveText(BIDI_HOUSE);
   await expectNoSidewaysOverflow(page);
 });
 
 test("HTML and script in a reply are shown as text, never run", async ({ page }) => {
   await page.goto(hub.pairLink);
-  await page.locator(".card", { hasText: EMOJI_HOUSE }).tap();
+  await page.locator(".house", { hasText: EMOJI_HOUSE }).tap();
   const nasty = `<img src=x onerror=window.__xss=1><script>window.__xss=2</script> **<b>bold</b>** \`<i>code</i>\``;
   await page.getByRole("textbox", { name: "Message to the crew" }).fill(nasty);
   await page.getByRole("button", { name: "Send", exact: true }).tap();
@@ -72,9 +72,9 @@ test("HTML and script in a reply are shown as text, never run", async ({ page })
   expect(await xssRan(page)).toBe(0);
 });
 
-test("a 60-letter house name fits its card and the chat header", async ({ page }) => {
+test("a 60-letter house name fits its house sign and the chat header", async ({ page }) => {
   await page.goto(hub.pairLink);
-  const card = page.locator(".card", { hasText: LONG_NAME.slice(0, 20) });
+  const card = page.locator(".house", { hasText: LONG_NAME.slice(0, 20) });
   await expect(card).toBeVisible();
   const fits = await card.evaluate((element) => {
     const name = element.querySelector(".name") as HTMLElement;
@@ -91,7 +91,7 @@ test("zero houses says the street is empty", async ({ page }) => {
   await mockHub(page, []);
   await page.goto(hub.origin);
   await expect(page.locator("#home-said")).toHaveText("No houses on the street yet.");
-  await expect(page.locator(".card")).toHaveCount(0);
+  await expect(page.locator(".house")).toHaveCount(0);
 });
 
 // The real street holds six houses (STREET_HOLDS); this is the page's side if the API ever sends more.
@@ -99,9 +99,9 @@ test("60 houses all draw, scroll, and nothing sticks out sideways", async ({ pag
   const street = Array.from({ length: 60 }, (_, at) => house(`house-${String(at).padStart(2, "0")}`, ["idle", "working", "needs-you", "dark"][at % 4]));
   await mockHub(page, street);
   await page.goto(hub.origin);
-  await expect(page.locator(".card")).toHaveCount(60);
+  await expect(page.locator(".house")).toHaveCount(60);
   await expectNoSidewaysOverflow(page);
-  const last = page.locator(".card").last();
+  const last = page.locator(".house").last();
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
   await expect(page.locator("#volume")).toBeInViewport();

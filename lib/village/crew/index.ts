@@ -2,6 +2,7 @@ export {
   COTTAGE_HEIGHT,
   COTTAGE_WIDTH,
   cottageDrawables,
+  cottageSpriteFor,
   drawCottage,
   drawCottageLitWindows,
   panesOf,
@@ -40,3 +41,4 @@ export {
   type TaskChoice,
   type WorkSpell,
 } from "./work";
+export { drawCrewFigure } from "./work-draw";

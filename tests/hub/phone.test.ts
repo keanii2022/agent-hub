@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { request as httpRequest, type Server } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -22,6 +22,7 @@ import {
   othersNeedingYou,
   pairLinkOf,
   phoneApprovalOf,
+  planStepsOf,
   readToken,
   rememberShown,
   riskLookOf,
@@ -149,10 +150,21 @@ describe("answering on the phone", () => {
   });
 
   it("names the other houses that need you, never the one open (step 61e)", () => {
-    const card = (project: string, light: "needs-you" | "working" | "idle" | "dark") => ({ project, build: "brick office" as const, light, answering: null, lastAgent: null });
+    const card = (project: string, light: "needs-you" | "working" | "idle" | "dark") => ({ project, build: "brick office" as const, light, answering: null, lastAgent: null, steps: null });
     const cards = [card("here", "needs-you"), card("there", "needs-you"), card("busy", "working"), card("quiet", "idle")];
     expect(othersNeedingYou(cards, "here")).toEqual(["there"]);
     expect(othersNeedingYou(cards, "quiet")).toEqual(["here", "there"]);
+  });
+
+  it("reads a house's plan as done/total, and again only once PLAN.md changes (step 61f)", () => {
+    const folder = temporaryFolder();
+    expect(planStepsOf("kites", folder)).toBeNull();
+    const plan = (states: string[]) => `# Kites\n\n## Steps\n\n${states.map((state, at) => `### ${at + 1}. Step\n\n**Status:** ${state}\n`).join("\n")}`;
+    writeFileSync(join(folder, "PLAN.md"), plan(["done", "todo"]));
+    expect(planStepsOf("kites", folder)).toEqual({ done: 1, total: 2 });
+    writeFileSync(join(folder, "PLAN.md"), plan(["done", "done", "todo", "todo"]));
+    utimesSync(join(folder, "PLAN.md"), new Date(), new Date(Date.now() + 5000));
+    expect(planStepsOf("kites", folder)).toEqual({ done: 2, total: 4 });
   });
 });
 
@@ -305,7 +317,7 @@ describe("the phone API, with a fake claude", () => {
     const setCookie = String(paired.headers["set-cookie"]);
     expect(setCookie).toMatch(/^hub_phone=[^;]+; HttpOnly; SameSite=Strict; Path=\//);
     expect(setCookie).not.toContain(hub.token);
-    expect((await hub.call("GET", "/api/houses")).body).toEqual({ houses: [{ project: PHONE_PROJECT, build: "brick office", light: "idle", answering: null, lastAgent: null }] });
+    expect((await hub.call("GET", "/api/houses")).body).toEqual({ houses: [{ project: PHONE_PROJECT, build: "brick office", light: "idle", answering: null, lastAgent: null, steps: null }] });
   });
 
   it("refuses another Host, another Origin, and a POST with none", async () => {

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { bootHub, iPhone15, PHONE_PROJECT, type BootedHub } from "./boot";
 import { house, mockHub, readOf } from "./mocked";
 
-// Step 61e: the house grid's order, the bottom bar, pairing the Home Screen
+// Step 61e: the street's order, the bottom bar, pairing the Home Screen
 // app with a code, and house links opened while the page is already open.
 test.use(iPhone15);
 
@@ -13,16 +13,16 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => hub?.close());
 
-const cardNames = (page: import("@playwright/test").Page) => page.locator(".card .name").allTextContents();
+const houseNames = (page: import("@playwright/test").Page) => page.locator(".house .name").allTextContents();
 
-test("the grid puts houses that need you first, then working ones, then resting, then dark", async ({ page }) => {
+test("the street puts houses that need you first, then working ones, then resting, then dark", async ({ page }) => {
   await mockHub(page, [house("rest-a"), house("dark-a", "dark"), house("work-a", "working"), house("need-a", "needs-you"), house("rest-b"), house("work-b", "working")]);
   await page.goto(hub.origin);
-  await expect(page.locator(".card")).toHaveCount(6);
-  expect(await cardNames(page)).toEqual(["need-a", "work-a", "work-b", "rest-a", "rest-b", "dark-a"]);
-  await expect(page.locator(".card", { hasText: "work-a" }).locator(".crew")).toHaveText("Hexx · on it");
-  await expect(page.locator(".card", { hasText: "need-a" }).locator(".crew")).toHaveText("Hexx · needs you");
-  await expect(page.locator(".card", { hasText: "rest-a" }).locator(".crew")).toHaveText("");
+  await expect(page.locator(".house")).toHaveCount(6);
+  expect(await houseNames(page)).toEqual(["need-a", "work-a", "work-b", "rest-a", "rest-b", "dark-a"]);
+  await expect(page.locator(".house", { hasText: "work-a" }).locator(".crew")).toHaveText("Hexx · on it");
+  await expect(page.locator(".house", { hasText: "need-a" }).locator(".crew")).toHaveText("Hexx · needs you");
+  await expect(page.locator(".house", { hasText: "rest-a" }).locator(".crew")).toHaveText("");
 });
 
 test("the bottom bar opens the house that needs you in one tap", async ({ page }) => {
@@ -45,10 +45,10 @@ test("the bottom bar says how quiet the street is", async ({ page }) => {
   await expect(page.locator("#road")).toBeDisabled();
 });
 
-test("a house link opened while the page is open opens that house, and Back returns to the grid", async ({ page }) => {
+test("a house link opened while the page is open opens that house, and Back returns to the street", async ({ page }) => {
   await mockHub(page, [house("first"), house("second")]);
   await page.goto(hub.origin);
-  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(page.locator(".house")).toHaveCount(2);
   await page.evaluate(() => (location.hash = "#second"));
   await expect(page.locator("#house-name")).toHaveText("second");
   await expect(page.locator("#chat")).toBeVisible();

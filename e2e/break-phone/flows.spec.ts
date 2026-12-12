@@ -40,8 +40,8 @@ async function denyWhatsWaiting(page: Page, house: string): Promise<void> {
 
 async function openHouse(page: Page, house: string): Promise<void> {
   await page.goto(hub.pairLink);
-  await expect(page.locator(".card").first()).toBeVisible();
-  await page.locator(".card", { has: page.locator(".name", { hasText: exactly(house) }) }).tap();
+  await expect(page.locator(".house").first()).toBeVisible();
+  await page.locator(".house", { has: page.locator(".name", { hasText: exactly(house) }) }).tap();
   await expect(page.locator("#house-name")).toHaveText(house);
 }
 
@@ -188,14 +188,14 @@ test("the server going away says so, and coming back clears it and works again",
   await expect(page.locator(".turn.agent").last()).toContainText("You said: while away");
 });
 
-test("going offline on the house grid says so and recovers", async ({ page, context }) => {
+test("going offline on the street says so and recovers", async ({ page, context }) => {
   await page.goto(hub.pairLink);
-  await expect(page.locator(".card").first()).toBeVisible();
+  await expect(page.locator(".house").first()).toBeVisible();
   await context.setOffline(true);
   await expect(page.locator("#home-said")).toHaveText(MAC_ASLEEP, { timeout: 9000 });
   await expect(page.locator("body")).toHaveAttribute("data-offline", "yes");
-  await expect(page.locator(".card").first()).toBeVisible();
-  expect(await page.locator(".card").first().evaluate((card) => getComputedStyle(card).filter)).toContain("grayscale");
+  await expect(page.locator(".house").first()).toBeVisible();
+  expect(await page.locator(".house").first().evaluate((card) => getComputedStyle(card).filter)).toContain("grayscale");
   await context.setOffline(false);
   await expect(page.locator("#home-said")).toHaveText("", { timeout: 9000 });
   await expect(page.locator("body")).not.toHaveAttribute("data-offline", /./);
@@ -227,7 +227,7 @@ test("a truncated request keeps Allow locked until 'more' is opened, then allows
 
 test("the server refuses Allow on a truncated request nobody opened", async ({ page }) => {
   await page.goto(hub.pairLink);
-  await expect(page.locator(".card").first()).toBeVisible();
+  await expect(page.locator(".house").first()).toBeVisible();
   await openByLink(page, encodeURIComponent(PHONE_PROJECT));
   await field(page).fill("read the long plan");
   await sendButton(page).tap();
@@ -294,7 +294,7 @@ test("a 401 after the token was rotated shows the re-pair screen, not a hang", a
 // Fixed in 61c. Was: a link to a house that isn't on the street crashes showRead and claims "couldn't reach the hub" forever, instead of the server's reason.
 test("opening a house that isn't on the street says so", async ({ page }) => {
   await page.goto(hub.pairLink);
-  await expect(page.locator(".card").first()).toBeVisible();
+  await expect(page.locator(".house").first()).toBeVisible();
   await openByLink(page, "no-such-house");
   await expect(page.locator("#said")).toContainText("no house on the street", { timeout: 4000 });
 });
@@ -302,7 +302,7 @@ test("opening a house that isn't on the street says so", async ({ page }) => {
 // Fixed in 61c. Was: a malformed #hash (a lone %) throws in decodeURIComponent at start, leaving a blank page with every screen hidden.
 test("a malformed #hash still shows a screen", async ({ page }) => {
   await page.goto(hub.pairLink);
-  await expect(page.locator(".card").first()).toBeVisible();
+  await expect(page.locator(".house").first()).toBeVisible();
   await openByLink(page, "100%");
   await expect(page.locator("main.screen:not([hidden])")).toHaveCount(1, { timeout: 4000 });
 });

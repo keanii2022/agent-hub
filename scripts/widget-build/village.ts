@@ -10,6 +10,9 @@ export * as chat from "../../lib/village/chat";
 export * as agent from "../../lib/village/characters/agent";
 export * as human from "../../lib/village/characters/human";
 export * as manager from "../../lib/village/characters/manager";
+// Step 61f: the phone's street draws the crew at work with the plaza's own figures.
+export * as crew from "../../lib/village/crew";
+export { stridePartAt } from "../../lib/village/routes/route";
 export * as delivery from "../../lib/village/delivery";
 // Step 46: the agents with an ask, each with a "!" over its head; step 51: their dialog's look.
 export * as asks from "../../lib/village/asks";

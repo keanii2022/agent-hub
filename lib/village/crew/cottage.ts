@@ -40,7 +40,7 @@ const panes: readonly Rect[] = [
 
 const cottageSprites = new Map<ColourName, Sprite>();
 
-function cottageSpriteFor(door: ColourName): Sprite {
+export function cottageSpriteFor(door: ColourName): Sprite {
   let sprite = cottageSprites.get(door);
   if (!sprite) {
     sprite = spriteFromRows(cottageRows, {

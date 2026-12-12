@@ -9,6 +9,7 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, write
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { BlockList, isIP } from "node:net";
 import { dirname, extname, join, resolve, sep } from "node:path";
+import { PLAN_FILE, projectPlanOf } from "../../lib/hub/plans-on-disk";
 import { isForSale, type BuildName } from "../../lib/village/houses";
 import {
   answerHouseApproval,
@@ -266,17 +267,42 @@ function isFolder(path: string | undefined): boolean {
   }
 }
 
-export type HouseCard = { project: string; build: BuildName; light: HouseLight; answering: Answering | null; lastAgent: Answering | null };
+export type PlanSteps = { done: number; total: number } | null;
+
+export type HouseCard = { project: string; build: BuildName; light: HouseLight; answering: Answering | null; lastAgent: Answering | null; steps: PlanSteps };
+
+const readSteps = new Map<string, { stamp: string; steps: PlanSteps }>();
+
+/** The places projectPlanOf tries, stamped by size and time: the home screen asks every few seconds, so a plan is parsed again only once it changes. */
+function planStampOf(folder: string): string {
+  return [join(folder, PLAN_FILE), join(folder, "docs", PLAN_FILE)]
+    .map((path) => {
+      const facts = statSync(path, { throwIfNoEntry: false });
+      return facts === undefined ? "-" : `${facts.size}@${facts.mtimeMs}`;
+    })
+    .join("|");
+}
+
+/** How far the house's plan has got (the street's houses grow with it, step 61f); null with no plan or no steps. */
+export function planStepsOf(project: string, folder: string): PlanSteps {
+  const stamp = planStampOf(folder);
+  const known = readSteps.get(folder);
+  if (known?.stamp === stamp) return known.steps;
+  const { plan } = projectPlanOf(project, folder);
+  const steps = typeof plan === "string" || plan.steps.length === 0 ? null : { done: plan.steps.filter((step) => step.state === "done").length, total: plan.steps.length };
+  readSteps.set(folder, { stamp, steps });
+  return steps;
+}
 
 /** Every house on the street with a project, and how it stands right now. */
 export function housesOf(desk: ChatDesk): HouseCard[] {
   return desk.houses.flatMap((entry): HouseCard[] => {
     if (isForSale(entry)) return [];
     const folder = desk.street.find((house) => house.project === entry.project)?.folder;
-    if (!isFolder(folder)) return [{ project: entry.project, build: entry.build, light: "dark", answering: null, lastAgent: null }];
+    if (folder === undefined || !isFolder(folder)) return [{ project: entry.project, build: entry.build, light: "dark", answering: null, lastAgent: null, steps: null }];
     const chat = chatOfHouse(desk, entry.project);
     const light: HouseLight = chat.running ? (chat.approvals.length > 0 ? "needs-you" : "working") : "idle";
-    return [{ project: entry.project, build: entry.build, light, answering: chat.answering, lastAgent: chat.lastAgent }];
+    return [{ project: entry.project, build: entry.build, light, answering: chat.answering, lastAgent: chat.lastAgent, steps: planStepsOf(entry.project, folder) }];
   });
 }
 

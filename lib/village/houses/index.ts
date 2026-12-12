@@ -1,4 +1,4 @@
-export { BODY_HEIGHT, BODY_WIDTH, ROWS_ABOVE_ROOF, bodySprite, buildNames, glassOfWindow, type BuildName } from "./builds";
+export { BODY_HEIGHT, BODY_WIDTH, DOOR, ROWS_ABOVE_ROOF, bodySprite, buildNames, glassOfWindow, type BuildName } from "./builds";
 export { drawHouse, drawVillage, houseDrawables } from "./draw";
 export { isForSale, type HouseEntry, type HouseForSale, type ProjectHouse } from "./list";
 export {

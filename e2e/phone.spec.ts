@@ -57,7 +57,7 @@ test("pair, see the houses, open one, send, get a reply, allow a request, go bac
   const card = page.getByRole("button", { name: new RegExp(`^${PHONE_PROJECT}: resting`) });
   await expect(card).toBeVisible();
   expect(page.url()).not.toContain("#");
-  expect(await card.locator("canvas").evaluate((canvas: HTMLCanvasElement) => canvas.width)).toBeGreaterThan(0);
+  expect(await page.locator("#scene").evaluate((canvas: HTMLCanvasElement) => canvas.width)).toBeGreaterThan(0);
 
   await card.tap();
   await expect(page.locator("#house-name")).toHaveText(PHONE_PROJECT);
