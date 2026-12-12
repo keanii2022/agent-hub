@@ -24,7 +24,7 @@ test.beforeAll(async () => {
 /** Pairs the page and waits for the houses, so the cookie is set before the test's own requests. */
 async function pair(page: Page): Promise<void> {
   await page.goto(hub.pairLink);
-  await expect(page.locator(".card").first()).toBeVisible();
+  await expect(page.locator(".house").first()).toBeVisible();
 }
 test.afterAll(async () => hub?.close());
 
