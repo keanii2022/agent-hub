@@ -118,10 +118,10 @@ function drawRow(surface: Surface, row: LedgerRow, top: number, isShaded: boolea
   if (row.commitsToday !== null) drawCommitDots(surface, row.commitsToday, top);
 }
 
-/** A small red "!" left of the name. */
+/** A small amber "!" left of the name: a yes is wanted, nothing is broken. */
 function drawWaitsOnYou(surface: Surface, top: number): void {
-  fillRect(surface, MARK_X, top, 2, 5, "ember");
-  fillRect(surface, MARK_X, top + 6, 2, 1, "ember");
+  fillRect(surface, MARK_X, top, 2, 5, "lamp");
+  fillRect(surface, MARK_X, top + 6, 2, 1, "lamp");
 }
 
 /** A dot per commit, right-aligned, then "+N" for any past the cap; one dim dot for none. */

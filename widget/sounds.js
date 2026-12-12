@@ -1,5 +1,6 @@
 // The chat's sounds (steps 58, 59 and 61k): a bloop on send, a two-note ding when a
-// reply lands, a double buzz when an approval is waiting. They are WAV files
+// reply lands, a double buzz when an approval is waiting. The village itself rings a
+// small rising chime when a project's steps-done count goes up in the ledger. They are WAV files
 // rendered from the note recipes below and played with macOS's afplay. Only what
 // changed since the last answer the box saw makes a sound, so opening the panel
 // or loading the widget is silent. The owner's volume is kept in localStorage.
@@ -120,6 +121,38 @@ export function startSounds({ storage, player }) {
 }
 
 /**
+ * Whether any project's steps-done count went up since `seen` (null on the first
+ * news, which only sets the baseline). A project new to the ledger is a baseline too.
+ * Returns the new `seen`: each project's done count.
+ */
+export function stepsFinished(seen, rows) {
+  const done = new Map(rows.filter((row) => row.steps !== null).map((row) => [row.project, row.steps.done]));
+  if (seen === null) return { seen: done, finished: false };
+  const finished = [...done].some(([project, count]) => seen.has(project) && count > seen.get(project));
+  return { seen: done, finished };
+}
+
+/**
+ * The village's step chime: `hear(rows)` takes each news's ledger rows and plays
+ * "step" once when a count went up. The volume is read from storage each time,
+ * since the chat's slider is where it is set.
+ */
+export function startStepChime({ storage, player }) {
+  let seen = null;
+  return {
+    hear(rows) {
+      const heard = stepsFinished(seen, rows);
+      seen = heard.seen;
+      if (!heard.finished) return;
+      const volume = loadVolume(storage);
+      if (volume === 0) return;
+      player.setGain(volumeGain(volume));
+      player.play("step");
+    },
+  };
+}
+
+/**
  * The notes of each sound, the recipe scripts/hub/make-sounds.ts renders into
  * widget/sounds/<name>.wav. Each note ramps up from silence over `attack` and
  * back down by `length` (seconds), so it never clicks; `to` glides the pitch,
@@ -139,6 +172,11 @@ export const NOTES = {
     { type: "sine", from, at, attack: 0.003, length: 0.24, peak: 0.85 },
     { type: "square", from, at, attack: 0.002, length: 0.06, peak: 0.16 },
     { type: "triangle", from: from * 2, at, attack: 0.002, length: 0.09, peak: 0.12 },
+  ]),
+  // A small rising chime, G5 then C6: rounder and slower than the reply's ding, so a finished step reads apart.
+  step: [[784, 0], [1047, 0.13]].flatMap(([from, at]) => [
+    { type: "sine", from, at, attack: 0.004, length: 0.32, peak: 0.9 },
+    { type: "triangle", from: from * 2, at, attack: 0.003, length: 0.12, peak: 0.1 },
   ]),
   // A cute buzz, twice: a wobbling saw over a round square, low and short.
   approval: [0, 0.17].flatMap((at) => [

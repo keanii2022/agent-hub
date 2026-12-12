@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_VOLUME, OLD_MUTE_KEY, VOLUME_KEY, afplayCommand, afplayPlayer, loadVolume, newSounds, startSounds, volumeGain } from "../../widget/sounds.js";
+import { DEFAULT_VOLUME, OLD_MUTE_KEY, VOLUME_KEY, afplayCommand, afplayPlayer, loadVolume, newSounds, startSounds, startStepChime, volumeGain } from "../../widget/sounds.js";
 
 function memoryStorage() {
   const items = new Map<string, string>();
@@ -81,6 +81,46 @@ describe("what's new for the chat's sounds", () => {
     chat.sent();
     chat.preview();
     expect(player.played).toEqual(["send", "reply"]);
+  });
+});
+
+describe("the village's step chime", () => {
+  const row = (project: string, done: number | null) => ({ project, steps: done === null ? null : { done, total: 5 }, commitsToday: 0 });
+
+  it("is silent on the first news, then chimes once each time a project's steps-done count goes up", () => {
+    const player = fakePlayer();
+    const chime = startStepChime({ storage: memoryStorage(), player });
+    chime.hear([row("kite-shop", 2), row("tide-tables", 4)]);
+    expect(player.played).toEqual([]);
+    chime.hear([row("kite-shop", 2), row("tide-tables", 4)]);
+    expect(player.played).toEqual([]);
+    chime.hear([row("kite-shop", 3), row("tide-tables", 5)]);
+    expect(player.played).toEqual(["step"]);
+    chime.hear([row("kite-shop", 3), row("tide-tables", 5)]);
+    expect(player.played).toEqual(["step"]);
+  });
+
+  it("stays quiet for a project new to the ledger, one with no plan, or a count going down", () => {
+    const player = fakePlayer();
+    const chime = startStepChime({ storage: memoryStorage(), player });
+    chime.hear([row("kite-shop", 2)]);
+    chime.hear([row("kite-shop", 1), row("paper-boats", 4), row("tide-tables", null)]);
+    chime.hear([row("kite-shop", 1), row("paper-boats", 4), row("tide-tables", null)]);
+    expect(player.played).toEqual([]);
+  });
+
+  it("plays at the owner's volume, and not at all at 0", () => {
+    const storage = memoryStorage();
+    const player = fakePlayer();
+    const chime = startStepChime({ storage, player });
+    chime.hear([row("kite-shop", 1)]);
+    storage.setItem(VOLUME_KEY, "0");
+    chime.hear([row("kite-shop", 2)]);
+    expect(player.played).toEqual([]);
+    storage.setItem(VOLUME_KEY, "100");
+    chime.hear([row("kite-shop", 3)]);
+    expect(player.played).toEqual(["step"]);
+    expect(player.gains.at(-1)).toBe(volumeGain(100));
   });
 });
 

@@ -40,21 +40,22 @@ describe("one badge per house, each with one meaning", () => {
     expect(houseBadgeOf({ ...lit, isDark: true, needsYou: true })).toBe("needs you");
   });
 
-  it('draws a lime tick for a finished plan and a red "!" with cream for needs-you', () => {
+  it('draws a lime tick for a finished plan and a calm amber "!" for needs-you, never red', () => {
     const done = coloursIn(pictureWith({ ...lit, plan: "done" }), topper);
     expect(done).toContain("lime");
-    expect(done).not.toContain("ember");
+    expect(done).not.toContain("lamp");
     const needsYou = coloursIn(pictureWith({ ...lit, needsYou: true }), topper);
-    expect(needsYou).toContain("ember");
-    expect(needsYou).toContain("cream");
+    expect(needsYou).toContain("lamp");
+    expect(needsYou).toContain("bark");
+    expect(needsYou).not.toContain("ember");
     expect(needsYou).not.toContain("lime");
   });
 
-  it('pulses the "!": a red glow round it most of a round, gone for a moment', () => {
+  it('pulses the "!": an amber glow round it most of a round, gone for a moment', () => {
     const glowRing: Rect = { x: topper.x - 2, y: topper.y + 4, width: 2, height: 3 };
     const dimAt = [...Array(1400).keys()].find((timeMs) => !signStateAt(timeMs, house.listOrder, 9).topperIsBright)!;
-    expect(coloursIn(pictureWith({ ...lit, needsYou: true }), glowRing)).toContain("ember");
-    expect(coloursIn(pictureWith({ ...lit, needsYou: true }, dimAt), glowRing)).not.toContain("ember");
+    expect(coloursIn(pictureWith({ ...lit, needsYou: true }), glowRing)).toContain("lamp");
+    expect(coloursIn(pictureWith({ ...lit, needsYou: true }, dimAt), glowRing)).not.toContain("lamp");
   });
 
   it(`keeps a no-plan house's sign dimmed, and its "!" still pulsing`, () => {

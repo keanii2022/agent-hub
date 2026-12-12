@@ -315,16 +315,16 @@ function lookOf(palette) {
 .agent-hub-chat .agent-hub-chat-pinned canvas { flex: none; border-radius: 6px; image-rendering: pixelated; }
 .agent-hub-chat .agent-hub-chat-pinned span { flex: 1; min-width: 0; overflow-wrap: anywhere; color: ${palette.cream}; -webkit-user-select: all; user-select: all; }
 .agent-hub-chat .agent-hub-chat-pinned button { align-self: flex-start; }
-/* Two groups: looks on the left, costly asks on the right, a gap between; on a narrow panel the right one wraps, still on the right. */
+/* Two groups: looks on the left, costly asks on the right behind a divider; on a narrow panel the right one wraps, still on the right. */
 .agent-hub-chat .agent-hub-chat-quick { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .agent-hub-chat .agent-hub-chat-quick > div { display: flex; flex-wrap: wrap; gap: 6px; }
-.agent-hub-chat .agent-hub-chat-quick > div:last-child { margin-left: auto; }
+.agent-hub-chat .agent-hub-chat-quick > div:last-child { margin-left: auto; padding-left: 12px; border-left: 1px solid ${hairline}; }
 .agent-hub-chat .agent-hub-chat-quick button { min-height: 28px; padding: 2px 11px; border-radius: 999px; color: ${palette.cloud}; font-size: 11px; font-weight: 500; }
 .agent-hub-chat .agent-hub-chat-quick .agent-hub-glyph { color: ${palette.mist}; }
 /* No dead end: once a reply is done, Next step is lit as the way on. */
 .agent-hub-chat[data-loaded="yes"]:not([data-running="yes"]) ol:not(:empty) ~ .agent-hub-chat-quick [data-ask="next"] { border-color: ${seeThrough(palette.cyan, 0.55)}; background: ${seeThrough(palette.cyan, 0.1)}; color: ${palette.cream}; box-shadow: 0 0 14px -5px ${palette.cyan}; }
 .agent-hub-chat[data-loaded="yes"]:not([data-running="yes"]) ol:not(:empty) ~ .agent-hub-chat-quick [data-ask="next"] .agent-hub-glyph { color: ${palette.cyan}; }
-.agent-hub-chat .agent-hub-chat-quick .agent-hub-chat-costly { border-color: ${seeThrough(palette.ember, 0.75)}; background-color: ${seeThrough(palette.ember, 0.08)}; color: ${palette.cream}; }
+.agent-hub-chat .agent-hub-chat-quick .agent-hub-chat-costly { border-color: ${seeThrough(palette.ember, 0.75)}; background-color: transparent; }
 .agent-hub-chat .agent-hub-chat-quick .agent-hub-chat-costly:hover { border-color: ${palette.ember}; box-shadow: 0 0 14px -4px ${palette.ember}; }
 .agent-hub-chat .agent-hub-chat-quick .agent-hub-chat-costly .agent-hub-glyph { color: ${palette.ember}; }
 /* Parallel fills ember while it is held; a plain click does nothing. */

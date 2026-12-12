@@ -1077,6 +1077,7 @@ test.describe("talking to a house's crew in the widget", () => {
     const popup = page.getByRole("alertdialog", { name: "Jig wants to read your plan" });
     await expect(popup).toBeVisible();
     await expect(popup).toContainText("boxcutter");
+    await expect(popup.locator(".agent-hub-popup-agent")).toHaveText("Jig");
     const box = (await popup.boundingBox())!;
     expect(Math.abs(box.x + box.width / 2 - ROOMY_SCREEN.width / 2)).toBeLessThan(2);
     await popup.getByRole("button", { name: "See details" }).click();

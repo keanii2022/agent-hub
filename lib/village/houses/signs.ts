@@ -25,7 +25,7 @@ import type { Point, Rect } from "../plaza/layout";
 
 /**
  * The one shape that may stand on a sign, and only when it means something:
- * a tick for a finished plan, a red "!" when the house waits on the owner.
+ * a tick for a finished plan, an amber "!" when the house waits on the owner.
  */
 export type SignBadge = "done" | "needs you";
 
@@ -452,12 +452,12 @@ const badgeRows: Record<SignBadge, readonly string[]> = {
 
 const badgeSprites: Record<SignBadge, Sprite> = {
   done: spriteFromRows(badgeRows.done, { k: "ink", N: "lime" }),
-  "needs you": spriteFromRows(badgeRows["needs you"], { k: "ink", R: "ember", C: "cream" }),
+  "needs you": spriteFromRows(badgeRows["needs you"], { k: "ink", R: "lamp", C: "bark" }),
 };
 
 const BADGE_GLOW_REACH = 2;
 
-/** Red speckles round the "!", the same chequer as a sign's near halo. */
+/** Amber speckles round the "!", the same chequer as a sign's near halo. */
 function drawBadgeGlow(surface: Surface, at: Point): void {
   const sprite = badgeSprites["needs you"];
   const middleX = at.x + (TOPPER_WIDTH - 1) / 2;
@@ -465,7 +465,7 @@ function drawBadgeGlow(surface: Surface, at: Point): void {
   const radius = (TOPPER_WIDTH - 1) / 2 + BADGE_GLOW_REACH;
   for (let y = at.y - BADGE_GLOW_REACH; y < at.y + sprite.height + BADGE_GLOW_REACH; y += 1) {
     for (let x = at.x - BADGE_GLOW_REACH; x < at.x + sprite.width + BADGE_GLOW_REACH; x += 1) {
-      if (isOnChequer(x, y) && Math.hypot(x - middleX, y - middleY) <= radius) setPixel(surface, x, y, "ember");
+      if (isOnChequer(x, y) && Math.hypot(x - middleX, y - middleY) <= radius) setPixel(surface, x, y, "lamp");
     }
   }
 }

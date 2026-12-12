@@ -68,11 +68,11 @@ describe("a row that waits on the owner", () => {
     expect(ledgerRowsFrom({ ledger, projects: "nonsense", approvalsWaiting: [7] }).some((row) => row.waitsOnYou)).toBe(false);
   });
 
-  it('gets a mini red "!" left of its name, and says so in words', () => {
+  it('gets a mini amber "!" left of its name, and says so in words', () => {
     const surface = ledgerSurface([{ ...ledger[0], waitsOnYou: true }, ledger[1]]);
-    expect(colourAt(surface, 3, FIRST_ROW_TOP)).toBe("ember");
-    expect(colourAt(surface, 3, FIRST_ROW_TOP + 6)).toBe("ember");
-    expect(colourAt(surface, 3, FIRST_ROW_TOP + 11)).not.toBe("ember");
+    expect(colourAt(surface, 3, FIRST_ROW_TOP)).toBe("lamp");
+    expect(colourAt(surface, 3, FIRST_ROW_TOP + 6)).toBe("lamp");
+    expect(colourAt(surface, 3, FIRST_ROW_TOP + 11)).not.toBe("lamp");
     expect(describeLedger([{ ...ledger[0], waitsOnYou: true }])).toBe("Ledger. kite-shop: no plan, 1 commit today, waiting on you.");
   });
 

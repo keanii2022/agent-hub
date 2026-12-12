@@ -2,11 +2,14 @@
 // village and the chat, until the owner clicks Allow or Deny. Nothing answers it for them: no timer,
 // no Esc, no click outside. The house's own chat card stays too; whichever is clicked first wins.
 
-import { answerCommandFor, approvalPartsOf, chatCommandFor } from "./chat.js";
+import { agentColourOf, answerCommandFor, approvalPartsOf, chatCommandFor } from "./chat.js";
 
 const LOOK_ID = "agent-hub-popup-look";
 const SANS = `-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif`;
 const MONO = `ui-monospace, "SF Mono", Menlo, monospace`;
+// A notch softer than the village's grass and ember, so a big block of it doesn't glare.
+const ALLOW_GREEN = "#8fb876";
+const DENY_RED = "#cf5b52";
 
 /**
  * The one request to show: the oldest still waiting across every house, skipping ones already answered here.
@@ -46,18 +49,21 @@ function lookOf(palette) {
 @keyframes agent-hub-popup-in { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
 @media (prefers-reduced-motion: reduce) { .agent-hub-popup-card { animation: none; } }
 .agent-hub-popup-house { margin: 0; color: ${palette.lamp}; font: 600 12px/1 ${MONO}; letter-spacing: 0.12em; text-transform: uppercase; }
+.agent-hub-popup-agent { margin: 0 0 -10px; color: var(--agent-colour); font: 700 15px/1 ${MONO}; letter-spacing: 0.04em; }
+.agent-hub-popup-agent[hidden] { display: none; }
 .agent-hub-popup-line { margin: 0; font-size: 21px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .agent-hub-popup-details { align-self: flex-start; padding: 0; border: 0; background: none; color: ${palette.cyan}; font: 500 14px/1.2 ${SANS}; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .agent-hub-popup-whole { max-height: 40vh; margin: 0; padding: 10px 12px; overflow: auto; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 10px; background: rgba(0, 0, 0, 0.4); font: 12.5px/1.5 ${MONO}; white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-hub-popup-whole[hidden] { display: none; }
 .agent-hub-popup-row { display: flex; gap: 12px; }
-.agent-hub-popup-row button { flex: 1; min-height: 56px; border: 0; border-radius: 14px; font: 700 18px/1 ${SANS}; letter-spacing: 0.01em; cursor: pointer; transition: filter 120ms, transform 120ms; }
-.agent-hub-popup-row button:hover { filter: brightness(1.1); }
-.agent-hub-popup-row button:active { transform: translateY(1px); }
+/* Chunky pixel buttons: a hard dark outline, a lighter top row and darker bottom row, standing on a 2px ledge. */
+.agent-hub-popup-row button { flex: 1; min-height: 56px; border: 3px solid ${palette.ink}; border-radius: 0; font: 700 18px/1 ${MONO}; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.35), inset 0 -3px 0 rgba(0, 0, 0, 0.28), 0 2px 0 ${palette.ink}; transition: filter 80ms; }
+.agent-hub-popup-row button:hover { filter: brightness(1.08); }
+.agent-hub-popup-row button:active:not([aria-disabled="true"]) { transform: translateY(2px); box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.35); }
 .agent-hub-popup-row button:focus-visible { outline: 3px solid ${palette.cream}; outline-offset: 2px; }
 .agent-hub-popup-row button[aria-disabled="true"] { filter: grayscale(0.7) brightness(0.6); cursor: not-allowed; }
-.agent-hub-popup-yes { background: ${palette.grass}; color: ${palette.ink}; }
-.agent-hub-popup-no { background: ${palette.ember}; color: ${palette.cream}; }
+.agent-hub-popup-yes { background: ${ALLOW_GREEN}; color: ${palette.ink}; }
+.agent-hub-popup-no { background: ${DENY_RED}; color: ${palette.cream}; }
 .agent-hub-popup-said { margin: 0; color: ${palette.ember}; font-size: 13px; }
 .agent-hub-popup-said:empty { display: none; }
 `;
@@ -94,6 +100,9 @@ export function startApprovalPopup(host, village) {
   card.setAttribute("aria-modal", "true");
   const house = page.createElement("p");
   house.className = "agent-hub-popup-house";
+  const agent = page.createElement("p");
+  agent.className = "agent-hub-popup-agent";
+  agent.hidden = true;
   const line = page.createElement("p");
   line.className = "agent-hub-popup-line";
   line.id = "agent-hub-popup-line";
@@ -121,7 +130,7 @@ export function startApprovalPopup(host, village) {
   const said = page.createElement("p");
   said.className = "agent-hub-popup-said";
   said.setAttribute("role", "status");
-  card.append(house, line, details, whole, row, said);
+  card.append(house, agent, line, details, whole, row, said);
   layer.append(card);
   // On the page itself, not inside the village: the village is moved and scaled, and fixed would follow it.
   page.body.append(layer);
@@ -147,6 +156,10 @@ export function startApprovalPopup(host, village) {
     if (next.request.id === shownId) return;
     shownId = next.request.id;
     house.textContent = next.project;
+    const { who } = approvalPartsOf(next.request);
+    agent.hidden = who === null;
+    agent.textContent = who ?? "";
+    if (who !== null) agent.style.setProperty("--agent-colour", agentColourOf(who, village.plaza.plazaLayout.cottages, village.engine.palette));
     line.textContent = popupLineOf(next.request);
     whole.textContent = popupDetailsOf(next.request);
     whole.hidden = true;
