@@ -89,17 +89,27 @@ export function deliveredWords(writtenAt, asOf) {
   return `delivered ${Math.floor(hours / 24)} d ago`;
 }
 
-/** What the card shows of a letter, in order. A part with nothing in it is left out. */
+const CARD_ITEMS_AT_MOST = 2;
+
+function shortStep(step) {
+  return step.split(/\s+(?:—|–|-|:)\s+|:\s+/)[0];
+}
+
+function firstFew(lines) {
+  const shown = lines.slice(0, CARD_ITEMS_AT_MOST);
+  return lines.length > shown.length ? [...shown, `and ${lines.length - shown.length} more`] : shown;
+}
+
+/** What the card shows of a letter, in order: a quick glance, so each list is cut short. A part with nothing in it is left out. */
 export function letterSections(letter) {
+  const progress = letter.total > 0 ? `${letter.done} of ${letter.total} done` : null;
+  const now = [letter.now ? shortStep(letter.now) : null, progress].filter(Boolean).join(" · ");
   const sections = [
     { heading: null, lines: letter.what ? [letter.what] : [], isList: false },
-    { heading: "You can", lines: letter.youCan, isList: true },
-    { heading: "Can't yet", lines: letter.cantYet, isList: true },
-    { heading: "Waiting on you to try", lines: letter.waitingOnYou, isList: true },
-    { heading: "Now", lines: letter.now ? [letter.now] : [], isList: false },
-    { heading: "Next", lines: letter.next, isList: true },
-    { heading: null, lines: letter.total > 0 ? [`${letter.done} of ${letter.total} steps done`] : [], isList: false },
-    { heading: "Heads up", lines: letter.planNotes, isList: true },
+    { heading: "You can", lines: (letter.youCan ?? []).slice(0, CARD_ITEMS_AT_MOST), isList: true },
+    { heading: "Can't yet", lines: (letter.cantYet ?? []).slice(0, CARD_ITEMS_AT_MOST), isList: true },
+    { heading: "Try", lines: firstFew((letter.waitingOnYou ?? []).map(shortStep)), isList: true },
+    { heading: "Now", lines: now ? [now] : [], isList: false },
   ];
   return sections.filter((section) => Array.isArray(section.lines) && section.lines.length > 0);
 }

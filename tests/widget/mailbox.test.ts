@@ -16,8 +16,8 @@ const fullLetter = {
   what: "A pager for the crew.",
   youCan: ["Page a crew member"],
   cantYet: ["Page from the phone"],
-  waitingOnYou: ["51. Lock the box"],
-  now: "52. Ring twice",
+  waitingOnYou: ["51. Lock the box — heavy goo", "54. Snooze", "55. Pager sounds"],
+  now: "52. Ring twice: the second ring is louder",
   next: ["53. Quiet hours"],
   done: 4,
   total: 9,
@@ -25,16 +25,13 @@ const fullLetter = {
 };
 
 describe("the letter card", () => {
-  it("shows every part of a full letter, in order", () => {
+  it("shows a short glance of a full letter, in order", () => {
     expect(letterSections(fullLetter).map((section) => [section.heading, section.lines])).toEqual([
       [null, ["A pager for the crew."]],
       ["You can", ["Page a crew member"]],
       ["Can't yet", ["Page from the phone"]],
-      ["Waiting on you to try", ["51. Lock the box"]],
-      ["Now", ["52. Ring twice"]],
-      ["Next", ["53. Quiet hours"]],
-      [null, ["4 of 9 steps done"]],
-      ["Heads up", ["The plan has more than one Step 52."]],
+      ["Try", ["51. Lock the box", "54. Snooze", "and 1 more"]],
+      ["Now", ["52. Ring twice · 4 of 9 done"]],
     ]);
   });
 

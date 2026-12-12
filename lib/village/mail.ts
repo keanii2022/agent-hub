@@ -29,7 +29,7 @@ export type Mailbox = {
   fetching: boolean;
 };
 
-export const MAIL_ITEMS_AT_MOST = 4;
+export const MAIL_ITEMS_AT_MOST = 2;
 const NEXT_AT_MOST = 3;
 
 function stepWords(step: StepName): string {
@@ -76,10 +76,10 @@ export const CREW_SYSTEM_PROMPT = [
   "You write a short letter about one software project for its owner, a creator, not an engineer.",
   "You get the project's plan and its latest commits. Trust the commits over the plan when they disagree: the plan can be out of date.",
   'Answer with JSON only, no fences: {"what": string, "youCan": string[], "cantYet": string[]}.',
-  "what: one or two plain sentences on what the project is today.",
+  "what: one short plain sentence, under 20 words, on what the project is today.",
   `youCan: up to ${MAIL_ITEMS_AT_MOST} things the owner can actually do or use with it right now.`,
   `cantYet: up to ${MAIL_ITEMS_AT_MOST} things it can't do yet, or that are blocked (on a key, an account, the owner's test).`,
-  "Short plain words, no jargon, no file names, no step numbers. Never invent features the plan and commits don't show.",
+  "Each item under 8 words. Short plain words, no jargon, no file names, no step numbers. Never invent features the plan and commits don't show.",
 ].join("\n");
 
 /** Everything the crew reads, in one message: kept small so a cheap model answers in one turn. */
