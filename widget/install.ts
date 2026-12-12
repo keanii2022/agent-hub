@@ -57,6 +57,11 @@ export function widgetHousesCommand(repo: string, nodeFolder: string): string {
   return [`export PATH=${shellQuoted(nodeFolder)}:"$PATH"`, `cd ${shellQuoted(repo)} && npm run --silent hub:houses --`].join("; ");
 }
 
+/** The start of the shell command a mailbox's "Send the bots" runs: the widget adds the house's name, quoted. */
+export function widgetMailCommand(repo: string, nodeFolder: string): string {
+  return [`export PATH=${shellQuoted(nodeFolder)}:"$PATH"`, `cd ${shellQuoted(repo)} && npm run --silent hub:mail --`].join("; ");
+}
+
 /** What the widget's restart button runs before it reloads: rebuild and relink, so the reload picks up the repo as it is now. */
 export function widgetRestartCommand(repo: string, nodeFolder: string): string {
   return [`export PATH=${shellQuoted(nodeFolder)}:"$PATH"`, `cd ${shellQuoted(repo)} && npm run --silent widget:install`].join("; ");
@@ -85,6 +90,7 @@ const RUN_COMMAND = ${JSON.stringify(widgetRunCommand(repo, nodeFolder))};
 const HOUSES_COMMAND = ${JSON.stringify(widgetHousesCommand(repo, nodeFolder))};
 const CHAT_COMMAND = ${JSON.stringify(widgetChatCommand(repo, nodeFolder))};
 const RESTART_COMMAND = ${JSON.stringify(widgetRestartCommand(repo, nodeFolder))};
+const MAIL_COMMAND = ${JSON.stringify(widgetMailCommand(repo, nodeFolder))};
 // The chat's WAV files, played by afplay outside the web view, so a full path.
 const SOUNDS_FOLDER = ${JSON.stringify(soundsFolder)};
 export const refreshFrequency = ${REFRESH_EVERY_MS};
@@ -110,7 +116,7 @@ class Village extends React.Component {
   show() {
     const { output, error } = this.props;
     floatingVillage()
-      .then(([float, village]) => float.showFloatingVillage(this.host, village, { output, error }, { run, decideCommand: DECIDE_COMMAND, runCommand: RUN_COMMAND, housesCommand: HOUSES_COMMAND, chatCommand: CHAT_COMMAND, restartCommand: RESTART_COMMAND, soundsFolder: SOUNDS_FOLDER }))
+      .then(([float, village]) => float.showFloatingVillage(this.host, village, { output, error }, { run, decideCommand: DECIDE_COMMAND, runCommand: RUN_COMMAND, housesCommand: HOUSES_COMMAND, chatCommand: CHAT_COMMAND, restartCommand: RESTART_COMMAND, mailCommand: MAIL_COMMAND, soundsFolder: SOUNDS_FOLDER }))
       .catch(() => {
         loading = null;
         this.host.textContent = "The village couldn't load. Run npm run widget:install in agent-hub again.";

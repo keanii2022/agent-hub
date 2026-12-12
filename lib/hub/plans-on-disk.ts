@@ -191,3 +191,19 @@ export function readWhiteboards(places: HousePlans): HouseWhiteboard[] {
     return [{ project: house.project, lines: null }];
   });
 }
+
+/** The plan a house's whiteboard reads, with the folder it sits in; null when the house has none with steps. */
+export function housePlanOf(
+  house: Exclude<WakeableHouseEntry, { forSale: true }>,
+  places: HousePlans,
+): { folder: string; path: string; text: string; steps: PlanStep[] } | null {
+  for (const folder of planFoldersOf(house, places)) {
+    for (const path of [join(folder, PLAN_FILE), join(folder, "docs", PLAN_FILE)]) {
+      const plan = planAt(path);
+      if (plan.found !== "text") continue;
+      const steps = stepsBeforeLater(plan.text);
+      if (steps.length > 0) return { folder, path, text: plan.text, steps };
+    }
+  }
+  return null;
+}

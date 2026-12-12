@@ -1,4 +1,5 @@
 import { isCrewLine } from "../../feed/crew-line";
+import type { Mailbox } from "../mail";
 import { feedTimeOf, LEAVE_STEP, SYSTEM_AGENT, type FeedLine } from "../../feed/format";
 import { inOrderHappened, openRequestsFrom, readyResultsFrom } from "../../feed/requests";
 import type { HouseWhiteboard } from "../clipboard";
@@ -82,6 +83,8 @@ export type VillageState = {
   withoutHouse?: ProjectState[];
   /** What each house's whiteboard shows, read from its plan by the hub. Left out by a hub that reads no plans. */
   whiteboards?: HouseWhiteboard[];
+  /** Each house's mailbox: the crew's latest letter, and whether the bots are out writing a new one. Left out by a hub that keeps no mail. */
+  mailboxes?: Mailbox[];
   /** Projects whose chat has an approval waiting for the owner (lib/feed/translators/chat-approvals.ts). Left out by a hub that doesn't read them. */
   approvalsWaiting?: string[];
 };

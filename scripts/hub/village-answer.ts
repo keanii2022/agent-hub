@@ -19,6 +19,7 @@ import { hubRunsFolder, runStatus } from "./run-house";
 import { showRequestFileOf, takeShowRequest } from "../../lib/hub/show-request";
 import { projectsWithApprovalWaiting } from "../../lib/feed/translators/chat-approvals";
 import { chatsFolderOf } from "./talk-to-house";
+import { mailFolderOf, readMailboxes } from "../../lib/hub/mailboxes";
 
 /**
  * `realFeeds`: which projects have feeds and which can't be read, from feeds that already have a fresh answer.
@@ -35,6 +36,11 @@ export function villageAnswer(
   const village = {
     ...now,
     whiteboards: readWhiteboards(plans),
+    mailboxes: readMailboxes(
+      mailFolderOf(hubDatabasePath()),
+      houses.flatMap((house) => ("forSale" in house ? [] : [house.project])),
+      new Date(),
+    ),
     ...(withLedger && { ledger: readLedger(plans), canMoveIn: foldersToMoveIn(street, projectsFolders) }),
     ...answerableProjects(deskDoors()),
     ...(closeLook && { closeLook: true }),
