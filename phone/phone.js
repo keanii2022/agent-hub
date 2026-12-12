@@ -9,7 +9,8 @@ import { chat as village, engine, houses, plaza } from "/village/index.js";
 import { GLYPH_SIZE, agentColourOf, glyphPixelsOf, replyLinesOf, speakerPixelsAt, statusChipsOf, sticksToNewest, turnLooksOf } from "/widget/chat.js";
 import { HUB_MESSAGE_LETTERS_AT_MOST } from "/widget/hub-limits.js";
 import { NOTES, startSounds } from "/widget/sounds.js";
-import { HOTBAR_LABELS, answerNoteOf, cardTitleOf, logItemsOf, statusLineOf, whatOf } from "/phone/chat-look.js";
+import { DONE_NOTES, HOTBAR_LABELS, answerNoteOf, cardTitleOf, logItemsOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
+import { cheerWorkshop, hideWorkshop, isCheering, showWorkshop, startWorkshop } from "/phone/house-scene.js";
 import { startKnocks, swipeToAnswer } from "/phone/knock.js";
 import { showPixelText } from "/phone/pixel-type.js";
 import { setAway, showStreet, startStreet, wakeStreet, windowGlassOf } from "/phone/street.js";
@@ -126,6 +127,8 @@ const signedName = (label) => label.split(" · ")[0];
 
 // ---- sounds: the widget's note recipes, played with Web Audio (Safari plays nothing before a tap)
 
+const RECIPES = { ...NOTES, done: DONE_NOTES };
+
 function webAudioPlayer() {
   let audio = null;
   let gain = 0;
@@ -140,7 +143,7 @@ function webAudioPlayer() {
     play(name) {
       if (audio === null || gain <= 0) return;
       const start = audio.currentTime + 0.01;
-      for (const note of NOTES[name]) {
+      for (const note of RECIPES[name]) {
         const tone = audio.createOscillator();
         const level = audio.createGain();
         tone.type = note.type;
@@ -184,6 +187,7 @@ showVolume();
 // ---- the knock (step 61f): a waiting house's crew member at the glass
 
 const knocks = startKnocks({ open: (project) => openChat(project), play: (name) => player.play(name) });
+startWorkshop($("workshop"));
 let atTheGlass = new Set();
 knocks.onKnockersChange((projects) => {
   const now = new Set(projects);
@@ -401,10 +405,12 @@ function showAnswering(read) {
   line.hidden = who === null;
   if (who === null) return;
   line.querySelector(".dot").style.setProperty("--agent-colour", colourOf(who.agent));
-  const words = !read.answering ? `${who.display} replied last` : read.approvals.length > 0 ? `${who.display} needs you` : `${who.display} is on it`;
+  const state = isCheering() ? "done" : workshopStateOf(read);
+  const words = { done: `${who.display} is done`, "needs-you": `${who.display} needs you`, working: `${who.display} is working`, idle: `${who.display} replied last` }[state];
   const name = line.querySelector(".name");
   if (name.textContent !== words) name.textContent = words;
   line.dataset.live = read.answering ? "yes" : "no";
+  line.dataset.state = state;
 }
 
 const NO_PLAN_LINES = new Set(["No plan the hub can read.", "Now: no step marked current"]);
@@ -758,8 +764,13 @@ function showRunning(read) {
 }
 
 function showRead(read) {
+  const finished = turnFinished(lastRead, read);
   lastRead = read;
-  sounds.hear(read);
+  // A finished turn rings "done" in place of the reply chime, and only where it can be seen.
+  sounds.hear(read, finished ? ["reply"] : []);
+  if (finished && !document.hidden && sounds.volume > 0) player.play("done");
+  showWorkshop(workshopStateOf(read), read.answering ?? read.lastAgent);
+  if (finished) cheerWorkshop();
   showAnswering(read);
   showStatus(read);
   showPinned(read.pinned);
@@ -777,6 +788,7 @@ function showRead(read) {
 /** The server turned the house down (not on the street): say why, stop polling, offer the way back. */
 function showGone(reason) {
   clearTimeout(timer);
+  hideWorkshop();
   chatSaid(reason);
   $("chat").dataset.gone = "yes";
   $("gone").hidden = false;
@@ -864,6 +876,7 @@ function openChat(project, { push = true } = {}) {
   knocks.moveTo("chat", project);
   showTitle($("house-name"), project);
   $("answering").hidden = true;
+  hideWorkshop();
   $("confirm").hidden = true;
   $("log").replaceChildren();
   $("approvals").replaceChildren();

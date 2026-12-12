@@ -6,9 +6,9 @@
 // shine through the dark), and each frame lays the moving parts over them.
 
 import { agent, crew, engine, houses, plaza, stridePartAt } from "/village/index.js";
-import { lineWidthOf } from "/phone/pixel-look.js";
+import { fitPixelText, lineWidthOf } from "/phone/pixel-look.js";
 import { showPixelText } from "/phone/pixel-type.js";
-import { HOUSE_TOP, OUTER_ROOM, ROW_HEIGHT, SCAFFOLD_MOST, SKY_HEIGHT, crewTaskOf, lifeAt, planStageOf, roadXAt, scaffoldOf, scatter, streetLayout, streetMoves, streetScaleOf, timeOfDay, tirednessAt } from "/phone/street-look.js";
+import { HOUSE_TOP, OUTER_ROOM, SCAFFOLD_MOST, SKY_HEIGHT, crewTaskOf, lifeAt, planStageOf, roadXAt, scaffoldOf, scatter, streetFitOf, streetLayout, streetMoves, timeOfDay, tirednessAt } from "/phone/street-look.js";
 
 const palette = engine.palette;
 const FRAME_MS = 1000 / 30;
@@ -182,6 +182,8 @@ let canvas = null;
 let hooks = null;
 let layout = null;
 let scale = 1;
+/** The street's fit for the screen: sign size, rows a sign takes, and whether it all shows without scrolling. */
+let fitted = { signScale: 2, signRows: 30, fits: false };
 let pixelRatio = 1;
 let offsetX = 0;
 let viewHeight = 0;
@@ -394,7 +396,7 @@ function bakeGround(pen) {
 function lampsOf() {
   const half = Math.floor(layout.roadWidth / 2);
   return Array.from({ length: layout.rows }, (_, row) => {
-    const y = SKY_HEIGHT + row * ROW_HEIGHT + 40;
+    const y = SKY_HEIGHT + row * layout.rowHeight + 40;
     const x = roadXAt(layout, y) + (row % 2 === 0 ? -half - 5 : half + 5);
     return { x, y, left: x - Math.floor(plaza.lampPost.width / 2), top: y - plaza.lampPost.height + 1 };
   });
@@ -441,7 +443,7 @@ function plantingsOf(lots) {
       const height = sprites.leaves === null ? sprites.trunk.height : sprites.bareTrunkRows + sprites.leaves.height;
       const foot = {
         x: Math.round(width / 2 + scatter(row, tried, 34) * (layout.width - width)),
-        y: Math.round(SKY_HEIGHT + row * ROW_HEIGHT + height + scatter(row, tried, 35) * (ROW_HEIGHT - height)),
+        y: Math.round(SKY_HEIGHT + row * layout.rowHeight + height + scatter(row, tried, 35) * (layout.rowHeight - height)),
       };
       const box = { left: foot.x - width / 2, right: foot.x + width / 2, top: foot.y - height, bottom: foot.y };
       const overlaps = (other) => box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top;
@@ -741,24 +743,37 @@ function fit() {
   const width = wrap.clientWidth;
   const height = wrap.clientHeight;
   if (width === 0 || height === 0) return false;
-  scale = streetScaleOf(width, height);
   pixelRatio = Math.max(1, Math.round(devicePixelRatio || 1));
+  fitted = streetFitOf({ count: shown.length, cssWidth: width, cssHeight: height, pixelRatio, signHeightOf });
+  scale = fitted.scale;
   const worldWidth = Math.floor(width / scale);
   offsetX = Math.floor((width - worldWidth * scale) / 2);
   viewHeight = Math.ceil(height / scale);
-  layout = streetLayout(shown.length, worldWidth);
+  layout = streetLayout(shown.length, worldWidth, fitted.rowHeight);
   // A short street still fills the screen with grass and road.
   layout.height = Math.max(layout.height, viewHeight);
-  canvas.width = worldWidth * scale * pixelRatio;
-  canvas.height = viewHeight * scale * pixelRatio;
+  canvas.width = Math.round(worldWidth * scale * pixelRatio);
+  canvas.height = Math.round(viewHeight * scale * pixelRatio);
   canvas.style.width = `${worldWidth * scale}px`;
   canvas.style.height = `${viewHeight * scale}px`;
   canvas.style.left = `${offsetX}px`;
   return true;
 }
 
-/** Village rows under the ground that the house's button reaches, for a sign of up to three lines. */
-const SIGN_ROOM = 30;
+/** A sign's CSS height around its name: its padding, the crew line and the drop shadow. */
+const SIGN_CHROME = 28;
+/** The sign's padding either side, as phone.css sets it. */
+const SIGN_SIDES = 16;
+const CAP_ROWS = 7;
+
+/** How tall the street's tallest sign stands at `signScale` on houses drawn at `scale`; Infinity when a name won't fit on one line at 2x. */
+function signHeightOf(signScale, houseScale) {
+  const longest = shown.reduce((name, lot) => ([...lot.house.project].length > [...name].length ? lot.house.project : name), "");
+  const room = (HOUSE_WIDTH + 8) * houseScale - SIGN_SIDES;
+  if (signScale > 1 && lineWidthOf(engine, [...longest].length) * signScale > room) return Infinity;
+  const { lines } = fitPixelText(engine, longest.toUpperCase(), room, [signScale]);
+  return SIGN_CHROME + ((lines.length - 1) * engine.LINE_HEIGHT + CAP_ROWS) * signScale;
+}
 /** Village rows under the ground that a one-line sign and its crew line take. */
 const FIRST_SIGN_ROWS = 24;
 
@@ -779,14 +794,15 @@ function placeButtons() {
     button.style.left = `${offsetX + x * scale}px`;
     button.style.top = `${y * scale}px`;
     button.style.width = `${(HOUSE_WIDTH + 8) * scale}px`;
-    button.style.height = `${(lot.ground + SIGN_ROOM - y) * scale}px`;
+    button.style.height = `${(lot.ground + 2 + fitted.signRows - y) * scale}px`;
     // The sign hangs from the foundation and grows down, so a long name never climbs over the door.
     button.style.setProperty("--sign-top", `${(lot.ground + 2 - y) * scale}px`);
     const mark = markOf(lot);
     button.style.setProperty("--badge-x", `${Math.round((mark.x - x) * scale)}px`);
     button.style.setProperty("--badge-y", `${Math.round((mark.y - y) * scale)}px`);
   }
-  list.style.setProperty("--street-height", `${layout.height * scale}px`);
+  // A street that fits adds no scroll room, so home stays still under the thumb.
+  list.style.setProperty("--street-height", fitted.fits ? "0px" : `${layout.height * scale}px`);
   keepFirstRowWhole();
 }
 
@@ -867,7 +883,8 @@ function houseButton() {
 /** Twice over when every house's name fits its sign on one line, else once (a too-long name wraps). */
 function signScalesAt(room) {
   const longest = Math.max(0, ...shown.map((lot) => [...lot.house.project].length));
-  return [SIGN_SCALES.find((scale) => lineWidthOf(engine, longest) * scale <= room) ?? SIGN_SCALES.at(-1)];
+  const allowed = SIGN_SCALES.filter((size) => size <= fitted.signScale);
+  return [allowed.find((size) => lineWidthOf(engine, longest) * size <= room) ?? allowed.at(-1)];
 }
 
 function sidePaddingOf(element) {
@@ -890,7 +907,12 @@ function dressButton(button, house) {
     const dot = document.createElement("span");
     dot.className = "dot";
     if (who !== null) dot.style.setProperty("--agent-colour", palette[colourNameOf(who)]);
-    words.replaceChildren(dot, said);
+    // "Hexx · on it": the name in its own span, so a small house can drop it and keep what they're doing.
+    const [name, doing] = said.includes(" · ") ? said.split(" · ") : [null, said];
+    const named = document.createElement("span");
+    named.className = "who";
+    named.textContent = `${name} · `;
+    words.replaceChildren(...(name === null ? [dot, doing] : [dot, named, doing]));
   }
 }
 

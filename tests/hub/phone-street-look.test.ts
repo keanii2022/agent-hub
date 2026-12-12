@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOT_WIDTH, OUTER_ROOM, crewTaskOf, lifeAt, planStageOf, roadXAt, scaffoldOf, streetLayout, streetMoves, streetScaleOf, timeOfDay, tirednessAt } from "../../phone/street-look.js";
+import { LOT_WIDTH, OUTER_ROOM, crewTaskOf, lifeAt, planStageOf, roadXAt, scaffoldOf, streetLayout, streetMoves, streetFitOf, streetScaleOf, timeOfDay, tirednessAt } from "../../phone/street-look.js";
 
 // Step 61f: the phone street's pure parts.
 const at = (hour: number, minute = 0) => new Date(2026, 11, 11, hour, minute);
@@ -119,5 +119,27 @@ describe("the reduced-motion still frame", () => {
 
   it("gives each light its crew's job", () => {
     expect(["working", "idle", "needs-you", "dark"].map(crewTaskOf)).toEqual(["hammering", "smoke break", "waiting", null]);
+  });
+});
+
+// Step 61k: the street fits the screen.
+describe("fitting the street to the screen", () => {
+  const signHeightOf = (signScale: number) => 28 + 7 * signScale;
+
+  it("keeps whole device pixels, and shows six houses without scrolling on a phone, a small phone and sideways", () => {
+    for (const [cssWidth, cssHeight, pixelRatio] of [[390, 724, 3], [375, 547, 2], [844, 270, 3]]) {
+      const fit = streetFitOf({ count: 6, cssWidth, cssHeight, pixelRatio, signHeightOf });
+      expect(fit.fits).toBe(true);
+      expect(Number.isInteger(fit.scale * pixelRatio)).toBe(true);
+      expect(fit.scale).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("pulls rows together before it shrinks the houses, and falls back to scrolling for a long street", () => {
+    const phone = streetFitOf({ count: 6, cssWidth: 390, cssHeight: 724, pixelRatio: 3, signHeightOf });
+    expect(phone.scale).toBe(2);
+    expect(phone.rowHeight).toBeLessThan(108);
+    const long = streetFitOf({ count: 30, cssWidth: 390, cssHeight: 724, pixelRatio: 3, signHeightOf });
+    expect(long).toMatchObject({ fits: false, rowHeight: 108 });
   });
 });

@@ -84,3 +84,29 @@ export function logItemsOf(turns, notes) {
 export function newlyWaiting(before, others) {
   return others.filter((project) => !before.includes(project));
 }
+
+// ---- the house at work (step 61k)
+
+/** What the crew in the house's strip are doing, from one read: "needs-you", "working" or "idle". */
+export function workshopStateOf(read) {
+  if (read.running && read.approvals.length > 0) return "needs-you";
+  return read.running ? "working" : "idle";
+}
+
+const agentTurnsOf = (read) => (Array.isArray(read.turns) ? read.turns.filter((turn) => turn.who === "agent").length : 0);
+
+/**
+ * Whether a turn ended between two reads of the same house: it was running
+ * and now isn't, or a whole reply landed between polls. `before` is null on
+ * the first read after opening the house, so a turn already done never counts.
+ */
+export function turnFinished(before, after) {
+  if (before === null || after.running) return false;
+  return before.running || agentTurnsOf(after) > agentTurnsOf(before);
+}
+
+/** The "done" chime: two soft notes falling a fourth, a doorbell's ding-dong, set apart from the reply's rising pair and the knock's thuds. */
+export const DONE_NOTES = [[1047, 0], [784, 0.16]].flatMap(([from, at]) => [
+  { type: "sine", from, at, attack: 0.02, length: 0.42, peak: 0.55 },
+  { type: "triangle", from: from / 2, at, attack: 0.02, length: 0.3, peak: 0.12 },
+]);

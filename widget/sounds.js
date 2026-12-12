@@ -107,10 +107,11 @@ export function startSounds({ storage, player }) {
     preview: () => play("reply"),
     unlock: () => player.unlock(),
     sent: () => play("send"),
-    hear(answer) {
+    /** `quiet` names sounds this answer earns but shouldn't play: the phone rings "done" instead of "reply" when a turn ends. */
+    hear(answer, quiet = []) {
       const heard = newSounds(seen, answer);
       seen = heard.seen;
-      for (const name of heard.sounds) play(name);
+      for (const name of heard.sounds) if (!quiet.includes(name)) play(name);
     },
     forget() {
       seen = null;
