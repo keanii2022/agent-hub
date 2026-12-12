@@ -23,6 +23,7 @@
 
 import { qrModulesOf } from "./qr.js";
 import { afplayPlayer, startSounds } from "./sounds.js";
+import { SWEEP_MS, startTypingPulse } from "./typing-pulse.js";
 
 const LOOK_ID = "agent-hub-chat-look";
 const ASK_EVERY_MS = 500;
@@ -93,7 +94,8 @@ function lookOf(palette) {
     linear-gradient(180deg, ${seeThrough(palette.ink, 0.8)}, ${seeThrough("#06050c", 0.92)});
   -webkit-backdrop-filter: blur(22px) saturate(150%);
   backdrop-filter: blur(22px) saturate(150%);
-  box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(0, 0, 0, 0.35), 0 0 48px -20px ${seeThrough(palette.cyan, 0.35)};
+  box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(0, 0, 0, 0.35), 0 0 48px -20px ${seeThrough(palette.cyan, 0.35)}, 0 0 40px -12px var(--pulse-edge, transparent);
+  transition: box-shadow var(--pulse-ms, 400ms) ease-out;
   color: ${palette.cream};
   font: 400 13px/1.45 ${SANS};
   font-variant-numeric: tabular-nums;
@@ -197,10 +199,24 @@ function lookOf(palette) {
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
   color: ${palette.cream};
   font: 400 13px/1.45 ${SANS};
-  transition: border-color 160ms, box-shadow 160ms;
+  transition: border-color var(--pulse-ms, 160ms) ease-out, box-shadow var(--pulse-ms, 160ms) ease-out;
 }
 .agent-hub-chat textarea::placeholder { color: ${palette.mist}; }
 .agent-hub-chat textarea:focus { outline: none; border-color: ${seeThrough(palette.cyan, 0.6)}; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 3px ${seeThrough(palette.cyan, 0.15)}; }
+/* The typing pulse (typing-pulse.js): each key a soft beat in the band, a send one sweep round, the band spinning past 75 wpm. */
+@property --pulse-hue { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+@keyframes agent-hub-chat-hue { to { --pulse-hue: 360deg; } }
+.agent-hub-chat[data-typing="yes"] textarea, .agent-hub-chat[data-sweep="yes"] textarea { border-color: var(--pulse-colour); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 var(--pulse-glow) var(--pulse-glow-colour); }
+.agent-hub-chat[data-rainbow="yes"] textarea, .agent-hub-chat[data-sweep="yes"] textarea { border-color: transparent; background-image: linear-gradient(${palette.night}, ${palette.night}), conic-gradient(from var(--pulse-hue), ${palette.cyan}, ${palette.pink}, ${palette.lamp}, ${palette.grass}, ${palette.cyan}); background-origin: border-box; background-clip: padding-box, border-box; }
+.agent-hub-chat[data-rainbow="yes"] textarea { animation: agent-hub-chat-hue 2.5s linear infinite; }
+.agent-hub-chat[data-sweep="yes"] textarea { animation: agent-hub-chat-hue ${SWEEP_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* The spark thread: from the working agent's name in the header, down the panel's edge, into their reply. */
+.agent-hub-chat .agent-hub-chat-thread { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 1; }
+.agent-hub-chat .agent-hub-chat-thread[hidden] { display: none; }
+.agent-hub-chat .agent-hub-chat-thread path { fill: none; stroke: var(--agent-colour); stroke-linecap: round; stroke-linejoin: round; }
+.agent-hub-chat .agent-hub-chat-thread path:first-child { stroke-width: 1; opacity: 0.22; }
+.agent-hub-chat .agent-hub-chat-thread path:last-child { stroke-width: 2; stroke-dasharray: 2.5 97.5; filter: drop-shadow(0 0 3px var(--agent-colour)); animation: agent-hub-chat-spark 2.6s linear infinite; }
+@keyframes agent-hub-chat-spark { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
 .agent-hub-chat button {
   display: inline-flex;
   align-items: center;
@@ -319,7 +335,7 @@ function lookOf(palette) {
 .agent-hub-chat button:focus-visible { outline: 2px solid ${palette.cyan}; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .agent-hub-chat, .agent-hub-chat *, .agent-hub-chat::before, .agent-hub-chat header::after { animation: none !important; transition: none !important; }
-  .agent-hub-chat .agent-hub-chat-typing { display: none; }
+  .agent-hub-chat .agent-hub-chat-typing, .agent-hub-chat .agent-hub-chat-thread { display: none; }
   .agent-hub-chat .agent-hub-chat-said[data-busy="yes"] { color: ${palette.mist}; background: none; }
 }
 `;
@@ -855,7 +871,18 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   picker.setAttribute("aria-label", "Send to");
   picker.hidden = true;
   routed.append(page.createElement("i"), routedName, sendElsewhere, picker);
-  box.append(header, status, volumePanel, plan, pinned, log, emptyHint, said, routed, approvals, endCard, attachedRow, parallelConfirm, quickRow, form);
+  const SVG = "http://www.w3.org/2000/svg";
+  const thread = page.createElementNS(SVG, "svg");
+  thread.setAttribute("class", "agent-hub-chat-thread");
+  thread.setAttribute("aria-hidden", "true");
+  thread.setAttribute("hidden", "");
+  const [threadLine, threadSpark] = [0, 1].map(() => {
+    const path = page.createElementNS(SVG, "path");
+    path.setAttribute("pathLength", "100");
+    thread.append(path);
+    return path;
+  });
+  box.append(header, status, volumePanel, plan, pinned, log, emptyHint, said, routed, approvals, endCard, attachedRow, parallelConfirm, quickRow, form, thread);
   host.append(box);
 
   // The house the panel is for: open, or hidden while its reply still runs.
@@ -929,6 +956,7 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     said.dataset.busy = isRunning ? "yes" : "no";
     box.dataset.running = isRunning ? "yes" : "no";
     if (!isRunning || agent === null) workingName.hidden = true;
+    if (!isRunning) thread.setAttribute("hidden", "");
     onWorking(isRunning && agent !== null ? house.project : null, agent);
   }
 
@@ -1244,6 +1272,7 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
         item.dataset.age = looks[at].age;
         if (looks[at].newest) item.dataset.newest = "yes";
         if (before !== null && at >= before) item.dataset.fresh = "yes";
+        if (looks[at].live) item.dataset.live = "yes";
         item.style.setProperty("--agent-colour", turn.who === "you" ? palette[OWNER_COLOUR] : colourOf(turn.agent));
         const who = page.createElement("b");
         if (turn.who === "you") who.textContent = "You";
@@ -1274,6 +1303,24 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
         return item;
       }),
     );
+  }
+
+  /** Lays the spark thread from the working agent's name to their reply, or hides it when either is out of sight. */
+  function drawThread() {
+    const reply = running && !workingName.hidden && !box.hidden ? log.querySelector('li[data-live="yes"]') : null;
+    if (reply === null) return thread.setAttribute("hidden", "");
+    const [panel, from, to, view] = [box, workingName, reply, log].map((element) => element.getBoundingClientRect());
+    const replyY = to.top + 14;
+    if (replyY < view.top || replyY > view.bottom) return thread.setAttribute("hidden", "");
+    const startX = from.left + from.width / 2 - panel.left;
+    const startY = from.bottom - panel.top;
+    const edgeX = panel.width - 6;
+    const endY = replyY - panel.top;
+    const endX = Math.min(to.right - panel.left + 4, edgeX - 14);
+    const d = `M ${startX} ${startY} C ${startX} ${startY + 14} ${edgeX} ${startY + 6} ${edgeX} ${startY + 24} L ${edgeX} ${endY - 12} Q ${edgeX} ${endY} ${edgeX - 12} ${endY} L ${endX} ${endY}`;
+    for (const path of [threadLine, threadSpark]) path.setAttribute("d", d);
+    thread.style.setProperty("--agent-colour", workingName.style.getPropertyValue("--agent-colour"));
+    thread.removeAttribute("hidden");
   }
 
   /** Three dots beside the name of the crew member still answering. */
@@ -1320,6 +1367,7 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     said.textContent = answer.running ? onItWords(answer) : (answer.note ?? "");
     setRunning(answer.running === true, answer.answering?.agent ?? null);
     showEnd(answer.ended ?? null, answer.running === true);
+    page.defaultView.requestAnimationFrame(drawThread);
     if (answer.running !== true && pendingResend !== null) {
       const message = pendingResend;
       pendingResend = null;
@@ -1418,6 +1466,7 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
       return;
     }
     const thisRound = round;
+    if (fromField) typingPulse.sweep();
     sounds.sent();
     hideRouted();
     setRunning(true);
@@ -1535,6 +1584,10 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     });
   });
 
+  const typingPulse = startTypingPulse({ field, panel: box, palette });
+  log.addEventListener("scroll", () => {
+    if (!thread.hasAttribute("hidden") || running) drawThread();
+  }, { passive: true });
   field.addEventListener("input", fitField);
   field.addEventListener("paste", (event) => {
     const item = [...(event.clipboardData?.items ?? [])].find((each) => each.kind === "file" && each.type.startsWith("image/"));

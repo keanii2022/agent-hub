@@ -162,7 +162,7 @@ async function openHarness(page: Page, { wallpaper, record, onRun, onDecide, cha
   await page.route(`${HARNESS}**`, (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/") return route.fulfill({ body: harnessPage(wallpaper), contentType: "text/html" });
-    if ([`${LIB}float.js`, `${LIB}ask.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`, `${LIB}street.js`, `${LIB}chat.js`, `${LIB}sounds.js`, `${LIB}qr.js`].includes(path)) {
+    if ([`${LIB}float.js`, `${LIB}ask.js`, `${LIB}run.js`, `${LIB}place.js`, `${LIB}ledger.js`, `${LIB}street.js`, `${LIB}chat.js`, `${LIB}sounds.js`, `${LIB}qr.js`, `${LIB}typing-pulse.js`].includes(path)) {
       return route.fulfill({ path: join(REPO, "widget", path.slice(LIB.length)), contentType: "text/javascript" });
     }
     if (path.startsWith(`${LIB}village/`)) {
@@ -985,6 +985,27 @@ test.describe("talking to a house's crew in the widget", () => {
     await slider.fill("0");
     await expect(slider).toHaveAttribute("aria-valuetext", "Muted");
     await expect(speaker).toHaveAttribute("data-on", "no");
+  });
+
+  test("the text box's border pulses while the owner types and settles back once they stop", async ({ page }, testInfo) => {
+    const { chat } = await openBoxcutterChat(page, testInfo);
+    const field = chat.getByRole("textbox");
+    // Off for reduced motion, as this group runs.
+    await field.press("a");
+    await expect(chat).not.toHaveAttribute("data-typing", "yes");
+    await field.fill("");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const look = () => field.evaluate((element) => `${getComputedStyle(element).borderTopColor} | ${getComputedStyle(element).boxShadow}`);
+    await field.focus();
+    // The focus ring's own ease, done.
+    await page.waitForTimeout(400);
+    const calm = await look();
+    await page.keyboard.type("bet, ship", { delay: 40 });
+    await expect(chat).toHaveAttribute("data-typing", "yes");
+    expect(await look()).not.toBe(calm);
+    // Within about a second of the last key it is plain glass again.
+    await expect(chat).not.toHaveAttribute("data-typing", "yes", { timeout: 2000 });
+    await expect.poll(look, { timeout: 2000 }).toBe(calm);
   });
 
   test("step 58's mute carries over as volume 0", async ({ page }, testInfo) => {
