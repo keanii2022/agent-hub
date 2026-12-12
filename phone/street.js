@@ -528,14 +528,13 @@ function bakeHouse(pen, light, lot) {
     }
   }
   // A stovepipe where the build has no chimney, so a working house has somewhere to smoke from.
-  if (house.light === "working" && stage !== "tent" && lot.chimney.stub) {
+  if ((house.light === "working" || house.answering != null) && stage !== "tent" && lot.chimney.stub) {
     fill(pen, "slate", lot.chimney.x - 2, top + 1, 4, 8);
     fill(pen, "ink", lot.chimney.x - 2, top + 1, 4, 1);
   }
   bakeScaffold(pen, lot, scaffold.pieces);
-  // Lit windows: all evening and night in a lived-in house, by day only where the crew works.
-  const isLit = !isDark && (time !== "day" || house.light === "working");
-  if (!isLit || stage === "tent") return;
+  // Lit windows only while an agent is at it, so an idle house reads dark at a glance.
+  if (!isTended(house) || stage === "tent") return;
   const glass = stage === "cottage" ? cottageGlassOf(house.build) : windowGlassOf(house.build);
   light.globalAlpha = time === "day" ? 0.6 : 0.85;
   for (const pane of glass) fill(light, "lamp", left + pane.x, top + pane.y, pane.width, pane.height);
@@ -543,7 +542,7 @@ function bakeHouse(pen, light, lot) {
 }
 
 function bake(lots) {
-  const key = JSON.stringify([layout.width, layout.height, time, lots.map((lot) => [lot.house.project, lot.house.build, lot.house.light, lot.house.steps, lot.stage, lot.flag, lot.colour])]);
+  const key = JSON.stringify([layout.width, layout.height, time, lots.map((lot) => [lot.house.project, lot.house.build, lot.house.light, lot.house.answering != null, lot.house.steps, lot.stage, lot.flag, lot.colour])]);
   if (key === baked && ground !== null) return;
   baked = key;
   ground ??= document.createElement("canvas");
@@ -606,8 +605,13 @@ function drawCrew(pen, lots, now, reduced) {
   }
 }
 
+/** An agent is at this house: working on it, or waiting on the owner mid-step. */
+function isTended(house) {
+  return house.light === "working" || house.light === "needs-you" || house.answering != null;
+}
+
 function drawSmoke(pen, lot, now, reduced) {
-  if (lot.house.light !== "working" || lot.stage === "tent") return;
+  if (!(lot.house.light === "working" || lot.house.answering != null) || lot.stage === "tent") return;
   const from = lot.chimney;
   const puffs = reduced ? [0.3] : [0, 1 / 3, 2 / 3].map((offset) => (now / 2400 + offset) % 1);
   for (const age of puffs) {

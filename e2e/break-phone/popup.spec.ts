@@ -69,3 +69,23 @@ test("a cut-short request keeps Allow locked until See details has fetched the w
   await allow.click();
   await expect(popup).toBeHidden();
 });
+
+test("with no vibrate (iPhone Safari), the pop-up ticks the hidden switch three times without moving focus, and names the asking agent", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "vibrate", { configurable: true, value: undefined });
+    (window as unknown as { ticks: number }).ticks = 0;
+    document.addEventListener("click", (event) => {
+      if ((event.target as Element).id === "haptic-tick") (window as unknown as { ticks: number }).ticks += 1;
+    }, true);
+  });
+  await mockHub(page, [house(ASKING, "needs-you"), house(QUIET)], {
+    [ASKING]: readOf(ASKING, { running: true, answering: { agent: "hexx", display: "Hexx" }, approvals: [{ id: "r1", words: "Hexx wants to read PLAN.md", risk: "read" }] }),
+  });
+  await page.goto(hub.origin);
+  const popup = page.getByRole("alertdialog");
+  await expect(popup).toBeVisible();
+  await expect(popup.locator(".popup-agent")).toHaveText("Hexx");
+  await expect.poll(() => page.evaluate(() => (window as unknown as { ticks: number }).ticks)).toBe(3);
+  await expect(popup.getByRole("button", { name: "Deny", exact: true })).toBeFocused();
+  expect(await page.locator(".haptic").evaluate((element) => element.getBoundingClientRect().right <= 0)).toBe(true);
+});

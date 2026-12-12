@@ -718,6 +718,7 @@ const popupPending = new Map();
 const popupAnswered = new Set();
 const popupBuzzed = new Set();
 const popupOpened = new Map();
+const popupAgents = new Map();
 let popupWanted = new Set();
 let popupShown = null;
 
@@ -728,7 +729,9 @@ async function readForPopup(projects) {
   for (const project of [...popupPending.keys()]) if (!popupWanted.has(project)) popupPending.delete(project);
   await Promise.all(projects.map(async (project) => {
     const read = await api(houseApi(project)).catch(() => null);
-    if (popupWanted.has(project)) popupPending.set(project, Array.isArray(read?.approvals) ? read.approvals : []);
+    if (!popupWanted.has(project)) return;
+    popupPending.set(project, Array.isArray(read?.approvals) ? read.approvals : []);
+    popupAgents.set(project, read?.answering ?? read?.lastAgent ?? null);
   }));
   paintPopup();
 }
@@ -755,6 +758,11 @@ function paintPopup() {
   const { project, request } = next;
   const risky = (request.risk ?? "risky") === "risky";
   layer.querySelector(".popup-house").textContent = project;
+  const asker = layer.querySelector(".popup-agent");
+  const agent = popupAgents.get(project) ?? null;
+  asker.hidden = agent === null;
+  asker.textContent = agent?.display ?? "";
+  if (agent !== null) asker.style.setProperty("--agent-colour", colourOf(agent.agent));
   layer.querySelector(".popup-line").textContent = request.plain || request.words;
   const why = layer.querySelector(".popup-why");
   why.hidden = !risky;
@@ -776,9 +784,31 @@ function paintPopup() {
   layer.querySelector(".popup-no").disabled = false;
   if (!popupBuzzed.has(request.id)) {
     popupBuzzed.add(request.id);
-    navigator.vibrate?.([180, 90, 180]);
+    buzz();
   }
   if (wasHidden) layer.querySelector(".popup-no").focus({ preventScroll: true });
+}
+
+const HAPTIC_TICKS = 3;
+const HAPTIC_GAP_MS = 120;
+
+/** Android buzzes through vibrate; iPhone Safari has none, but tapping a switch's label gives a haptic tick (iOS 18+). */
+function buzz() {
+  if (typeof navigator.vibrate === "function") {
+    navigator.vibrate([180, 90, 180]);
+    return;
+  }
+  const tick = $("haptic-tick");
+  for (let at = 0; at < HAPTIC_TICKS; at += 1) {
+    setTimeout(() => {
+      // A label's click focuses its switch; put focus back so the tick never moves it off Deny.
+      const focused = document.activeElement;
+      tick.click();
+      if (document.activeElement?.id !== "haptic-switch") return;
+      document.activeElement.blur();
+      if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+    }, at * HAPTIC_GAP_MS);
+  }
 }
 
 async function answerPopup(choice) {
@@ -862,6 +892,7 @@ const PUSH_ASK_ID = "commit";
 const quickButtons = village.QUICK_ASKS.map((ask) => {
   const button = hotbarButton(QUICK_GLYPHS[ask.id] ?? "next", HOTBAR_LABELS[ask.id] ?? ask.label);
   button.setAttribute("aria-label", ask.label);
+  button.dataset.ask = ask.id;
   button.addEventListener("click", () => {
     if (ask.id !== PUSH_ASK_ID) sendMessage(ask.message);
     else askFirst(`Commit and push ${openHouse}? Hexx commits the finished work and pushes it.`, "Push it", () => sendMessage(ask.message));
@@ -876,7 +907,17 @@ const parallelButton = hotbarButton("parallel", village.PARALLEL_LABEL);
 parallelButton.classList.add("parallel");
 parallelButton.addEventListener("click", () => askFirst(village.parallelConfirmWords(openHouse), "Run it", runParallel));
 const [nextButton, ...otherQuickButtons] = quickButtons;
-$("quick").append(nextButton, resumeButton, ...otherQuickButtons, parallelButton);
+const pushButton = otherQuickButtons.find((button) => button.dataset.ask === PUSH_ASK_ID);
+pushButton?.classList.add("risky");
+parallelButton.classList.add("risky");
+// The buttons that push or run a whole plan get their own row, away from the thumb's everyday ones.
+const safeRow = document.createElement("div");
+safeRow.className = "quick-row";
+safeRow.append(nextButton, resumeButton, ...otherQuickButtons.filter((button) => button !== pushButton));
+const riskyRow = document.createElement("div");
+riskyRow.className = "quick-row risky-row";
+riskyRow.append(...[pushButton, parallelButton].filter(Boolean));
+$("quick").append(safeRow, riskyRow);
 
 const confirmYes = $("confirm").querySelector(".yes");
 const confirmNo = $("confirm").querySelector(".no");

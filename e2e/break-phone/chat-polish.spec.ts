@@ -128,24 +128,28 @@ test("A4: Parallel and Push ask first, Not now left and the yes right in violet"
 test.describe("A5 at 320px wide", () => {
   test.use({ ...iPhone15, viewport: { width: 320, height: 700 } });
 
-  test("the hotbar is five equal slots that fit with nothing cut or sticking out", async ({ page }) => {
+  test("the hotbar keeps the safe asks in one row and Push and Parallel in their own row below, nothing cut or sticking out", async ({ page }) => {
     await openMocked(page, readOf("quiet", { turns: [{ who: "you", text: "hi" }, agentSaid("Hey.")] }));
     const slots = page.locator("#quick button:visible");
-    await expect(slots).toHaveText(["Next", "To do", "Push", "Link", "Parallel"]);
+    await expect(slots).toHaveText(["Next", "To do", "Link", "Push", "Parallel"]);
     const boxes = await slots.evaluateAll((buttons) => buttons.map((button) => ({ ...button.getBoundingClientRect().toJSON(), cut: [...button.querySelectorAll("span")].some((span) => span.scrollWidth > span.clientWidth) })));
+    const [safe, risky] = [boxes.slice(0, 3), boxes.slice(3)];
     for (const box of boxes) {
       expect(box.cut).toBe(false);
       expect(box.right).toBeLessThanOrEqual(320);
-      expect(Math.round(box.width)).toBe(Math.round(boxes[0].width));
-      expect(box.height).toBeGreaterThanOrEqual(56);
+      expect(box.height).toBeGreaterThanOrEqual(44);
     }
+    for (const box of safe) expect(Math.round(box.width)).toBe(Math.round(safe[0].width));
+    for (const box of risky) expect(Math.round(box.width)).toBe(Math.round(risky[0].width));
+    // A clear gap between the rows, so a thumb can't slide from Next onto Push.
+    expect(risky[0].top - safe[0].bottom).toBeGreaterThanOrEqual(10);
     expect(await page.locator("#quick").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     await expectNoSidewaysOverflow(page);
   });
 
   test("Resume takes Next's slot after a stopped reply", async ({ page }) => {
     await openMocked(page, readOf("stopped", { turns: [{ who: "you", text: "hi" }, agentSaid("Hal")], resumable: true }));
-    await expect(page.locator("#quick button:visible")).toHaveText(["Resume", "To do", "Push", "Link", "Parallel"]);
+    await expect(page.locator("#quick button:visible")).toHaveText(["Resume", "To do", "Link", "Push", "Parallel"]);
   });
 });
 

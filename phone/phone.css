@@ -202,6 +202,15 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
   animation: hop 0.9s steps(2, jump-none) infinite;
 }
 .house[data-light="dark"] .sign { filter: brightness(0.7); }
+/* A house that needs you: a slow warm lamp-light pool round the building, in hard pixel rings. It sits over
+   the canvas (the button is on top of it), so it adds light with screen blending and never hides the art. */
+.house[data-light="needs-you"]::before {
+  content: ""; position: absolute; left: -10%; right: -10%; top: -12%; height: calc(var(--sign-top, 80%) + 18%);
+  pointer-events: none; mix-blend-mode: screen;
+  background: radial-gradient(closest-side, rgba(255, 176, 72, 0.38) 0 55%, rgba(255, 176, 72, 0.22) 55% 75%, rgba(255, 176, 72, 0.1) 75% 92%, transparent 92%);
+  animation: warm-glow 2.8s steps(4, jump-none) infinite alternate;
+}
+@keyframes warm-glow { from { opacity: 0.55; } to { opacity: 1; } }
 
 body[data-offline="yes"] :is(#scene, .house) { filter: grayscale(1); }
 body[data-offline="yes"] .house { opacity: 0.6; }
@@ -266,7 +275,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 
 /* The one status line (step 61e): a pixel progress bar, the plan in mist, git in peach, the dev server in grass. Tapping it opens the plan lines.
    Step 61g: the plan words get the whole width and wrap to a second line before they're cut; git sits under them. */
-.status { display: flex; align-items: center; gap: var(--space-2); flex: none; min-width: 0; padding: 2px var(--space-3); border: 1px solid var(--edge); border-radius: var(--radius-panel); background: var(--well); box-shadow: var(--shine); }
+.status { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); flex: none; min-width: 0; padding: 2px var(--space-3); border: 1px solid var(--edge); border-radius: var(--radius-panel); background: var(--well); box-shadow: var(--shine); }
 .status[hidden] { display: none; }
 #status-line {
   flex: 1; min-width: 0;
@@ -281,8 +290,9 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 #status-line .progress[hidden] { display: none; }
 #status-line .progress i { display: block; height: 100%; border-radius: 1px; background: linear-gradient(180deg, color-mix(in srgb, var(--lamp) 60%, var(--cream)), var(--lamp) 60%, var(--sunset)); box-shadow: 0 0 6px rgba(255, 209, 102, 0.5); }
 #status-line .words, #status-line .git { min-width: 0; grid-column: 2; overflow: hidden; }
-#status-line .words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; color: var(--cloud); }
-#status-line .git { font-size: 12px; color: var(--peach); text-overflow: ellipsis; white-space: nowrap; }
+/* Step 62: nothing here is ever cut; the words wrap and git wraps between its parts, so the strip just grows a line. */
+#status-line .words { overflow-wrap: anywhere; color: var(--cloud); }
+#status-line .git { font-size: 12px; color: var(--peach); white-space: normal; }
 #status-line .git:empty { display: none; }
 #server { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font: 600 var(--text-sm)/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--grass); text-decoration: none; }
 #server::before { content: ""; width: 6px; height: 6px; background: var(--grass); box-shadow: 0 0 6px var(--grass); }
@@ -391,12 +401,16 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 #chat[data-asking="yes"] #log { opacity: 0.5; }
 
 /* The hotbar (step 61e): five equal slots, a glyph over its word; Resume takes Next's slot after a stopped reply. Step 61g: slots sit in a dark tray. */
-.quick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; flex: none; padding: var(--space-1); border: 1px solid var(--edge); border-radius: 8px; background: var(--well); box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45); }
+.quick { display: flex; flex-direction: column; gap: var(--space-3); flex: none; padding: var(--space-1); border: 1px solid var(--edge); border-radius: 8px; background: var(--well); box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45); }
 .quick button { min-width: 0; min-height: 56px; flex-direction: column; gap: 6px; padding: 0 2px; background-color: var(--night); font: 600 var(--text-xs)/1 var(--font-ui); letter-spacing: 0.03em; color: var(--cloud); }
 .quick button span:not(.glyph) { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: clip; }
 .quick .glyph { color: var(--lamp); filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.6)); }
-.quick .parallel { border-color: color-mix(in srgb, var(--violet) 70%, var(--ink)); }
-.quick .parallel .glyph { color: var(--violet); }
+/* Step 62: Push and Parallel sit in their own row under a gap and a rule, in an ember outline with no fill, so neither reads as the default. */
+.quick-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.risky-row { position: relative; }
+.risky-row::before { content: ""; position: absolute; left: 0; right: 0; top: calc(var(--space-3) / -2 - 1px); height: 0; border-top: 2px dashed color-mix(in srgb, var(--slate) 60%, transparent); }
+.quick .risky { min-height: 44px; flex-direction: row; gap: var(--space-2); border-color: color-mix(in srgb, var(--ember) 70%, var(--ink)); background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ember) 25%, transparent); color: color-mix(in srgb, var(--ember) 45%, var(--cream)); }
+.quick .risky .glyph { color: color-mix(in srgb, var(--ember) 75%, var(--cream)); }
 .quick button[hidden] { display: none; }
 
 /* No faded mush: a disabled button is night, slate and stone. */
@@ -491,9 +505,22 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .popup-whole { max-height: 40dvh; margin: 0; padding: var(--space-2) var(--space-3); overflow: auto; border: 1px solid var(--edge); border-radius: 10px; background: rgba(0, 0, 0, 0.4); font: 12.5px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .popup-whole[hidden] { display: none; }
 .popup-row { display: flex; gap: var(--space-2); }
-.popup-row button { flex: 1; min-width: 0; min-height: 60px; border: 0; border-radius: 14px; font: 700 18px/1 var(--font-ui); box-shadow: none; }
+/* Chunky pixel buttons: a hard ink outline, a lit top row and a dark bottom row; pressed, they drop 2px onto where the bottom row was. */
+.popup-row button {
+  flex: 1; min-width: 0; min-height: 60px; border: 3px solid var(--ink); border-radius: 2px;
+  background: var(--face); color: var(--ink);
+  font: 800 18px/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase;
+  box-shadow: inset 0 3px 0 color-mix(in srgb, var(--face) 55%, white), inset 0 -4px 0 color-mix(in srgb, var(--face) 62%, var(--ink)), 0 2px 0 var(--ink);
+  transition: none;
+}
+.popup-row button:active:not(:disabled), .popup-row button.holding { transform: translateY(2px); background: var(--face); box-shadow: inset 0 3px 0 color-mix(in srgb, var(--face) 55%, white); }
 .popup-row button:disabled { filter: grayscale(0.7) brightness(0.6); }
-.popup-yes { position: relative; overflow: hidden; background: var(--grass); color: var(--ink); }
-.popup-no { background: var(--ember); color: var(--cream); }
+.popup-yes { --face: color-mix(in srgb, var(--grass) 82%, var(--cream)); position: relative; overflow: hidden; }
+.popup-no { --face: color-mix(in srgb, var(--ember) 78%, var(--clay)); color: var(--cream); text-shadow: 0 2px 0 var(--ink); }
+.popup-agent { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 calc(-1 * var(--space-1)); color: color-mix(in srgb, var(--agent-colour, var(--mist)) 80%, var(--cream)); font: 800 var(--text-sm)/1.2 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; }
+.popup-agent::before { content: ""; flex: none; width: 8px; height: 8px; background: var(--agent-colour, var(--mist)); box-shadow: 0 0 0 1px var(--ink); }
+.popup-agent[hidden] { display: none; }
+/* The iPhone haptic switch (phone.js buzz): out of sight and out of reach, but still clickable from code. */
+.haptic { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
 .popup-said { margin: 0; color: var(--ember); font-size: var(--text-sm); }
 .popup-said:empty { display: none; }
