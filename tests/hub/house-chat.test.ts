@@ -369,7 +369,7 @@ describe("approvals in the panel, with a fake claude and the hub's own MCP serve
     const asked = await untilAsked(desk);
     expect(asked).toMatchObject({ running: true, answering: { agent: "jig", display: "Jig" } });
     expect(asked.approvals).toEqual([
-      { id: expect.stringMatching(/^[0-9a-f-]{36}$/), words: "Jig wants to read PLAN.md", chip: "PLAN.md", risk: "read", askedAt: expect.any(String), timeoutMs: 15 * 60 * 1000 },
+      { id: expect.stringMatching(/^[0-9a-f-]{36}$/), words: "Jig wants to read PLAN.md", chip: "PLAN.md", plain: "Jig wants to read your plan", risk: "read", askedAt: expect.any(String), timeoutMs: 15 * 60 * 1000 },
     ]);
 
     const { stdout } = await answerFromTheShell(desk, asked.approvals[0].id, "allow");

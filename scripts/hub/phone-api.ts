@@ -246,8 +246,8 @@ export function riskLookOf(tool: string, input: Record<string, unknown>, folder:
 const UNKNOWN_LOOK: RiskLook = { risk: "risky", why: "The hub couldn't tell what it touches." };
 
 /** What the phone sees of a request: a cut one without its whole text, which it fetches on its own. */
-export function phoneApprovalOf(request: PendingApproval, look?: RiskLook): { id: string; words: string; truncated?: true } & Partial<RiskLook> {
-  const shown = "truncated" in request ? { id: request.id, words: request.words, truncated: true as const } : { id: request.id, words: request.words };
+export function phoneApprovalOf(request: PendingApproval, look?: RiskLook): { id: string; words: string; plain: string; truncated?: true } & Partial<RiskLook> {
+  const shown = "truncated" in request ? { id: request.id, words: request.words, plain: request.plain, truncated: true as const } : { id: request.id, words: request.words, plain: request.plain };
   return look === undefined ? shown : { ...shown, ...look };
 }
 

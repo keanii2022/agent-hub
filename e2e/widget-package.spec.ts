@@ -1069,7 +1069,7 @@ test.describe("talking to a house's crew in the widget", () => {
     const lines = fresh.output.trim().split("\n");
     const news = { ...JSON.parse(lines.pop()!), approvalsWaiting: ["boxcutter"] };
     await showRefresh(page, { output: [...lines, JSON.stringify(news)].join("\n") });
-    const popup = page.getByRole("alertdialog", { name: "Jig wants to read PLAN.md" });
+    const popup = page.getByRole("alertdialog", { name: "Jig wants to read your plan" });
     await expect(popup).toBeVisible();
     await expect(popup).toContainText("boxcutter");
     const box = (await popup.boundingBox())!;

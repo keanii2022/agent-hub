@@ -112,7 +112,7 @@ describe("the Host and Origin check", () => {
 
 describe("answering on the phone", () => {
   // Step 65's card fields, which the phone ignores.
-  const cardFields = { chip: "", risk: "read" as const, askedAt: "", timeoutMs: 0 };
+  const cardFields = { chip: "", plain: "Jig wants to run a command", risk: "read" as const, askedAt: "", timeoutMs: 0 };
   const cut = { id: "a", words: "Jig wants to run …", truncated: true as const, fullWords: "Jig wants to run a very long command", ...cardFields };
   const plain = { id: "b", words: "Jig wants to read PLAN.md", ...cardFields };
 
@@ -135,7 +135,7 @@ describe("answering on the phone", () => {
     if (entry) entry.opened = true;
     rememberShown(shown, PHONE_PROJECT, [cut]);
     expect(answerRefusal(shown, PHONE_PROJECT, "a", "allow")).toBeNull();
-    expect(phoneApprovalOf(cut)).toEqual({ id: "a", words: cut.words, truncated: true });
+    expect(phoneApprovalOf(cut)).toEqual({ id: "a", words: cut.words, plain: cut.plain, truncated: true });
   });
 
   it("tags each request with step 65's risk, and a risky one with one line saying why (step 61e)", () => {
@@ -147,8 +147,8 @@ describe("answering on the phone", () => {
     expect(riskLookOf("Bash", { command: "npm install" }, house)).toEqual({ risk: "risky", why: "It runs a command that can change things." });
     expect(riskLookOf("Write", { file_path: "/etc/hosts" }, house)).toEqual({ risk: "risky", why: "It writes outside this house's folder." });
     expect(riskLookOf("mcp__drive__delete_file", {}, house)).toEqual({ risk: "risky", why: "It deletes something." });
-    expect(phoneApprovalOf(plain, { risk: "read" })).toEqual({ id: "b", words: plain.words, risk: "read" });
-    expect(phoneApprovalOf(cut, { risk: "risky", why: "x" })).toEqual({ id: "a", words: cut.words, truncated: true, risk: "risky", why: "x" });
+    expect(phoneApprovalOf(plain, { risk: "read" })).toEqual({ id: "b", words: plain.words, plain: plain.plain, risk: "read" });
+    expect(phoneApprovalOf(cut, { risk: "risky", why: "x" })).toEqual({ id: "a", words: cut.words, plain: cut.plain, truncated: true, risk: "risky", why: "x" });
   });
 
   it("names the other houses that need you, never the one open (step 61e)", () => {
@@ -365,7 +365,7 @@ describe("the phone API, with a fake claude", () => {
     await hub.pair();
     await hub.call("POST", `/api/houses/${PHONE_PROJECT}/send`, { message: "read the plan" });
     const asked = await hub.readUntil((read) => read.approvals.length > 0);
-    expect(asked.approvals).toEqual([{ id: expect.stringMatching(/^[0-9a-f-]{36}$/), words: "Jig wants to read PLAN.md", risk: "read" }]);
+    expect(asked.approvals).toEqual([{ id: expect.stringMatching(/^[0-9a-f-]{36}$/), words: "Jig wants to read PLAN.md", plain: "Jig wants to read your plan", risk: "read" }]);
     expect(asked.othersNeedYou).toEqual([]);
     expect((await hub.call("GET", "/api/houses")).body.houses[0]).toMatchObject({ light: "needs-you", answering: { agent: "jig" } });
     const other = "11111111-2222-4333-8444-555555555555";

@@ -26,8 +26,9 @@ export function popupRequestOf(pendingByHouse, answered = new Set()) {
   return oldest === null ? null : { project: oldest.project, request: oldest.request };
 }
 
-/** The one plain line: "Jig wants to run npm test", with the exact thing Allow approves kept whole. */
+/** The one plain line: "Jig wants to read your plan"; the exact request stays behind See details. */
 export function popupLineOf(request) {
+  if (typeof request.plain === "string" && request.plain !== "") return request.plain;
   const parts = approvalPartsOf(request);
   return `${parts.who ?? ""}${parts.wants}${parts.chip ?? ""}`.trim();
 }

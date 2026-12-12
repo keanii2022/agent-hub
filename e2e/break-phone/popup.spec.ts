@@ -17,7 +17,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => hub?.close());
 
 
-test("a house that needs you pops its request up over the street; Esc doesn't answer; Deny sends no", async ({ page }) => {
+test("a house that needs you pops its request up over the street in plain words; Esc doesn't answer; Deny sends no", async ({ page }) => {
   const answers: unknown[] = [];
   await page.addInitScript(() => {
     (window as unknown as Buzzed).buzzes = [];
@@ -26,14 +26,14 @@ test("a house that needs you pops its request up over the street; Esc doesn't an
   await mockHub(
     page,
     [house(ASKING, "needs-you"), house(QUIET)],
-    { [ASKING]: readOf(ASKING, { running: true, approvals: [{ id: "r1", words: "Hexx wants to read PLAN.md", risk: "read" }] }) },
+    { [ASKING]: readOf(ASKING, { running: true, approvals: [{ id: "r1", words: "Hexx wants to read PLAN.md", plain: "Hexx wants to read your plan", risk: "read" }] }) },
     (path, body) => {
       if (path.endsWith("/answer")) answers.push({ path, body });
       return { answered: true };
     },
   );
   await page.goto(hub.origin);
-  const popup = page.getByRole("alertdialog", { name: "Hexx wants to read PLAN.md" });
+  const popup = page.getByRole("alertdialog", { name: "Hexx wants to read your plan" });
   await expect(popup).toBeVisible();
   await expect(popup).toContainText(ASKING);
   await expectNoSidewaysOverflow(page);

@@ -15,6 +15,7 @@ import { answeredWords, noticeCommandOf, waitingWords } from "./notices";
 import { planBriefOf } from "./plan-brief";
 import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
 import { houseNotePath } from "./house-notes";
+import { plainAskOf } from "./plain-ask";
 
 // Talking to a house's crew from the widget (steps 50, 54 and 55). Each message
 // goes to one crew agent (crew.ts picks who), and each agent keeps one ongoing
@@ -111,6 +112,8 @@ export type PendingApproval = ({ words: string } | { words: string; truncated: t
   id: string;
   /** The exact command, path or address Allow approves, for the card's chip (step 65). */
   chip: string;
+  /** The pop-up's one line, no commands or paths: "Jig wants to read your plan". */
+  plain: string;
   risk: ApprovalRisk;
   /** When it started waiting, and how long it waits before it is denied: the card's clock. */
   askedAt: string;
@@ -964,6 +967,7 @@ function pendingApprovalsOf(desk: ChatDesk, house: ChatHouse, runId: string, dis
       const shown = {
         id: request.id,
         chip: approvalAskOf(request.tool, request.input, house.folder).chip,
+        plain: plainAskOf(display, request.tool, request.input, house.folder),
         risk: approvalRiskOf(request.tool, request.input, house.folder),
         askedAt: request.askedAt,
         timeoutMs: APPROVAL_TIMEOUT_MS,

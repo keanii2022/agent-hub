@@ -755,7 +755,7 @@ function paintPopup() {
   const { project, request } = next;
   const risky = (request.risk ?? "risky") === "risky";
   layer.querySelector(".popup-house").textContent = project;
-  layer.querySelector(".popup-line").textContent = request.words;
+  layer.querySelector(".popup-line").textContent = request.plain || request.words;
   const why = layer.querySelector(".popup-why");
   why.hidden = !risky;
   why.textContent = request.why ?? "It reaches past this house's files.";
