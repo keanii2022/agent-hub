@@ -248,7 +248,8 @@ function fit() {
   if (cssWidth === 0 || cssHeight === 0) return;
   pixelRatio = Math.max(1, Math.round(devicePixelRatio || 1));
   cssScale = Math.max(2, Math.floor(cssHeight / SCENE_ROWS));
-  width = Math.ceil(cssWidth / cssScale);
+  // floor, not ceil: a rounded-up canvas pokes a few px past the strip at odd zooms
+  width = Math.floor(cssWidth / cssScale);
   rows = Math.ceil(cssHeight / cssScale);
   canvas.width = width * cssScale * pixelRatio;
   canvas.height = rows * cssScale * pixelRatio;
