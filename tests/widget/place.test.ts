@@ -7,6 +7,7 @@ import {
   PANEL_GAP,
   PANEL_WIDTH,
   PLACE_KEY,
+  aroundSpot,
   bigScale,
   centredSpot,
   clampedSpot,
@@ -197,7 +198,7 @@ describe("the close look", () => {
 describe("the close look with the house chat open", () => {
   const atRest = (x: number) => ({ spot: { x, y: 500 }, scale: 1 });
 
-  it("docks the chat beside the island, its full height, the two centred together", () => {
+  it("docks the chat beside the island, its full height, the two grown from where the island rests", () => {
     const look = dockedLook(ISLAND, SCREEN, atRest(SCREEN.width - ISLAND.width - EDGE_GAP), 0.3);
     const island = { x: look.spot.x, width: ISLAND.width * look.scale, height: ISLAND.height * look.scale };
     expect(look.docked).toBe(true);
@@ -206,9 +207,15 @@ describe("the close look with the house chat open", () => {
     expect(look.panel.y).toBe(look.spot.y);
     // The island lives on the right, so the room is on the left.
     expect(look.panel.x + look.panel.width + PANEL_GAP).toBe(look.spot.x);
-    const left = look.panel.x;
-    const right = SCREEN.width - (island.x + island.width);
-    expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
+    // Resting in the bottom-right, it grows into the room it has there: flush right, not thrown to the middle.
+    expect(island.x + island.width).toBeCloseTo(SCREEN.width, 0);
+  });
+
+  it("grows the close look around the island's own middle when there's room", () => {
+    const rest = { spot: { x: 300, y: 200 }, width: 400, height: 300 };
+    expect(aroundSpot({ width: 600, height: 450 }, rest, SCREEN)).toEqual({ x: 200, y: 125 });
+    // Near an edge it stops at the edge rather than spilling off.
+    expect(aroundSpot({ width: 600, height: 450 }, { ...rest, spot: { x: 10, y: 10 } }, SCREEN)).toEqual({ x: 0, y: 0 });
   });
 
   it("puts the chat on the right of an island that lives on the left", () => {

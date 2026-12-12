@@ -1,7 +1,7 @@
 // Where the floating village sits on the desktop, how big it is, and the close
 // look at the village. Dragging the island moves it; dragging any of its edges or
-// corners resizes it, held to the picture's shape; a click on the village grows
-// it big, every house and sign still in view, and the shrink button or Esc
+// corners resizes it, held to the picture's shape; the edges show on hover. A click
+// on the village grows it where it sits, every house and sign still in view, and the shrink button or Esc
 // takes it back; so does the owner's hotkey (step 56, float.js). Position and size
 // are kept in the widget's localStorage, so they survive a refresh and an
 // Übersicht restart. The drawing is never changed: the size is a plain CSS
@@ -14,7 +14,7 @@ const STEP_35_SIZES = { small: 0.75, medium: 1, large: 1.4 };
 /** The narrowest the island can be dragged, in screen pixels. */
 export const MIN_WIDTH = 160;
 /** How thick the invisible grab bands along the edges are, in screen pixels; corners are twice that. */
-export const EDGE_BAND_PX = 8;
+export const EDGE_BAND_PX = 14;
 export const EDGES = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
 export const PLACE_KEY = "agent-hub-widget-place";
 /** Room kept between the island and the screen edge where it first appears. */
@@ -41,7 +41,7 @@ const LOOK = `
 }
 .agent-hub-place[data-dragging="yes"] { cursor: grabbing; }
 .agent-hub-place[data-zoomed="yes"] { cursor: default; }
-.agent-hub-place[data-zoomed="no"] .agent-hub-stage canvas { cursor: zoom-in; }
+.agent-hub-place[data-zoomed="no"] .agent-hub-stage canvas { cursor: pointer; }
 .agent-hub-stage { overflow: hidden; border-radius: 6px; }
 .agent-hub-lens { position: relative; }
 .agent-hub-place[data-easing="yes"] {
@@ -97,6 +97,25 @@ const LOOK = `
 .agent-hub-edge[data-edge="s"], .agent-hub-edge[data-edge="se"], .agent-hub-edge[data-edge="sw"] { bottom: 0; }
 .agent-hub-edge[data-edge="e"], .agent-hub-edge[data-edge="ne"], .agent-hub-edge[data-edge="se"] { right: 0; }
 .agent-hub-edge[data-edge="w"], .agent-hub-edge[data-edge="nw"], .agent-hub-edge[data-edge="sw"] { left: 0; }
+/* Grips that show on hover, so the edges read as grabbable. Sized by --unscale to stay the same on screen. */
+.agent-hub-edge::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 999px;
+  background: rgba(255, 244, 214, 0.75);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transition: opacity 160ms ease;
+  pointer-events: none;
+}
+.agent-hub-place:hover .agent-hub-edge::after, .agent-hub-place[data-dragging="yes"] .agent-hub-edge::after { opacity: 0.7; }
+.agent-hub-edge:hover::after { opacity: 1; }
+.agent-hub-edge[data-edge="n"]::after, .agent-hub-edge[data-edge="s"]::after { width: calc(36px * var(--unscale, 1)); height: calc(4px * var(--unscale, 1)); }
+.agent-hub-edge[data-edge="e"]::after, .agent-hub-edge[data-edge="w"]::after { width: calc(4px * var(--unscale, 1)); height: calc(36px * var(--unscale, 1)); }
+.agent-hub-edge[data-edge="ne"]::after, .agent-hub-edge[data-edge="nw"]::after,
+.agent-hub-edge[data-edge="se"]::after, .agent-hub-edge[data-edge="sw"]::after { width: calc(10px * var(--unscale, 1)); height: calc(10px * var(--unscale, 1)); }
 .agent-hub-shrink { left: 4px; top: 4px; }
 `;
 
@@ -188,6 +207,11 @@ export function cornerSpot(box, screen) {
   return clampedSpot({ x: screen.width - box.width - EDGE_GAP, y: screen.height - box.height - EDGE_GAP }, box, screen);
 }
 
+/** `box` placed with its middle on the middle of `rest` (an island's { spot, width, height }), kept on screen: the close look grows where the village lives. */
+export function aroundSpot(box, rest, screen) {
+  return clampedSpot({ x: rest.spot.x + rest.width / 2 - box.width / 2, y: rest.spot.y + rest.height / 2 - box.height / 2 }, box, screen);
+}
+
 export function centredSpot(box, screen) {
   return clampedSpot({ x: (screen.width - box.width) / 2, y: (screen.height - box.height) / 2 }, box, screen);
 }
@@ -204,15 +228,16 @@ export function bigScale(box, screen, currentScale) {
  * the picture the house is, 0 to 1. When the screen has room, the island keeps
  * its close-look size (shrinking only to make room) and the panel docks beside
  * it, the island's full height, on the side with more room around the island's
- * resting spot; the two are centred together. Otherwise the island stays as the
- * close look has it and the panel covers its far side from the house.
+ * resting spot; the two grow around where the island rests. Otherwise the island
+ * stays as the close look has it and the panel covers its far side from the house.
  */
 export function dockedLook(island, screen, rest, houseAt) {
   const closeLook = bigScale(island, screen, rest.scale);
+  const resting = { spot: rest.spot, width: island.width * rest.scale, height: island.height * rest.scale };
   const besideScale = Math.min(closeLook, (screen.width - 2 * EDGE_GAP - PANEL_GAP - PANEL_WIDTH) / island.width);
   if (besideScale >= closeLook * DOCK_KEEPS) {
     const box = scaled(island, besideScale);
-    const both = centredSpot({ width: box.width + PANEL_GAP + PANEL_WIDTH, height: box.height }, screen);
+    const both = aroundSpot({ width: box.width + PANEL_GAP + PANEL_WIDTH, height: box.height }, resting, screen);
     const restMiddle = rest.spot.x + (island.width * rest.scale) / 2;
     const panelLeft = restMiddle > screen.width / 2;
     return {
@@ -223,7 +248,7 @@ export function dockedLook(island, screen, rest, houseAt) {
     };
   }
   const box = scaled(island, closeLook);
-  const spot = centredSpot(box, screen);
+  const spot = aroundSpot(box, resting, screen);
   const inset = Math.round(box.width * 0.03);
   const width = Math.round(Math.min(PANEL_WIDTH, box.width * 0.62));
   return {
@@ -301,8 +326,9 @@ export function startPlacement({ place, onZoom }) {
       Object.assign(docked.panel.style, { left: `${look.panel.x}px`, top: `${look.panel.y}px`, width: `${look.panel.width}px`, height: `${look.panel.height}px` });
       docked.panel.dataset.docked = look.docked ? "beside" : "over";
     } else if (zoomed) {
+      const resting = { spot: at, ...scaled(island, shown) };
       shown = bigScale(island, screen, shown);
-      at = centredSpot(scaled(island, shown), screen);
+      at = aroundSpot(scaled(island, shown), resting, screen);
     }
     place.style.left = `${at.x}px`;
     place.style.top = `${at.y}px`;
