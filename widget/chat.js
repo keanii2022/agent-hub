@@ -17,6 +17,9 @@
 // Parallel button that asks once, then runs the owner's /parallel on the house's plan.
 // Step 62c: glyphs over words. Icon buttons carry their words as names and tooltips, the
 // status strip is chips, each crew member's turns carry their cottage colour, older turns dim.
+// Step 65: an approval's "!" drains as its clock runs, and its card shows exactly what Allow approves,
+// flagged when risky. A stopped or timed-out reply ends on a card with one big Resume. The quick row
+// splits safe asks from the costly ones; Parallel is press-and-hold. A send shows who got it, with "send to…".
 
 import { qrModulesOf } from "./qr.js";
 import { afplayPlayer, startSounds } from "./sounds.js";
@@ -43,6 +46,17 @@ const QR_MODULE_PX = 2;
 const QR_QUIET_MODULES = 4;
 const OWNER_COLOUR = "cloud";
 const UNKNOWN_AGENT_COLOUR = "mist";
+/** The clock turns red this long before a request is denied. */
+const CLOCK_LATE_MS = 3 * 60 * 1000;
+/** The ring drains in this many steps, like the village's pixels: smooth would redraw it every check. */
+const CLOCK_STEPS = 60;
+export const PARALLEL_HOLD_MS = 800;
+/** How long "who got it" stays under a send. */
+const ROUTED_SHOW_MS = 4000;
+// Quick asks that cost more than a look: they sit on the right, in ember outline (with Parallel).
+const COSTLY_ASKS = new Set(["commit"]);
+const END_GLYPHS = { stopped: "stop", timeout: "timeout", finished: "finished" };
+const END_WORDS = { stopped: "Stopped", timeout: "Timed out", finished: "Ended on an error" };
 
 // One spacing step (4px), two type sizes (11px small, 12px body) and square corners, as the pixel village has.
 function lookOf(palette) {
@@ -142,13 +156,15 @@ function lookOf(palette) {
 .agent-hub-chat form button { min-width: 32px; }
 .agent-hub-chat form button[type="submit"] { background: ${palette.lamp}; border-color: ${palette.lamp}; color: ${palette.ink}; }
 .agent-hub-chat form button[type="submit"]:hover { background: ${palette.peach}; color: ${palette.ink}; }
+.agent-hub-chat form .agent-hub-chat-stop { border-color: ${palette.ember}; background: ${palette.ember}; color: ${palette.cream}; }
+.agent-hub-chat form .agent-hub-chat-stop:hover { border-color: ${palette.sunset}; background: ${palette.sunset}; color: ${palette.cream}; }
 .agent-hub-chat .agent-hub-chat-sounds[data-on="no"] { color: ${palette.stone}; }
 .agent-hub-chat header .agent-hub-chat-sounds[aria-expanded="true"] { border-color: ${palette.stone}; background: ${palette.night}; }
 .agent-hub-chat .agent-hub-chat-volume { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 2px solid ${palette.stone}; background: ${palette.night}; color: ${palette.cloud}; }
 .agent-hub-chat .agent-hub-chat-volume[hidden] { display: none; }
 .agent-hub-chat .agent-hub-chat-volume output { min-width: 4ch; text-align: right; color: ${palette.cream}; font-size: 11px; }
 .agent-hub-chat input[type="range"] { flex: 1; min-width: 0; height: 16px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
-.agent-hub-chat input[type="range"]::-webkit-slider-runnable-track { height: 6px; border: 1px solid ${palette.stone}; background: ${palette.dusk}; }
+.agent-hub-chat input[type="range"]::-webkit-slider-runnable-track { height: 6px; border: 1px solid ${palette.stone}; background: linear-gradient(to right, ${palette.lamp} var(--volume, 50%), ${palette.dusk} var(--volume, 50%)); }
 .agent-hub-chat input[type="range"]::-webkit-slider-thumb { width: 8px; height: 14px; margin-top: -5px; border: 1px solid ${palette.night}; border-radius: 0; background: ${palette.lamp}; -webkit-appearance: none; appearance: none; }
 .agent-hub-chat input[type="range"]:focus-visible { outline: 2px solid ${palette.lamp}; outline-offset: 2px; }
 .agent-hub-chat .agent-hub-chat-approvals { display: flex; flex-direction: column; gap: 8px; }
@@ -165,6 +181,29 @@ function lookOf(palette) {
 .agent-hub-chat .agent-hub-chat-approval div button { flex: 1; min-height: 28px; }
 .agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-yes { border-color: ${palette.grass}; background: ${palette.grass}; color: ${palette.ink}; }
 .agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-yes:hover { border-color: ${palette.lime}; background: ${palette.lime}; color: ${palette.ink}; }
+/* Filled green only when Allow just lets it look; outlined for anything that changes something. */
+.agent-hub-chat .agent-hub-chat-approval:not([data-risk="read"]) .agent-hub-chat-yes { background: transparent; color: ${palette.grass}; }
+.agent-hub-chat .agent-hub-chat-approval:not([data-risk="read"]) .agent-hub-chat-yes:hover { background: transparent; color: ${palette.lime}; }
+.agent-hub-chat .agent-hub-chat-approval[data-risk="risky"] { border-color: ${palette.ember}; }
+.agent-hub-chat .agent-hub-chat-approval code { padding: 0 4px; border: 1px solid ${palette.stone}; background: ${palette.ink}; color: ${palette.cream}; font: inherit; white-space: pre-wrap; }
+.agent-hub-chat .agent-hub-chat-clock { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: -3px 0; color: ${palette.lamp}; }
+.agent-hub-chat .agent-hub-chat-clock::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(currentColor calc(var(--left, 1) * 360deg), ${palette.dusk} 0); -webkit-mask: radial-gradient(circle, transparent 8px, #000 8.5px); mask: radial-gradient(circle, transparent 8px, #000 8.5px); }
+.agent-hub-chat .agent-hub-chat-approval p .agent-hub-chat-clock .agent-hub-glyph { margin-top: 0; color: inherit; }
+.agent-hub-chat .agent-hub-chat-clock[data-late="yes"] { color: ${palette.ember}; }
+.agent-hub-chat .agent-hub-chat-end { display: flex; align-items: center; gap: 8px; padding: 8px; border: 2px solid ${palette.stone}; background: ${palette.night}; color: ${palette.cloud}; }
+.agent-hub-chat .agent-hub-chat-end[hidden] { display: none; }
+.agent-hub-chat .agent-hub-chat-end > .agent-hub-glyph { color: ${palette.ember}; }
+.agent-hub-chat .agent-hub-chat-end span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.agent-hub-chat .agent-hub-chat-end button { min-height: 28px; padding: 2px 14px; border-color: ${palette.lamp}; background: ${palette.lamp}; color: ${palette.ink}; }
+.agent-hub-chat .agent-hub-chat-end button:hover { border-color: ${palette.peach}; background: ${palette.peach}; color: ${palette.ink}; }
+.agent-hub-chat .agent-hub-chat-routed { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 0; color: var(--agent-colour); font-size: 11px; }
+.agent-hub-chat .agent-hub-chat-routed[hidden] { display: none; }
+.agent-hub-chat .agent-hub-chat-routed > i { width: 6px; height: 6px; background: var(--agent-colour); }
+.agent-hub-chat .agent-hub-chat-routed .agent-hub-chat-icon { min-height: 18px; border-color: transparent; background: transparent; color: ${palette.cloud}; }
+.agent-hub-chat .agent-hub-chat-picker { display: flex; flex-wrap: wrap; gap: 4px; flex-basis: 100%; }
+.agent-hub-chat .agent-hub-chat-picker[hidden] { display: none; }
+.agent-hub-chat .agent-hub-chat-picker button { min-height: 18px; padding: 0 6px; border-color: ${palette.dusk}; background: transparent; color: var(--agent-colour); font-size: 11px; font-weight: 400; }
+.agent-hub-chat .agent-hub-chat-picker button::before { content: ""; width: 6px; height: 6px; background: var(--agent-colour); }
 .agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-no { background: transparent; color: ${palette.cloud}; }
 .agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-no:hover { border-color: ${palette.ember}; color: ${palette.cream}; }
 .agent-hub-chat button[aria-disabled="true"] { opacity: 0.55; cursor: progress; }
@@ -184,9 +223,21 @@ function lookOf(palette) {
 .agent-hub-chat .agent-hub-chat-pinned canvas { flex: none; image-rendering: pixelated; }
 .agent-hub-chat .agent-hub-chat-pinned span { flex: 1; min-width: 0; overflow-wrap: anywhere; color: ${palette.cream}; -webkit-user-select: all; user-select: all; }
 .agent-hub-chat .agent-hub-chat-pinned button { align-self: flex-start; }
-.agent-hub-chat .agent-hub-chat-quick { display: flex; flex-wrap: wrap; gap: 4px; }
-.agent-hub-chat .agent-hub-chat-quick button { padding: 2px 6px; font-size: 11px; font-weight: 400; }
-.agent-hub-chat .agent-hub-chat-quick .agent-hub-glyph { color: ${palette.lamp}; }
+/* Two groups: looks on the left, costly asks on the right, a gap between; on a narrow panel the right one wraps, still on the right. */
+.agent-hub-chat .agent-hub-chat-quick { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.agent-hub-chat .agent-hub-chat-quick > div { display: flex; flex-wrap: wrap; gap: 4px; }
+.agent-hub-chat .agent-hub-chat-quick > div:last-child { margin-left: auto; }
+.agent-hub-chat .agent-hub-chat-quick button { padding: 2px 6px; border-color: ${palette.dusk}; background: transparent; color: ${palette.cloud}; font-size: 11px; font-weight: 400; }
+.agent-hub-chat .agent-hub-chat-quick .agent-hub-glyph { color: ${palette.mist}; }
+.agent-hub-chat .agent-hub-chat-quick .agent-hub-chat-costly { border-color: ${palette.ember}; color: ${palette.cream}; }
+.agent-hub-chat .agent-hub-chat-quick .agent-hub-chat-costly .agent-hub-glyph { color: ${palette.ember}; }
+/* Parallel fills ember while it is held; a plain click does nothing. */
+.agent-hub-chat .agent-hub-chat-quick [data-ask="parallel"] { background-image: linear-gradient(${palette.ember}, ${palette.ember}); background-repeat: no-repeat; background-size: 0% 100%; }
+.agent-hub-chat .agent-hub-chat-quick [data-ask="parallel"][data-holding="yes"] { background-size: 100% 100%; transition: background-size ${PARALLEL_HOLD_MS}ms linear; }
+.agent-hub-chat .agent-hub-chat-quick [data-ask="parallel"][data-holding="yes"] .agent-hub-glyph { color: ${palette.cream}; }
+.agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-preview { display: inline-flex; align-items: center; gap: 4px; color: ${palette.cream}; }
+.agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-preview .agent-hub-glyph { margin-top: 0; }
+.agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-preview:last-child .agent-hub-glyph { color: ${palette.ember}; }
 .agent-hub-chat .agent-hub-chat-chips { display: flex; gap: 4px; margin-top: 4px; white-space: normal; }
 .agent-hub-chat .agent-hub-chat-chips button { min-height: 18px; padding: 0 6px; border-color: ${palette.dusk}; background: transparent; color: ${palette.mist}; font-size: 11px; font-weight: 400; }
 .agent-hub-chat button:focus-visible, .agent-hub-chat textarea:focus-visible { outline: 2px solid ${palette.lamp}; outline-offset: 1px; }
@@ -211,7 +262,9 @@ export const GLYPH_ROWS = {
   stop: [".......", ".#####.", ".#####.", ".#####.", ".#####.", ".#####.", "......."],
   close: ["#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"],
   allow: [".......", "......#", ".....#.", "#...#..", ".#.#...", "..#....", "......."],
-  terminal: ["#######", "#######", "#.....#", "#.#...#", "#..#..#", "#.#...#", "#######"],
+  terminal: ["#......", ".#.....", "..#....", ".#.....", "#......", ".......", "...####"],
+  timeout: ["#######", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#######"],
+  finished: ["#......", "####...", "#######", "####...", "#......", "#......", "#......"],
   step: ["#####..", "#####..", "#####..", "#......", "#......", "#......", "#......"],
   changed: ["####...", "#..##..", "#...##.", "#....#.", "#....#.", "#....#.", "######."],
   branch: [".#...#.", ".#...#.", ".#..#..", ".#.#...", ".##....", ".#.....", ".#....."],
@@ -286,6 +339,55 @@ export function turnLooksOf(turns, isRunning) {
  */
 export function sticksToNewest({ firstShow, gapBeforePx, pinAppeared }) {
   return firstShow || pinAppeared || gapBeforePx <= STICK_PX;
+}
+
+/**
+ * An approval's clock: the share of its wait still left, in whole ring steps (rounded up, so a fresh
+ * request shows a full ring), and whether it is in its last three minutes.
+ * @returns {{ left: number, late: boolean }}
+ */
+export function clockOf(askedAt, nowMs, timeoutMs) {
+  const leftMs = Math.min(timeoutMs, Math.max(0, Date.parse(askedAt) + timeoutMs - nowMs));
+  if (Number.isNaN(leftMs)) return { left: 1, late: false };
+  return { left: Math.ceil((leftMs / timeoutMs) * CLOCK_STEPS) / CLOCK_STEPS, late: leftMs <= CLOCK_LATE_MS };
+}
+
+/**
+ * The approval card's text in its parts: who, what they want to do, and the chip with exactly what Allow
+ * approves. A cut request keeps its cut words whole, with no chip: its full text is behind "more".
+ * @returns {{ who: string | null, wants: string, chip: string | null }}
+ */
+export function approvalPartsOf(request) {
+  const at = request.words.indexOf(" wants ");
+  const who = at < 0 ? null : request.words.slice(0, at);
+  const rest = at < 0 ? request.words : request.words.slice(at);
+  const chip = typeof request.chip === "string" && request.chip !== "" && request.truncated !== true && rest.endsWith(` ${request.chip}`) ? request.chip : null;
+  return { who, wants: chip === null ? rest : rest.slice(0, -chip.length), chip };
+}
+
+/**
+ * The end-of-reply card for a reply that didn't end well, or null: its glyph and words for how it ended,
+ * its last step, and whether its button runs Parallel again rather than Resume.
+ */
+export function endCardOf(ended, isRunning) {
+  if (isRunning || ended === null || ended === undefined || !(ended.how in END_GLYPHS)) return null;
+  return { glyph: END_GLYPHS[ended.how], words: END_WORDS[ended.how], lastDone: ended.lastDone ?? null, parallel: ended.parallel === true };
+}
+
+/** The quick asks split by cost: looks on the left, anything that commits or pushes on the right. */
+export function quickGroupsOf(asks) {
+  return { safe: asks.filter((ask) => !COSTLY_ASKS.has(ask.id)), costly: asks.filter((ask) => COSTLY_ASKS.has(ask.id)) };
+}
+
+/** The Parallel confirm's count of steps it would build, from the plan brief; "?" when the house has no plan to read. */
+export function stepsLeftShownOf(stepsLeft) {
+  if (!Number.isInteger(stepsLeft) || stepsLeft < 0) return { text: "?", words: "Steps left unknown" };
+  return { text: String(stepsLeft), words: `${stepsLeft} step${stepsLeft === 1 ? "" : "s"} left` };
+}
+
+/** The message that sends the same words to another crew member: their name first, which the hub's routing obeys. */
+export function resentMessageFor(display, message) {
+  return `${display}, ${message}`;
 }
 
 // The speaker glyph on an 8 by 7 grid: the speaker, then one or two waves by volume, or a cross at 0.
@@ -528,6 +630,7 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   const send = iconButton("send", "Send", "Send (Enter)");
   send.type = "submit";
   const stopButton = iconButton("stop", "Stop the reply", "Stop");
+  stopButton.classList.add("agent-hub-chat-stop");
   stopButton.hidden = true;
   form.append(field, send, stopButton);
   const attachedRow = page.createElement("div");
@@ -564,27 +667,36 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     button.append(glyphOf(page, glyphPixelsOf(glyph)), words);
     return button;
   };
-  const quickButtons = village.chat.QUICK_ASKS.map((ask) => {
+  const { safe, costly } = quickGroupsOf(village.chat.QUICK_ASKS);
+  const quickButtons = [...safe, ...costly].map((ask) => {
     const button = quickButton(QUICK_GLYPHS[ask.id] ?? "next", ask.label);
     button.dataset.ask = ask.id;
+    if (COSTLY_ASKS.has(ask.id)) button.classList.add("agent-hub-chat-costly");
     button.addEventListener("click", () => sendMessage(ask.message));
     return button;
   });
-  const resumeButton = quickButton("resume", "Resume");
-  resumeButton.hidden = true;
-  resumeButton.addEventListener("click", () => {
-    if (lastAgent !== null) sendMessage(village.chat.resumeMessageFor(lastAgent.display));
-  });
   const parallelButton = quickButton("parallel", village.chat.PARALLEL_LABEL);
   parallelButton.dataset.ask = "parallel";
+  parallelButton.classList.add("agent-hub-chat-costly");
+  parallelButton.title = "Hold to run";
   // Asked once in the panel, in the approvals' look: the click on Run is the owner's go-ahead for the whole run.
   const parallelConfirm = page.createElement("div");
   parallelConfirm.className = "agent-hub-chat-approval";
   parallelConfirm.setAttribute("role", "alertdialog");
   parallelConfirm.hidden = true;
   const parallelWords = page.createElement("p");
-  const parallelWordsText = page.createElement("span");
-  parallelWords.append(glyphOf(page, glyphPixelsOf("parallel")), parallelWordsText);
+  const preview = (glyph) => {
+    const shown = page.createElement("span");
+    shown.className = "agent-hub-chat-preview";
+    shown.append(glyphOf(page, glyphPixelsOf(glyph)));
+    return shown;
+  };
+  const parallelSteps = preview("step");
+  const parallelStepsCount = page.createTextNode("");
+  parallelSteps.append(parallelStepsCount);
+  const parallelPushes = preview("commit");
+  parallelPushes.title = "Pushes each wave";
+  parallelWords.append(glyphOf(page, glyphPixelsOf("parallel")), parallelSteps, parallelPushes);
   const parallelRow = page.createElement("div");
   const parallelRun = page.createElement("button");
   parallelRun.type = "button";
@@ -596,8 +708,35 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   parallelCancel.textContent = "Cancel";
   parallelRow.append(parallelRun, parallelCancel);
   parallelConfirm.append(parallelWords, parallelRow);
-  quickRow.append(...quickButtons, parallelButton, resumeButton);
-  box.append(header, status, volumePanel, plan, pinned, log, emptyHint, said, approvals, attachedRow, parallelConfirm, quickRow, form);
+  const safeGroup = page.createElement("div");
+  const costlyGroup = page.createElement("div");
+  safeGroup.append(...quickButtons.slice(0, safe.length));
+  costlyGroup.append(...quickButtons.slice(safe.length), parallelButton);
+  quickRow.append(safeGroup, costlyGroup);
+  // How a reply that didn't end well ended, its last step, and one big Resume (or Parallel again, for a Parallel run).
+  const endCard = page.createElement("div");
+  endCard.className = "agent-hub-chat-end";
+  endCard.setAttribute("role", "group");
+  endCard.hidden = true;
+  let endGlyph = page.createElement("span");
+  const endLast = page.createElement("span");
+  const resumeButton = page.createElement("button");
+  resumeButton.type = "button";
+  endCard.append(endGlyph, endLast, resumeButton);
+  // Who got the message just sent, in their colour, with "send to…" to give it to someone else.
+  const routed = page.createElement("div");
+  routed.className = "agent-hub-chat-routed";
+  routed.hidden = true;
+  const routedName = page.createElement("span");
+  const sendElsewhere = iconButton("more", "Give it to someone else", "Send to…");
+  sendElsewhere.setAttribute("aria-expanded", "false");
+  const picker = page.createElement("div");
+  picker.className = "agent-hub-chat-picker";
+  picker.setAttribute("role", "group");
+  picker.setAttribute("aria-label", "Send to");
+  picker.hidden = true;
+  routed.append(page.createElement("i"), routedName, sendElsewhere, picker);
+  box.append(header, status, volumePanel, plan, pinned, log, emptyHint, said, routed, approvals, endCard, attachedRow, parallelConfirm, quickRow, form);
   host.append(box);
 
   // The house the panel is for: open, or hidden while its reply still runs.
@@ -623,6 +762,18 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   const colourOf = (agent) => agentColourOf(agent, village.plaza.plazaLayout.cottages, palette);
   /** Who answers right now, by file name; their colour marks the requests they make. */
   let answeringAgent = null;
+  /** The house's crew ({ agent, display }) for "send to…", and the steps a Parallel run would build. */
+  let crew = [];
+  let stepsLeft = null;
+  /** The words of the last plain send, which "send to…" sends again; null for a screenshot or Parallel. */
+  let lastSent = null;
+  let routedTimer = null;
+  let routedTo = null;
+  /** A message waiting for the reply it replaces to stop, before it goes to someone else. */
+  let pendingResend = null;
+  let holdTimer = null;
+  /** The key holding Parallel down, so its release doesn't also press the confirm's focused Cancel. */
+  let holdKey = null;
   const sounds = startSounds({ storage: page.defaultView.localStorage, player: afplayPlayer(() => door) });
 
   function showVolume() {
@@ -630,6 +781,7 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     soundsButton.dataset.on = volume > 0 ? "yes" : "no";
     speakerPixels.style.boxShadow = pixelShadows(speakerPixelsAt(volume), SPEAKER_PIXEL);
     volumeSlider.value = String(volume);
+    volumeSlider.style.setProperty("--volume", `${volume}%`);
     volumeSlider.setAttribute("aria-valuetext", volume === 0 ? "Muted" : `${volume}%`);
     volumeShown.textContent = volume === 0 ? "Off" : `${volume}%`;
   }
@@ -648,7 +800,7 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   function setRunning(isRunning, agent = null) {
     running = isRunning;
     for (const button of [send, ...quickButtons, parallelButton, ...log.querySelectorAll(".agent-hub-chat-chips button")]) button.setAttribute("aria-disabled", String(isRunning));
-    if (isRunning) resumeButton.hidden = true;
+    if (isRunning) endCard.hidden = true;
     stopButton.hidden = !isRunning;
     said.dataset.busy = isRunning ? "yes" : "no";
     onWorking(isRunning && agent !== null ? house.project : null, agent);
@@ -656,7 +808,8 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
 
   function onItWords(answer) {
     const who = answer.answering?.display ?? "The crew";
-    if (answer.approvals?.length > 0) return `${who} is waiting for you.`;
+    // The card says it already.
+    if (answer.approvals?.length > 0) return "";
     return answer.working === null || answer.working === "Thinking" ? `${who} is on it...` : `${who} is on it (${answer.working})...`;
   }
 
@@ -681,18 +834,29 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
         item.className = "agent-hub-chat-approval";
         item.setAttribute("role", "group");
         item.setAttribute("aria-label", request.words);
+        item.dataset.risk = ["read", "change"].includes(request.risk) ? request.risk : "risky";
         if (answeringAgent !== null) item.style.setProperty("--agent-colour", colourOf(answeringAgent));
-        // "Jig wants to read PLAN.md": the who in their colour, the what after it, beside the village's "!".
+        // "Jig wants to read PLAN.md": the who in their colour, the what after it in a chip, beside the village's "!" in its clock.
         const words = page.createElement("p");
         const wording = page.createElement("span");
-        const wants = request.words.indexOf(" wants ");
-        if (wants < 0) wording.textContent = request.words;
-        else {
+        const parts = approvalPartsOf(request);
+        if (parts.who !== null) {
           const who = page.createElement("strong");
-          who.textContent = request.words.slice(0, wants);
-          wording.append(who, request.words.slice(wants));
+          who.textContent = parts.who;
+          wording.append(who);
         }
-        words.append(glyphOf(page, glyphPixelsOf("ask")), wording);
+        wording.append(parts.wants);
+        if (parts.chip !== null) {
+          const chip = page.createElement("code");
+          chip.textContent = parts.chip;
+          wording.append(chip);
+        }
+        const clock = page.createElement("span");
+        clock.className = "agent-hub-chat-clock";
+        clock.dataset.askedAt = String(request.askedAt ?? "");
+        clock.dataset.timeoutMs = String(request.timeoutMs ?? 0);
+        clock.append(glyphOf(page, glyphPixelsOf("ask")));
+        words.append(clock, wording);
         const row = page.createElement("div");
         const buttons = [
           ["Allow", "allow", "agent-hub-chat-yes"],
@@ -739,6 +903,83 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
         return item;
       }),
     );
+  }
+
+  function showClocks() {
+    for (const clock of approvals.querySelectorAll(".agent-hub-chat-clock")) {
+      const timeoutMs = Number(clock.dataset.timeoutMs);
+      if (!(timeoutMs > 0)) continue;
+      const { left, late } = clockOf(clock.dataset.askedAt, Date.now(), timeoutMs);
+      clock.style.setProperty("--left", String(left));
+      clock.dataset.late = late ? "yes" : "no";
+      clock.title = `${Math.ceil(left * timeoutMs / 60000)} min left`;
+    }
+  }
+
+  function showEnd(ended, isRunning) {
+    const card = endCardOf(ended, isRunning);
+    endCard.hidden = card === null || (!card.parallel && lastAgent === null);
+    if (endCard.hidden) return;
+    endGlyph.replaceWith((endGlyph = glyphOf(page, glyphPixelsOf(card.glyph))));
+    endGlyph.title = card.words;
+    endLast.textContent = card.lastDone ?? "";
+    endLast.title = card.lastDone ?? "";
+    endCard.setAttribute("aria-label", card.lastDone === null ? card.words : `${card.words}: ${card.lastDone}`);
+    endCard.dataset.parallel = card.parallel ? "yes" : "no";
+    resumeButton.replaceChildren(glyphOf(page, glyphPixelsOf(card.parallel ? "parallel" : "resume")), card.parallel ? "" : "Resume");
+    resumeButton.setAttribute("aria-label", card.parallel ? "Run Parallel again" : "Resume");
+  }
+
+  function hideRouted() {
+    clearTimeout(routedTimer);
+    routedTimer = null;
+    routed.hidden = true;
+    picker.hidden = true;
+    sendElsewhere.setAttribute("aria-expanded", "false");
+  }
+
+  /** Shows who got the send for a moment; "send to…" only for plain words someone else could answer. */
+  function showRouted(answering) {
+    hideRouted();
+    if (answering === undefined || answering === null) return;
+    routed.style.setProperty("--agent-colour", colourOf(answering.agent));
+    routedName.textContent = answering.display;
+    routed.setAttribute("aria-label", `Sent to ${answering.display}`);
+    routedTo = answering.agent;
+    fillPicker();
+    routed.hidden = false;
+    routedTimer = setTimeout(hideRouted, ROUTED_SHOW_MS);
+  }
+
+  function fillPicker() {
+    const others = lastSent === null ? [] : crew.filter((member) => member.agent !== routedTo);
+    sendElsewhere.hidden = others.length === 0;
+    picker.replaceChildren(...others.map((member) => {
+      const choice = page.createElement("button");
+      choice.type = "button";
+      choice.textContent = member.display;
+      choice.style.setProperty("--agent-colour", colourOf(member.agent));
+      choice.addEventListener("click", () => resendTo(member));
+      return choice;
+    }));
+  }
+
+  /** The last send again, to `member`: the reply still coming for it is stopped first. */
+  function resendTo(member) {
+    if (lastSent === null || house === null) return;
+    const message = resentMessageFor(member.display, lastSent);
+    hideRouted();
+    if (!running) {
+      sendMessage(message);
+      return;
+    }
+    pendingResend = message;
+    const thisRound = round;
+    run("stop").then(() => {
+      if (thisRound !== round) return;
+      clearTimeout(asking);
+      ask(thisRound);
+    });
   }
 
   function showPlan(chatPlan) {
@@ -918,10 +1159,20 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     lastAgent = answer.lastAgent ?? null;
     showTurns(answer.turns, answer.running === true);
     showApprovals(answer.running === true && Array.isArray(answer.approvals) ? answer.approvals : []);
+    showClocks();
+    crew = Array.isArray(answer.crew) ? answer.crew : [];
+    // A send can land before the first read: the picker fills once the crew is known.
+    if (!routed.hidden && picker.hidden) fillPicker();
+    stepsLeft = answer.stepsLeft ?? null;
     if (stick) log.scrollTop = log.scrollHeight;
     said.textContent = answer.running ? onItWords(answer) : (answer.note ?? "");
     setRunning(answer.running === true, answer.answering?.agent ?? null);
-    resumeButton.hidden = answer.running === true || answer.resumable !== true || lastAgent === null;
+    showEnd(answer.ended ?? null, answer.running === true);
+    if (answer.running !== true && pendingResend !== null) {
+      const message = pendingResend;
+      pendingResend = null;
+      sendMessage(message);
+    }
   }
 
   function ask(thisRound) {
@@ -942,6 +1193,7 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     round += 1;
     sounds.forget();
     if (running) setRunning(false);
+    pendingResend = null;
     house = null;
   }
 
@@ -959,7 +1211,11 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     shownTurns = "";
     shownApprovals = "";
     lastAgent = null;
-    resumeButton.hidden = true;
+    lastSent = null;
+    pendingResend = null;
+    endCard.hidden = true;
+    hideRouted();
+    cancelHold();
     parallelConfirm.hidden = true;
     showStatus(null);
     showPin(null);
@@ -1008,6 +1264,7 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     }
     const thisRound = round;
     sounds.sent();
+    hideRouted();
     setRunning(true);
     said.textContent = shot === null ? "Sending..." : "Sending the screenshot...";
     const shotProblem = shot === null ? null : await sendScreenshot(shot);
@@ -1030,6 +1287,8 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
       }
       setRunning(true, outcome.answering?.agent ?? null);
       said.textContent = onItWords({ answering: outcome.answering, working: null });
+      lastSent = parallel || shot !== null ? null : message;
+      showRouted(parallel ? null : outcome.answering);
       if (fromField) {
         field.value = "";
         fitField();
@@ -1040,13 +1299,50 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     });
   }
 
-  parallelButton.addEventListener("click", () => {
+  function askParallel() {
     if (running || house === null) return;
-    parallelWordsText.textContent = village.chat.parallelConfirmWords(house.project);
-    parallelConfirm.setAttribute("aria-label", parallelWordsText.textContent);
+    const steps = stepsLeftShownOf(stepsLeft);
+    parallelStepsCount.data = steps.text;
+    parallelSteps.title = steps.words;
+    parallelConfirm.setAttribute("aria-label", `${village.chat.parallelConfirmWords(house.project)} ${steps.words}.`);
     parallelConfirm.hidden = false;
     parallelCancel.focus({ preventScroll: true });
+  }
+
+  function cancelHold() {
+    clearTimeout(holdTimer);
+    holdTimer = null;
+    delete parallelButton.dataset.holding;
+  }
+
+  /** Parallel builds and pushes the whole plan, so it takes a held press, never a stray click, before it even asks. */
+  function startHold() {
+    if (running || house === null || holdTimer !== null) return;
+    parallelButton.dataset.holding = "yes";
+    holdTimer = setTimeout(() => {
+      cancelHold();
+      askParallel();
+    }, PARALLEL_HOLD_MS);
+  }
+
+  parallelButton.addEventListener("pointerdown", (event) => {
+    if (event.button === 0) startHold();
   });
+  for (const letGo of ["pointerup", "pointerleave", "pointercancel"]) parallelButton.addEventListener(letGo, cancelHold);
+  parallelButton.addEventListener("keydown", (event) => {
+    if ((event.key !== "Enter" && event.key !== " ") || event.repeat) return;
+    event.preventDefault();
+    holdKey = event.key;
+    startHold();
+  });
+  function letGoOfHoldKey(event) {
+    if (event.key !== holdKey) return;
+    // A Space let go on the confirm's focused Cancel would press it.
+    event.preventDefault();
+    holdKey = null;
+    cancelHold();
+  }
+  page.addEventListener("keyup", letGoOfHoldKey, true);
   parallelCancel.addEventListener("click", () => {
     parallelConfirm.hidden = true;
     parallelButton.focus({ preventScroll: true });
@@ -1054,6 +1350,19 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   parallelRun.addEventListener("click", () => {
     parallelConfirm.hidden = true;
     sendMessage(village.chat.PARALLEL_MESSAGE, { parallel: true });
+  });
+
+  resumeButton.addEventListener("click", () => {
+    if (endCard.dataset.parallel === "yes") askParallel();
+    else if (lastAgent !== null) sendMessage(village.chat.resumeMessageFor(lastAgent.display));
+  });
+  sendElsewhere.addEventListener("click", () => {
+    picker.hidden = !picker.hidden;
+    sendElsewhere.setAttribute("aria-expanded", String(!picker.hidden));
+    // Open, it stays until a pick or a second press.
+    clearTimeout(routedTimer);
+    if (picker.hidden) routedTimer = setTimeout(hideRouted, ROUTED_SHOW_MS);
+    else picker.querySelector("button")?.focus({ preventScroll: true });
   });
 
   form.addEventListener("submit", (event) => {
@@ -1157,6 +1466,9 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
       close({ giveFocusBack: false });
       forget();
       page.removeEventListener("keydown", closeOnEscape, true);
+      page.removeEventListener("keyup", letGoOfHoldKey, true);
+      hideRouted();
+      cancelHold();
       box.remove();
     },
   };

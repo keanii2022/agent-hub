@@ -25,22 +25,49 @@ function dark(note: string | null): HouseStatus {
 /** The names of a project's agents who are out of its house right now. */
 export type AwayAgentsOf = (project: string) => readonly string[];
 
+/** True when a question waits on the owner in `project`'s house, or its chat waits on an approval. */
+export function needsYouIn(news: VillageState, project: string): boolean {
+  const state = news.projects.find((candidate) => candidate.project === project);
+  return (state !== undefined && state.waiting.length > 0) || (news.approvalsWaiting ?? []).includes(project);
+}
+
+/** How far the project's plan is, from its whiteboard; undefined when the hub reads no plans. */
+export function planOf(news: VillageState, project: string): HouseStatus["plan"] {
+  if (news.whiteboards === undefined) return undefined;
+  const lines = news.whiteboards.find((board) => board.project === project)?.lines ?? null;
+  if (lines === null) return "none";
+  return lines.length === 0 ? "done" : "under way";
+}
+
+/** What the news says about the house's plan and the owner, on top of its lights. */
+function marksOf(news: VillageState, project: string, picked: string | null): Partial<HouseStatus> {
+  const plan = planOf(news, project);
+  return {
+    ...(plan !== undefined && { plan }),
+    ...(needsYouIn(news, project) && { needsYou: true }),
+    ...(picked === project && { isPicked: true }),
+  };
+}
+
 /**
  * What one house shows. `awayAgents` names the agents who live there but are
- * out walking right now: they light no window.
+ * out walking right now: they light no window. `picked` is the project the
+ * owner has open, if any.
  */
 export function houseStatusFrom(
   house: PlacedHouse,
   news: VillageNews,
   awayAgents: readonly string[] = [],
+  picked: string | null = null,
 ): HouseStatus {
-  if (house.isForSale) return dark(null);
+  if (house.isForSale || house.project === null) return dark(null);
   // Nothing is known yet, so nothing is claimed: no light, and no note either.
   if (news === "loading") return dark(null);
   if (news === "unreachable") return dark(NO_NEWS_NOTE);
 
+  const marks = marksOf(news, house.project, picked);
   const project = news.projects.find((state) => state.project === house.project) ?? null;
-  if (project === null || project.isDark) return dark(NO_NEWS_NOTE);
+  if (project === null || project.isDark) return { ...dark(NO_NEWS_NOTE), ...marks };
   const away = project.agents.filter((agent) => awayAgents.includes(agent.name));
   const workingAway = away.filter((agent) => agent.isWorking).length;
   const litWindows = project.workingCount - workingAway;
@@ -51,12 +78,16 @@ export function houseStatusFrom(
     note: null,
     ...(away.length > 0 && { agentsAway: away.length }),
     ...(workingAway > 0 && { workingAway }),
+    ...marks,
   };
 }
 
-/** What every house shows. `awayAgentsOf` says who is out of each house; left out, everyone at home is in. */
-export function statusOfVillage(news: VillageNews, awayAgentsOf: AwayAgentsOf = () => []): StatusOf {
-  return (house) => houseStatusFrom(house, news, house.project === null ? [] : awayAgentsOf(house.project));
+/**
+ * What every house shows. `awayAgentsOf` says who is out of each house; left
+ * out, everyone at home is in. `picked` is the project the owner has open.
+ */
+export function statusOfVillage(news: VillageNews, awayAgentsOf: AwayAgentsOf = () => [], picked: string | null = null): StatusOf {
+  return (house) => houseStatusFrom(house, news, house.project === null ? [] : awayAgentsOf(house.project), picked);
 }
 
 function counted(count: number, one: string, many: string): string {

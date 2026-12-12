@@ -13,6 +13,7 @@ import { PERMISSION_TOOL_NAME } from "../../mcp/permission-tool";
 import { HUB_MESSAGE_LETTERS_AT_MOST } from "../../widget/hub-limits.js";
 import { answeredWords, noticeCommandOf, waitingWords } from "./notices";
 import { planBriefOf } from "./plan-brief";
+import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
 import { houseNotePath } from "./house-notes";
 
 // Talking to a house's crew from the widget (steps 50, 54 and 55). Each message
@@ -106,7 +107,15 @@ export type ChatOutcome = { sent: true; answering?: Answering } | { sent: false;
  * Words too long for the card are cut and marked `truncated`, with the whole
  * text in `fullWords`: Allow approves all of it, so the panel must show all of it.
  */
-export type PendingApproval = { id: string; words: string } | { id: string; words: string; truncated: true; fullWords: string };
+export type PendingApproval = ({ words: string } | { words: string; truncated: true; fullWords: string }) & {
+  id: string;
+  /** The exact command, path or address Allow approves, for the card's chip (step 65). */
+  chip: string;
+  risk: ApprovalRisk;
+  /** When it started waiting, and how long it waits before it is denied: the card's clock. */
+  askedAt: string;
+  timeoutMs: number;
+};
 
 /** What the chat box shows: the conversation so far, and whether a reply is still coming. */
 export type ChatNow = {
@@ -124,7 +133,12 @@ export type ChatNow = {
   resumable: boolean;
   /** Who gave the last reply, running or not; null before the first. */
   lastAgent: Answering | null;
+  /** How the last reply ended when it didn't end well, for the end-of-reply card; null while one runs or after a clean finish. */
+  ended: ReplyEnd | null;
 };
+
+/** A reply that was stopped, ran out of time, or finished on an error (a limit, say), and its last step (step 65). */
+export type ReplyEnd = { how: "stopped" | "timeout" | "finished"; lastDone: string | null; parallel: boolean };
 
 /** One reply to start: everything the carrier needs, and nothing it would have to work out. */
 export type ChatToLaunch = {
@@ -578,7 +592,7 @@ function parsed(line: string): Record<string, unknown> | null {
   }
 }
 
-type Block = { type?: unknown; text?: unknown; name?: unknown };
+type Block = { type?: unknown; text?: unknown; name?: unknown; input?: unknown };
 
 function blocksOf(message: unknown): Block[] | string | null {
   const content = (message as { content?: unknown } | null)?.content;
@@ -651,7 +665,21 @@ export function houseTurnsOf(crew: readonly CrewAgent[], histories: readonly Age
     .map(({ agent, turn }) => shownTurn(crew, agent, turn));
 }
 
-export type LiveReply = { text: string; working: string | null; finished: boolean; denied: boolean; failed: boolean };
+/** `lastDone` is the reply's last step: its last tool with what it worked on ("Edit src/app.ts"), or its last line, whichever came later. */
+export type LiveReply = { text: string; working: string | null; finished: boolean; denied: boolean; failed: boolean; lastDone: string | null };
+
+const LAST_DONE_LETTERS_AT_MOST = 120;
+
+function lastLineOf(text: string): string | null {
+  const line = text.split("\n").map((each) => each.trim()).filter((each) => each !== "").pop();
+  return line === undefined ? null : cut(line, LAST_DONE_LETTERS_AT_MOST);
+}
+
+function toolDoneOf(block: Block): string {
+  const input = typeof block.input === "object" && block.input !== null ? (block.input as Record<string, unknown>) : {};
+  const on = stringIn(input, "file_path") ?? stringIn(input, "command") ?? stringIn(input, "pattern") ?? stringIn(input, "url");
+  return cut(on === null ? String(block.name) : `${String(block.name)} ${on}`, LAST_DONE_LETTERS_AT_MOST);
+}
 
 /** The reply so far, from the stream-json lines `claude -p` has printed. */
 export function liveReplyOf(lines: readonly string[]): LiveReply {
@@ -661,6 +689,7 @@ export function liveReplyOf(lines: readonly string[]): LiveReply {
   let finished = false;
   let denied = false;
   let failed = false;
+  let lastDone: string | null = null;
   for (const line of lines) {
     const entry = parsed(line);
     if (entry === null) continue;
@@ -677,6 +706,10 @@ export function liveReplyOf(lines: readonly string[]): LiveReply {
       const text = textOf(blocks);
       if (text !== "") said.push(text);
       partial = "";
+      for (const block of blocks) {
+        if (block.type === "text" && typeof block.text === "string") lastDone = lastLineOf(block.text) ?? lastDone;
+        if (block.type === "tool_use" && typeof block.name === "string") lastDone = toolDoneOf(block);
+      }
       const tool = blocks.find((block) => block.type === "tool_use" && typeof block.name === "string");
       if (tool !== undefined) working = `Using ${tool.name as string}`;
     } else if (entry.type === "user") {
@@ -688,7 +721,13 @@ export function liveReplyOf(lines: readonly string[]): LiveReply {
       failed = entry.is_error === true;
     }
   }
-  return { text: [...said, partial.trim()].filter((part) => part !== "").join("\n\n"), working, finished, denied, failed };
+  return { text: [...said, partial.trim()].filter((part) => part !== "").join("\n\n"), working, finished, denied, failed, lastDone: lastLineOf(partial) ?? lastDone };
+}
+
+export function replyEndOf(live: LiveReply, ended: EndedChat | null, parallel: boolean): ReplyEnd | null {
+  if (ended === null) return null;
+  const how = ended.stopped === "timeout" ? "timeout" : !live.finished ? "stopped" : live.failed ? "finished" : null;
+  return how === null ? null : { how, lastDone: live.lastDone, parallel };
 }
 
 function noteOf(live: LiveReply, ended: EndedChat | null): string | null {
@@ -744,23 +783,32 @@ function shownPath(path: string, folder: string): string {
   return isAbsolute(path) && inside !== "" && !inside.startsWith("..") && !isAbsolute(inside) ? inside : path;
 }
 
-/** "Jig wants to read PLAN.md": all of what a request asks, plainly enough for the owner to decide. Never cut: Allow approves all of it. */
-export function approvalWordsOf(display: string, tool: string, input: Record<string, unknown>, folder: string): string {
+/** What a request asks: its verb, and the exact command, path or address Allow would approve, as the card's chip shows it. */
+export function approvalAskOf(tool: string, input: Record<string, unknown>, folder: string): { verb: string; chip: string } {
   const path = stringIn(input, "file_path") ?? stringIn(input, "notebook_path");
   const where = path === null ? null : shownPath(path, folder);
   const pattern = stringIn(input, "pattern");
   const searched = stringIn(input, "path");
-  const wants = (() => {
-    if (tool === "Read" && where) return `read ${where}`;
-    if (tool === "Write" && where) return `write ${where}`;
-    if (/^(Edit|MultiEdit|NotebookEdit)$/.test(tool) && where) return `edit ${where}`;
-    if (tool === "Bash" && stringIn(input, "command")) return `run ${stringIn(input, "command")}`;
-    if ((tool === "Glob" || tool === "Grep") && pattern) return `search ${searched ? shownPath(searched, folder) : "the folder"} for ${pattern}`;
-    if (tool === "WebFetch" && stringIn(input, "url")) return `open ${stringIn(input, "url")}`;
-    if (tool === "WebSearch" && stringIn(input, "query")) return `search the web for ${stringIn(input, "query")}`;
-    return `use ${tool} with ${JSON.stringify(input)}`;
+  const command = stringIn(input, "command");
+  const url = stringIn(input, "url");
+  const query = stringIn(input, "query");
+  const ask = (() => {
+    if (tool === "Read" && where) return { verb: "read", chip: where };
+    if (tool === "Write" && where) return { verb: "write", chip: where };
+    if (/^(Edit|MultiEdit|NotebookEdit)$/.test(tool) && where) return { verb: "edit", chip: where };
+    if (tool === "Bash" && command) return { verb: "run", chip: command };
+    if ((tool === "Glob" || tool === "Grep") && pattern) return { verb: `search ${searched ? shownPath(searched, folder) : "the folder"} for`, chip: pattern };
+    if (tool === "WebFetch" && url) return { verb: "open", chip: url };
+    if (tool === "WebSearch" && query) return { verb: "search the web for", chip: query };
+    return { verb: `use ${tool} with`, chip: JSON.stringify(input) };
   })();
-  return withBidiShown(`${display} wants to ${wants}`);
+  return { verb: withBidiShown(ask.verb), chip: withBidiShown(ask.chip) };
+}
+
+/** "Jig wants to read PLAN.md": all of what a request asks, plainly enough for the owner to decide. Never cut: Allow approves all of it. */
+export function approvalWordsOf(display: string, tool: string, input: Record<string, unknown>, folder: string): string {
+  const { verb, chip } = approvalAskOf(tool, input, folder);
+  return `${withBidiShown(display)} wants to ${verb} ${chip}`;
 }
 
 export type SendOptions = { screenshot?: string; makeId?: () => string; parallel?: boolean };
@@ -863,22 +911,23 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
  */
 export function chatOfHouse(desk: ChatDesk, project: string): ChatNow {
   const house = chatHouseOf(desk, project);
-  if (typeof house === "string") return { turns: [], running: false, working: null, note: house, answering: null, approvals: [], resumable: false, lastAgent: null };
+  if (typeof house === "string") return { turns: [], running: false, working: null, note: house, answering: null, approvals: [], resumable: false, lastAgent: null, ended: null };
   const crew = crewOf(desk.claudeHome);
   const files = chatFiles(desk.chatsFolder, project);
   const histories = historiesOf(desk, house);
   const started = startedOf(files);
   const resting = { running: false, working: null, answering: null, approvals: [] };
-  if (started === null) return { turns: houseTurnsOf(crew, histories), note: null, ...resting, resumable: false, lastAgent: null };
+  if (started === null) return { turns: houseTurnsOf(crew, histories), note: null, ...resting, resumable: false, lastAgent: null, ended: null };
 
   const ended = readJson<EndedChat>(files.done);
   const running = isRunning(started, ended);
   const endedNow = ended?.runId === started.runId ? ended : null;
   const live = liveReplyOf(linesOf(readText(files.stream)));
-  const note = running ? null : noteOf(live, endedNow ?? { runId: started.runId, exitCode: null });
+  const endedOrGone = endedNow ?? { runId: started.runId, exitCode: null };
+  const note = running ? null : noteOf(live, endedOrGone);
   const who = answeringOf(crew, started.agent);
   // A stopped Parallel run is picked up by pressing Parallel again, not by Resume to one agent.
-  const last = { resumable: started.parallel !== true && (note === STOPPED_WORDS || note === TIMED_OUT_WORDS), lastAgent: who };
+  const last = { resumable: started.parallel !== true && (note === STOPPED_WORDS || note === TIMED_OUT_WORDS), lastAgent: who, ended: running ? null : replyEndOf(live, endedOrGone, started.parallel === true) };
   const answering = histories.find((history) => history.agent === started.agent)?.lines ?? [];
   const sessionSavedIt = !running && answering.length > started.linesBefore;
   if (sessionSavedIt) return { turns: houseTurnsOf(crew, histories), note, ...resting, ...last };
@@ -900,7 +949,14 @@ function pendingApprovalsOf(desk: ChatDesk, house: ChatHouse, runId: string, dis
     .filter((request) => request.runId === runId && request.answer === undefined)
     .map((request): PendingApproval => {
       const fullWords = approvalWordsOf(display, request.tool, request.input, house.folder);
-      return fullWords.length <= WORDS_AT_MOST ? { id: request.id, words: fullWords } : { id: request.id, words: cut(fullWords, WORDS_AT_MOST), truncated: true, fullWords };
+      const shown = {
+        id: request.id,
+        chip: approvalAskOf(request.tool, request.input, house.folder).chip,
+        risk: approvalRiskOf(request.tool, request.input, house.folder),
+        askedAt: request.askedAt,
+        timeoutMs: APPROVAL_TIMEOUT_MS,
+      };
+      return fullWords.length <= WORDS_AT_MOST ? { ...shown, words: fullWords } : { ...shown, words: cut(fullWords, WORDS_AT_MOST), truncated: true, fullWords };
     });
 }
 

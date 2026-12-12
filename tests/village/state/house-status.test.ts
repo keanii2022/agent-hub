@@ -68,7 +68,8 @@ function underTheSign(house: PlacedHouse): Rect {
 describe("what each house shows for the village's state", () => {
   it("lights one window per agent at home: bright for each one working, soft for each one between jobs", () => {
     expect(village.projects.map((project) => [project.agents.length, project.workingCount])).toEqual([[3, 2]]);
-    expect(houseStatusFrom(boxcutterHouse, village)).toEqual({ litWindows: 2, softWindows: 1, isDark: false, note: null });
+    // The checker's question waits on the owner too.
+    expect(houseStatusFrom(boxcutterHouse, village)).toEqual({ litWindows: 2, softWindows: 1, isDark: false, note: null, needsYou: true });
   });
 
   it("paints those windows in the picture: the state decides which glow, and how", () => {
@@ -110,7 +111,8 @@ describe("what each house shows for the village's state", () => {
 
   it("H9: a house whose feed failed is dark with a plain note", () => {
     const dark = withProject("boxcutter", { isDark: true, whyDark: "feed_failed", agents: [], workingCount: 0 });
-    expect(houseStatusFrom(boxcutterHouse, dark)).toEqual({ litWindows: 0, softWindows: 0, isDark: true, note: "no news" });
+    // A dark house's question stays open, so its "!" stays up.
+    expect(houseStatusFrom(boxcutterHouse, dark)).toEqual({ litWindows: 0, softWindows: 0, isDark: true, note: "no news", needsYou: true });
 
     const picture = pictureOf(dark);
     expect(windowLights(picture, boxcutterHouse)).toEqual(["off", "off", "off"]);

@@ -215,7 +215,7 @@ function startIsland(host, village) {
         surface,
         village.plaza.plazaStateAt(timeMs, { computerHasFocus: false, ownerIsBeingTapped: scene.ownerIsBeingTapped }),
         shown.houses,
-        village.villageState.statusOfVillage(news, (project) => village.delivery.agentsAwayFrom(delivery, project)),
+        village.villageState.statusOfVillage(news, (project) => village.delivery.agentsAwayFrom(delivery, project), shown.chat?.house?.project ?? null),
         [...village.delivery.deliveryDrawables(scene), village.clipboardOnTheDesk, ...askerDrawablesOf(shown, village, delivery, timeMs)],
       );
       village.delivery.drawDeliveryAir(surface, scene);

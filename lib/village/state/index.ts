@@ -2,6 +2,8 @@ export {
   NO_NEWS_NOTE,
   describeVillageNews,
   houseStatusFrom,
+  needsYouIn,
+  planOf,
   statusOfVillage,
   type AwayAgentsOf,
   type VillageNews,

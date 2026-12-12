@@ -111,8 +111,10 @@ describe("the Host and Origin check", () => {
 });
 
 describe("answering on the phone", () => {
-  const cut = { id: "a", words: "Jig wants to run …", truncated: true as const, fullWords: "Jig wants to run a very long command" };
-  const plain = { id: "b", words: "Jig wants to read PLAN.md" };
+  // Step 65's card fields, which the phone ignores.
+  const cardFields = { chip: "", risk: "read" as const, askedAt: "", timeoutMs: 0 };
+  const cut = { id: "a", words: "Jig wants to run …", truncated: true as const, fullWords: "Jig wants to run a very long command", ...cardFields };
+  const plain = { id: "b", words: "Jig wants to read PLAN.md", ...cardFields };
 
   it("answers only a request the phone was shown", () => {
     const shown: ShownRequests = new Map();

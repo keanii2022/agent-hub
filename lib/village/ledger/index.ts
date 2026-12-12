@@ -1,3 +1,4 @@
+import { drawSmallText, smallTextWidth } from "../crew/cottage";
 import { createSurface, drawText, fillRect, measureText, SCREEN_WIDTH, type ColourName, type Surface } from "../engine";
 
 // The ledger docked under the village: one row per project with its step bar
@@ -10,6 +11,8 @@ export type LedgerRow = {
   steps: { done: number; total: number } | null;
   /** Null when the folder isn't a repo or git couldn't say: the row then shows no count. */
   commitsToday: number | null;
+  /** A question or a chat approval in this project waits on the owner. Left out when nothing does. */
+  waitsOnYou?: boolean;
 };
 
 export const LEDGER_WIDTH = SCREEN_WIDTH;
@@ -24,25 +27,58 @@ const BAR_X = 104;
 const BAR_WIDTH = 136;
 const BAR_HEIGHT = 5;
 const COUNT_X = 246;
-/** Numbers line up on their last digit, under the end of their heading. */
+/** Counts line up on their last dot or digit, under the end of their heading. */
 const RIGHT_EDGE = LEDGER_WIDTH - NAME_X;
+/** Past this many commits the row shows this many dots and the rest as "+N". */
+export const COMMIT_DOTS_AT_MOST = 10;
+const DOT_SIZE = 2;
+const DOT_PITCH = 3;
+const MARK_X = 3;
 
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
-function rowFrom(value: unknown): LedgerRow | null {
+function rowFrom(value: unknown, waiting: ReadonlySet<string>): LedgerRow | null {
   if (typeof value !== "object" || value === null) return null;
   const { project, steps, commitsToday } = value as Record<string, unknown>;
   if (typeof project !== "string" || project.trim() === "") return null;
   const { done, total } = (steps ?? {}) as Record<string, unknown>;
   const readSteps = isCount(done) && isCount(total) && total > 0 && done <= total ? { done, total } : null;
-  return { project, steps: readSteps, commitsToday: isCount(commitsToday) ? commitsToday : null };
+  return {
+    project,
+    steps: readSteps,
+    commitsToday: isCount(commitsToday) ? commitsToday : null,
+    ...(waiting.has(project) && { waitsOnYou: true }),
+  };
+}
+
+/** The projects the answer says wait on the owner: a question in their house, or an approval in their chat. */
+function waitingProjectsIn(news: object): Set<string> {
+  const { projects, approvalsWaiting } = news as { projects?: unknown; approvalsWaiting?: unknown };
+  const waiting = new Set<string>();
+  if (Array.isArray(projects)) {
+    for (const state of projects as { project?: unknown; waiting?: unknown }[]) {
+      if (typeof state?.project === "string" && Array.isArray(state.waiting) && state.waiting.length > 0) waiting.add(state.project);
+    }
+  }
+  if (Array.isArray(approvalsWaiting)) {
+    for (const project of approvalsWaiting) if (typeof project === "string") waiting.add(project);
+  }
+  return waiting;
 }
 
 /** The ledger rows in a refresh's answer; none when it carries no ledger or isn't the village's answer. */
 export function ledgerRowsFrom(news: unknown): LedgerRow[] {
-  const ledger = typeof news === "object" && news !== null ? (news as { ledger?: unknown }).ledger : undefined;
+  if (typeof news !== "object" || news === null) return [];
+  const { ledger } = news as { ledger?: unknown };
   if (!Array.isArray(ledger)) return [];
-  return ledger.flatMap((value) => rowFrom(value) ?? []);
+  const waiting = waitingProjectsIn(news);
+  return ledger.flatMap((value) => rowFrom(value, waiting) ?? []);
+}
+
+/** What a commit count shows: one dot per commit up to the cap, and how many more there are. */
+export function commitDotsOf(commitsToday: number): { dots: number; more: number } {
+  const dots = Math.min(commitsToday, COMMIT_DOTS_AT_MOST);
+  return { dots, more: commitsToday - dots };
 }
 
 export function ledgerHeight(rows: readonly LedgerRow[]): number {
@@ -71,15 +107,39 @@ function drawBar(surface: Surface, done: number, total: number, top: number): vo
 function drawRow(surface: Surface, row: LedgerRow, top: number, isShaded: boolean): void {
   if (isShaded) fillRect(surface, 1, top - 2, surface.width - 2, ROW_STEP, "dusk");
   drawText(surface, shortName(row.project), NAME_X, top, "cream");
+  if (row.waitsOnYou === true) drawWaitsOnYou(surface, top);
   if (row.steps === null) {
-    drawText(surface, "no plan", BAR_X, top, "stone");
+    drawText(surface, "no plan", BAR_X, top, "mist");
   } else {
     const { done, total } = row.steps;
     drawBar(surface, done, total, top + 2);
     drawText(surface, `${done}/${total}`, COUNT_X, top, done === total ? "lamp" : "cream");
   }
-  if (row.commitsToday !== null) {
-    drawRightAligned(surface, String(row.commitsToday), top, row.commitsToday > 0 ? "lamp" : "stone");
+  if (row.commitsToday !== null) drawCommitDots(surface, row.commitsToday, top);
+}
+
+/** A small red "!" left of the name. */
+function drawWaitsOnYou(surface: Surface, top: number): void {
+  fillRect(surface, MARK_X, top, 2, 5, "ember");
+  fillRect(surface, MARK_X, top + 6, 2, 1, "ember");
+}
+
+/** A dot per commit, right-aligned, then "+N" for any past the cap; one dim dot for none. */
+function drawCommitDots(surface: Surface, commitsToday: number, top: number): void {
+  if (commitsToday === 0) {
+    fillRect(surface, RIGHT_EDGE - DOT_SIZE, top + 2, DOT_SIZE, DOT_SIZE, "stone");
+    return;
+  }
+  const { dots, more } = commitDotsOf(commitsToday);
+  let right = RIGHT_EDGE;
+  if (more > 0) {
+    const words = `+${more}`;
+    right -= smallTextWidth(words);
+    drawSmallText(surface, words, right, top + 1, "sand");
+    right -= DOT_SIZE;
+  }
+  for (let dot = 0; dot < dots; dot += 1) {
+    fillRect(surface, right - DOT_SIZE - dot * DOT_PITCH, top + 2, DOT_SIZE, DOT_SIZE, "lamp");
   }
 }
 
@@ -106,10 +166,10 @@ export function ledgerSurface(rows: readonly LedgerRow[]): Surface {
 /** The ledger in words, for a screen reader. */
 export function describeLedger(rows: readonly LedgerRow[]): string {
   if (rows.length === 0) return "Ledger. Nothing on it yet.";
-  const lines = rows.map(({ project, steps, commitsToday }) => {
+  const lines = rows.map(({ project, steps, commitsToday, waitsOnYou }) => {
     const plan = steps === null ? "no plan" : `${steps.done} of ${steps.total} steps`;
     const commits = commitsToday === null ? "" : `, ${commitsToday} ${commitsToday === 1 ? "commit" : "commits"} today`;
-    return `${project}: ${plan}${commits}`;
+    return `${project}: ${plan}${commits}${waitsOnYou === true ? ", waiting on you" : ""}`;
   });
   return `Ledger. ${lines.join(". ")}.`;
 }

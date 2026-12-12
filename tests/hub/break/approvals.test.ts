@@ -83,7 +83,7 @@ describe("approval races", () => {
       writeFileSync(chatNote(place, P, "started"), JSON.stringify({ runId: "run-1", startedAt: "x", pid: carrier.pid, carrier: carrierTokenOf(carrier.pid!), agent: "jig", message: "read the plan", linesBefore: 0 }));
       const asked = askOwner(placeFor(place.desk.chatsFolder), "Read", { file_path: `${place.folders[P]}/PLAN.md` }, clock(400));
       const request = await untilAsked(place.desk.chatsFolder);
-      expect(chatOfHouse(place.desk, P).approvals).toEqual([{ id: request.id, words: "Jig wants to read PLAN.md" }]);
+      expect(chatOfHouse(place.desk, P).approvals).toMatchObject([{ id: request.id, words: "Jig wants to read PLAN.md", chip: "PLAN.md" }]);
       carrier.kill("SIGTERM");
       await once(carrier, "exit");
       expect(chatOfHouse(place.desk, P)).toMatchObject({ running: false, approvals: [] });

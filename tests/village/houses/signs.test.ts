@@ -166,7 +166,7 @@ describe("neon", () => {
       const sign = placeSign("open late", styleName, middleOfTheSky.x, middleOfTheSky.y);
       const off = signOnTheSky(sign, switchedOff);
       const colours = coloursIn(off, wholeScreen);
-      for (const bright of [style.letters, style.frameBright, style.topperBright]) {
+      for (const bright of [style.letters, style.frameBright]) {
         expect(colours, `${styleName}: ${bright}`).not.toContain(bright);
       }
       const plainSky = createSurface();

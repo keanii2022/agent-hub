@@ -17,6 +17,8 @@ import { foldersToMoveIn, liveStreet } from "../../lib/hub/street-file";
 import { plansFolderFrom } from "../../lib/village/clipboard";
 import { hubRunsFolder, runStatus } from "./run-house";
 import { showRequestFileOf, takeShowRequest } from "../../lib/hub/show-request";
+import { projectsWithApprovalWaiting } from "../../lib/feed/translators/chat-approvals";
+import { chatsFolderOf } from "./talk-to-house";
 
 /**
  * `realFeeds`: which projects have feeds and which can't be read, from feeds that already have a fresh answer.
@@ -36,6 +38,11 @@ export function villageAnswer(
     ...(withLedger && { ledger: readLedger(plans), canMoveIn: foldersToMoveIn(street, projectsFolders) }),
     ...answerableProjects(deskDoors()),
     ...(closeLook && { closeLook: true }),
+    approvalsWaiting: projectsWithApprovalWaiting(
+      chatsFolderOf(hubDatabasePath()),
+      now.projects.map((state) => state.project),
+      new Date(now.asOf),
+    ),
   };
   const runs = runStatus(houses, hubRunsFolder());
   return JSON.stringify(runs.length === 0 ? village : { ...village, runs });

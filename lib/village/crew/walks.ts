@@ -14,7 +14,7 @@ import {
 } from "../routes";
 import type { VillageState } from "../state/village-state";
 import { hasDoor, lifeWorkPlaceOf, mainStreetPlaceNamed, placeWords, type MainStreetPlaceName } from "../street/places";
-import { drawCottageLitWindows } from "./cottage";
+import { drawCottageLitWindows, drawCottageOutLantern } from "./cottage";
 import {
   CREW_PACE,
   forgetWorkOffTheStreet,
@@ -386,7 +386,8 @@ export function describeCrew(
 ): string {
   return crew
     .flatMap((member, index) => {
-      const name = cottages[index].sign;
+      // The sign shows only the name; whoever can't see it hears the role too.
+      const name = `${cottages[index].sign} the ${cottages[index].role.toLowerCase()}`;
       const walking = !walkIsOver(member, atMs);
       if (member.goal.kind === "home") return walking ? [`${name} is walking home.`] : [];
       if (member.goal.kind === "life work") {
@@ -517,10 +518,19 @@ export function crewAtHome(crew: readonly CrewMember[], atMs: number): string[] 
   return crew.filter((member) => member.goal.kind === "home" && walkIsOver(member, atMs)).map((member) => member.name);
 }
 
-/** The lamps on in the cottages of whoever is home, and every crew member out in the plaza. */
+/** Who is out on a job, or on the way to one: anyone whose goal isn't home. */
+export function crewAtWork(crew: readonly CrewMember[]): string[] {
+  return crew.filter((member) => member.goal.kind !== "home").map((member) => member.name);
+}
+
+/**
+ * The lamps on in the cottages of whoever is home, the lantern by the door of
+ * whoever is out at work, and every crew member out in the plaza.
+ */
 export function crewDrawables(
   atHome: readonly string[],
   figures: readonly CrewFigure[],
+  atWork: readonly string[] = [],
   cottages: readonly Cottage[] = plazaLayout.cottages,
 ): Drawable[] {
   return [
@@ -528,6 +538,9 @@ export function crewDrawables(
     ...cottages
       .filter((cottage) => atHome.includes(cottage.name))
       .map((cottage) => ({ footY: cottage.foot.y, draw: (surface: Surface) => drawCottageLitWindows(surface, cottage) })),
+    ...cottages
+      .filter((cottage) => atWork.includes(cottage.name))
+      .map((cottage) => ({ footY: cottage.foot.y, draw: (surface: Surface) => drawCottageOutLantern(surface, cottage) })),
     ...figures.map((figure) => ({ footY: figure.depthY, draw: (surface: Surface) => drawCrewFigure(surface, figure) })),
   ];
 }

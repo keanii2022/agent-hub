@@ -17,6 +17,8 @@ import { notifierFrom } from "./notices";
 import { chatStatusOf, chatStatusOfAsync, parallelLineOf, workingCrewIn } from "./chat-status";
 import { crewFilePath } from "../../lib/feed/translators/build-board-crew";
 import { pinnedLinkOf } from "./pinned-link";
+import { crewOf } from "./crew";
+import { stepsLeftOf } from "./plan-brief";
 
 export function deskNow(): ChatDesk {
   const { street, houses } = liveStreet();
@@ -32,17 +34,22 @@ export function deskNow(): ChatDesk {
   };
 }
 
-function planOf(desk: ChatDesk, project: string) {
+function planStepsOf(desk: ChatDesk, project: string) {
   const folder = desk.street.find((house) => house.project === project)?.folder;
   if (folder === undefined) return null;
   const { plan } = projectPlanOf(project, folder);
-  return typeof plan === "string" ? null : chatPlanOf(plan.steps);
+  return typeof plan === "string" ? null : plan.steps;
+}
+
+function planOf(steps: ReturnType<typeof planStepsOf>) {
+  return steps === null ? null : chatPlanOf(steps);
 }
 
 type StatusPlace = { chatsFolder: string; project: string; folder: string };
 
 function readWith<Status>(desk: ChatDesk, project: string, statusOf: (place: StatusPlace, plan: ReturnType<typeof planOf>, key: string) => Status) {
-  const plan = planOf(desk, project);
+  const steps = planStepsOf(desk, project);
+  const plan = planOf(steps);
   const chat = chatOfHouse(desk, project);
   const folder = desk.street.find((house) => house.project === project)?.folder;
   const status =
@@ -51,7 +58,10 @@ function readWith<Status>(desk: ChatDesk, project: string, statusOf: (place: Sta
       : isParallelRunning(desk.chatsFolder, project)
         ? parallelLineOf(workingCrewIn(crewFilePath(), project, desk.houses))
         : statusOf({ chatsFolder: desk.chatsFolder, project, folder }, plan, `${chat.running}|${chat.turns.length}`);
-  return { project, plan, ...chat, status, pinned: pinnedLinkOf(desk.chatsFolder, project, chat.turns, chat.running) };
+  // The crew for the "send to…" picker, and the steps a Parallel run would build, for its confirm (step 65).
+  const crew = crewOf(desk.claudeHome).map((member) => ({ agent: member.name, display: member.display }));
+  const stepsLeft = steps === null ? null : stepsLeftOf(steps);
+  return { project, plan, ...chat, status, pinned: pinnedLinkOf(desk.chatsFolder, project, chat.turns, chat.running), crew, stepsLeft };
 }
 
 export function readOf(desk: ChatDesk, project: string) {

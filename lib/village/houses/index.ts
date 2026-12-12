@@ -24,12 +24,14 @@ export {
   signStyleNames,
   signStyles,
   type PlacedSign,
+  type SignBadge,
   type SignState,
   type SignStyle,
   type SignStyleName,
 } from "./signs";
 export {
   defaultHouseStatus,
+  houseBadgeOf,
   houseStateAt,
   isHouseBusy,
   type HouseState,

@@ -82,6 +82,8 @@ export type VillageState = {
   withoutHouse?: ProjectState[];
   /** What each house's whiteboard shows, read from its plan by the hub. Left out by a hub that reads no plans. */
   whiteboards?: HouseWhiteboard[];
+  /** Projects whose chat has an approval waiting for the owner (lib/feed/translators/chat-approvals.ts). Left out by a hub that doesn't read them. */
+  approvalsWaiting?: string[];
 };
 
 export type VillageInput = {

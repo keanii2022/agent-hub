@@ -23,7 +23,11 @@ import type { Point, Rect } from "../plaza/layout";
 // see-through paint, so a glow is a dimmer colour hugging the tubes and a
 // speckle of light on whatever is behind the board, like the lamp posts.
 
-export type SignTopper = "tick" | "arrow" | "star";
+/**
+ * The one shape that may stand on a sign, and only when it means something:
+ * a tick for a finished plan, a red "!" when the house waits on the owner.
+ */
+export type SignBadge = "done" | "needs you";
 
 export type SignStyle = {
   /** The tubes that spell the name. */
@@ -37,9 +41,6 @@ export type SignStyle = {
   /** Light spilling past the board: speckles close to it, then fewer further out. */
   readonly haloNear: ColourName;
   readonly haloFar: ColourName;
-  readonly topper: SignTopper;
-  readonly topperBright: ColourName;
-  readonly topperDim: ColourName;
 };
 
 export const signStyles = {
@@ -51,9 +52,6 @@ export const signStyles = {
     frameDim: "clay",
     haloNear: "sunset",
     haloFar: "clay",
-    topper: "tick",
-    topperBright: "lime",
-    topperDim: "moss",
   },
   "blue arrow": {
     letters: "cyan",
@@ -63,9 +61,6 @@ export const signStyles = {
     frameDim: "plum",
     haloNear: "pink",
     haloFar: "rose",
-    topper: "arrow",
-    topperBright: "pink",
-    topperDim: "plum",
   },
   "pink star": {
     letters: "pink",
@@ -75,9 +70,6 @@ export const signStyles = {
     frameDim: "plum",
     haloNear: "violet",
     haloFar: "mauve",
-    topper: "star",
-    topperBright: "lamp",
-    topperDim: "clay",
   },
 } satisfies Record<string, SignStyle>;
 
@@ -184,7 +176,7 @@ export type PlacedSign = {
   readonly board: Rect;
   /** The top left of each line's first letter. */
   readonly lineAt: readonly Point[];
-  /** The top left of the shape on top of the board. */
+  /** The top left of the badge on top of the board, when it has one. */
   readonly topperAt: Point;
   /** The board and its topper together. */
   readonly bounds: Rect;
@@ -245,6 +237,7 @@ export type SignState = {
   readonly bulbStep: number;
   /** How far round a tube frame its glint has run, in pixels. It keeps counting; the frame wraps it. */
   readonly glintStep: number;
+  /** A "!" badge glows round its edge, and goes still for a moment in every round: a slow pulse. */
   readonly topperIsBright: boolean;
   /** The whole sign stutters off for a blink, now and then, the way old neon does. */
   readonly isFlickering: boolean;
@@ -270,8 +263,11 @@ const TOPPER_STAGGER_MS = 100;
 /** What a sign is doing at one moment. `turn` staggers the signs so they never blink together. */
 export function signStateAt(timeMs: number, turn: number, letters: number, isLit: boolean = true): SignState {
   const time = Math.max(0, timeMs);
+  const sinceTopperRound = (time + TOPPER_ROUND_MS / 2 + turn * TOPPER_STAGGER_MS) % TOPPER_ROUND_MS;
+  // A "!" pulses on a dimmed sign too: what waits on the owner never goes quiet.
+  const topperIsBright = sinceTopperRound >= TOPPER_DIM_MS;
   if (!isLit) {
-    return { isLit: false, letterOut: null, bulbStep: 0, glintStep: 0, topperIsBright: false, isFlickering: false };
+    return { isLit: false, letterOut: null, bulbStep: 0, glintStep: 0, topperIsBright, isFlickering: false };
   }
 
   const buzzEvery = BUZZ_EVERY_MS + turn * BUZZ_STAGGER_MS;
@@ -281,13 +277,12 @@ export function signStateAt(timeMs: number, turn: number, letters: number, isLit
     (untilNextBuzz <= 4 * BUZZ_FLASH_MS && untilNextBuzz > 3 * BUZZ_FLASH_MS) ||
     untilNextBuzz <= BUZZ_FLASH_MS;
   const round = Math.floor(time / buzzEvery);
-  const sinceTopperRound = (time + TOPPER_ROUND_MS / 2 + turn * TOPPER_STAGGER_MS) % TOPPER_ROUND_MS;
   return {
     isLit: true,
     letterOut: isOut && letters > 0 ? (round * 7 + turn * 3) % letters : null,
     bulbStep: Math.floor(time / BULB_STEP_MS) % BULBS_IN_A_RUN,
     glintStep: Math.floor(time / GLINT_STEP_MS) + turn * 17,
-    topperIsBright: sinceTopperRound >= TOPPER_DIM_MS,
+    topperIsBright,
     isFlickering: isFlickeringAt(time, turn),
   };
 }
@@ -426,8 +421,8 @@ function drawLetters(surface: Surface, sign: PlacedSign, style: SignStyle, state
   }
 }
 
-const topperRows: Record<SignTopper, readonly string[]> = {
-  tick: [
+const badgeRows: Record<SignBadge, readonly string[]> = {
+  done: [
     "....kkkkk....",
     "..kkkkkkkkk..",
     ".kkkkkkkkkNk.",
@@ -440,60 +435,76 @@ const topperRows: Record<SignTopper, readonly string[]> = {
     ".kkkkkkkkkkk.",
     ".kkkkkkkkkkk.",
   ],
-  arrow: [
+  "needs you": [
     "....kkkkk....",
-    "....kNNNk....",
-    "....kNNNk....",
-    "....kNNNk....",
-    "kkkkkNNNkkkkk",
-    "kNNNNNNNNNNNk",
-    "kkNNNNNNNNNkk",
-    ".kkNNNNNNNkk.",
-    "..kkNNNNNkk..",
-    "...kkNNNkk...",
-    "....kkNkk....",
-  ],
-  star: [
-    "......k......",
-    ".....kNk.....",
-    ".....kNk.....",
-    "kkkkkNNNkkkkk",
-    "kNNNNNNNNNNNk",
-    ".kkNNNNNNNkk.",
-    "..kkNNNNNkk..",
-    "..kNNNNNNNk..",
-    "..kNNNkNNNk..",
-    ".kNNkkkkkNNk.",
-    ".kkkk...kkkk.",
+    "..kkRRRRRkk..",
+    ".kRRRCCCRRRk.",
+    ".kRRRCCCRRRk.",
+    "kRRRRCCCRRRRk",
+    "kRRRRRCRRRRRk",
+    "kRRRRRCRRRRRk",
+    ".kRRRRRRRRRk.",
+    ".kRRRCCCRRRk.",
+    "..kkRRRRRkk..",
+    "....kkkkk....",
   ],
 };
 
-const topperSprites = new Map<string, Sprite>();
+const badgeSprites: Record<SignBadge, Sprite> = {
+  done: spriteFromRows(badgeRows.done, { k: "ink", N: "lime" }),
+  "needs you": spriteFromRows(badgeRows["needs you"], { k: "ink", R: "ember", C: "cream" }),
+};
 
-function topperSprite(topper: SignTopper, colour: ColourName): Sprite {
-  const key = `${topper} ${colour}`;
-  let sprite = topperSprites.get(key);
-  if (!sprite) {
-    sprite = spriteFromRows(topperRows[topper], { k: "ink", N: colour });
-    topperSprites.set(key, sprite);
+const BADGE_GLOW_REACH = 2;
+
+/** Red speckles round the "!", the same chequer as a sign's near halo. */
+function drawBadgeGlow(surface: Surface, at: Point): void {
+  const sprite = badgeSprites["needs you"];
+  const middleX = at.x + (TOPPER_WIDTH - 1) / 2;
+  const middleY = at.y + (TOPPER_HEIGHT - 1) / 2;
+  const radius = (TOPPER_WIDTH - 1) / 2 + BADGE_GLOW_REACH;
+  for (let y = at.y - BADGE_GLOW_REACH; y < at.y + sprite.height + BADGE_GLOW_REACH; y += 1) {
+    for (let x = at.x - BADGE_GLOW_REACH; x < at.x + sprite.width + BADGE_GLOW_REACH; x += 1) {
+      if (isOnChequer(x, y) && Math.hypot(x - middleX, y - middleY) <= radius) setPixel(surface, x, y, "ember");
+    }
   }
-  return sprite;
 }
 
-export function drawSign(surface: Surface, sign: PlacedSign, state: SignState): void {
+const OUTLINE_GAP = 2;
+
+/** A quiet ring round the board: the house the owner has open. */
+function drawPickedOutline(surface: Surface, sign: PlacedSign): void {
+  const { board } = sign;
+  const left = board.x - OUTLINE_GAP;
+  const top = board.y - OUTLINE_GAP;
+  const right = board.x + board.width - 1 + OUTLINE_GAP;
+  const bottom = board.y + board.height - 1 + OUTLINE_GAP;
+  // Corners left out, so the ring reads rounded and soft rather than boxed.
+  fillRect(surface, left + 1, top, right - left - 1, 1, "cloud");
+  fillRect(surface, left + 1, bottom, right - left - 1, 1, "cloud");
+  fillRect(surface, left, top + 1, 1, bottom - top - 1, "cloud");
+  fillRect(surface, right, top + 1, 1, bottom - top - 1, "cloud");
+}
+
+/** `isPicked`: the owner has this house open, so a soft ring goes round the board, over its glow. */
+export function drawSign(
+  surface: Surface,
+  sign: PlacedSign,
+  state: SignState,
+  badge: SignBadge | null = null,
+  isPicked: boolean = false,
+): void {
   const style: SignStyle = signStyles[sign.style];
   const { board } = sign;
   const isLit = state.isLit && !state.isFlickering;
   if (isLit) drawHalo(surface, board, style);
+  if (isPicked) drawPickedOutline(surface, sign);
   fillRect(surface, board.x, board.y, board.width, board.height, "ink");
   drawFrame(surface, sign, style, state, isLit);
   drawLetters(surface, sign, style, state, isLit);
-  drawSprite(
-    surface,
-    topperSprite(style.topper, state.topperIsBright ? style.topperBright : style.topperDim),
-    sign.topperAt.x,
-    sign.topperAt.y,
-  );
+  if (badge === null) return;
+  if (badge === "needs you" && state.topperIsBright) drawBadgeGlow(surface, sign.topperAt);
+  drawSprite(surface, badgeSprites[badge], sign.topperAt.x, sign.topperAt.y);
 }
 
 export type PlateColours = {
