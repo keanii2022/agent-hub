@@ -8,6 +8,7 @@
 import { chat as village, engine, houses, plaza } from "/village/index.js";
 import { GLYPH_SIZE, MESSAGE_LETTERS_AT_MOST, agentColourOf, glyphPixelsOf, replyLinesOf, speakerPixelsAt, statusChipsOf, sticksToNewest, turnLooksOf } from "/widget/chat.js";
 import { NOTES, startSounds } from "/widget/sounds.js";
+import { HOTBAR_LABELS, answerNoteOf, cardTitleOf, logItemsOf, newlyWaiting, statusLineOf, whatOf } from "/phone/chat-look.js";
 
 const CHAT_EVERY_MS = 2000;
 const HOME_EVERY_MS = 6000;
@@ -135,7 +136,8 @@ function webAudioPlayer() {
   };
 }
 
-const sounds = startSounds({ storage: localStorage, player: webAudioPlayer() });
+const player = webAudioPlayer();
+const sounds = startSounds({ storage: localStorage, player });
 document.addEventListener("pointerdown", () => sounds.unlock(), { capture: true });
 document.addEventListener(
   "keydown",
@@ -261,20 +263,33 @@ let shownStatus = "";
 let keptUntil = 0;
 const openedWhole = new Map();
 const draftKey = (project) => `draft:${project}`;
+// How long a risky request's Allow is held down before it answers (step 61e).
+const HOLD_MS = 600;
+/** The Allow and Deny lines each house's log shows, kept while the page is open: project -> [{ afterYou, words }]. */
+const answerNotes = new Map();
+// Set by an Allow, cleared when the reply ends: the Stop button shows its word, big, until then.
+let allowedThisReply = false;
+let waitingElsewhere = null;
 
 iconButton($("back"), "send", "Back to the houses");
 iconButton($("send"), "send", "Send");
 iconButton($("stop"), "stop", "Stop the reply");
 iconButton($("pinned").querySelector("button"), "close", "Unpin the link");
 
+const stopWords = document.createElement("span");
+stopWords.className = "words";
+stopWords.textContent = "Stop";
+$("stop").append(stopWords);
+
 // #said and #answering are live regions: rewriting them with the same words makes VoiceOver say them again.
-function chatSaid(words) {
+function chatSaid(words, kept = false) {
   if ($("said").textContent !== words) $("said").textContent = words;
+  $("said").dataset.kept = kept ? "yes" : "no";
 }
 
 /** Says words that the next polls leave alone for a few seconds, or until the next tap or key. */
 function keepSaying(words) {
-  chatSaid(words);
+  chatSaid(words, true);
   keptUntil = Date.now() + KEEP_SAID_MS;
 }
 for (const kind of ["pointerdown", "keydown"]) document.addEventListener(kind, () => (keptUntil = 0), { capture: true });
@@ -285,38 +300,50 @@ function showAnswering(read) {
   line.hidden = who === null;
   if (who === null) return;
   line.querySelector(".dot").style.setProperty("--agent-colour", colourOf(who.agent));
-  const words = read.answering ? `${who.display} is answering` : `${who.display} last`;
+  const words = !read.answering ? `${who.display} replied last` : read.approvals.length > 0 ? `${who.display} needs you` : `${who.display} is on it`;
   const name = line.querySelector(".name");
   if (name.textContent !== words) name.textContent = words;
   line.dataset.live = read.answering ? "yes" : "no";
 }
 
-function showStatus(line) {
-  const written = JSON.stringify(line ?? null);
+const NO_PLAN_LINES = new Set(["No plan the hub can read.", "Now: no step marked current"]);
+
+/** One quiet line (step 61e): a progress bar, "49/60 · Next: <step>", git words when not zero, the dev server's port. */
+function showStatus(read) {
+  const written = JSON.stringify([read.plan ?? null, read.status ?? null]);
   if (written === shownStatus) return;
   shownStatus = written;
-  $("status").replaceChildren(
-    ...(line ? statusChipsOf(line) : []).map((chip) => {
-      const item = document.createElement("li");
-      item.dataset.tone = chip.tone;
-      item.title = chip.words;
-      item.setAttribute("aria-label", chip.words);
-      if (chip.glyph) item.append(glyph(chip.glyph, 2));
-      if (chip.text) item.append(chip.text);
-      return item;
-    }),
-  );
-}
-
-function showPlan(plan) {
+  const line = statusLineOf(read.plan ?? null, read.status ?? null);
+  const box = $("status");
+  box.hidden = line.progress === null && line.gitWords === "" && line.server === null && line.liveWords === "";
+  box.querySelector(".progress").hidden = line.progress === null;
+  box.querySelector(".progress i").style.width = line.progress === null || line.progress.total === 0 ? "0" : `${(100 * line.progress.done) / line.progress.total}%`;
+  box.querySelector(".words").textContent = line.liveWords || line.planWords;
+  box.querySelector(".git").textContent = line.gitWords;
+  const spoken = [line.liveWords || line.planWords, line.gitWords].filter((words) => words !== "").join(", ");
+  $("status-line").setAttribute("aria-label", spoken === "" ? "The plan" : `${spoken}. The plan`);
+  const server = $("server");
+  server.hidden = line.server === null;
+  if (line.server !== null) {
+    server.href = `${location.protocol}//${location.hostname}${line.server}`;
+    server.textContent = line.server;
+  }
   $("plan").replaceChildren(
-    ...village.planHeaderLines(plan ?? null).map((words) => {
-      const line = document.createElement("p");
-      line.textContent = words;
-      return line;
-    }),
+    ...village
+      .planHeaderLines(read.plan ?? null)
+      .filter((words) => !NO_PLAN_LINES.has(words))
+      .map((words) => {
+        const each = document.createElement("p");
+        each.textContent = words;
+        return each;
+      }),
   );
 }
+$("status-line").addEventListener("click", () => {
+  const plan = $("plan");
+  plan.hidden = !plan.hidden || plan.childElementCount === 0;
+  $("status-line").setAttribute("aria-expanded", String(!plan.hidden));
+});
 
 function showPinned(link) {
   const pinned = $("pinned");
@@ -328,7 +355,8 @@ function showPinned(link) {
 }
 
 function showLog(read) {
-  const written = JSON.stringify([read.turns, read.running]);
+  const notes = answerNotes.get(openHouse) ?? [];
+  const written = JSON.stringify([read.turns, read.running, notes]);
   if (written === shownLog) return;
   const log = $("log");
   const gapBeforePx = log.scrollHeight - log.scrollTop - log.clientHeight;
@@ -336,8 +364,15 @@ function showLog(read) {
   shownLog = written;
   const looks = turnLooksOf(read.turns, read.running);
   log.replaceChildren(
-    ...read.turns.map((turn, at) => {
+    ...logItemsOf(read.turns, notes).map((entry) => {
       const item = document.createElement("li");
+      if ("note" in entry) {
+        item.className = "note";
+        item.textContent = entry.note;
+        return item;
+      }
+      const at = entry.turnAt;
+      const turn = read.turns[at];
       item.className = `turn ${turn.who}`;
       item.dataset.age = looks[at].age;
       if (looks[at].live) item.dataset.live = "yes";
@@ -370,25 +405,69 @@ function showLog(read) {
   if (sticksToNewest({ firstShow, gapBeforePx, pinAppeared: false })) log.scrollTop = log.scrollHeight;
 }
 
+function noteAnswer(choice, what) {
+  const youSent = (lastRead?.turns ?? []).filter((turn) => turn.who === "you").length;
+  const notes = answerNotes.get(openHouse) ?? [];
+  answerNotes.set(openHouse, [...notes, { afterYou: youSent, words: answerNoteOf(choice, what) }]);
+  if (lastRead !== null) showLog(lastRead);
+}
+
+/**
+ * A risky request's Allow answers only after a press held for HOLD_MS, a lamp fill
+ * showing how long is left; a tap or a click does nothing. Extra friction, never a shortcut.
+ */
+function holdToAllow(allow, answer) {
+  let timer = null;
+  const release = () => {
+    clearTimeout(timer);
+    timer = null;
+    allow.classList.remove("holding");
+  };
+  const press = (event) => {
+    if (allow.disabled || timer !== null) return;
+    if (event.type === "keydown" && (event.repeat || (event.key !== "Enter" && event.key !== " "))) return;
+    event.preventDefault();
+    allow.classList.add("holding");
+    timer = setTimeout(() => {
+      release();
+      answer();
+    }, HOLD_MS);
+  };
+  allow.addEventListener("pointerdown", press);
+  allow.addEventListener("keydown", press);
+  for (const kind of ["pointerup", "pointerleave", "pointercancel", "keyup", "blur"]) allow.addEventListener(kind, release);
+  allow.addEventListener("contextmenu", (event) => event.preventDefault());
+}
+
 function showApprovals(read) {
   const written = JSON.stringify(read.approvals);
   if (written === shownApprovals) return;
   shownApprovals = written;
-  const colour = read.answering ? colourOf(read.answering.agent) : palette.lamp;
+  const display = read.answering?.display ?? "";
   $("approvals").replaceChildren(
     ...read.approvals.map((request) => {
+      const what = whatOf(request.words, display);
+      const risk = request.risk ?? "risky";
       const card = document.createElement("section");
       card.className = "approval";
+      card.dataset.risk = risk;
       card.setAttribute("aria-label", request.words);
-      card.style.setProperty("--agent-colour", colour);
       const words = document.createElement("p");
-      words.append(glyph("ask"), request.words);
-      const allow = glyphButton("allow", "Allow", "yes");
+      words.className = "title";
+      words.append(glyph("ask"), cardTitleOf(request.words, display));
+      const allow = glyphButton("allow", risk === "risky" ? "Hold to allow" : "Allow", "yes");
       const deny = glyphButton("close", "Deny", "no");
       const row = document.createElement("div");
       row.className = "row";
       row.append(deny, allow);
       card.append(words);
+      if (risk === "risky") {
+        const why = document.createElement("p");
+        why.className = "why";
+        why.textContent = request.why ?? "It reaches past this house's files.";
+        card.append(why);
+        allow.title = "Press and hold to allow";
+      }
       if (request.truncated === true) {
         const whole = document.createElement("pre");
         const more = document.createElement("button");
@@ -418,26 +497,43 @@ function showApprovals(read) {
           whole.hidden = false;
           more.setAttribute("aria-expanded", "true");
           if (!deny.disabled) allow.disabled = false;
-          allow.removeAttribute("title");
+          if (risk === "risky") allow.title = "Press and hold to allow";
+          else allow.removeAttribute("title");
         });
         words.append(more);
         card.append(whole);
       }
-      for (const [button, choice] of [[allow, "allow"], [deny, "deny"]]) {
-        button.addEventListener("click", async () => {
-          allow.disabled = true;
-          deny.disabled = true;
-          const outcome = await api(houseApi(openHouse, "answer"), { id: request.id, choice }).catch(() => null);
-          if (outcome?.answered !== true) {
-            // The next poll may see the same request and skip the redraw, so the buttons come back here.
-            deny.disabled = false;
-            allow.disabled = request.truncated === true && !openedWhole.has(request.id);
-            keepSaying(outcome?.reason ?? TRY_AGAIN_WORDS);
-          }
-          chatStep();
-        });
-      }
       card.append(row);
+      const asked = [...card.childNodes];
+      const answer = async (choice) => {
+        allow.disabled = true;
+        deny.disabled = true;
+        if (choice === "allow") {
+          // Flipped before the hub answers, so the tap lands at once; put back below if the hub says no.
+          const done = document.createElement("p");
+          done.className = "done";
+          done.append(glyph("allow"), answerNoteOf("allow", what));
+          card.dataset.answered = "allow";
+          card.replaceChildren(done);
+          player.play("send");
+        }
+        const outcome = await api(houseApi(openHouse, "answer"), { id: request.id, choice }).catch(() => null);
+        if (outcome?.answered === true) {
+          if (choice === "allow") allowedThisReply = true;
+          noteAnswer(choice, what);
+        } else {
+          // The next poll may see the same request and skip the redraw, so the buttons come back here.
+          delete card.dataset.answered;
+          card.replaceChildren(...asked);
+          deny.disabled = false;
+          allow.disabled = request.truncated === true && !openedWhole.has(request.id);
+          keepSaying(outcome?.reason ?? TRY_AGAIN_WORDS);
+        }
+        chatStep();
+      };
+      if (risk === "risky") holdToAllow(allow, () => answer("allow"));
+      else allow.addEventListener("click", () => answer("allow"));
+      deny.addEventListener("click", () => answer("deny"));
       return card;
     }),
   );
@@ -445,47 +541,106 @@ function showApprovals(read) {
 
 function onItWords(read) {
   const who = read.answering?.display ?? "The crew";
-  if (read.approvals.length > 0) return `${who} is waiting for you.`;
+  if (read.approvals.length > 0) return `${who} needs you.`;
   return read.working === null || read.working === "Thinking" ? `${who} is on it...` : `${who} is on it (${read.working})...`;
 }
 
+/** A hotbar slot: a 20px glyph above an 11px word. */
+function hotbarButton(name, words) {
+  const button = glyphButton(name, "");
+  const label = document.createElement("span");
+  label.textContent = words;
+  button.append(label);
+  return button;
+}
+
+/** Asks first, "Not now" left and the yes right, before a button that pushes or runs a whole plan. */
+function askFirst(words, yes, then) {
+  const confirm = $("confirm");
+  confirm.querySelector("p").textContent = words;
+  confirmYes.replaceChildren(glyph("allow"), yes);
+  confirmAction = then;
+  confirm.hidden = false;
+  showAsking();
+}
+
+// The push ask commits and pushes, so it asks first, as Parallel does (step 61e).
+const PUSH_ASK_ID = "commit";
 const quickButtons = village.QUICK_ASKS.map((ask) => {
-  const button = glyphButton(QUICK_GLYPHS[ask.id] ?? "next", ask.label);
-  button.addEventListener("click", () => sendMessage(ask.message));
+  const button = hotbarButton(QUICK_GLYPHS[ask.id] ?? "next", HOTBAR_LABELS[ask.id] ?? ask.label);
+  button.setAttribute("aria-label", ask.label);
+  button.addEventListener("click", () => {
+    if (ask.id !== PUSH_ASK_ID) sendMessage(ask.message);
+    else askFirst(`Commit and push ${openHouse}? Hexx commits the finished work and pushes it.`, "Push it", () => sendMessage(ask.message));
+  });
   return button;
 });
-const resumeButton = glyphButton("resume", "Resume");
+const resumeButton = hotbarButton("resume", "Resume");
 resumeButton.addEventListener("click", () => {
   if (lastRead?.lastAgent) sendMessage(village.resumeMessageFor(lastRead.lastAgent.display));
 });
-const parallelButton = glyphButton("parallel", village.PARALLEL_LABEL);
-parallelButton.addEventListener("click", () => {
-  const confirm = $("confirm");
-  confirm.querySelector("p").textContent = village.parallelConfirmWords(openHouse);
-  confirm.hidden = false;
-});
-$("quick").append(...quickButtons, parallelButton, resumeButton);
+const parallelButton = hotbarButton("parallel", village.PARALLEL_LABEL);
+parallelButton.classList.add("parallel");
+parallelButton.addEventListener("click", () => askFirst(village.parallelConfirmWords(openHouse), "Run it", runParallel));
+const [nextButton, ...otherQuickButtons] = quickButtons;
+$("quick").append(nextButton, resumeButton, ...otherQuickButtons, parallelButton);
 
 const confirmYes = $("confirm").querySelector(".yes");
 const confirmNo = $("confirm").querySelector(".no");
+let confirmAction = runParallel;
 confirmYes.append(glyph("allow"), "Run it");
 confirmNo.append(glyph("close"), "Not now");
 confirmNo.addEventListener("click", () => {
   $("confirm").hidden = true;
+  showAsking();
 });
-confirmYes.addEventListener("click", async () => {
+confirmYes.addEventListener("click", () => {
   $("confirm").hidden = true;
+  showAsking();
+  confirmAction?.();
+});
+
+async function runParallel() {
   const outcome = await api(houseApi(openHouse, "parallel"), { confirm: true }).catch(() => null);
   if (outcome?.sent !== true) keepSaying(outcome?.reason ?? TRY_AGAIN_WORDS);
   else sounds.sent();
   chatStep();
+}
+
+/** While a request or a confirm is up it takes the bottom: the hotbar and the said line go, the log dims. */
+function showAsking() {
+  const asking = $("approvals").childElementCount > 0 || !$("confirm").hidden;
+  $("chat").dataset.asking = asking ? "yes" : "no";
+}
+
+/** Another house waits on the owner: a lamp badge by Back, one chime when it starts, a tap opens it. */
+function showElsewhere(others) {
+  const list = others ?? [];
+  if (waitingElsewhere !== null && newlyWaiting(waitingElsewhere, list).length > 0) player.play("approval");
+  waitingElsewhere = list;
+  const badge = $("elsewhere");
+  badge.hidden = list.length === 0;
+  if (list.length === 0) return;
+  const words = list.length === 1 ? `${list[0]} needs you` : `${list[0]} and ${list.length - 1} more need you`;
+  badge.setAttribute("aria-label", words);
+  badge.title = words;
+  badge.dataset.project = list[0];
+}
+$("elsewhere").addEventListener("click", () => {
+  const project = $("elsewhere").dataset.project;
+  if (project) openChat(project);
 });
 
 function showRunning(read) {
   const running = read.running;
   for (const button of [...quickButtons, parallelButton, $("send")]) button.disabled = running;
   resumeButton.hidden = running || !read.resumable;
+  nextButton.hidden = !resumeButton.hidden;
+  if (!running) allowedThisReply = false;
+  // Stop takes Send's place while a reply runs.
   $("stop").hidden = !running;
+  $("send").hidden = running;
+  $("stop").dataset.big = allowedThisReply ? "yes" : "no";
   $("said").dataset.busy = running ? "yes" : "no";
 }
 
@@ -493,11 +648,12 @@ function showRead(read) {
   lastRead = read;
   sounds.hear(read);
   showAnswering(read);
-  showStatus(read.status);
-  showPlan(read.plan);
+  showStatus(read);
   showPinned(read.pinned);
   showLog(read);
   showApprovals(read);
+  showAsking();
+  showElsewhere(read.othersNeedYou);
   showRunning(read);
   if (read.running) chatSaid(onItWords(read));
   else if (Date.now() < keptUntil) return;
@@ -588,6 +744,8 @@ function openChat(project, { push = true } = {}) {
   shownApprovals = "";
   shownStatus = "";
   keptUntil = 0;
+  allowedThisReply = false;
+  waitingElsewhere = null;
   openedWhole.clear();
   sounds.forget();
   $("house-name").textContent = project;
@@ -595,7 +753,11 @@ function openChat(project, { push = true } = {}) {
   $("confirm").hidden = true;
   $("log").replaceChildren();
   $("approvals").replaceChildren();
-  $("status").replaceChildren();
+  $("status").hidden = true;
+  $("plan").hidden = true;
+  $("status-line").setAttribute("aria-expanded", "false");
+  $("elsewhere").hidden = true;
+  showAsking();
   delete $("chat").dataset.gone;
   $("gone").hidden = true;
   $("field").value = sessionStorage.getItem(draftKey(project)) ?? "";

@@ -1,0 +1,86 @@
+// The phone chat's pure helpers (step 61e): what the approval card, the status
+// line and the log's answer lines say. No page, no fetch, so vitest can load it.
+
+/** The five hotbar slots' words, by quick ask id; Parallel and Resume are named by the page. */
+export const HOTBAR_LABELS = { next: "Next", left: "To do", commit: "Push", phone: "Link" };
+
+/**
+ * What a request asks for, without the crew's name: "Jig wants to read PLAN.md"
+ * is "read PLAN.md" when Jig is answering. The header names the crew once.
+ * Words in any other shape come back whole.
+ */
+export function whatOf(words, display) {
+  const opening = `${display} wants to `;
+  return display !== "" && words.startsWith(opening) ? words.slice(opening.length) : words;
+}
+
+/** The card's title: the ask, starting with a capital. */
+export function cardTitleOf(words, display) {
+  const what = whatOf(words, display);
+  return what === words ? words : what.charAt(0).toUpperCase() + what.slice(1);
+}
+
+/** The quiet log line an answer leaves: "Allowed: read PLAN.md". */
+export function answerNoteOf(choice, what) {
+  return `${choice === "allow" ? "Allowed" : "Denied"}: ${what}`;
+}
+
+const stepWords = (step) => `${step.number}. ${step.name}`;
+
+/**
+ * The chat's one status line, from the read's plan and its "Step 61 · 2 to push · server :3000 up" line.
+ * Git shows only what isn't zero; "no git", "pushed" and "no server" say nothing.
+ * @returns {{ progress: { done: number, total: number } | null, planWords: string, gitWords: string, server: string | null, liveWords: string }}
+ */
+export function statusLineOf(plan, status) {
+  const line = { progress: null, planWords: "", gitWords: "", server: null, liveWords: "" };
+  if (plan) {
+    line.progress = { done: plan.done, total: plan.total };
+    const next = plan.current ?? plan.next[0] ?? null;
+    const after = plan.done === plan.total ? "All done" : next === null ? "" : `Next: ${stepWords(next)}`;
+    line.planWords = after === "" ? `${plan.done}/${plan.total}` : `${plan.done}/${plan.total} · ${after}`;
+  }
+  const parallel = /^parallel · (\d+) working$/.exec(status ?? "");
+  if (parallel) {
+    line.liveWords = `Parallel: ${parallel[1]} working`;
+    return line;
+  }
+  const git = [];
+  for (const words of (status ?? "").split(" · ")) {
+    const server = /^server (:\d+) up$/.exec(words);
+    if (server) line.server = server[1];
+    else if (/^\d+ to push$/.test(words) && !words.startsWith("0 ")) git.push(words);
+    else if (/^\d+ changed$/.test(words) && !words.startsWith("0 ")) git.push(words);
+    else if (words === "not pushed yet") git.push(words);
+  }
+  line.gitWords = git.join(" · ");
+  return line;
+}
+
+/**
+ * The log in order: each turn, and the answer lines given during an exchange
+ * after that exchange's last turn. `afterYou` counts the owner's messages sent
+ * before the answer, so a line stays put while the reply grows or is saved.
+ * @param {{ who: string }[]} turns
+ * @param {{ afterYou: number, words: string }[]} notes
+ * @returns {({ turnAt: number } | { note: string })[]}
+ */
+export function logItemsOf(turns, notes) {
+  const items = [];
+  let yous = 0;
+  const notesFor = (count) => notes.filter((note) => note.afterYou === count).map((note) => ({ note: note.words }));
+  turns.forEach((turn, at) => {
+    if (turn.who === "you") {
+      items.push(...notesFor(yous));
+      yous += 1;
+    }
+    items.push({ turnAt: at });
+  });
+  items.push(...notesFor(yous));
+  return items;
+}
+
+/** Houses in `others` the last poll didn't list: each gets one chime. */
+export function newlyWaiting(before, others) {
+  return others.filter((project) => !before.includes(project));
+}

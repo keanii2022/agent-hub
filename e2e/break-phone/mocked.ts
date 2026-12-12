@@ -5,7 +5,7 @@ import { expect, type Page } from "@playwright/test";
 // The page's own files still come from the real server.
 
 export type Turn = { who: "you"; text: string } | { who: "agent"; agent: string; label: string; text: string };
-export type Approval = { id: string; words: string; truncated?: boolean };
+export type Approval = { id: string; words: string; truncated?: boolean; risk?: "read" | "change" | "risky"; why?: string };
 
 export function house(project: string, light = "idle") {
   return { project, build: "brick office", light, answering: null, lastAgent: { agent: "hexx", display: "Hexx" } };
@@ -43,14 +43,14 @@ export async function mockHub(page: Page, houses: ReturnType<typeof house>[], re
   });
 }
 
-/** Elements sticking out past the right edge of the screen (outside the sideways-scrolling quick row). */
+/** Elements sticking out past the right edge of the screen. */
 export function sticksOutSideways(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const width = document.documentElement.clientWidth;
     const out: string[] = [];
     if (document.documentElement.scrollWidth > width) out.push(`page scrollWidth ${document.documentElement.scrollWidth} > ${width}`);
     for (const element of document.querySelectorAll<HTMLElement>("main:not([hidden]) *")) {
-      if (element.closest(".quick") || element.closest("[hidden]")) continue;
+      if (element.closest("[hidden]")) continue;
       const box = element.getBoundingClientRect();
       if (box.width === 0) continue;
       if (box.right > width + 0.5 || box.left < -0.5) out.push(`${element.tagName}.${element.className} ${Math.round(box.left)}..${Math.round(box.right)}`);

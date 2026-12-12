@@ -20,6 +20,8 @@ import {
   type ChatDesk,
   type PendingApproval,
 } from "./talk-to-house";
+import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
+import { approvalsOf } from "./chat-approvals";
 import { readOfAsync } from "./chat-read";
 import { unpinLink } from "./pinned-link";
 
@@ -157,9 +159,35 @@ export function answerRefusal(shown: ShownRequests, project: string, id: string,
   return null;
 }
 
+/** How a card looks (step 65's rules): a risky one says why in one line, and Allow takes a press and hold. */
+export type RiskLook = { risk: ApprovalRisk; why?: string };
+
+function riskyWhyOf(tool: string, input: Record<string, unknown>): string {
+  if (/delete|remove/i.test(tool)) return "It deletes something.";
+  if (tool !== "Bash") return "It writes outside this house's folder.";
+  const command = typeof input.command === "string" ? input.command : "";
+  if (/\bgit\s+push\b/.test(command)) return "It pushes to GitHub.";
+  if (/(^|[\s;&|])rm\s/.test(command)) return "It deletes files.";
+  return "It runs a command that can change things.";
+}
+
+export function riskLookOf(tool: string, input: Record<string, unknown>, folder: string): RiskLook {
+  const risk = approvalRiskOf(tool, input, folder);
+  return risk === "risky" ? { risk, why: riskyWhyOf(tool, input) } : { risk };
+}
+
+/** A request the hub can't find the tool of any more is shown as risky: the look never makes Allow easier by guessing. */
+const UNKNOWN_LOOK: RiskLook = { risk: "risky", why: "The hub couldn't tell what it touches." };
+
 /** What the phone sees of a request: a cut one without its whole text, which it fetches on its own. */
-export function phoneApprovalOf(request: PendingApproval): { id: string; words: string; truncated?: true } {
-  return "truncated" in request ? { id: request.id, words: request.words, truncated: true } : { id: request.id, words: request.words };
+export function phoneApprovalOf(request: PendingApproval, look?: RiskLook): { id: string; words: string; truncated?: true } & Partial<RiskLook> {
+  const shown = "truncated" in request ? { id: request.id, words: request.words, truncated: true as const } : { id: request.id, words: request.words };
+  return look === undefined ? shown : { ...shown, ...look };
+}
+
+/** The houses other than `project` that wait on the owner: the chat's Back badge (step 61e). */
+export function othersNeedingYou(cards: readonly HouseCard[], project: string): string[] {
+  return cards.filter((card) => card.light === "needs-you" && card.project !== project).map((card) => card.project);
 }
 
 export type HouseLight = "needs-you" | "working" | "idle" | "dark";
@@ -303,7 +331,13 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files }: Pho
     if (method === "GET" && what === undefined) {
       const read = await readOfAsync(desk, project);
       rememberShown(shown, project, read.approvals);
-      return [200, { ...read, approvals: read.approvals.map(phoneApprovalOf) }];
+      const folder = desk.street.find((house) => house.project === project)?.folder ?? "";
+      const asked = new Map(read.approvals.length === 0 ? [] : approvalsOf(desk.chatsFolder, project).map((request) => [request.id, request]));
+      const approvals = read.approvals.map((request) => {
+        const raw = asked.get(request.id);
+        return phoneApprovalOf(request, raw === undefined ? UNKNOWN_LOOK : riskLookOf(raw.tool, raw.input, folder));
+      });
+      return [200, { ...read, approvals, othersNeedYou: othersNeedingYou(housesOf(desk), project) }];
     }
     if (method === "GET" && what === "approvals" && extra !== undefined) {
       if (shown.get(project)?.get(extra) === undefined) return [404, { reason: "That request isn't the one on your screen." }];
