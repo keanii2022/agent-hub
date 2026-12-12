@@ -23,6 +23,7 @@
 
 import { qrModulesOf } from "./qr.js";
 import { afplayPlayer, startSounds } from "./sounds.js";
+import { SWEEP_MS, startTypingPulse } from "./typing-pulse.js";
 
 const LOOK_ID = "agent-hub-chat-look";
 const ASK_EVERY_MS = 500;
@@ -58,191 +59,284 @@ const COSTLY_ASKS = new Set(["commit"]);
 const END_GLYPHS = { stopped: "stop", timeout: "timeout", finished: "finished" };
 const END_WORDS = { stopped: "Stopped", timeout: "Timed out", finished: "Ended on an error" };
 
-// One spacing step (4px), two type sizes (11px small, 12px body) and square corners, as the pixel village has.
+// A dark glass panel beside the pixel village: on purpose the modern side of the screen. A sans for the
+// words people say, mono for the machine bits (names, roles, status, steps, pills). Accents come from the
+// village's own palette: the signs' cyan and pink, the lamp's warm light, each crew member's cottage colour.
+const SANS = `-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif`;
+const MONO = `ui-monospace, "SF Mono", Menlo, monospace`;
+/** Faint film grain over the glass, drawn once from SVG noise. */
+const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E")`;
+
+/** A palette colour with see-through, for glass and glows. */
+function seeThrough(hex, alpha) {
+  return `rgba(${[1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)).join(", ")}, ${alpha})`;
+}
+
 function lookOf(palette) {
+  const glass = seeThrough("#ffffff", 0.05);
+  const hairline = seeThrough("#ffffff", 0.09);
+  const cyanGlow = seeThrough(palette.cyan, 0.55);
+  // Crew colours lifted toward white for words, so even ember and teal read on the dark glass.
+  const named = `color-mix(in srgb, var(--agent-colour) 72%, ${palette.cream})`;
   return `
 .agent-hub-chat {
   position: fixed;
   z-index: 5;
+  isolation: isolate;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 12px;
-  border: 2px solid ${palette.stone};
-  background: ${palette.ink};
+  padding: 12px 14px 14px;
+  border-radius: 16px;
+  background:
+    radial-gradient(120% 50% at 50% 0%, ${seeThrough("#ffffff", 0.06)}, transparent 60%),
+    linear-gradient(180deg, ${seeThrough(palette.ink, 0.8)}, ${seeThrough("#06050c", 0.92)});
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(0, 0, 0, 0.35), 0 0 48px -20px ${seeThrough(palette.cyan, 0.35)}, 0 0 40px -12px var(--pulse-edge, transparent);
+  transition: box-shadow var(--pulse-ms, 400ms) ease-out;
   color: ${palette.cream};
-  box-shadow: 3px 3px 0 ${palette.night};
-  font: 400 12px/1.45 ui-monospace, Menlo, monospace;
+  font: 400 13px/1.45 ${SANS};
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
   text-align: left;
-  animation: agent-hub-chat-in 300ms ease-out;
+  animation: agent-hub-chat-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-@keyframes agent-hub-chat-in { from { opacity: 0; } }
-@keyframes agent-hub-chat-blink { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+/* The cool rim light: a 1px edge, cyan from the top corner fading round to the sign pink. */
+.agent-hub-chat::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(155deg, ${cyanGlow}, ${hairline} 30%, ${seeThrough("#ffffff", 0.04)} 65%, ${seeThrough(palette.pink, 0.4)});
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+.agent-hub-chat::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: ${GRAIN}; opacity: 0.05; mix-blend-mode: overlay; pointer-events: none; }
+@keyframes agent-hub-chat-in { from { opacity: 0; transform: translateY(6px) scale(0.99); } }
+@keyframes agent-hub-chat-glide { from { opacity: 0; transform: translateY(6px); } }
+/* Surfaced, not popped: out of a blur, sharp a little past halfway. */
+@keyframes agent-hub-chat-surface { from { opacity: 0; transform: translateY(10px) scale(0.97); filter: blur(6px); } 60% { filter: blur(0); } }
+@keyframes agent-hub-chat-lift { from { opacity: 0; transform: translateY(10px) scale(0.98); box-shadow: 0 0 0 0 transparent; } }
+@keyframes agent-hub-chat-word { from { opacity: 0; filter: blur(4px); } }
+@keyframes agent-hub-chat-dot { 0%, 100% { opacity: 0.6; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1); } }
+@keyframes agent-hub-chat-pulse { 50% { opacity: 0.35; } }
+@keyframes agent-hub-chat-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@keyframes agent-hub-chat-run { from { background-position: 0 0; } to { background-position: -200% 0; } }
+@keyframes agent-hub-chat-blink { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
 .agent-hub-chat[hidden] { display: none; }
-.agent-hub-chat header { display: flex; align-items: center; gap: 4px; }
-.agent-hub-chat h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: inherit; font-weight: 700; color: ${palette.peach}; letter-spacing: 0.04em; }
-.agent-hub-chat .agent-hub-chat-plan { margin: 0; padding: 0 0 8px; border-bottom: 2px solid ${palette.dusk}; color: ${palette.cloud}; }
+.agent-hub-chat header { position: relative; display: flex; align-items: center; gap: 6px; padding-bottom: 8px; }
+/* A hairline under the header; while the crew works, light runs along it. */
+.agent-hub-chat header::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: ${hairline}; }
+.agent-hub-chat[data-running="yes"] header::after { background: linear-gradient(90deg, transparent, ${palette.cyan}, ${palette.pink}, transparent, transparent) 0 0 / 200% 100%; animation: agent-hub-chat-run 2.4s linear infinite; }
+.agent-hub-chat h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 14px/1.3 ${SANS}; letter-spacing: -0.01em; color: ${palette.cream}; }
+.agent-hub-chat .agent-hub-chat-working { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 9px; border: 1px solid color-mix(in srgb, var(--agent-colour) 40%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--agent-colour) 12%, transparent); color: ${named}; font: 500 11px/1.4 ${MONO}; text-shadow: 0 0 10px color-mix(in srgb, var(--agent-colour) 70%, transparent); box-shadow: 0 0 16px -4px color-mix(in srgb, var(--agent-colour) 45%, transparent); animation: agent-hub-chat-glide 240ms ease-out; }
+.agent-hub-chat .agent-hub-chat-working::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--agent-colour); box-shadow: 0 0 8px var(--agent-colour); animation: agent-hub-chat-pulse 1.6s ease-in-out infinite; }
+.agent-hub-chat .agent-hub-chat-working[hidden] { display: none; }
+.agent-hub-chat .agent-hub-chat-plan { margin: 0; padding: 2px 0 8px; border-bottom: 1px solid ${hairline}; color: ${palette.mist}; font: 400 11.5px/1.45 ${MONO}; }
 /* Two lines at most, then clipped with no "…"; the whole line is in its title. */
-.agent-hub-chat .agent-hub-chat-plan p { margin: 0 0 2px; max-height: 2.9em; overflow: hidden; overflow-wrap: anywhere; }
+.agent-hub-chat .agent-hub-chat-plan p { margin: 0 0 1px; max-height: 2.9em; overflow: hidden; overflow-wrap: anywhere; }
 .agent-hub-chat .agent-hub-chat-plan p:first-child { color: ${palette.lamp}; }
+.agent-hub-chat .agent-hub-chat-plan p:nth-child(2) { color: ${palette.cream}; }
 .agent-hub-chat .agent-hub-glyph { display: inline-block; flex: none; position: relative; vertical-align: -1px; }
 .agent-hub-chat .agent-hub-glyph i { position: absolute; left: 0; top: 0; }
-.agent-hub-chat ol { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0 2px 0 0; }
+/* The history fades a little toward the top, so the newest exchange holds the eye. */
+.agent-hub-chat ol { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0 -6px 0 0; padding: 10px 6px 2px 0; -webkit-mask: linear-gradient(transparent, #000 18px); mask: linear-gradient(transparent, #000 18px); scrollbar-width: thin; scrollbar-color: ${hairline} transparent; }
+.agent-hub-chat ol::-webkit-scrollbar { width: 6px; }
+.agent-hub-chat ol::-webkit-scrollbar-thumb { border-radius: 3px; background: ${seeThrough("#ffffff", 0.14)}; }
 .agent-hub-chat[data-loaded="yes"] ol:empty { flex: 0; }
-.agent-hub-chat li { margin: 0 0 8px; padding: 0 0 0 8px; border-left: 2px solid transparent; white-space: pre-wrap; overflow-wrap: anywhere; color: ${palette.cloud}; }
-.agent-hub-chat li[data-age="older"] { opacity: 0.55; }
-.agent-hub-chat li[data-age="older"]:hover { opacity: 1; }
-.agent-hub-chat li[data-age="current"] { color: ${palette.cream}; }
-.agent-hub-chat li[data-newest="yes"] { padding: 4px 6px 4px 8px; border-left-color: var(--agent-colour); background: ${palette.night}; }
-.agent-hub-chat li b { display: flex; align-items: center; gap: 6px; font-weight: 700; color: ${palette.mist}; white-space: nowrap; }
-.agent-hub-chat li[data-who="agent"] b { color: var(--agent-colour); }
-.agent-hub-chat li b::before { content: ""; flex: none; width: 6px; height: 6px; background: var(--agent-colour); }
-.agent-hub-chat li strong { font-weight: 700; color: ${palette.cream}; }
-.agent-hub-chat li code { font-family: ui-monospace, Menlo, monospace; font-size: 0.95em; color: ${palette.peach}; }
-.agent-hub-chat .agent-hub-chat-bullet { display: block; padding-left: 12px; text-indent: -10px; }
-.agent-hub-chat .agent-hub-chat-bullet::before { content: "• "; }
-.agent-hub-chat li img { display: block; max-width: 96px; max-height: 72px; margin-top: 4px; border: 1px solid ${palette.stone}; }
-.agent-hub-chat .agent-hub-chat-typing { display: inline-flex; gap: 3px; margin-left: 6px; vertical-align: middle; }
-.agent-hub-chat .agent-hub-chat-typing i { width: 4px; height: 4px; background: var(--agent-colour); animation: agent-hub-chat-blink 1.2s steps(2, jump-none) infinite; }
-.agent-hub-chat .agent-hub-chat-typing i:nth-child(2) { animation-delay: 0.2s; }
-.agent-hub-chat .agent-hub-chat-typing i:nth-child(3) { animation-delay: 0.4s; }
+/* Cool for them, warm for you: crew turns are steel glass with a breath of their colour, the owner's are plum warmed by the lamp. */
+.agent-hub-chat li { width: fit-content; max-width: 86%; box-sizing: border-box; margin: 0 0 6px; padding: 6px 11px 7px; border: 1px solid ${seeThrough("#ffffff", 0.08)}; border-radius: 14px 14px 14px 6px; background: linear-gradient(180deg, color-mix(in srgb, var(--agent-colour) 6%, ${seeThrough(palette.mist, 0.09)}), ${seeThrough(palette.mist, 0.05)}); box-shadow: inset 0 1px 0 ${seeThrough("#ffffff", 0.06)}; white-space: pre-wrap; overflow-wrap: anywhere; color: ${palette.cloud}; font-size: 12.5px; }
+.agent-hub-chat li[data-who="you"] { margin-left: auto; border-color: ${seeThrough(palette.peach, 0.14)}; border-radius: 14px 14px 6px 14px; background: linear-gradient(180deg, ${seeThrough(palette.mauve, 0.42)}, ${seeThrough(palette.plum, 0.5)}); }
+/* Older turns recede: smaller and quieter, still easy to read when looking back. */
+.agent-hub-chat li[data-age="older"] { font-size: 12px; color: ${palette.mist}; }
+.agent-hub-chat li[data-age="older"][data-who="you"] { color: ${palette.cloud}; }
+.agent-hub-chat li[data-age="current"] { font-size: 13.5px; line-height: 1.5; color: ${palette.cream}; box-shadow: 0 8px 22px -12px rgba(0, 0, 0, 0.6), inset 0 1px 0 ${seeThrough("#ffffff", 0.08)}; }
+.agent-hub-chat li[data-age="current"][data-who="you"] { border-color: ${seeThrough(palette.peach, 0.28)}; background: radial-gradient(120% 140% at 100% 0%, ${seeThrough(palette.lamp, 0.16)}, transparent 55%), linear-gradient(180deg, ${palette.mauve}, ${palette.plum}); box-shadow: 0 8px 22px -12px ${palette.plum}, inset 0 1px 0 ${seeThrough(palette.peach, 0.25)}; }
+.agent-hub-chat li[data-newest="yes"] { border-color: color-mix(in srgb, var(--agent-colour) 38%, ${seeThrough("#ffffff", 0.1)}); background: linear-gradient(180deg, color-mix(in srgb, var(--agent-colour) 9%, ${seeThrough(palette.mist, 0.12)}), ${seeThrough(palette.mist, 0.06)}); box-shadow: 0 0 22px -12px var(--agent-colour), 0 8px 22px -12px rgba(0, 0, 0, 0.6), inset 0 1px 0 ${seeThrough("#ffffff", 0.08)}; }
+.agent-hub-chat li[data-fresh="yes"] { animation: agent-hub-chat-surface 420ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.agent-hub-chat li[data-fresh="yes"][data-who="you"] { transform-origin: 100% 100%; }
+.agent-hub-chat .agent-hub-chat-word { animation: agent-hub-chat-word 350ms ease-out both; }
+.agent-hub-chat li b { display: flex; align-items: center; gap: 0; margin-bottom: 2px; font: 600 11px/1.4 ${MONO}; color: ${named}; white-space: nowrap; }
+.agent-hub-chat li b span { white-space: pre; font-weight: 400; color: ${palette.mist}; }
+.agent-hub-chat li[data-who="you"] b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.agent-hub-chat li strong { font-weight: 600; color: ${palette.cream}; }
+.agent-hub-chat li code { padding: 0 4px; border-radius: 4px; background: ${seeThrough("#ffffff", 0.07)}; font: 0.9em ${MONO}; color: ${palette.peach}; }
+.agent-hub-chat .agent-hub-chat-bullet { display: block; padding-left: 14px; text-indent: -10px; }
+.agent-hub-chat .agent-hub-chat-bullet::before { content: "• "; color: ${palette.mist}; }
+.agent-hub-chat li img { display: block; max-width: 120px; max-height: 90px; margin-top: 6px; border-radius: 8px; border: 1px solid ${hairline}; }
+.agent-hub-chat .agent-hub-chat-typing { display: inline-flex; gap: 4px; margin-left: 8px; }
+.agent-hub-chat .agent-hub-chat-typing i { width: 5px; height: 5px; border-radius: 50%; background: var(--agent-colour); box-shadow: 0 0 6px var(--agent-colour); animation: agent-hub-chat-dot 1s ease-in-out infinite; }
+.agent-hub-chat .agent-hub-chat-typing i:nth-child(2) { animation-delay: 0.16s; }
+.agent-hub-chat .agent-hub-chat-typing i:nth-child(3) { animation-delay: 0.32s; }
 .agent-hub-chat .agent-hub-chat-empty { display: none; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: ${palette.stone}; }
 .agent-hub-chat[data-loaded="yes"] ol:empty + .agent-hub-chat-empty { display: flex; }
-.agent-hub-chat .agent-hub-chat-empty .agent-hub-glyph:last-child { animation: agent-hub-chat-blink 2.4s ease-in-out infinite; }
-.agent-hub-chat .agent-hub-chat-attached { display: flex; align-items: center; gap: 8px; color: ${palette.cloud}; font-size: 11px; }
+.agent-hub-chat .agent-hub-chat-attached { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: ${glass}; color: ${palette.cloud}; font: 11px/1.4 ${MONO}; }
 .agent-hub-chat .agent-hub-chat-attached[hidden] { display: none; }
-.agent-hub-chat .agent-hub-chat-attached img { max-width: 48px; max-height: 36px; border: 1px solid ${palette.stone}; }
+.agent-hub-chat .agent-hub-chat-attached img { max-width: 48px; max-height: 36px; border-radius: 6px; border: 1px solid ${hairline}; }
 .agent-hub-chat .agent-hub-chat-attached span { flex: 1; }
-.agent-hub-chat .agent-hub-chat-said { display: flex; align-items: center; gap: 6px; margin: 0; min-height: 1.45em; color: ${palette.cloud}; font-size: 11px; }
-.agent-hub-chat .agent-hub-chat-said[data-busy="yes"]::before { content: ""; flex: none; width: 6px; height: 6px; background: ${palette.lamp}; animation: agent-hub-chat-blink 1s steps(2, jump-none) infinite; }
-.agent-hub-chat form { display: flex; align-items: stretch; gap: 4px; }
+.agent-hub-chat .agent-hub-chat-said { display: flex; align-items: center; gap: 8px; margin: 0; min-height: 1.45em; color: ${palette.mist}; font: 11px/1.45 ${MONO}; }
+.agent-hub-chat .agent-hub-chat-said[data-busy="yes"] { color: transparent; background: linear-gradient(90deg, ${palette.mist} 0%, ${palette.mist} 35%, ${palette.cream} 50%, ${palette.mist} 65%, ${palette.mist} 100%) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; animation: agent-hub-chat-shimmer 2.2s linear infinite; }
+.agent-hub-chat .agent-hub-chat-said[data-busy="yes"]:not(:empty)::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: ${palette.cyan}; box-shadow: 0 0 8px ${palette.cyan}; animation: agent-hub-chat-pulse 1.4s ease-in-out infinite; }
+.agent-hub-chat form { display: flex; align-items: stretch; gap: 6px; }
 .agent-hub-chat textarea {
   flex: 1;
   min-width: 0;
   box-sizing: border-box;
   margin: 0;
-  padding: 4px 6px;
+  padding: 7px 10px;
   resize: none;
   overflow-y: auto;
   appearance: none;
-  border: 1px solid ${palette.stone};
-  border-radius: 0;
+  border: 1px solid ${hairline};
+  border-radius: 12px;
   background: ${palette.night};
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
   color: ${palette.cream};
-  font: inherit;
+  font: 400 13px/1.45 ${SANS};
+  transition: border-color var(--pulse-ms, 160ms) ease-out, box-shadow var(--pulse-ms, 160ms) ease-out;
 }
-.agent-hub-chat textarea::placeholder { color: ${palette.stone}; }
+.agent-hub-chat textarea::placeholder { color: ${palette.mist}; }
+.agent-hub-chat textarea:focus { outline: none; border-color: ${seeThrough(palette.cyan, 0.6)}; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 3px ${seeThrough(palette.cyan, 0.15)}; }
+/* The typing pulse (typing-pulse.js): each key a soft beat in the band, a send one sweep round, the band spinning past 75 wpm. */
+@property --pulse-hue { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+@keyframes agent-hub-chat-hue { to { --pulse-hue: 360deg; } }
+.agent-hub-chat[data-typing="yes"] textarea, .agent-hub-chat[data-sweep="yes"] textarea { border-color: var(--pulse-colour); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 var(--pulse-glow) var(--pulse-glow-colour); }
+.agent-hub-chat[data-rainbow="yes"] textarea, .agent-hub-chat[data-sweep="yes"] textarea { border-color: transparent; background-image: linear-gradient(${palette.night}, ${palette.night}), conic-gradient(from var(--pulse-hue), ${palette.cyan}, ${palette.pink}, ${palette.lamp}, ${palette.grass}, ${palette.cyan}); background-origin: border-box; background-clip: padding-box, border-box; }
+.agent-hub-chat[data-rainbow="yes"] textarea { animation: agent-hub-chat-hue 2.5s linear infinite; }
+.agent-hub-chat[data-sweep="yes"] textarea { animation: agent-hub-chat-hue ${SWEEP_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* The spark thread: from the working agent's name in the header, down the panel's edge, into their reply. */
+.agent-hub-chat .agent-hub-chat-thread { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 1; }
+.agent-hub-chat .agent-hub-chat-thread[hidden] { display: none; }
+.agent-hub-chat .agent-hub-chat-thread path { fill: none; stroke: var(--agent-colour); stroke-linecap: round; stroke-linejoin: round; }
+.agent-hub-chat .agent-hub-chat-thread path:first-child { stroke-width: 1; opacity: 0.22; }
+.agent-hub-chat .agent-hub-chat-thread path:last-child { stroke-width: 2; stroke-dasharray: 2.5 97.5; filter: drop-shadow(0 0 3px var(--agent-colour)); animation: agent-hub-chat-spark 2.6s linear infinite; }
+@keyframes agent-hub-chat-spark { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
 .agent-hub-chat button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 22px;
-  padding: 2px 8px;
-  border: 1px solid ${palette.stone};
-  border-radius: 0;
-  background: ${palette.dusk};
+  min-height: 24px;
+  padding: 2px 10px;
+  border: 1px solid ${hairline};
+  border-radius: 9px;
+  background: ${glass};
   color: ${palette.cream};
-  font: inherit;
-  font-weight: 700;
+  font: 500 11.5px/1.3 ${MONO};
   cursor: pointer;
+  transition: transform 110ms ease-out, box-shadow 160ms, border-color 160ms, background-color 160ms, color 160ms;
 }
-.agent-hub-chat button:hover { color: ${palette.lamp}; }
+.agent-hub-chat button:hover { border-color: ${seeThrough(palette.cyan, 0.45)}; box-shadow: 0 0 14px -4px ${seeThrough(palette.cyan, 0.6)}; color: ${palette.cream}; }
+.agent-hub-chat button:active:not([aria-disabled="true"]) { transform: translateY(1px) scale(0.97); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5); }
 .agent-hub-chat button[hidden] { display: none; }
-.agent-hub-chat .agent-hub-chat-icon { min-width: 22px; padding: 2px 4px; line-height: 0; }
-.agent-hub-chat header .agent-hub-chat-icon { border-color: transparent; background: transparent; color: ${palette.cloud}; }
-.agent-hub-chat header .agent-hub-chat-icon:hover { border-color: ${palette.stone}; color: ${palette.lamp}; }
-.agent-hub-chat form button { min-width: 32px; }
-.agent-hub-chat form button[type="submit"] { background: ${palette.lamp}; border-color: ${palette.lamp}; color: ${palette.ink}; }
-.agent-hub-chat form button[type="submit"]:hover { background: ${palette.peach}; color: ${palette.ink}; }
-.agent-hub-chat form .agent-hub-chat-stop { border-color: ${palette.ember}; background: ${palette.ember}; color: ${palette.cream}; }
-.agent-hub-chat form .agent-hub-chat-stop:hover { border-color: ${palette.sunset}; background: ${palette.sunset}; color: ${palette.cream}; }
-.agent-hub-chat .agent-hub-chat-sounds[data-on="no"] { color: ${palette.stone}; }
-.agent-hub-chat header .agent-hub-chat-sounds[aria-expanded="true"] { border-color: ${palette.stone}; background: ${palette.night}; }
-.agent-hub-chat .agent-hub-chat-volume { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 2px solid ${palette.stone}; background: ${palette.night}; color: ${palette.cloud}; }
+.agent-hub-chat .agent-hub-chat-icon { min-width: 26px; padding: 2px 6px; line-height: 0; }
+.agent-hub-chat header .agent-hub-chat-icon { min-height: 26px; border-color: transparent; border-radius: 50%; background: transparent; color: ${palette.cloud}; }
+.agent-hub-chat header .agent-hub-chat-icon:hover { border-color: ${hairline}; background: ${glass}; color: ${palette.cream}; }
+.agent-hub-chat form button { min-width: 38px; border-radius: 12px; }
+.agent-hub-chat form button[type="submit"] { border-color: ${palette.cyan}; background: linear-gradient(180deg, ${palette.cyan}, ${palette.teal}); color: ${palette.ink}; box-shadow: 0 0 16px -6px ${palette.cyan}, inset 0 1px 0 ${seeThrough("#ffffff", 0.35)}; }
+.agent-hub-chat form button[type="submit"]:hover { box-shadow: 0 0 20px -4px ${palette.cyan}, inset 0 1px 0 ${seeThrough("#ffffff", 0.35)}; color: ${palette.ink}; }
+.agent-hub-chat form .agent-hub-chat-stop { border-color: ${palette.ember}; background: ${palette.ember}; color: ${palette.cream}; box-shadow: 0 0 16px -6px ${palette.ember}; }
+.agent-hub-chat form .agent-hub-chat-stop:hover { border-color: ${palette.sunset}; background: ${palette.sunset}; box-shadow: 0 0 18px -4px ${palette.ember}; color: ${palette.cream}; }
+.agent-hub-chat .agent-hub-chat-sounds[data-on="no"] { color: ${palette.mist}; }
+.agent-hub-chat header .agent-hub-chat-sounds[aria-expanded="true"] { border-color: ${hairline}; background: ${glass}; }
+.agent-hub-chat .agent-hub-chat-volume { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid ${hairline}; border-radius: 12px; background: ${glass}; color: ${palette.cloud}; animation: agent-hub-chat-glide 200ms ease-out; }
 .agent-hub-chat .agent-hub-chat-volume[hidden] { display: none; }
-.agent-hub-chat .agent-hub-chat-volume output { min-width: 4ch; text-align: right; color: ${palette.cream}; font-size: 11px; }
+.agent-hub-chat .agent-hub-chat-volume output { min-width: 4ch; text-align: right; color: ${palette.cream}; font: 11px ${MONO}; }
 .agent-hub-chat input[type="range"] { flex: 1; min-width: 0; height: 16px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
-.agent-hub-chat input[type="range"]::-webkit-slider-runnable-track { height: 6px; border: 1px solid ${palette.stone}; background: linear-gradient(to right, ${palette.lamp} var(--volume, 50%), ${palette.dusk} var(--volume, 50%)); }
-.agent-hub-chat input[type="range"]::-webkit-slider-thumb { width: 8px; height: 14px; margin-top: -5px; border: 1px solid ${palette.night}; border-radius: 0; background: ${palette.lamp}; -webkit-appearance: none; appearance: none; }
-.agent-hub-chat input[type="range"]:focus-visible { outline: 2px solid ${palette.lamp}; outline-offset: 2px; }
+.agent-hub-chat input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, ${palette.cyan} var(--volume, 50%), ${seeThrough("#ffffff", 0.12)} var(--volume, 50%)); }
+.agent-hub-chat input[type="range"]::-webkit-slider-thumb { width: 14px; height: 14px; margin-top: -5px; border: 2px solid ${palette.ink}; border-radius: 50%; background: ${palette.cream}; box-shadow: 0 0 10px ${seeThrough(palette.cyan, 0.6)}; -webkit-appearance: none; appearance: none; }
+.agent-hub-chat input[type="range"]:focus-visible { outline: 2px solid ${palette.cyan}; outline-offset: 2px; }
 .agent-hub-chat .agent-hub-chat-approvals { display: flex; flex-direction: column; gap: 8px; }
 .agent-hub-chat .agent-hub-chat-approvals:empty { display: none; }
-.agent-hub-chat .agent-hub-chat-approval { display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 2px solid ${palette.lamp}; background: ${palette.night}; }
+/* Glass cards with a glowing edge in their risk colour: green to look, lamp to change, ember for anything risky. */
+.agent-hub-chat .agent-hub-chat-approval { --risk: ${palette.lamp}; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid color-mix(in srgb, var(--risk) 55%, transparent); border-radius: 14px; background: linear-gradient(180deg, color-mix(in srgb, var(--risk) 8%, ${seeThrough(palette.night, 0.85)}), ${seeThrough(palette.ink, 0.9)}); box-shadow: 0 0 24px -8px color-mix(in srgb, var(--risk) 60%, transparent), 0 12px 28px -14px rgba(0, 0, 0, 0.8), inset 0 1px 0 ${seeThrough("#ffffff", 0.06)}; animation: agent-hub-chat-lift 340ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.agent-hub-chat .agent-hub-chat-approvals .agent-hub-chat-approval:not([data-fresh="yes"]) { animation: none; }
+.agent-hub-chat .agent-hub-chat-approval[data-risk="read"] { --risk: ${palette.grass}; }
+.agent-hub-chat .agent-hub-chat-approval[data-risk="risky"] { --risk: ${palette.ember}; }
 .agent-hub-chat .agent-hub-chat-approval[hidden] { display: none; }
-.agent-hub-chat .agent-hub-chat-approval p { display: flex; align-items: flex-start; gap: 8px; margin: 0; overflow-wrap: anywhere; color: ${palette.cream}; }
-.agent-hub-chat .agent-hub-chat-approval p .agent-hub-glyph { margin-top: 2px; color: ${palette.lamp}; }
-.agent-hub-chat .agent-hub-chat-approval p strong { color: var(--agent-colour, ${palette.cream}); }
+.agent-hub-chat .agent-hub-chat-approval p { display: flex; align-items: flex-start; gap: 10px; margin: 0; overflow-wrap: anywhere; color: ${palette.cream}; }
+.agent-hub-chat .agent-hub-chat-approval p .agent-hub-glyph { margin-top: 3px; color: ${palette.lamp}; }
+.agent-hub-chat .agent-hub-chat-approval p strong { font-weight: 600; color: color-mix(in srgb, var(--agent-colour, ${palette.cream}) 72%, ${palette.cream}); }
 .agent-hub-chat .agent-hub-chat-approval p .agent-hub-chat-icon { flex: none; margin-left: auto; }
-.agent-hub-chat .agent-hub-chat-approval pre { max-height: 160px; margin: 0; padding: 4px 8px; overflow: auto; border: 1px solid ${palette.stone}; background: ${palette.ink}; color: ${palette.cream}; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-hub-chat .agent-hub-chat-approval pre { max-height: 160px; margin: 0; padding: 6px 10px; overflow: auto; border: 1px solid ${hairline}; border-radius: 8px; background: ${seeThrough("#000000", 0.35)}; color: ${palette.cream}; font: 11.5px/1.45 ${MONO}; white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-hub-chat .agent-hub-chat-approval pre[hidden] { display: none; }
 .agent-hub-chat .agent-hub-chat-approval div { display: flex; gap: 8px; }
-.agent-hub-chat .agent-hub-chat-approval div button { flex: 1; min-height: 28px; }
+.agent-hub-chat .agent-hub-chat-approval div button { flex: 1; min-height: 30px; border-radius: 10px; }
 .agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-yes { border-color: ${palette.grass}; background: ${palette.grass}; color: ${palette.ink}; }
-.agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-yes:hover { border-color: ${palette.lime}; background: ${palette.lime}; color: ${palette.ink}; }
+.agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-yes:hover { border-color: ${palette.lime}; background: ${palette.lime}; color: ${palette.ink}; box-shadow: 0 0 16px -4px ${palette.grass}; }
 /* Filled green only when Allow just lets it look; outlined for anything that changes something. */
 .agent-hub-chat .agent-hub-chat-approval:not([data-risk="read"]) .agent-hub-chat-yes { background: transparent; color: ${palette.grass}; }
-.agent-hub-chat .agent-hub-chat-approval:not([data-risk="read"]) .agent-hub-chat-yes:hover { background: transparent; color: ${palette.lime}; }
-.agent-hub-chat .agent-hub-chat-approval[data-risk="risky"] { border-color: ${palette.ember}; }
-.agent-hub-chat .agent-hub-chat-approval code { padding: 0 4px; border: 1px solid ${palette.stone}; background: ${palette.ink}; color: ${palette.cream}; font: inherit; white-space: pre-wrap; }
+.agent-hub-chat .agent-hub-chat-approval:not([data-risk="read"]) .agent-hub-chat-yes:hover { background: ${seeThrough(palette.grass, 0.1)}; color: ${palette.lime}; }
+.agent-hub-chat .agent-hub-chat-approval code { padding: 0 5px; border: 1px solid ${hairline}; border-radius: 5px; background: ${seeThrough("#000000", 0.35)}; color: ${palette.cream}; font: 0.92em ${MONO}; white-space: pre-wrap; }
 .agent-hub-chat .agent-hub-chat-clock { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: -3px 0; color: ${palette.lamp}; }
-.agent-hub-chat .agent-hub-chat-clock::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(currentColor calc(var(--left, 1) * 360deg), ${palette.dusk} 0); -webkit-mask: radial-gradient(circle, transparent 8px, #000 8.5px); mask: radial-gradient(circle, transparent 8px, #000 8.5px); }
+.agent-hub-chat .agent-hub-chat-clock::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(currentColor calc(var(--left, 1) * 360deg), ${seeThrough("#ffffff", 0.1)} 0); -webkit-mask: radial-gradient(circle, transparent 8.5px, #000 9px); mask: radial-gradient(circle, transparent 8.5px, #000 9px); filter: drop-shadow(0 0 3px currentColor); }
 .agent-hub-chat .agent-hub-chat-approval p .agent-hub-chat-clock .agent-hub-glyph { margin-top: 0; color: inherit; }
 .agent-hub-chat .agent-hub-chat-clock[data-late="yes"] { color: ${palette.ember}; }
-.agent-hub-chat .agent-hub-chat-end { display: flex; align-items: center; gap: 8px; padding: 8px; border: 2px solid ${palette.stone}; background: ${palette.night}; color: ${palette.cloud}; }
+.agent-hub-chat .agent-hub-chat-end { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border: 1px solid ${seeThrough(palette.ember, 0.45)}; border-radius: 14px; background: ${seeThrough(palette.night, 0.7)}; box-shadow: 0 0 20px -10px ${palette.ember}; color: ${palette.cloud}; font: 11.5px/1.4 ${MONO}; animation: agent-hub-chat-lift 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .agent-hub-chat .agent-hub-chat-end[hidden] { display: none; }
 .agent-hub-chat .agent-hub-chat-end > .agent-hub-glyph { color: ${palette.ember}; }
 .agent-hub-chat .agent-hub-chat-end span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.agent-hub-chat .agent-hub-chat-end button { min-height: 28px; padding: 2px 14px; border-color: ${palette.lamp}; background: ${palette.lamp}; color: ${palette.ink}; }
-.agent-hub-chat .agent-hub-chat-end button:hover { border-color: ${palette.peach}; background: ${palette.peach}; color: ${palette.ink}; }
-.agent-hub-chat .agent-hub-chat-routed { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 0; color: var(--agent-colour); font-size: 11px; }
+.agent-hub-chat .agent-hub-chat-end button { min-height: 30px; padding: 2px 16px; border-color: ${palette.lamp}; border-radius: 10px; background: ${palette.lamp}; color: ${palette.ink}; box-shadow: 0 0 16px -6px ${palette.lamp}; }
+.agent-hub-chat .agent-hub-chat-end button:hover { border-color: ${palette.peach}; background: ${palette.peach}; color: ${palette.ink}; box-shadow: 0 0 20px -4px ${palette.lamp}; }
+.agent-hub-chat .agent-hub-chat-routed { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 0; color: ${named}; font: 11px/1.4 ${MONO}; animation: agent-hub-chat-glide 200ms ease-out; }
 .agent-hub-chat .agent-hub-chat-routed[hidden] { display: none; }
-.agent-hub-chat .agent-hub-chat-routed > i { width: 6px; height: 6px; background: var(--agent-colour); }
-.agent-hub-chat .agent-hub-chat-routed .agent-hub-chat-icon { min-height: 18px; border-color: transparent; background: transparent; color: ${palette.cloud}; }
+.agent-hub-chat .agent-hub-chat-routed > i { width: 6px; height: 6px; border-radius: 50%; background: var(--agent-colour); box-shadow: 0 0 6px var(--agent-colour); }
+.agent-hub-chat .agent-hub-chat-routed .agent-hub-chat-icon { min-height: 20px; border-color: ${hairline}; border-radius: 999px; background: ${glass}; color: ${palette.cloud}; }
 .agent-hub-chat .agent-hub-chat-picker { display: flex; flex-wrap: wrap; gap: 4px; flex-basis: 100%; }
 .agent-hub-chat .agent-hub-chat-picker[hidden] { display: none; }
-.agent-hub-chat .agent-hub-chat-picker button { min-height: 18px; padding: 0 6px; border-color: ${palette.dusk}; background: transparent; color: var(--agent-colour); font-size: 11px; font-weight: 400; }
-.agent-hub-chat .agent-hub-chat-picker button::before { content: ""; width: 6px; height: 6px; background: var(--agent-colour); }
+.agent-hub-chat .agent-hub-chat-picker button { min-height: 22px; padding: 0 10px; border-radius: 999px; color: ${named}; font-size: 11px; font-weight: 400; }
+.agent-hub-chat .agent-hub-chat-picker button::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--agent-colour); }
 .agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-no { background: transparent; color: ${palette.cloud}; }
-.agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-no:hover { border-color: ${palette.ember}; color: ${palette.cream}; }
-.agent-hub-chat button[aria-disabled="true"] { opacity: 0.55; cursor: progress; }
+.agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-no:hover { border-color: ${palette.ember}; box-shadow: 0 0 14px -4px ${palette.ember}; color: ${palette.cream}; }
+.agent-hub-chat button[aria-disabled="true"] { opacity: 0.5; cursor: progress; box-shadow: none; }
 .agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-yes[data-unread="yes"] { cursor: not-allowed; }
-.agent-hub-chat .agent-hub-chat-status { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: -4px 0 0; color: ${palette.cloud}; font-size: 11px; }
+.agent-hub-chat .agent-hub-chat-status { display: flex; flex-wrap: wrap; gap: 4px; margin: -2px 0 0; color: ${palette.cloud}; font: 11px/1.4 ${MONO}; }
 .agent-hub-chat .agent-hub-chat-status[hidden] { display: none; }
-.agent-hub-chat .agent-hub-chat-status span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.agent-hub-chat .agent-hub-chat-status > span { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border: 1px solid ${seeThrough("#ffffff", 0.07)}; border-radius: 999px; background: ${seeThrough("#ffffff", 0.035)}; white-space: nowrap; }
 .agent-hub-chat .agent-hub-chat-status [data-tone="ok"] { color: ${palette.grass}; }
 .agent-hub-chat .agent-hub-chat-status [data-tone="warn"] { color: ${palette.sunset}; }
-.agent-hub-chat .agent-hub-chat-status [data-tone="off"] { color: ${palette.stone}; }
+.agent-hub-chat .agent-hub-chat-status [data-tone="off"] { color: ${palette.mist}; }
 .agent-hub-chat .agent-hub-chat-status [data-tone="live"] { color: ${palette.lamp}; }
 .agent-hub-chat .agent-hub-chat-status [data-tone="live"] .agent-hub-glyph { animation: agent-hub-chat-blink 1.2s ease-in-out infinite; }
-.agent-hub-chat .agent-hub-chat-unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.agent-hub-chat .agent-hub-chat-pinned { display: flex; align-items: center; gap: 8px; padding: 8px; border: 2px solid ${palette.lamp}; background: ${palette.night}; }
+.agent-hub-chat .agent-hub-chat-status .agent-hub-chat-unseen, .agent-hub-chat .agent-hub-chat-unseen { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.agent-hub-chat .agent-hub-chat-pinned { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid ${seeThrough(palette.cyan, 0.4)}; border-radius: 14px; background: ${seeThrough(palette.night, 0.7)}; box-shadow: 0 0 20px -10px ${palette.cyan}; font: 11.5px/1.4 ${MONO}; animation: agent-hub-chat-lift 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .agent-hub-chat .agent-hub-chat-pinned[hidden] { display: none; }
-.agent-hub-chat .agent-hub-chat-pinned > .agent-hub-glyph { align-self: flex-start; margin-top: 3px; color: ${palette.lamp}; }
-.agent-hub-chat .agent-hub-chat-pinned canvas { flex: none; image-rendering: pixelated; }
+.agent-hub-chat .agent-hub-chat-pinned > .agent-hub-glyph { align-self: flex-start; margin-top: 3px; color: ${palette.cyan}; }
+.agent-hub-chat .agent-hub-chat-pinned canvas { flex: none; border-radius: 6px; image-rendering: pixelated; }
 .agent-hub-chat .agent-hub-chat-pinned span { flex: 1; min-width: 0; overflow-wrap: anywhere; color: ${palette.cream}; -webkit-user-select: all; user-select: all; }
 .agent-hub-chat .agent-hub-chat-pinned button { align-self: flex-start; }
 /* Two groups: looks on the left, costly asks on the right, a gap between; on a narrow panel the right one wraps, still on the right. */
-.agent-hub-chat .agent-hub-chat-quick { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.agent-hub-chat .agent-hub-chat-quick > div { display: flex; flex-wrap: wrap; gap: 4px; }
+.agent-hub-chat .agent-hub-chat-quick { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.agent-hub-chat .agent-hub-chat-quick > div { display: flex; flex-wrap: wrap; gap: 6px; }
 .agent-hub-chat .agent-hub-chat-quick > div:last-child { margin-left: auto; }
-.agent-hub-chat .agent-hub-chat-quick button { padding: 2px 6px; border-color: ${palette.dusk}; background: transparent; color: ${palette.cloud}; font-size: 11px; font-weight: 400; }
+.agent-hub-chat .agent-hub-chat-quick button { min-height: 28px; padding: 2px 11px; border-radius: 999px; color: ${palette.cloud}; font-size: 11px; font-weight: 500; }
 .agent-hub-chat .agent-hub-chat-quick .agent-hub-glyph { color: ${palette.mist}; }
-.agent-hub-chat .agent-hub-chat-quick .agent-hub-chat-costly { border-color: ${palette.ember}; color: ${palette.cream}; }
+/* No dead end: once a reply is done, Next step is lit as the way on. */
+.agent-hub-chat[data-loaded="yes"]:not([data-running="yes"]) ol:not(:empty) ~ .agent-hub-chat-quick [data-ask="next"] { border-color: ${seeThrough(palette.cyan, 0.55)}; background: ${seeThrough(palette.cyan, 0.1)}; color: ${palette.cream}; box-shadow: 0 0 14px -5px ${palette.cyan}; }
+.agent-hub-chat[data-loaded="yes"]:not([data-running="yes"]) ol:not(:empty) ~ .agent-hub-chat-quick [data-ask="next"] .agent-hub-glyph { color: ${palette.cyan}; }
+.agent-hub-chat .agent-hub-chat-quick .agent-hub-chat-costly { border-color: ${seeThrough(palette.ember, 0.75)}; background-color: ${seeThrough(palette.ember, 0.08)}; color: ${palette.cream}; }
+.agent-hub-chat .agent-hub-chat-quick .agent-hub-chat-costly:hover { border-color: ${palette.ember}; box-shadow: 0 0 14px -4px ${palette.ember}; }
 .agent-hub-chat .agent-hub-chat-quick .agent-hub-chat-costly .agent-hub-glyph { color: ${palette.ember}; }
 /* Parallel fills ember while it is held; a plain click does nothing. */
 .agent-hub-chat .agent-hub-chat-quick [data-ask="parallel"] { background-image: linear-gradient(${palette.ember}, ${palette.ember}); background-repeat: no-repeat; background-size: 0% 100%; }
 .agent-hub-chat .agent-hub-chat-quick [data-ask="parallel"][data-holding="yes"] { background-size: 100% 100%; transition: background-size ${PARALLEL_HOLD_MS}ms linear; }
 .agent-hub-chat .agent-hub-chat-quick [data-ask="parallel"][data-holding="yes"] .agent-hub-glyph { color: ${palette.cream}; }
-.agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-preview { display: inline-flex; align-items: center; gap: 4px; color: ${palette.cream}; }
+.agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-preview { display: inline-flex; align-items: center; gap: 4px; color: ${palette.cream}; font-family: ${MONO}; }
 .agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-preview .agent-hub-glyph { margin-top: 0; }
 .agent-hub-chat .agent-hub-chat-approval .agent-hub-chat-preview:last-child .agent-hub-glyph { color: ${palette.ember}; }
-.agent-hub-chat .agent-hub-chat-chips { display: flex; gap: 4px; margin-top: 4px; white-space: normal; }
-.agent-hub-chat .agent-hub-chat-chips button { min-height: 18px; padding: 0 6px; border-color: ${palette.dusk}; background: transparent; color: ${palette.mist}; font-size: 11px; font-weight: 400; }
-.agent-hub-chat button:focus-visible, .agent-hub-chat textarea:focus-visible { outline: 2px solid ${palette.lamp}; outline-offset: 1px; }
+.agent-hub-chat .agent-hub-chat-chips { display: flex; gap: 6px; margin-top: 6px; white-space: normal; }
+.agent-hub-chat .agent-hub-chat-chips button { min-height: 22px; padding: 0 10px; border-radius: 999px; background: ${seeThrough("#000000", 0.2)}; color: ${palette.cloud}; font-size: 11px; font-weight: 400; }
+.agent-hub-chat button:focus-visible { outline: 2px solid ${palette.cyan}; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
-  .agent-hub-chat, .agent-hub-chat * { animation: none !important; }
+  .agent-hub-chat, .agent-hub-chat *, .agent-hub-chat::before, .agent-hub-chat header::after { animation: none !important; transition: none !important; }
+  .agent-hub-chat .agent-hub-chat-typing, .agent-hub-chat .agent-hub-chat-thread { display: none; }
+  .agent-hub-chat .agent-hub-chat-said[data-busy="yes"] { color: ${palette.mist}; background: none; }
 }
 `;
 }
@@ -546,6 +640,42 @@ function answerFrom(output) {
   }
 }
 
+/** Spread over about one ask (500 ms), so a streaming reply writes itself out instead of jumping. */
+const STREAM_SPREAD_MS = 450;
+const STREAM_STEP_MS = 38;
+
+/**
+ * Wraps each word in `holder` after the first `known` ones in a span that fades in after the last, and
+ * returns how many words the nodes hold. The text stays the same; only its arrival is paced.
+ */
+export function streamInWords(page, holder, known) {
+  const texts = [];
+  const walk = (node) => {
+    if (node.nodeType === 3) texts.push(node);
+    else for (const child of node.childNodes) walk(child);
+  };
+  walk(holder);
+  const total = texts.reduce((sum, text) => sum + (text.data.match(/\S+/g)?.length ?? 0), 0);
+  const fresh = total - known;
+  if (!(fresh > 0)) return total;
+  const step = Math.min(STREAM_STEP_MS, STREAM_SPREAD_MS / fresh);
+  let seen = 0;
+  for (const text of texts) {
+    const parts = text.data.split(/(\S+)/);
+    if (parts.length === 1) continue;
+    const pieces = parts.filter((part) => part !== "").map((part) => {
+      if (/^\s/.test(part) || seen++ < known) return page.createTextNode(part);
+      const word = page.createElement("span");
+      word.className = "agent-hub-chat-word";
+      word.style.animationDelay = `${Math.round((seen - known - 1) * step)}ms`;
+      word.textContent = part;
+      return word;
+    });
+    text.replaceWith(...pieces);
+  }
+  return total;
+}
+
 /**
  * Builds the chat panel inside `host` and returns `open(house, door)` and
  * `close()`. `door.run(command)` runs a shell command (Übersicht's own `run`)
@@ -594,7 +724,12 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   const speakerPixels = speaker.firstChild;
   soundsButton.append(speaker);
   const fullView = iconButton("terminal", "Open the full view", "Open in Terminal");
-  header.append(title, fullView, soundsButton, closeButton);
+  // Who is answering right now, in their colour; the status line says it in words for screen readers.
+  const workingName = page.createElement("span");
+  workingName.className = "agent-hub-chat-working";
+  workingName.setAttribute("aria-hidden", "true");
+  workingName.hidden = true;
+  header.append(title, workingName, fullView, soundsButton, closeButton);
   const volumePanel = page.createElement("div");
   volumePanel.className = "agent-hub-chat-volume";
   volumePanel.id = "agent-hub-chat-volume";
@@ -736,7 +871,18 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   picker.setAttribute("aria-label", "Send to");
   picker.hidden = true;
   routed.append(page.createElement("i"), routedName, sendElsewhere, picker);
-  box.append(header, status, volumePanel, plan, pinned, log, emptyHint, said, routed, approvals, endCard, attachedRow, parallelConfirm, quickRow, form);
+  const SVG = "http://www.w3.org/2000/svg";
+  const thread = page.createElementNS(SVG, "svg");
+  thread.setAttribute("class", "agent-hub-chat-thread");
+  thread.setAttribute("aria-hidden", "true");
+  thread.setAttribute("hidden", "");
+  const [threadLine, threadSpark] = [0, 1].map(() => {
+    const path = page.createElementNS(SVG, "path");
+    path.setAttribute("pathLength", "100");
+    thread.append(path);
+    return path;
+  });
+  box.append(header, status, volumePanel, plan, pinned, log, emptyHint, said, routed, approvals, endCard, attachedRow, parallelConfirm, quickRow, form, thread);
   host.append(box);
 
   // The house the panel is for: open, or hidden while its reply still runs.
@@ -747,6 +893,11 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   let asking = null;
   let shownTurns = "";
   let shownApprovals = "";
+  let seenApprovals = new Set();
+  /** How many turns the log showed last time, so only new ones glide in; null before the first show. */
+  let shownTurnCount = null;
+  /** The reply streaming in: its place in the log and how many of its words are already on screen. */
+  let streaming = { at: -1, words: 0 };
   /** Cut requests whose whole text the owner has opened: only those can be allowed. */
   const readWhole = new Set();
   // A box opened again starts its own round of asking; answers to an older round are dropped.
@@ -803,6 +954,9 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     if (isRunning) endCard.hidden = true;
     stopButton.hidden = !isRunning;
     said.dataset.busy = isRunning ? "yes" : "no";
+    box.dataset.running = isRunning ? "yes" : "no";
+    if (!isRunning || agent === null) workingName.hidden = true;
+    if (!isRunning) thread.setAttribute("hidden", "");
     onWorking(isRunning && agent !== null ? house.project : null, agent);
   }
 
@@ -828,6 +982,8 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     const written = JSON.stringify(pending);
     if (written === shownApprovals) return;
     shownApprovals = written;
+    const seenBefore = seenApprovals;
+    seenApprovals = new Set(pending.map((request) => request.id));
     approvals.replaceChildren(
       ...pending.map((request) => {
         const item = page.createElement("div");
@@ -835,6 +991,7 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
         item.setAttribute("role", "group");
         item.setAttribute("aria-label", request.words);
         item.dataset.risk = ["read", "change"].includes(request.risk) ? request.risk : "risky";
+        if (!seenBefore.has(request.id)) item.dataset.fresh = "yes";
         if (answeringAgent !== null) item.style.setProperty("--agent-colour", colourOf(answeringAgent));
         // "Jig wants to read PLAN.md": the who in their colour, the what after it in a chip, beside the village's "!" in its clock.
         const words = page.createElement("p");
@@ -1106,17 +1263,36 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     if (written === shownTurns) return;
     shownTurns = written;
     const looks = turnLooksOf(turns, isRunning);
+    const before = shownTurnCount;
+    shownTurnCount = turns.length;
     log.replaceChildren(
       ...turns.map((turn, at) => {
         const item = page.createElement("li");
         item.dataset.who = turn.who;
         item.dataset.age = looks[at].age;
         if (looks[at].newest) item.dataset.newest = "yes";
+        if (before !== null && at >= before) item.dataset.fresh = "yes";
+        if (looks[at].live) item.dataset.live = "yes";
         item.style.setProperty("--agent-colour", turn.who === "you" ? palette[OWNER_COLOUR] : colourOf(turn.agent));
         const who = page.createElement("b");
-        who.textContent = turn.who === "you" ? "You" : turn.label;
+        if (turn.who === "you") who.textContent = "You";
+        else {
+          // "Hexx · builder": the name in their colour, the role quieter.
+          const [name, ...role] = turn.label.split(" · ");
+          const roleShown = page.createElement("span");
+          roleShown.textContent = role.length > 0 ? ` · ${role.join(" · ")}` : "";
+          who.append(name, roleShown);
+        }
         if (looks[at].live) who.append(typingDots());
-        item.append(who, ...(turn.who === "you" ? [page.createTextNode(village.chat.ownerWordsOf(turn.text))] : replyNodesOf(page, turn.text)));
+        const words = page.createDocumentFragment();
+        words.append(...(turn.who === "you" ? [page.createTextNode(village.chat.ownerWordsOf(turn.text))] : replyNodesOf(page, turn.text)));
+        if (turn.who === "agent" && (looks[at].live || streaming.at === at)) {
+          // Only words that arrived since the last look write themselves in; a reply that came whole just shows.
+          const known = streaming.at === at ? streaming.words : before !== null && at >= before ? 0 : Infinity;
+          streaming = { at, words: streamInWords(page, words, known) };
+          if (!looks[at].live) streaming = { at: -1, words: 0 };
+        }
+        item.append(who, words);
         if (looks[at].latestReply && !isRunning && turn.agent !== PARALLEL_SESSION) item.append(chipsFor(signedName(turn.label)));
         if (turn.who === "you" && typeof turn.screenshot === "string") {
           const image = page.createElement("img");
@@ -1129,7 +1305,25 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     );
   }
 
-  /** Three blinking squares beside the name of the crew member still answering. */
+  /** Lays the spark thread from the working agent's name to their reply, or hides it when either is out of sight. */
+  function drawThread() {
+    const reply = running && !workingName.hidden && !box.hidden ? log.querySelector('li[data-live="yes"]') : null;
+    if (reply === null) return thread.setAttribute("hidden", "");
+    const [panel, from, to, view] = [box, workingName, reply, log].map((element) => element.getBoundingClientRect());
+    const replyY = to.top + 14;
+    if (replyY < view.top || replyY > view.bottom) return thread.setAttribute("hidden", "");
+    const startX = from.left + from.width / 2 - panel.left;
+    const startY = from.bottom - panel.top;
+    const edgeX = panel.width - 6;
+    const endY = replyY - panel.top;
+    const endX = Math.min(to.right - panel.left + 4, edgeX - 14);
+    const d = `M ${startX} ${startY} C ${startX} ${startY + 14} ${edgeX} ${startY + 6} ${edgeX} ${startY + 24} L ${edgeX} ${endY - 12} Q ${edgeX} ${endY} ${edgeX - 12} ${endY} L ${endX} ${endY}`;
+    for (const path of [threadLine, threadSpark]) path.setAttribute("d", d);
+    thread.style.setProperty("--agent-colour", workingName.style.getPropertyValue("--agent-colour"));
+    thread.removeAttribute("hidden");
+  }
+
+  /** Three dots beside the name of the crew member still answering. */
   function typingDots() {
     const dots = page.createElement("span");
     dots.className = "agent-hub-chat-typing";
@@ -1158,6 +1352,11 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     showPin(answer.pinned ?? null);
     lastAgent = answer.lastAgent ?? null;
     showTurns(answer.turns, answer.running === true);
+    if (answer.running === true && answer.answering) {
+      workingName.textContent = answer.answering.display;
+      workingName.style.setProperty("--agent-colour", colourOf(answer.answering.agent));
+      workingName.hidden = false;
+    }
     showApprovals(answer.running === true && Array.isArray(answer.approvals) ? answer.approvals : []);
     showClocks();
     crew = Array.isArray(answer.crew) ? answer.crew : [];
@@ -1168,6 +1367,7 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     said.textContent = answer.running ? onItWords(answer) : (answer.note ?? "");
     setRunning(answer.running === true, answer.answering?.agent ?? null);
     showEnd(answer.ended ?? null, answer.running === true);
+    page.defaultView.requestAnimationFrame(drawThread);
     if (answer.running !== true && pendingResend !== null) {
       const message = pendingResend;
       pendingResend = null;
@@ -1210,6 +1410,9 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     sounds.forget();
     shownTurns = "";
     shownApprovals = "";
+    seenApprovals = new Set();
+    shownTurnCount = null;
+    streaming = { at: -1, words: 0 };
     lastAgent = null;
     lastSent = null;
     pendingResend = null;
@@ -1263,6 +1466,7 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
       return;
     }
     const thisRound = round;
+    if (fromField) typingPulse.sweep();
     sounds.sent();
     hideRouted();
     setRunning(true);
@@ -1380,6 +1584,10 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
     });
   });
 
+  const typingPulse = startTypingPulse({ field, panel: box, palette });
+  log.addEventListener("scroll", () => {
+    if (!thread.hasAttribute("hidden") || running) drawThread();
+  }, { passive: true });
   field.addEventListener("input", fitField);
   field.addEventListener("paste", (event) => {
     const item = [...(event.clipboardData?.items ?? [])].find((each) => each.kind === "file" && each.type.startsWith("image/"));
