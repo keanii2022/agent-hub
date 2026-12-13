@@ -30,6 +30,7 @@ import { readOfAsync } from "./chat-read";
 import { phoneReadOf } from "./phone-reads";
 import { unpinLink } from "./pinned-link";
 import { phoneMailCall } from "./phone-mail";
+import { phoneLockOf, type PhoneLock } from "./phone-lock";
 import type { Previews } from "./phone-preview";
 import { approvalNudger, pushKeeperOf, subscriptionFrom, type PushKeeper, type WaitingApproval } from "./push";
 
@@ -412,6 +413,8 @@ export type PhoneServerOptions = {
   actions?: PhoneActionDoors;
   /** The dev server preview (step 74); only with the served name, and off when missing. */
   previews?: Previews;
+  /** The Face ID lock (step 75), shared with the preview; only with the served name, and made from the token's folder when missing. */
+  lock?: PhoneLock;
 };
 
 /** The page's files by their path: the phone page, the widget's shared chat helpers, and the built village package. */
@@ -430,7 +433,7 @@ function staticFileOf(path: string, files: PhoneFiles): string | null {
   return null;
 }
 
-function send(response: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+function send(response: ServerResponse, status: number, body: unknown, headers: Record<string, string | string[]> = {}): void {
   response.writeHead(status, { ...SECURITY_HEADERS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers });
   response.end(JSON.stringify(body));
 }
@@ -472,8 +475,9 @@ function readBody(request: IncomingMessage): Promise<Record<string, unknown> | n
 
 const NOT_UNDERSTOOD = { sent: false, reason: "The phone sent something the hub didn't understand." };
 
-export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions, previews }: PhoneServerOptions): Server {
+export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions, previews, lock }: PhoneServerOptions): Server {
   const allowedHosts = allowedHostsOf(host, port);
+  const phoneLock = servedName === null ? null : (lock ?? phoneLockOf({ servedName, tokenFile }));
   // Apple's push service turns down a subject it can't read as a real https URL or mailto.
   const pushes = push ?? pushKeeperOf({ folder: dirname(tokenFile), writePrivately, subject: servedName === null ? "mailto:agent-hub@localhost.invalid" : `https://${servedName}` });
   const nudger = approvalNudger((payload) => void pushes.sendToAll(payload));
@@ -529,9 +533,13 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       return;
     }
     // Secure only through the served name: the tailnet-IP and loopback hubs are plain http.
-    const secure = servedName !== null && request.headers.host?.toLowerCase() === servedName ? "; Secure" : "";
-    const cookie = `${COOKIE_NAME}=${cookieValueOf(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${COOKIE_DAYS * 24 * 60 * 60}${secure}`;
-    send(response, 200, { paired: true }, { "set-cookie": cookie });
+    const onServedName = servedName !== null && request.headers.host?.toLowerCase() === servedName;
+    const cookie = `${COOKIE_NAME}=${cookieValueOf(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${COOKIE_DAYS * 24 * 60 * 60}${onServedName ? "; Secure" : ""}`;
+    if (!onServedName || phoneLock === null) {
+      send(response, 200, { paired: true }, { "set-cookie": cookie });
+      return;
+    }
+    send(response, 200, { paired: true, lock: { on: phoneLock.isOn(), canSetUp: true } }, { "set-cookie": [cookie, phoneLock.setupCookieAfterPair()] });
   }
 
   async function houseCall(method: string, project: string, what: string | undefined, extra: string | undefined, request: IncomingMessage): Promise<[number, unknown]> {
@@ -612,6 +620,18 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (!hasPairedCookie(request.headers.cookie, readToken(tokenFile))) {
       send(response, 401, { reason: "This phone isn't paired. Open the pair link from hub:phone -- pair." });
       return;
+    }
+    const onServedName = servedName !== null && request.headers.host?.toLowerCase() === servedName;
+    if (path.startsWith("/api/lock/")) {
+      if (!onServedName || phoneLock === null) return send(response, 404, { reason: "The Face ID lock needs the hub on its served name." });
+      const [status, body, headers] = await phoneLock.call(method, path.slice("/api/lock/".length), request.headers.cookie, () => readBody(request));
+      return send(response, status, body, headers);
+    }
+    // The page says when it polls from the background, so a hidden app doesn't keep itself unlocked.
+    const inView = request.headers["x-hub-hidden"] !== "yes";
+    const pushKey = method === "GET" && path === "/api/push/key";
+    if (onServedName && phoneLock !== null && !pushKey && phoneLock.isOn() && !phoneLock.isUnlocked(request.headers.cookie, inView)) {
+      return send(response, 401, { locked: true, reason: "The hub is locked. Unlock it with Face ID." });
     }
     if (path.startsWith("/api/push/")) {
       const [status, body] = await pushCall(method, path.slice("/api/push/".length), request);

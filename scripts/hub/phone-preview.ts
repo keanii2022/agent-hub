@@ -8,6 +8,7 @@ import { createServer, request as httpRequest, STATUS_CODES, type IncomingHttpHe
 import { connect, type Socket } from "node:net";
 import { devServerPortOf } from "./chat-status";
 import { COOKIE_NAME, PHONE_PORT, cookieOf, hasPairedCookie, readToken } from "./phone-api";
+import { SETUP_COOKIE_NAME, UNLOCK_COOKIE_NAME, phoneLockOf, type PhoneLock } from "./phone-lock";
 
 export const PREVIEW_PORT = 4181;
 /** The https port `tailscale serve --https=8443` gives the preview on the phone. */
@@ -46,12 +47,14 @@ export function previewsOf({ hubPorts, portOf = devServerPortOf }: { hubPorts: r
   };
 }
 
-/** The Cookie header without the hub's own cookie, so a dev server never sees it; undefined when nothing is left. */
+const HUB_COOKIE_NAMES = [COOKIE_NAME, UNLOCK_COOKIE_NAME, SETUP_COOKIE_NAME];
+
+/** The Cookie header without the hub's own cookies, so a dev server never sees them; undefined when nothing is left. */
 export function withoutHubCookie(header: string | undefined): string | undefined {
   const kept = (header ?? "")
     .split(";")
     .map((part) => part.trim())
-    .filter((part) => part !== "" && part.split("=")[0].trim() !== COOKIE_NAME);
+    .filter((part) => part !== "" && !HUB_COOKIE_NAMES.includes(part.split("=")[0].trim()));
   return kept.length === 0 ? undefined : kept.join("; ");
 }
 
@@ -66,15 +69,23 @@ function sendPlainPage(response: ServerResponse, status: number, words: string):
 
 type Target = { port: number; project: string } | { status: number; words: string };
 
-export type PreviewServerOptions = { servedName: string; tokenFile: string; previews: Previews; hubPorts: readonly number[] };
+export type PreviewServerOptions = {
+  servedName: string;
+  tokenFile: string;
+  previews: Previews;
+  hubPorts: readonly number[];
+  /** The hub's own lock, so an unlock there opens the preview too; one of its own (never unlocked) when missing. */
+  lock?: PhoneLock;
+};
 
-export function createPreviewServer({ servedName, tokenFile, previews, hubPorts }: PreviewServerOptions): Server {
+export function createPreviewServer({ servedName, tokenFile, previews, hubPorts, lock = phoneLockOf({ servedName, tokenFile }) }: PreviewServerOptions): Server {
   const ownHost = `${servedName}:${PREVIEW_PUBLIC_PORT}`;
 
   function targetOf(request: IncomingMessage): Target {
     if (request.headers.host?.toLowerCase() !== ownHost) return { status: 403, words: "That address isn't this preview." };
     if (!request.url?.startsWith("/")) return { status: 400, words: "bad address" };
     if (!hasPairedCookie(request.headers.cookie, readToken(tokenFile))) return { status: 401, words: "This phone isn't paired. Pair it on the hub first." };
+    if (lock.isOn() && !lock.isUnlocked(request.headers.cookie)) return { status: 401, words: "The hub is locked. Open the Hub app, unlock it with Face ID, then come back." };
     const choice = previews.choiceOf(cookieOf(request.headers.cookie) ?? "");
     if (choice === undefined) return { status: 404, words: "Tap a house's server link on the phone first." };
     if (choice.port === null) return { status: 502, words: `No dev server running for ${choice.project}.` };

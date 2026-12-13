@@ -26,6 +26,7 @@ import {
   tokenFileOf,
   tokenOrNew,
 } from "./phone-api";
+import { phoneLockOf } from "./phone-lock";
 import { PREVIEW_PORT, PREVIEW_PUBLIC_PORT, createPreviewServer, previewsOf } from "./phone-preview";
 
 type Asked = { command: "serve" | "pair" | "new-token"; host: string; port: number; placeGiven: boolean; servedName: string | null; previewPort: number | null };
@@ -81,6 +82,7 @@ async function main(): Promise<void> {
   const repo = process.cwd();
   const hubPorts = asked.previewPort === null ? [asked.port] : [asked.port, asked.previewPort];
   const previews = asked.servedName === null ? undefined : previewsOf({ hubPorts });
+  const lock = asked.servedName === null ? undefined : phoneLockOf({ servedName: asked.servedName, tokenFile });
   const server = createPhoneServer({
     host: asked.host,
     port: asked.port,
@@ -88,6 +90,7 @@ async function main(): Promise<void> {
     deskNow,
     servedName: asked.servedName,
     previews,
+    lock,
     files: { phone: join(repo, "phone"), widget: join(repo, "widget"), village: PHONE_PACKAGE_FOLDER },
   });
   server.on("error", (problem: NodeJS.ErrnoException) => {
@@ -101,7 +104,7 @@ async function main(): Promise<void> {
   });
   if (asked.servedName === null || asked.previewPort === null || previews === undefined) return;
   const { servedName, previewPort } = asked;
-  const preview = createPreviewServer({ servedName, tokenFile, previews, hubPorts });
+  const preview = createPreviewServer({ servedName, tokenFile, previews, hubPorts, lock });
   preview.on("error", (problem: NodeJS.ErrnoException) => {
     console.error(problem.code === "EADDRINUSE" ? `Preview port ${previewPort} is taken. Try --preview-port <another>.` : problem.message);
     process.exitCode = 1;

@@ -111,6 +111,7 @@ describe("the preview's port rules (step 74)", () => {
     expect(withoutHubCookie("hub_phone=abc")).toBeUndefined();
     expect(withoutHubCookie("a=1; hub_phone=abc; b=2")).toBe("a=1; b=2");
     expect(withoutHubCookie(undefined)).toBeUndefined();
+    expect(withoutHubCookie("a=1; hub_unlock=abc; hub_passkey_setup=def")).toBe("a=1");
   });
 });
 
