@@ -3,6 +3,7 @@
 //   npm run hub:phone -- pair [--host <ip>] [--port <n>]       prints the pair link again, and a one-time code for the Home Screen app
 //   npm run hub:phone -- new-token [--host <ip>] [--port <n>]  a new token: every paired phone has to pair again
 //   npm run hub:phone -- --served-name <mac>.<tailnet>.ts.net  also answers that HTTPS name, from `tailscale serve` (or HUB_SERVED_NAME)
+//   npm run hub:phone -- --served-name <name> [--preview-port <n>]  plus the dev server preview on 127.0.0.1:<n> (4181), for `tailscale serve --https=8443`
 // Binds 127.0.0.1 unless --host names another loopback or a Tailscale address.
 
 import { join } from "node:path";
@@ -25,24 +26,31 @@ import {
   tokenFileOf,
   tokenOrNew,
 } from "./phone-api";
+import { PREVIEW_PORT, PREVIEW_PUBLIC_PORT, createPreviewServer, previewsOf } from "./phone-preview";
 
-type Asked = { command: "serve" | "pair" | "new-token"; host: string; port: number; placeGiven: boolean; servedName: string | null };
+type Asked = { command: "serve" | "pair" | "new-token"; host: string; port: number; placeGiven: boolean; servedName: string | null; previewPort: number | null };
+
+const isPortWord = (word: string | undefined): boolean => /^\d+$/.test(word ?? "") && Number(word) > 0 && Number(word) < 65536;
 
 function askedFrom(args: readonly string[], environment: Record<string, string | undefined> = process.env): Asked | string {
   const fromEnvironment = environment[SERVED_NAME_VARIABLE]?.trim().toLowerCase();
-  const asked: Asked = { command: "serve", host: PHONE_HOST, port: PHONE_PORT, placeGiven: false, servedName: fromEnvironment ? fromEnvironment : null };
+  const asked: Asked = { command: "serve", host: PHONE_HOST, port: PHONE_PORT, placeGiven: false, servedName: fromEnvironment ? fromEnvironment : null, previewPort: null };
   for (let at = 0; at < args.length; at += 1) {
     const word = args[at];
     if (word === "pair" || word === "new-token") asked.command = word;
     else if (word === "--host" && args[at + 1] !== undefined) {
       asked.host = args[++at];
       asked.placeGiven = true;
-    } else if (word === "--port" && /^\d+$/.test(args[at + 1] ?? "") && Number(args[at + 1]) > 0 && Number(args[at + 1]) < 65536) {
+    } else if (word === "--port" && isPortWord(args[at + 1])) {
       asked.port = Number(args[++at]);
       asked.placeGiven = true;
     } else if (word === "--served-name" && args[at + 1] !== undefined) asked.servedName = args[++at].toLowerCase();
-    else return `hub:phone doesn't understand "${word}". Try: pair, new-token, --host <ip>, --port <n>, --served-name <name>.`;
+    else if (word === "--preview-port" && isPortWord(args[at + 1])) asked.previewPort = Number(args[++at]);
+    else return `hub:phone doesn't understand "${word}". Try: pair, new-token, --host <ip>, --port <n>, --served-name <name>, --preview-port <n>.`;
   }
+  if (asked.previewPort !== null && asked.servedName === null) return "--preview-port needs --served-name: the preview only runs behind tailscale serve.";
+  if (asked.servedName !== null) asked.previewPort ??= PREVIEW_PORT;
+  if (asked.previewPort !== null && (asked.previewPort < 1024 || asked.previewPort === asked.port)) return `--preview-port ${asked.previewPort} can't be used: pick a free port from 1024 up, not the hub's own.`;
   return hostRefusal(asked.host) ?? (asked.servedName === null ? null : servedNameRefusal(asked.servedName, asked.host)) ?? asked;
 }
 
@@ -71,12 +79,15 @@ async function main(): Promise<void> {
   // The page imports the village's drawing code as plain modules, built fresh like the widget's.
   await buildWidgetPackage(PHONE_PACKAGE_FOLDER);
   const repo = process.cwd();
+  const hubPorts = asked.previewPort === null ? [asked.port] : [asked.port, asked.previewPort];
+  const previews = asked.servedName === null ? undefined : previewsOf({ hubPorts });
   const server = createPhoneServer({
     host: asked.host,
     port: asked.port,
     tokenFile,
     deskNow,
     servedName: asked.servedName,
+    previews,
     files: { phone: join(repo, "phone"), widget: join(repo, "widget"), village: PHONE_PACKAGE_FOLDER },
   });
   server.on("error", (problem: NodeJS.ErrnoException) => {
@@ -87,6 +98,16 @@ async function main(): Promise<void> {
     console.log(`Phone hub on http://${hostAndPort(asked.host, asked.port)}`);
     if (asked.servedName !== null) console.log(`And on https://${asked.servedName} through tailscale serve: open that in Safari, pair, then Add to Home Screen for alerts.`);
     console.log(`Pair a phone: ${pairLinkOf(asked.host, asked.port, token)}`);
+  });
+  if (asked.servedName === null || asked.previewPort === null || previews === undefined) return;
+  const { servedName, previewPort } = asked;
+  const preview = createPreviewServer({ servedName, tokenFile, previews, hubPorts });
+  preview.on("error", (problem: NodeJS.ErrnoException) => {
+    console.error(problem.code === "EADDRINUSE" ? `Preview port ${previewPort} is taken. Try --preview-port <another>.` : problem.message);
+    process.exitCode = 1;
+  });
+  preview.listen(previewPort, "127.0.0.1", () => {
+    console.log(`Dev server preview on http://127.0.0.1:${previewPort}, for: tailscale serve --bg --https=${PREVIEW_PUBLIC_PORT} http://127.0.0.1:${previewPort}`);
   });
 }
 

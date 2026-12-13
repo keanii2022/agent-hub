@@ -121,6 +121,11 @@ async function serverPortInAsync(folder: string, run: AsyncCommandRunner): Promi
   return lowestPortIn(listening, (await run("lsof", cwdArgsOf(listening), folder)) ?? "", folder);
 }
 
+/** The dev server port of the house in `folder` right now, the same way the status line finds it. */
+export function devServerPortOf(folder: string, run: AsyncCommandRunner = asyncCommandRunner): Promise<number | null> {
+  return serverPortInAsync(realFolderOf(folder), run);
+}
+
 const LISTENING_ARGS = ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"];
 
 function cwdArgsOf(listening: readonly { pid: number }[]): string[] {

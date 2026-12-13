@@ -27,6 +27,25 @@ export function answerNoteOf(choice, what) {
 
 const stepWords = (step) => `${step.number}. ${step.name}`;
 
+/** The https port tailscale serve gives the hub's dev server preview (scripts/hub/phone-preview.ts). */
+export const PREVIEW_PUBLIC_PORT = 8443;
+
+/**
+ * Where the status line's server link goes. On the served name it's the hub's
+ * preview, which shows the house the phone picked first; elsewhere the port on
+ * the page's own host, as before.
+ * @returns {{ href: string, throughPreview: boolean }}
+ */
+export function serverLinkOf(place, server) {
+  if (place.protocol === "https:" && place.hostname.endsWith(".ts.net")) return { href: `https://${place.hostname}:${PREVIEW_PUBLIC_PORT}/`, throughPreview: true };
+  return { href: `${place.protocol}//${place.hostname}${server}`, throughPreview: false };
+}
+
+/** The pair link's token, and whether the address is /pair: the page puts / back either way. */
+export function pairLinkIn(place) {
+  return { atPair: place.pathname === "/pair", token: place.pathname === "/pair" && place.hash.length > 1 ? place.hash.slice(1) : null };
+}
+
 /**
  * The chat's one status line, from the read's plan and its "Step 61 · 2 to push · server :3000 up" line.
  * Git shows only what isn't zero; "no git", "pushed" and "no server" say nothing.

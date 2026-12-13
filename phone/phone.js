@@ -11,7 +11,7 @@ import { HUB_MESSAGE_LETTERS_AT_MOST } from "/widget/hub-limits.js";
 import { AMBIENT_LEVEL, NOTES, loadAmbient, saveAmbient, startSounds } from "/widget/sounds.js";
 import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
 import { startTypingPulse } from "/widget/typing-pulse.js";
-import { DONE_NOTES, HOTBAR_LABELS, answerNoteOf, cardTitleOf, isLongReply, logItemsOf, planRowsOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
+import { DONE_NOTES, HOTBAR_LABELS, answerNoteOf, cardTitleOf, isLongReply, logItemsOf, pairLinkIn, planRowsOf, serverLinkOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
 import { cheerWorkshop, hideWorkshop, isCheering, showWorkshop, startWorkshop } from "/phone/house-scene.js";
 import { startKnocks, swipeToAnswer } from "/phone/knock.js";
 import { startLedger } from "/phone/ledger.js";
@@ -705,6 +705,24 @@ function showAnswering(read) {
   line.dataset.state = state;
 }
 
+// On the served name the link opens the hub's preview, after telling the hub which house to show.
+// The tab opens on the tap itself: Safari blocks one opened after waiting on the hub.
+$("server").addEventListener("click", async (event) => {
+  const link = serverLinkOf(location, "");
+  if (!link.throughPreview || openHouse === null) return;
+  event.preventDefault();
+  const tab = window.open("", "_blank");
+  if (tab !== null) tab.opener = null;
+  const outcome = await api(houseApi(openHouse, "preview"), {}).catch(() => null);
+  if (outcome?.chosen === true) {
+    if (tab !== null) tab.location.href = link.href;
+    else location.href = link.href;
+    return;
+  }
+  tab?.close();
+  keepSaying(outcome?.reason ?? TRY_AGAIN_WORDS);
+});
+
 /** One quiet line (step 61e): a progress bar, "49/60 · Next: <step>", git words when not zero, the dev server's port. */
 function showStatus(read) {
   const written = JSON.stringify([read.plan ?? null, read.status ?? null]);
@@ -723,7 +741,7 @@ function showStatus(read) {
   const server = $("server");
   server.hidden = line.server === null;
   if (line.server !== null) {
-    server.href = `${location.protocol}//${location.hostname}${line.server}`;
+    server.href = serverLinkOf(location, line.server).href;
     server.textContent = line.server;
   }
   $("plan").replaceChildren(
@@ -1667,10 +1685,10 @@ async function start() {
   const homeTitle = screens.home.querySelector(".bar h1");
   showPixelText(homeTitle, homeTitle.textContent, { scales: [3, 2], upper: true, label: true });
   showTitle(screens.pair.querySelector("h1"), screens.pair.querySelector("h1").textContent);
-  if (location.pathname === "/pair" && location.hash.length > 1) {
-    const token = location.hash.slice(1);
-    // The token leaves the address bar before anything else happens.
-    history.replaceState(null, "", "/");
+  const { atPair, token } = pairLinkIn(location);
+  // The token leaves the address bar before anything else happens, and the tab lands on / so it's the page itself.
+  if (atPair) history.replaceState(null, "", "/");
+  if (token !== null) {
     const outcome = await api("pair", { token }).catch(() => null);
     if (outcome?.paired !== true) {
       showPair(outcome?.reason ?? CANT_REACH_WORDS);

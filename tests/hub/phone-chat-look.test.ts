@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOTBAR_LABELS, answerNoteOf, cardTitleOf, isLongReply, logItemsOf, newlyWaiting, planRowsOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "../../phone/chat-look.js";
+import { HOTBAR_LABELS, answerNoteOf, cardTitleOf, isLongReply, logItemsOf, newlyWaiting, pairLinkIn, planRowsOf, serverLinkOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "../../phone/chat-look.js";
 
 // Step 61e: the phone chat's pure helpers.
 describe("the approval card's words", () => {
@@ -116,5 +116,19 @@ describe("folding older replies", () => {
   });
   it("names the push button for what it does", () => {
     expect(HOTBAR_LABELS.commit).toBe("Commit + push");
+  });
+});
+
+describe("the server link and the pair link (step 74)", () => {
+  it("goes through the hub's preview on the served name, and to the port elsewhere", () => {
+    expect(serverLinkOf({ protocol: "https:", hostname: "mac.tailnet.ts.net" }, ":5173")).toEqual({ href: "https://mac.tailnet.ts.net:8443/", throughPreview: true });
+    expect(serverLinkOf({ protocol: "http:", hostname: "100.101.102.103" }, ":5173")).toEqual({ href: "http://100.101.102.103:5173", throughPreview: false });
+    expect(serverLinkOf({ protocol: "http:", hostname: "127.0.0.1" }, ":3000").throughPreview).toBe(false);
+  });
+
+  it("lands /pair on / with or without a token", () => {
+    expect(pairLinkIn({ pathname: "/pair", hash: "#abc" })).toEqual({ atPair: true, token: "abc" });
+    expect(pairLinkIn({ pathname: "/pair", hash: "" })).toEqual({ atPair: true, token: null });
+    expect(pairLinkIn({ pathname: "/", hash: "#kite-shop" })).toEqual({ atPair: false, token: null });
   });
 });

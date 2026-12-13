@@ -30,6 +30,7 @@ import { readOfAsync } from "./chat-read";
 import { phoneReadOf } from "./phone-reads";
 import { unpinLink } from "./pinned-link";
 import { phoneMailCall } from "./phone-mail";
+import type { Previews } from "./phone-preview";
 import { approvalNudger, pushKeeperOf, subscriptionFrom, type PushKeeper, type WaitingApproval } from "./push";
 
 export const PHONE_PORT = 4180;
@@ -409,6 +410,8 @@ export type PhoneServerOptions = {
   pushCheckEveryMs?: number;
   /** Asks, runs and screenshots (step 73c); the hub's own by default. */
   actions?: PhoneActionDoors;
+  /** The dev server preview (step 74); only with the served name, and off when missing. */
+  previews?: Previews;
 };
 
 /** The page's files by their path: the phone page, the widget's shared chat helpers, and the built village package. */
@@ -469,7 +472,7 @@ function readBody(request: IncomingMessage): Promise<Record<string, unknown> | n
 
 const NOT_UNDERSTOOD = { sent: false, reason: "The phone sent something the hub didn't understand." };
 
-export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions }: PhoneServerOptions): Server {
+export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions, previews }: PhoneServerOptions): Server {
   const allowedHosts = allowedHostsOf(host, port);
   // Apple's push service turns down a subject it can't read as a real https URL or mailto.
   const pushes = push ?? pushKeeperOf({ folder: dirname(tokenFile), writePrivately, subject: servedName === null ? "mailto:agent-hub@localhost.invalid" : `https://${servedName}` });
@@ -560,6 +563,11 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (what === "send") return typeof body.message === "string" ? [200, sendToHouse(desk, project, body.message)] : [400, NOT_UNDERSTOOD];
     if (what === "stop") return [200, stopHouseChat(desk, project)];
     if (what === "unpin") return [200, unpinLink(desk.chatsFolder, project)];
+    if (what === "preview") {
+      if (previews === undefined) return [404, { chosen: false, reason: "The preview needs the hub on its served name." }];
+      const folder = desk.street.find((house) => house.project === project)?.folder ?? "";
+      return previews.choose(cookieOf(request.headers.cookie) ?? "", project, folder);
+    }
     if (what === "parallel") return body.confirm === true ? [200, runParallel(desk, project)] : [400, { sent: false, reason: "Parallel needs a yes first." }];
     if (what === "answer") {
       const { id, choice } = body;
