@@ -592,10 +592,15 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Goal:** mailbox letters (read, and send the bots after a yes), the ledger (every project's progress and today's commits), decision asks ("!" with its countdown, full draft shown before anything is sent), the whole plan in a sheet, the run button, a screenshot from the photo picker on send, and "who got it / send to…". Each is a read or a fixed action route behind the paired token; nothing takes a command string from the phone.
   - **Depends on:** 70, 71.
 
-- [ ] **Step 74: Dev server preview and a hub that stays up**
-  - **Status:** not-started
+- [x] **Step 74: Dev server preview and a hub that stays up**
+  - **Status:** done (preview on :8443 through tailscale serve; hub kept up by a login agent, `npm run hub:install -- --uninstall` removes it)
   - **Goal:** the status line's server link opens the house's dev server on the phone through a hub pass-through (paired cookie, only that house's own port, localhost only), since dev servers listen on localhost and the bare Tailscale address fails. The hub restarts itself if it dies (a launchd agent, Tailscale-only bind kept) and the owner knows the Mac must stay awake. /pair lands on / so pairing doesn't stack Safari tabs.
   - **Depends on:** 61. The launchd agent lives outside the repo, so it needs the owner's yes.
+
+- [ ] **Step 75: Face ID lock on the phone app**
+  - **Status:** not-started
+  - **Goal:** opening WORKFLOW asks for Face ID, with the phone passcode as fallback, through a passkey (WebAuthn) registered once while paired. The hub enforces it: every API call and the preview pass-through refuse until a fresh passkey check, so it is a real lock, not a screen cover. It asks again after the app has been closed for about 5 minutes. Pairing a new device needs the pair code plus registering its own passkey; losing the passkey falls back to re-pairing from the Mac.
+  - **Depends on:** 74.
 
 - **Run rules (owner, 2026-12-11):** keep agents running until the 5-hour limit, shared with the BOX REVAMP chat under the 3-at-once cap (agent-hub takes 2 slots, boxcutter 1); when the limit resets, resume and finish what's open, then go to step 65.
 
