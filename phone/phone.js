@@ -8,7 +8,7 @@
 import { chat as village, engine, houses, plaza } from "/village/index.js";
 import { GLYPH_SIZE, agentColourOf, endCardOf, glyphPixelsOf, replyLinesOf, speakerPixelsAt, statusChipsOf, turnLooksOf } from "/widget/chat.js";
 import { HUB_MESSAGE_LETTERS_AT_MOST } from "/widget/hub-limits.js";
-import { AMBIENT_LEVEL, NOTES, loadAmbient, saveAmbient, startSounds } from "/widget/sounds.js";
+import { NOTES, loadAmbient, startSounds, volumeGain } from "/widget/sounds.js";
 import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
 import { startTypingPulse } from "/widget/typing-pulse.js";
 import { DONE_NOTES, HOTBAR_LABELS, answerNoteOf, cardTitleOf, isLongReply, logItemsOf, pairLinkIn, planRowsOf, serverLinkOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
@@ -18,6 +18,7 @@ import { startLedger } from "/phone/ledger.js";
 import { startLock } from "/phone/lock.js";
 import { startMail } from "/phone/mail.js";
 import { showPixelText } from "/phone/pixel-type.js";
+import { MODE_NAMES, startPicker, startSoundtrack } from "/phone/soundtrack.js";
 import { setAway, showStreet, startStreet, wakeStreet, windowGlassOf } from "/phone/street.js";
 import { startActions } from "/phone/asks.js";
 
@@ -152,10 +153,6 @@ const signedName = (label) => label.split(" · ")[0];
 
 const RECIPES = { ...NOTES, done: DONE_NOTES };
 
-// The background music: the widget's own loop, quiet, on its own switch apart from the sounds' volume.
-const AMBIENT_FILE = "/widget/sounds/ambient.m4a";
-const AMBIENT_FADE_IN_S = 2.5;
-const AMBIENT_FADE_OUT_S = 0.6;
 const NOTE_ROWS = ["...###.", "...#..#", "...#...", "...#...", ".###...", "####...", ".##...."];
 // Make space's broom: the widget's arrow for it read as Push on the phone (step 70).
 const BROOM_ROWS = ["......#", ".....#.", "....#..", "..###..", ".#####.", "#####..", "#.#.#.."];
@@ -170,54 +167,9 @@ function webAudioPlayer() {
   let audio = null;
   let bus = null;
   let gain = 0;
-  let music = null;
-  let musicLoop = null;
-  let musicWanted = false;
-  let loading = null;
-  const musicTrack = () => {
-    loading ??= fetch(AMBIENT_FILE)
-      .then((response) => response.arrayBuffer())
-      .then((bytes) => audio.decodeAudioData(bytes))
-      .catch(() => {
-        loading = null;
-        return null;
-      });
-    return loading;
-  };
-  const startMusic = async () => {
-    if (audio === null || musicLoop !== null) return;
-    const track = await musicTrack();
-    if (track === null || !musicWanted || musicLoop !== null) return;
-    music ??= audio.createGain();
-    music.connect(audio.destination);
-    const now = audio.currentTime;
-    music.gain.cancelScheduledValues(now);
-    music.gain.setValueAtTime(0, now);
-    music.gain.linearRampToValueAtTime(AMBIENT_LEVEL, now + AMBIENT_FADE_IN_S);
-    musicLoop = audio.createBufferSource();
-    musicLoop.buffer = track;
-    musicLoop.loop = true;
-    musicLoop.connect(music);
-    musicLoop.start();
-  };
-  const stopMusic = () => {
-    if (audio === null || musicLoop === null) return;
-    const now = audio.currentTime;
-    music.gain.cancelScheduledValues(now);
-    music.gain.setValueAtTime(music.gain.value, now);
-    music.gain.linearRampToValueAtTime(0, now + AMBIENT_FADE_OUT_S);
-    musicLoop.stop(now + AMBIENT_FADE_OUT_S + 0.05);
-    musicLoop = null;
-  };
   return {
     setGain(next) {
       gain = next;
-    },
-    /** Turns the music on or off; it waits for the first tap, since Safari plays nothing before one. */
-    setMusic(on) {
-      musicWanted = on;
-      if (on) startMusic();
-      else stopMusic();
     },
     unlock() {
       if (audio === null) {
@@ -234,7 +186,6 @@ function webAudioPlayer() {
         bus.connect(squeeze).connect(audio.destination);
       }
       if (audio.state === "suspended") audio.resume();
-      if (musicWanted) startMusic();
     },
     play(name) {
       if (audio === null || gain <= 0) return;
@@ -268,11 +219,18 @@ function webAudioPlayer() {
 
 const player = webAudioPlayer();
 const sounds = startSounds({ storage: localStorage, player });
-document.addEventListener("pointerdown", () => sounds.unlock(), { capture: true });
+// Step 76a: the soundtrack replaced the ambient loop; whoever had that loop on starts in Chill.
+const soundtrack = startSoundtrack({ storage: localStorage, fallback: loadAmbient(localStorage) ? "chill" : "off" });
+soundtrack.setGain(volumeGain(sounds.volume));
+const unlockAudio = () => {
+  sounds.unlock();
+  soundtrack.unlock();
+};
+document.addEventListener("pointerdown", unlockAudio, { capture: true });
 document.addEventListener(
   "keydown",
   (event) => {
-    if (event.key === "Enter" || event.key === " ") sounds.unlock();
+    if (event.key === "Enter" || event.key === " ") unlockAudio();
   },
   { capture: true },
 );
@@ -284,26 +242,24 @@ function showVolume() {
 }
 $("volume").addEventListener("click", () => {
   sounds.setVolume(VOLUME_STEPS[(VOLUME_STEPS.indexOf(sounds.volume) + 1) % VOLUME_STEPS.length] ?? 0);
+  soundtrack.setGain(volumeGain(sounds.volume));
   sounds.preview();
   showVolume();
 });
 showVolume();
 
-let musicOn = loadAmbient(localStorage);
 function showMusic() {
-  const words = musicOn ? "Music on" : "Music off";
-  iconButton($("music"), pixelGlyph(pixelsOfRows(NOTE_ROWS)), words);
-  $("music").dataset.on = musicOn ? "yes" : "no";
+  const words = `Music: ${MODE_NAMES[soundtrack.mode]}`;
+  for (const button of [$("music"), $("tune-chat")]) {
+    iconButton(button, pixelGlyph(pixelsOfRows(NOTE_ROWS)), words);
+    button.dataset.on = soundtrack.mode === "off" ? "no" : "yes";
+    button.dataset.mode = soundtrack.mode;
+  }
 }
-$("music").addEventListener("click", () => {
-  musicOn = !musicOn;
-  saveAmbient(localStorage, musicOn);
-  player.setMusic(musicOn);
-  showMusic();
-});
+startPicker({ sheet: $("tune"), openers: [$("music"), $("tune-chat")], soundtrack });
+soundtrack.onChange(showMusic);
 // Hidden (another app, the phone locked), the music fades out, and back in on return.
-document.addEventListener("visibilitychange", () => player.setMusic(musicOn && document.visibilityState === "visible"));
-player.setMusic(musicOn);
+document.addEventListener("visibilitychange", () => soundtrack.setVisible(document.visibilityState === "visible"));
 showMusic();
 const mail = startMail({ api, pixelGlyph, pixelsOfRows, glyph, sounds, colourOf });
 

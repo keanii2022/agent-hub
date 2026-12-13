@@ -1,0 +1,99 @@
+/* The soundtrack picker (step 76a): a broken-future sheet over whatever screen is open. */
+
+.tune {
+  --tune-ink: #05070a;
+  --tune-green: #39ff88;
+  --tune-magenta: #ff2bd6;
+  --tune-cyan: #2de2e6;
+  --tune-amber: #ffb020;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  background: rgb(5 7 10 / 0.72);
+}
+.tune[hidden] { display: none; }
+
+.tune-card {
+  width: min(420px, 100%);
+  padding: 16px;
+  background:
+    repeating-linear-gradient(0deg, rgb(57 255 136 / 0.05) 0 1px, transparent 1px 3px),
+    var(--tune-ink);
+  border: 2px solid var(--tune-green);
+  box-shadow: 0 0 24px rgb(57 255 136 / 0.25), inset 0 0 18px rgb(57 255 136 / 0.08);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  color: var(--tune-green);
+}
+.tune-card h2 {
+  margin: 0 0 12px;
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--tune-amber);
+}
+.tune-card h2::before { content: "> "; color: var(--tune-green); }
+
+.tune-list { display: grid; gap: 8px; }
+
+.tune-mode {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px 14px;
+  font: inherit;
+  text-align: left;
+  color: var(--tune-mode, var(--tune-green));
+  background: transparent;
+  border: 2px solid currentColor;
+  border-radius: 2px;
+  box-shadow: 0 4px 0 currentColor;
+  cursor: pointer;
+  transition: transform 60ms, box-shadow 60ms;
+}
+.tune-mode:active { transform: translateY(4px); box-shadow: 0 0 0 currentColor; }
+.tune-mode:focus-visible { outline: 2px solid var(--tune-amber); outline-offset: 3px; }
+.tune-mode[aria-pressed="true"] { background: color-mix(in srgb, currentColor 16%, transparent); }
+.tune-mode[aria-pressed="true"] .tune-name::after { content: " ◂"; }
+
+.tune-name { font-size: 17px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.tune-line { font-size: 12px; opacity: 0.75; }
+
+.tune-off { --tune-mode: #6b7a74; }
+.tune-chill { --tune-mode: var(--tune-cyan); }
+.tune-focus { --tune-mode: var(--tune-green); }
+.tune-ultra {
+  --tune-mode: var(--tune-magenta);
+  box-shadow: 0 4px 0 currentColor, 0 0 18px rgb(255 43 214 / 0.55);
+  text-shadow: 0 0 8px rgb(255 43 214 / 0.8);
+}
+.tune-ultra .tune-name { position: relative; font-size: 20px; font-style: italic; }
+.tune-ultra .tune-name::before,
+.tune-ultra .tune-name::after { position: absolute; inset: 0; pointer-events: none; }
+.tune-ultra .tune-name::before {
+  content: attr(data-text);
+  color: var(--tune-cyan);
+  clip-path: inset(0 0 55% 0);
+  animation: tune-glitch 2.2s steps(1) infinite;
+}
+.tune-ultra[aria-pressed="true"] .tune-name::after { position: static; }
+
+@keyframes tune-glitch {
+  0%, 86%, 100% { transform: none; opacity: 0; }
+  88% { transform: translate(-3px, 1px); opacity: 0.9; }
+  91% { transform: translate(3px, -1px); opacity: 0.9; clip-path: inset(50% 0 0 0); }
+  94% { transform: translate(-1px, 0); opacity: 0.9; }
+}
+
+#music[data-mode="ultra"] .glyph, #tune-chat[data-mode="ultra"] .glyph { color: #ff2bd6; }
+#tune-chat[data-mode="off"] .glyph { opacity: 0.35; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tune-ultra .tune-name::before { animation: none; }
+  .tune-mode { transition: none; }
+}
