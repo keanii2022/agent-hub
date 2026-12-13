@@ -6,7 +6,7 @@
 // so the phone and the desktop panel stay one look.
 
 import { chat as village, engine, houses, plaza } from "/village/index.js";
-import { GLYPH_SIZE, agentColourOf, endCardOf, glyphPixelsOf, replyLinesOf, speakerPixelsAt, statusChipsOf, sticksToNewest, turnLooksOf } from "/widget/chat.js";
+import { GLYPH_SIZE, agentColourOf, endCardOf, glyphPixelsOf, replyLinesOf, speakerPixelsAt, statusChipsOf, turnLooksOf } from "/widget/chat.js";
 import { HUB_MESSAGE_LETTERS_AT_MOST } from "/widget/hub-limits.js";
 import { AMBIENT_LEVEL, NOTES, loadAmbient, saveAmbient, startSounds } from "/widget/sounds.js";
 import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
@@ -36,6 +36,8 @@ const LIGHT_ORDER = { "needs-you": 0, working: 1, idle: 2, dark: 3 };
 const API_WAIT_MS = 10000;
 const QUICK_GLYPHS = { next: "next", left: "left", commit: "commit", phone: "phone" };
 const VOLUME_STEPS = [0, 50, 100];
+/** How near the bottom still counts as reading the newest. */
+const NEWEST_SLACK_PX = 24;
 const SILENT = 0.0001;
 /** The phone's master level before its compressor: the notes hit it hot, so 100% is loud on a phone speaker. */
 const MASTER_GAIN = 1.8;
@@ -561,12 +563,40 @@ function showPinned(link) {
   const appeared = !pinned.hidden && link !== shownPin;
   shownPin = pinned.hidden ? null : link;
   // A newly pinned link pulls the chat to the newest, as the widget does, so it's seen.
-  if (appeared) $("log").scrollTop = $("log").scrollHeight;
+  if (appeared) {
+    atNewest = true;
+    toNewest();
+  }
   if (pinned.hidden) return;
   const anchor = pinned.querySelector("a");
   anchor.href = link;
   anchor.textContent = link;
 }
+
+// Whether the chat is at its newest, kept from the owner's own scrolling. Measuring at each read broke
+// when the strips around the log changed height after a scroll (status wrapping, Stop for Send, the
+// end card): the newest slid just out of view and every later reply was taken as "scrolled up".
+// Only a scroll that moved up lets go: the browser's own scroll events when the log shrinks keep the
+// same scrollTop, so they never count as the owner scrolling away.
+let atNewest = true;
+let lastScrollTop = 0;
+function toNewest() {
+  const log = $("log");
+  log.scrollTop = log.scrollHeight;
+}
+$("log").addEventListener(
+  "scroll",
+  () => {
+    const log = $("log");
+    if (log.scrollTop < lastScrollTop - 1) atNewest = false;
+    if (log.scrollHeight - log.scrollTop - log.clientHeight <= NEWEST_SLACK_PX) atNewest = true;
+    lastScrollTop = log.scrollTop;
+  },
+  { passive: true },
+);
+new ResizeObserver(() => {
+  if (atNewest) toNewest();
+}).observe($("log"));
 
 function showLog(read) {
   const notes = answerNotes.get(openHouse) ?? [];
@@ -574,7 +604,6 @@ function showLog(read) {
   const written = JSON.stringify([read.turns, read.running, notes, spaces]);
   if (written === shownLog) return;
   const log = $("log");
-  const gapBeforePx = log.scrollHeight - log.scrollTop - log.clientHeight;
   const firstShow = shownLog === "";
   shownLog = written;
   const looks = turnLooksOf(read.turns, read.running);
@@ -622,7 +651,8 @@ function showLog(read) {
     });
   const turnsUpTo = (_, at) => ("note" in entries[at] ? null : entries[at].turnAt + 1);
   log.replaceChildren(...withSpaceAfter(items, spaces, spacer, turnsUpTo));
-  if (sticksToNewest({ firstShow, gapBeforePx, pinAppeared: false })) log.scrollTop = log.scrollHeight;
+  if (firstShow) atNewest = true;
+  if (atNewest) toNewest();
 }
 
 function spacer() {
@@ -1132,6 +1162,9 @@ async function sendMessage(text) {
   const outcome = await api(houseApi(project, "send"), { message: text }).catch(() => null);
   if (outcome?.sent === true) {
     sounds.sent();
+    // Your own message always brings the chat to the newest, so the reply shows as it lands.
+    atNewest = true;
+    toNewest();
     sessionStorage.removeItem(draftKey(project));
     if (project === openHouse) {
       $("field").value = "";
@@ -1174,7 +1207,8 @@ $("space").addEventListener("click", () => {
   if (lastRead === null || openHouse === null) return;
   makeSpace(localStorage, openHouse, lastRead.turns.length);
   showLog(lastRead);
-  $("log").scrollTop = $("log").scrollHeight;
+  atNewest = true;
+  toNewest();
 });
 $("stop").addEventListener("click", async () => {
   await api(houseApi(openHouse, "stop"), {}).catch(() => null);
