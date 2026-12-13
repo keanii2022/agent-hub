@@ -16,18 +16,19 @@
 // The houses are the street the news names; the "+" and "move out" live in street.js.
 // News with `closeLook` (the owner's hotkey, `npm run hub:show`) opens the close look.
 // Each house has a mailbox in front; in the close look clicking it opens the crew's letter (mailbox.js).
+// The community hall stands mid Main Street; in the close look clicking it opens the crew's group chat (chat.js; the hall is drawn in street.js).
 
 import { startApprovalPopup } from "./approval-popup.js";
 import { startAsks } from "./ask.js";
 import { HOUSE_ZOOM, startCamera } from "./camera.js";
-import { startChat } from "./chat.js";
+import { startChat, startHall } from "./chat.js";
 import { startLedger } from "./ledger.js";
 import { startMailboxes } from "./mailbox.js";
 import { ISLAND_EASE_MS, startPlacement } from "./place.js";
 import { startRunButtons } from "./run.js";
 import { afplayPlayer, mailArrived, startAmbient, startStepChime, startVillageSounds } from "./sounds.js";
 import { mailboxesOf } from "./mailbox.js";
-import { startStreet } from "./street.js";
+import { HALL_AREA, hallDrawable, hallWalkerDrawables, startStreet } from "./street.js";
 
 export const FLOAT_PIXEL_SCALE = 2;
 const LOOK_ID = "agent-hub-float-look";
@@ -195,7 +196,12 @@ function startIsland(host, village) {
   placeSpot(paperworkSpot, paperworkArea(village.plaza.plazaLayout.desk), village);
   paperworkSpot.setAttribute("aria-label", "The paperwork on the desk");
   paperworkSpot.hidden = true;
-  lens.append(canvas, computerSpot, paperworkSpot);
+  const hallSpot = page.createElement("button");
+  placeSpot(hallSpot, HALL_AREA, village);
+  hallSpot.setAttribute("aria-label", "Open the community hall");
+  hallSpot.setAttribute("aria-haspopup", "dialog");
+  hallSpot.hidden = true;
+  lens.append(canvas, computerSpot, paperworkSpot, hallSpot);
   const restartButton = page.createElement("button");
   restartButton.type = "button";
   restartButton.className = "agent-hub-handle agent-hub-tip-left agent-hub-restart";
@@ -218,7 +224,7 @@ function startIsland(host, village) {
   place.append(float, restartButton, musicButton);
   host.replaceChildren(place);
 
-  const shown = { host, canvas, island, float, lens, computerSpot, paperworkSpot, houseSpots: [], chatting: null, chat: null, news: "loading", lastOutput: undefined, screen: null, asks: null, answered: new Set(), placement: null, runButtons: startRunButtons(lens, village), approvalPopup: startApprovalPopup(host, village), askerSpots: [], ledger, pointer: null, houses: village.houses.villageHouses, door: null, street: null, stepChime: null, camera: null, arriving: null };
+  const shown = { host, canvas, island, float, lens, computerSpot, paperworkSpot, houseSpots: [], chatting: null, chat: null, news: "loading", lastOutput: undefined, screen: null, asks: null, answered: new Set(), placement: null, runButtons: startRunButtons(lens, village), approvalPopup: startApprovalPopup(host, village), askerSpots: [], ledger, pointer: null, houses: village.houses.villageHouses, door: null, street: null, stepChime: null, camera: null, arriving: null, hall: null, hallSpot, hallWalk: null };
   const storage = host.ownerDocument.defaultView.localStorage;
   shown.stepChime = startStepChime({ storage, player: afplayPlayer(() => shown.door) });
   shown.sounds = startVillageSounds({ storage, player: afplayPlayer(() => shown.door) });
@@ -234,22 +240,24 @@ function startIsland(host, village) {
     canvas,
     onVillage: (output) => showFloatingVillage(host, village, { output }, shown.door),
   });
-  // The chat panel lives beside the island, outside its scale and masks, so place.js can dock it.
+  // The chat panels live beside the island, outside its scale and masks, so place.js can dock them.
+  const dockNear = (panel, bounds) => {
+    shown.sounds.play("open");
+    panel.dataset.arriving = "yes";
+    shown.arriving = panel;
+    // The island eases aside on the camera's clock, so the house doesn't drift on the way in.
+    const glideMs = shown.camera.glideTo({ zoom: HOUSE_ZOOM, ...cameraFocusOf(bounds, village.engine) });
+    shown.placement.dock(panel, (bounds.x + bounds.width / 2) / village.engine.SCREEN_WIDTH, glideMs > 0 ? glideMs : undefined);
+    const islandBox = shown.float.getBoundingClientRect();
+    panel.style.setProperty("--arrive-from", `${panel.getBoundingClientRect().left < islandBox.left ? 24 : -24}px`);
+  };
+  const undock = () => {
+    shown.arriving = null;
+    shown.placement.undock();
+  };
   shown.chat = startChat(host, village, {
-    dock: (panel, house) => {
-      shown.sounds.play("open");
-      panel.dataset.arriving = "yes";
-      shown.arriving = panel;
-      // The island eases aside on the camera's clock, so the house doesn't drift on the way in.
-      const glideMs = shown.camera.glideTo({ zoom: HOUSE_ZOOM, ...cameraFocusOf(house.clickBounds, village.engine) });
-      shown.placement.dock(panel, (house.clickBounds.x + house.clickBounds.width / 2) / village.engine.SCREEN_WIDTH, glideMs > 0 ? glideMs : undefined);
-      const islandBox = shown.float.getBoundingClientRect();
-      panel.style.setProperty("--arrive-from", `${panel.getBoundingClientRect().left < islandBox.left ? 24 : -24}px`);
-    },
-    undock: () => {
-      shown.arriving = null;
-      shown.placement.undock();
-    },
+    dock: (panel, house) => dockNear(panel, house.clickBounds),
+    undock,
     onWorking: (project, agent) => {
       shown.chatting = project === null ? null : { project, agent };
       wake(shown);
@@ -260,6 +268,23 @@ function startIsland(host, village) {
       if (door !== undefined) shown.camera.focusInPlace(door.spot);
       wake(shown);
     },
+  });
+  shown.hall = startHall(host, village, {
+    dock: (panel) => dockNear(panel, HALL_AREA),
+    undock,
+    onClose: () => {
+      shown.sounds.play("close");
+      shown.camera.focusInPlace(hallSpot);
+      wake(shown);
+    },
+  });
+  hallSpot.addEventListener("click", () => {
+    if (shown.hall.isOpen) return;
+    shown.chat.close({ giveFocusBack: false });
+    shown.hall.open(shown.door);
+    // The crew walk over on the picture's own clock, from its next frame; reduced motion skips the walk.
+    shown.hallWalk = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? null : { startsAtMs: null };
+    wake(shown);
   });
   let delivery = null;
   let deliveryHouses = shown.houses;
@@ -302,12 +327,15 @@ function startIsland(host, village) {
       const scene = village.delivery.deliverySceneOf(delivery, shown.houses, shown.mailboxes.opened());
       // While a chat answers, the crew member answering is at work in the house, as any working agent is.
       const news = shown.chatting === null ? shown.news : village.chat.newsWithChatWorking(shown.news, shown.chatting.project, shown.chatting.agent);
+      if (shown.hallWalk !== null && shown.hallWalk.startsAtMs === null) shown.hallWalk.startsAtMs = timeMs;
+      const hallWalkers = shown.hallWalk === null ? [] : hallWalkerDrawables(village, timeMs - shown.hallWalk.startsAtMs);
+      if (shown.hallWalk !== null && hallWalkers.length === 0 && timeMs > shown.hallWalk.startsAtMs) shown.hallWalk = null;
       village.houses.drawVillage(
         surface,
         village.plaza.plazaStateAt(timeMs, { computerHasFocus: false, ownerIsBeingTapped: scene.ownerIsBeingTapped }),
         shown.houses,
         village.villageState.statusOfVillage(news, (project) => village.delivery.agentsAwayFrom(delivery, project), shown.chat?.house?.project ?? null),
-        [...village.delivery.deliveryDrawables(scene), village.clipboardOnTheDesk, ...askerDrawablesOf(shown, village, delivery, timeMs)],
+        [...village.delivery.deliveryDrawables(scene), village.clipboardOnTheDesk, hallDrawable(village), ...hallWalkers, ...askerDrawablesOf(shown, village, delivery, timeMs)],
       );
       village.delivery.drawDeliveryAir(surface, scene);
       village.delivery.drawNameOver(surface, scene, shown.pointer);
@@ -315,7 +343,7 @@ function startIsland(host, village) {
       // The close look keeps it going, so the plaza stays alive while the owner watches.
       // A busy house's smoke is only decoration, so under reduced motion it doesn't keep the village drawing.
       const busyHousesMove = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      if (shown.screen !== null && !shown.placement?.isZoomed() && !village.delivery.anythingIsMoving(delivery, { busyHousesMove })) {
+      if (shown.screen !== null && !shown.placement?.isZoomed() && shown.hallWalk === null && !village.delivery.anythingIsMoving(delivery, { busyHousesMove })) {
         shown.screen.pause();
         shown.float.dataset.moving = "no";
       }
@@ -349,6 +377,7 @@ function startIsland(host, village) {
     onZoom: (zoomed) => {
       if (!zoomed) {
         shown.chat.close({ giveFocusBack: false });
+        shown.hall.close({ giveFocusBack: false });
         // The camera eases out on the island's clock as it shrinks back.
         shown.camera.reset({ ms: ISLAND_EASE_MS });
       }
@@ -395,6 +424,7 @@ function showAskerSpots(island, village) {
 
 function showHouseSpots(island, show) {
   for (const { spot } of island.houseSpots) spot.hidden = !show;
+  island.hallSpot.hidden = !show;
 }
 
 /** One spot over each house on the street, made again whenever the street changes. */
@@ -410,7 +440,10 @@ function placeHouseSpots(island, village) {
       spot.setAttribute("aria-label", village.chat.talkToHouseWords(house.project));
       spot.setAttribute("aria-haspopup", "dialog");
       spot.hidden = !zoomed;
-      spot.addEventListener("click", () => island.chat.open(house, island.door));
+      spot.addEventListener("click", () => {
+        island.hall.close({ giveFocusBack: false });
+        island.chat.open(house, island.door);
+      });
       return { house, spot };
     });
   // Before the askers' spots, so the keyboard reaches the houses in street order first.
@@ -456,6 +489,7 @@ export function showFloatingVillage(host, village, commandResult, door) {
   if (shown === null || shown.host !== host || !host.contains(shown.canvas)) {
     shown?.screen.stop();
     shown?.chat?.stop();
+    shown?.hall?.stop();
     shown?.placement?.stop();
     shown?.camera?.stop();
     shown?.street?.stop();
