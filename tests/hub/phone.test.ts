@@ -15,6 +15,7 @@ import {
   hasPairedCookie,
   headerRefusal,
   hostRefusal,
+  lastDoneStepOf,
   newPairCode,
   PAIR_CODE_TRIES,
   pairCodeFileOf,
@@ -167,6 +168,17 @@ describe("answering on the phone", () => {
     writeFileSync(join(folder, "PLAN.md"), plan(["done", "done", "todo", "todo"]));
     utimesSync(join(folder, "PLAN.md"), new Date(), new Date(Date.now() + 5000));
     expect(planStepsOf("kites", folder)).toEqual({ done: 2, total: 4 });
+  });
+
+  it("names the plan's last done step for the phone's plan rows, null before any is done (step 70)", () => {
+    const folder = temporaryFolder();
+    expect(lastDoneStepOf("kites", folder)).toBeNull();
+    const plan = (states: string[]) => `# Kites\n\n## Steps\n\n${states.map((state, at) => `### ${at + 1}. Step ${at + 1}\n\n**Status:** ${state}\n`).join("\n")}`;
+    writeFileSync(join(folder, "PLAN.md"), plan(["todo", "todo"]));
+    expect(lastDoneStepOf("kites", folder)).toBeNull();
+    writeFileSync(join(folder, "PLAN.md"), plan(["done", "done", "todo"]));
+    utimesSync(join(folder, "PLAN.md"), new Date(), new Date(Date.now() + 5000));
+    expect(lastDoneStepOf("kites", folder)).toEqual({ number: "2", name: "Step 2" });
   });
 });
 

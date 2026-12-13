@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerNoteOf, cardTitleOf, logItemsOf, newlyWaiting, statusLineOf, turnFinished, whatOf, workshopStateOf } from "../../phone/chat-look.js";
+import { HOTBAR_LABELS, answerNoteOf, cardTitleOf, isLongReply, logItemsOf, newlyWaiting, planRowsOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "../../phone/chat-look.js";
 
 // Step 61e: the phone chat's pure helpers.
 describe("the approval card's words", () => {
@@ -77,5 +77,44 @@ describe("the house at work", () => {
     expect(turnFinished(read(true, 1), read(true, 2))).toBe(false);
     expect(turnFinished(read(false, 1), read(false, 2))).toBe(true);
     expect(turnFinished(read(false, 2), read(false, 2))).toBe(false);
+  });
+});
+
+// Step 70: the chat gets its screen back.
+describe("the opened plan's rows", () => {
+  const step = (number: string, name: string) => ({ number, name });
+  it("shows the last done, the step now and the next two, each on its own row", () => {
+    const plan = { done: 3, total: 9, current: step("4", "Kites"), next: [step("5", "Wind"), step("6", "String"), step("7", "Tails")], lastDone: step("3", "Paper") };
+    expect(planRowsOf(plan)).toEqual([
+      { kind: "progress", words: "3 of 9 done" },
+      { kind: "done", words: "Done: 3. Paper" },
+      { kind: "now", words: "Now: 4. Kites" },
+      { kind: "next", words: "Next: 5. Wind" },
+      { kind: "next", words: "Next: 6. String" },
+    ]);
+  });
+  it("skips what the plan doesn't have, and stops at the last done once every step is", () => {
+    expect(planRowsOf(null)).toEqual([]);
+    expect(planRowsOf({ done: 0, total: 2, current: null, next: [step("1", "Start")] })).toEqual([
+      { kind: "progress", words: "0 of 2 done" },
+      { kind: "next", words: "Next: 1. Start" },
+    ]);
+    expect(planRowsOf({ done: 2, total: 2, current: null, next: [], lastDone: step("2", "End") })).toEqual([
+      { kind: "progress", words: "2 of 2 done" },
+      { kind: "done", words: "Done: 2. End" },
+    ]);
+  });
+});
+
+describe("folding older replies", () => {
+  it("folds a reply past eight lines on a small phone, counting long lines as they wrap", () => {
+    expect(isLongReply("one line")).toBe(false);
+    expect(isLongReply(Array(8).fill("short").join("\n"))).toBe(false);
+    expect(isLongReply(Array(9).fill("short").join("\n"))).toBe(true);
+    expect(isLongReply("x".repeat(36 * 8))).toBe(false);
+    expect(isLongReply("x".repeat(36 * 8 + 1))).toBe(true);
+  });
+  it("names the push button for what it does", () => {
+    expect(HOTBAR_LABELS.commit).toBe("Commit + push");
   });
 });

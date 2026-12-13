@@ -11,7 +11,7 @@ import { HUB_MESSAGE_LETTERS_AT_MOST } from "/widget/hub-limits.js";
 import { AMBIENT_LEVEL, NOTES, loadAmbient, saveAmbient, startSounds } from "/widget/sounds.js";
 import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
 import { startTypingPulse } from "/widget/typing-pulse.js";
-import { DONE_NOTES, HOTBAR_LABELS, answerNoteOf, cardTitleOf, logItemsOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
+import { DONE_NOTES, HOTBAR_LABELS, answerNoteOf, cardTitleOf, isLongReply, logItemsOf, planRowsOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
 import { cheerWorkshop, hideWorkshop, isCheering, showWorkshop, startWorkshop } from "/phone/house-scene.js";
 import { startKnocks, swipeToAnswer } from "/phone/knock.js";
 import { showPixelText } from "/phone/pixel-type.js";
@@ -38,6 +38,11 @@ const QUICK_GLYPHS = { next: "next", left: "left", commit: "commit", phone: "pho
 const VOLUME_STEPS = [0, 50, 100];
 /** How near the bottom still counts as reading the newest. */
 const NEWEST_SLACK_PX = 24;
+/** How far from the top the log counts as scrolled away, so the room folds. */
+const TOP_SLACK_PX = 4;
+/** About what folding the room picture and status gives the log; a log that overflows by less stays unfolded. */
+const FOLD_GAIN_PX = 200;
+const BLUR_SETTLE_MS = 150;
 const SILENT = 0.0001;
 /** The phone's master level before its compressor: the notes hit it hot, so 100% is loud on a phone speaker. */
 const MASTER_GAIN = 1.8;
@@ -140,6 +145,10 @@ const AMBIENT_FILE = "/widget/sounds/ambient.m4a";
 const AMBIENT_FADE_IN_S = 2.5;
 const AMBIENT_FADE_OUT_S = 0.6;
 const NOTE_ROWS = ["...###.", "...#..#", "...#...", "...#...", ".###...", "####...", ".##...."];
+// Make space's broom: the widget's arrow for it read as Push on the phone (step 70).
+const BROOM_ROWS = ["......#", ".....#.", "....#..", "..###..", ".#####.", "#####..", "#.#.#.."];
+const MORE_ROWS = ["........", "........", "........", "##.##.##", "##.##.##", "........", "........"];
+const MORE_WIDTH = 8;
 
 function pixelsOfRows(rows) {
   return rows.flatMap((row, y) => [...row].flatMap((mark, x) => (mark === "#" ? [[x, y]] : [])));
@@ -469,6 +478,9 @@ let shownApprovals = "";
 let shownStatus = "";
 let keptUntil = 0;
 const openedWhole = new Map();
+/** Older replies opened past their fold in this house, by turn index. */
+const openedReplies = new Set();
+let shownTurns = 0;
 const draftKey = (project) => `draft:${project}`;
 // How long a risky request's Allow is held down before it answers (step 61e).
 const HOLD_MS = 600;
@@ -481,7 +493,7 @@ let allowedThisReply = false;
 iconButton($("back"), "send", "Back to the houses");
 iconButton($("send"), "send", "Send");
 iconButton($("stop"), "stop", "Stop the reply");
-iconButton($("space"), "space", "Make space: clear the screen, earlier talk stays a scroll up");
+iconButton($("space"), pixelGlyph(pixelsOfRows(BROOM_ROWS)), "Make space: clear the screen, earlier talk stays a scroll up");
 iconButton($("pinned").querySelector("button"), "close", "Unpin the link");
 
 const stopWords = document.createElement("span");
@@ -516,8 +528,6 @@ function showAnswering(read) {
   line.dataset.state = state;
 }
 
-const NO_PLAN_LINES = new Set(["No plan the hub can read.", "Now: no step marked current"]);
-
 /** One quiet line (step 61e): a progress bar, "49/60 · Next: <step>", git words when not zero, the dev server's port. */
 function showStatus(read) {
   const written = JSON.stringify([read.plan ?? null, read.status ?? null]);
@@ -540,14 +550,12 @@ function showStatus(read) {
     server.textContent = line.server;
   }
   $("plan").replaceChildren(
-    ...village
-      .planHeaderLines(read.plan ?? null)
-      .filter((words) => !NO_PLAN_LINES.has(words))
-      .map((words) => {
-        const each = document.createElement("p");
-        each.textContent = words;
-        return each;
-      }),
+    ...planRowsOf(read.plan ?? null).map((row) => {
+      const each = document.createElement("p");
+      each.dataset.kind = row.kind;
+      each.textContent = row.words;
+      return each;
+    }),
   );
 }
 $("status-line").addEventListener("click", () => {
@@ -583,6 +591,7 @@ let lastScrollTop = 0;
 function toNewest() {
   const log = $("log");
   log.scrollTop = log.scrollHeight;
+  $("newer").hidden = true;
 }
 $("log").addEventListener(
   "scroll",
@@ -590,10 +599,56 @@ $("log").addEventListener(
     const log = $("log");
     if (log.scrollTop < lastScrollTop - 1) atNewest = false;
     if (log.scrollHeight - log.scrollTop - log.clientHeight <= NEWEST_SLACK_PX) atNewest = true;
+    if (atNewest) $("newer").hidden = true;
     lastScrollTop = log.scrollTop;
+    showRoom();
   },
   { passive: true },
 );
+$("newer").addEventListener("click", () => {
+  atNewest = true;
+  toNewest();
+});
+
+// Step 70: while reading or typing, the room picture folds to a strip and the status to one line.
+let typing = false;
+function showRoom() {
+  const chat = $("chat");
+  const log = $("log");
+  // Folding only when the log runs well past its box: folding a nearly-fitting log would leave nothing
+  // to scroll, snap it back to the top and unfold it again.
+  const roomy = chat.dataset.compact === "yes" || log.scrollHeight - log.clientHeight > FOLD_GAIN_PX;
+  const reading = log.scrollTop > TOP_SLACK_PX && roomy;
+  const compact = reading || typing ? "yes" : "no";
+  if (chat.dataset.compact !== compact) chat.dataset.compact = compact;
+  const keyboard = typing ? "yes" : "no";
+  if (chat.dataset.keyboard !== keyboard) chat.dataset.keyboard = keyboard;
+}
+$("field").addEventListener("focus", () => {
+  typing = true;
+  showRoom();
+});
+$("field").addEventListener("blur", () => {
+  typing = false;
+  // Unfolding at once would move the log under the finger whose tap closed the keyboard.
+  setTimeout(showRoom, BLUR_SETTLE_MS);
+});
+
+// iOS Safari keeps 100dvh under the keyboard: the chat takes the visual viewport's height and top
+// instead, so the box sits on the keyboard. Pinch zoom also shrinks the visual viewport, so it's left alone then.
+function fitToKeyboard() {
+  const view = window.visualViewport;
+  const chat = $("chat");
+  if (view === null || view === undefined || Math.abs(view.scale - 1) > 0.01) {
+    chat.style.removeProperty("--view-height");
+    chat.style.removeProperty("--view-top");
+    return;
+  }
+  chat.style.setProperty("--view-height", `${Math.round(view.height)}px`);
+  chat.style.setProperty("--view-top", `${Math.round(view.offsetTop)}px`);
+}
+for (const kind of ["resize", "scroll"]) window.visualViewport?.addEventListener(kind, fitToKeyboard);
+fitToKeyboard();
 new ResizeObserver(() => {
   if (atNewest) toNewest();
 }).observe($("log"));
@@ -606,6 +661,9 @@ function showLog(read) {
   const log = $("log");
   const firstShow = shownLog === "";
   shownLog = written;
+  const arrived = !firstShow && read.turns.length > shownTurns;
+  shownTurns = read.turns.length;
+  const newestReplyAt = read.turns.findLastIndex((turn) => turn.who === "agent");
   const looks = turnLooksOf(read.turns, read.running);
   const entries = logItemsOf(read.turns, notes);
   const items = entries.map((entry) => {
@@ -628,7 +686,11 @@ function showLog(read) {
       const name = document.createElement("span");
       name.className = "signed";
       name.textContent = signedName(turn.label);
-      item.append(name, ...replyNodes(turn.text));
+      const body = document.createElement("div");
+      body.className = "reply";
+      body.append(...replyNodes(turn.text));
+      item.append(name, body);
+      if (at !== newestReplyAt && isLongReply(turn.text)) item.append(foldButton(body, at));
       if (looks[at].latestReply && !read.running && turn.agent !== PARALLEL_SESSION) {
         const display = signedName(turn.label);
         const chips = document.createElement("div");
@@ -653,6 +715,27 @@ function showLog(read) {
   log.replaceChildren(...withSpaceAfter(items, spaces, spacer, turnsUpTo));
   if (firstShow) atNewest = true;
   if (atNewest) toNewest();
+  else if (arrived) $("newer").hidden = false;
+}
+
+/** An older long reply shows its first lines and a "more"; which ones are open is kept by turn so polls don't fold them again. */
+function foldButton(body, at) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "more";
+  const show = () => {
+    const open = openedReplies.has(at);
+    body.dataset.folded = open ? "no" : "yes";
+    button.textContent = open ? "less" : "more";
+    button.setAttribute("aria-expanded", String(open));
+  };
+  button.addEventListener("click", () => {
+    if (openedReplies.has(at)) openedReplies.delete(at);
+    else openedReplies.add(at);
+    show();
+  });
+  show();
+  return button;
 }
 
 function spacer() {
@@ -1036,14 +1119,30 @@ const [nextButton, ...otherQuickButtons] = quickButtons;
 const pushButton = otherQuickButtons.find((button) => button.dataset.ask === PUSH_ASK_ID);
 pushButton?.classList.add("risky");
 parallelButton.classList.add("risky");
-// The buttons that push or run a whole plan get their own row, away from the thumb's everyday ones.
-const safeRow = document.createElement("div");
-safeRow.className = "quick-row";
-safeRow.append(nextButton, resumeButton, ...otherQuickButtons.filter((button) => button !== pushButton));
-const riskyRow = document.createElement("div");
-riskyRow.className = "quick-row risky-row";
-riskyRow.append(...[pushButton, parallelButton].filter(Boolean));
-$("quick").append(safeRow, riskyRow);
+const linkButton = otherQuickButtons.find((button) => button.dataset.ask === "phone");
+// Step 70: one everyday row; Link and the buttons that push or run a whole plan wait in a tray above it, away from the thumb.
+const moreButton = document.createElement("button");
+moreButton.type = "button";
+const moreWords = document.createElement("span");
+moreWords.textContent = "More";
+moreButton.append(pixelGlyph(pixelsOfRows(MORE_ROWS), { width: MORE_WIDTH }), moreWords);
+moreButton.setAttribute("aria-label", "More: Link, Commit + push, Parallel");
+moreButton.setAttribute("aria-controls", "quick-tray");
+const tray = document.createElement("div");
+tray.id = "quick-tray";
+tray.className = "quick-row quick-tray";
+tray.append(...[linkButton, pushButton, parallelButton].filter(Boolean));
+const everydayRow = document.createElement("div");
+everydayRow.className = "quick-row";
+everydayRow.append(nextButton, resumeButton, ...otherQuickButtons.filter((button) => button !== pushButton && button !== linkButton), moreButton);
+$("quick").append(tray, everydayRow);
+function showTray(open) {
+  tray.hidden = !open;
+  moreButton.setAttribute("aria-expanded", String(open));
+}
+showTray(false);
+moreButton.addEventListener("click", () => showTray(tray.hidden));
+tray.addEventListener("click", () => showTray(false));
 
 const confirmYes = $("confirm").querySelector(".yes");
 const confirmNo = $("confirm").querySelector(".no");
@@ -1235,6 +1334,10 @@ function openChat(project, { push = true } = {}) {
   keptUntil = 0;
   allowedThisReply = false;
   openedWhole.clear();
+  openedReplies.clear();
+  shownTurns = 0;
+  showTray(false);
+  $("newer").hidden = true;
   sounds.forget();
   knocks.moveTo("chat", project);
   showTitle($("house-name"), project);
@@ -1242,6 +1345,7 @@ function openChat(project, { push = true } = {}) {
   hideWorkshop();
   $("confirm").hidden = true;
   $("log").replaceChildren();
+  showRoom();
   $("approvals").replaceChildren();
   $("status").hidden = true;
   $("plan").hidden = true;
