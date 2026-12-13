@@ -699,14 +699,18 @@ export function streamInWords(page, holder, known) {
  * `dock(panel, house)` lays the open panel out beside the island and
  * `undock()` is told when it closes.
  */
+/** The chat panel's look, added to the page once; the community hall's panel wears it too. */
+function addChatLook(page, palette) {
+  if (page.getElementById(LOOK_ID)) return;
+  const look = page.createElement("style");
+  look.id = LOOK_ID;
+  look.textContent = lookOf(palette);
+  page.head.append(look);
+}
+
 export function startChat(host, village, { onWorking, onClose, dock, undock }) {
   const page = host.ownerDocument;
-  if (!page.getElementById(LOOK_ID)) {
-    const look = page.createElement("style");
-    look.id = LOOK_ID;
-    look.textContent = lookOf(village.engine.palette);
-    page.head.append(look);
-  }
+  addChatLook(page, village.engine.palette);
 
   const box = page.createElement("section");
   box.className = "agent-hub-chat";
@@ -1761,6 +1765,318 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
       page.removeEventListener("keyup", letGoOfHoldKey, true);
       hideRouted();
       cancelHold();
+      box.remove();
+    },
+  };
+}
+
+// Step 77c: the community hall's panel. One group chat with the whole crew, in the house
+// chat's panel and look: each crew member's lines carry their cottage colour, name and role,
+// and what the room agreed shows as a "Landed on" card. Each call runs the widget's hall
+// command once (scripts/hub/hall-chat.ts); while the room answers, the box asks every half second.
+const HALL_LOOK_ID = "agent-hub-hall-look";
+const HALL_CANT_REACH_WORDS = "The hall couldn't reach the crew.";
+const HALL_NO_COMMAND_WORDS = "The hall needs the widget installed again: run npm run widget:install in agent-hub.";
+
+/** The whole shell command for one hall call: the widget's hall command, what to do, and a send's or idea's words as base64, or a topic's id. */
+export function hallCommandFor(hallCommand, what, word) {
+  if (word === undefined) return `${hallCommand} ${what}`;
+  const carried = what === "send" || what === "idea" ? messageAsBase64(word) : word;
+  return `${hallCommand} ${what} ${shellQuoted(carried)}`;
+}
+
+/** A turn as its bubble shows it: who in words, their role, and whose colour. */
+export function hallTurnShownOf(turn, roster) {
+  if (turn.who === "you") return { who: "you", name: "You", role: "", agent: null, text: turn.text };
+  if (turn.who === "landed") return { who: "landed", name: "Landed on", role: "", agent: null, text: turn.text };
+  const member = roster.find((each) => each.agent === turn.agent);
+  return { who: "agent", name: turn.name, role: member?.role ?? "", agent: turn.agent, text: turn.text };
+}
+
+/** What "That's a project" drops on the ideas list: what the room last landed on, else the topic's title. */
+export function ideaTextOf(now) {
+  const landed = now.turns.filter((turn) => turn.who === "landed").at(-1);
+  return landed?.text ?? now.topic.title;
+}
+
+function hallLookOf(palette) {
+  return `
+.agent-hub-hall .agent-hub-hall-topic { margin: 0; color: ${palette.mist}; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-hub-hall li[data-who="landed"] { border: 1px solid ${palette.lamp}; background: color-mix(in srgb, ${palette.lamp} 12%, transparent); box-shadow: 0 0 16px -8px ${palette.lamp}; }
+.agent-hub-hall li[data-who="landed"] b { color: ${palette.lamp}; }
+`;
+}
+
+/**
+ * Builds the hall's panel inside `host` and returns `open(door)` and `close()`.
+ * `door.run(command)` runs a shell command and `door.hallCommand` is the
+ * widget's hall command from install.ts. `dock(panel)` lays the open panel out
+ * beside the island, `undock()` is told when it closes and `onClose()` hands
+ * the focus back.
+ */
+export function startHall(host, village, { dock, undock, onClose }) {
+  const page = host.ownerDocument;
+  const palette = village.engine.palette;
+  addChatLook(page, palette);
+  if (!page.getElementById(HALL_LOOK_ID)) {
+    const look = page.createElement("style");
+    look.id = HALL_LOOK_ID;
+    look.textContent = hallLookOf(palette);
+    page.head.append(look);
+  }
+  const iconButton = (glyph, name, tip = name) => {
+    const button = page.createElement("button");
+    button.type = "button";
+    button.className = "agent-hub-chat-icon";
+    button.setAttribute("aria-label", name);
+    button.title = tip;
+    button.append(glyphOf(page, glyphPixelsOf(glyph)));
+    return button;
+  };
+  const quickButton = (glyph, words) => {
+    const button = page.createElement("button");
+    button.type = "button";
+    button.append(glyphOf(page, glyphPixelsOf(glyph)), words);
+    return button;
+  };
+
+  const box = page.createElement("section");
+  box.className = "agent-hub-chat agent-hub-hall";
+  box.hidden = true;
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-label", "The community hall");
+  const header = page.createElement("header");
+  const title = page.createElement("h2");
+  title.textContent = "The hall";
+  const closeButton = iconButton("close", "Close the hall", "Close (Esc)");
+  header.append(title, closeButton);
+  const topic = page.createElement("p");
+  topic.className = "agent-hub-hall-topic";
+  const log = page.createElement("ol");
+  log.setAttribute("role", "log");
+  log.setAttribute("aria-live", "polite");
+  log.setAttribute("aria-label", "The hall's conversation");
+  const said = page.createElement("p");
+  said.className = "agent-hub-chat-said";
+  said.setAttribute("role", "status");
+  const keepButton = quickButton("allow", "Keep this");
+  const ideaButton = quickButton("step", "That's a project");
+  const newButton = quickButton("next", "New topic");
+  const fullViewButton = quickButton("terminal", "Open full view");
+  const quickRow = page.createElement("div");
+  quickRow.className = "agent-hub-chat-quick";
+  const keeping = page.createElement("div");
+  keeping.append(keepButton, ideaButton);
+  const moving = page.createElement("div");
+  moving.append(newButton, fullViewButton);
+  quickRow.append(keeping, moving);
+  const form = page.createElement("form");
+  // A textarea, never a password input: macOS Secure Event Input would mute every key sound while it has focus.
+  const field = page.createElement("textarea");
+  field.rows = 2;
+  field.autocomplete = "off";
+  field.placeholder = "Say something to the crew";
+  field.setAttribute("aria-label", "Message to the hall");
+  const send = iconButton("send", "Send", "Send (Enter)");
+  send.type = "submit";
+  const stopButton = iconButton("stop", "Stop the reply", "Stop");
+  stopButton.classList.add("agent-hub-chat-stop");
+  stopButton.hidden = true;
+  form.append(field, send, stopButton);
+  box.append(header, topic, log, said, quickRow, form);
+  host.append(box);
+
+  let isOpen = false;
+  let door = null;
+  let now = null;
+  let running = false;
+  let asking = null;
+  let shownTurns = "";
+  // A box opened again starts its own round of asking; answers to an older round are dropped.
+  let round = 0;
+  const colourOf = (agent) => agentColourOf(agent, village.plaza.plazaLayout.cottages, palette);
+
+  function run(what, word) {
+    if (!door?.hallCommand) return Promise.resolve({ sent: false, reason: HALL_NO_COMMAND_WORDS });
+    return door.run(hallCommandFor(door.hallCommand, what, word)).then(answerFrom, () => null);
+  }
+
+  function setRunning(isRunning) {
+    running = isRunning;
+    send.setAttribute("aria-disabled", String(isRunning));
+    stopButton.hidden = !isRunning;
+    said.dataset.busy = isRunning ? "yes" : "no";
+    box.dataset.running = isRunning ? "yes" : "no";
+  }
+
+  function showTurns(turns, roster) {
+    const written = JSON.stringify([turns, roster]);
+    if (written === shownTurns) return;
+    shownTurns = written;
+    const looks = turnLooksOf(turns, false);
+    log.replaceChildren(
+      ...turns.map((turn, at) => {
+        const shown = hallTurnShownOf(turn, roster);
+        const item = page.createElement("li");
+        item.dataset.who = shown.who;
+        item.dataset.age = looks[at].age;
+        item.style.setProperty("--agent-colour", shown.agent === null ? palette[OWNER_COLOUR] : colourOf(shown.agent));
+        const who = page.createElement("b");
+        const role = page.createElement("span");
+        role.textContent = shown.role === "" ? "" : ` · ${shown.role}`;
+        who.append(shown.name, role);
+        item.append(who, ...(shown.who === "you" ? [page.createTextNode(shown.text)] : replyNodesOf(page, shown.text)));
+        return item;
+      }),
+    );
+  }
+
+  function show(answer) {
+    if (answer === null || !Array.isArray(answer.turns)) {
+      said.textContent = answer?.reason ?? HALL_CANT_REACH_WORDS;
+      setRunning(false);
+      return;
+    }
+    now = answer;
+    box.dataset.loaded = "yes";
+    const stick = sticksToNewest({ firstShow: shownTurns === "", gapBeforePx: log.scrollHeight - log.scrollTop - log.clientHeight, pinAppeared: false });
+    topic.textContent = answer.topic.title;
+    showTurns(answer.turns, Array.isArray(answer.roster) ? answer.roster : []);
+    if (stick) log.scrollTop = log.scrollHeight;
+    setRunning(answer.answering === true);
+    if (running) said.textContent = "The crew is talking...";
+    else if (said.dataset.note !== "yes") said.textContent = "";
+  }
+
+  /** A line that stays until the next thing the owner does, such as "Kept as a note." */
+  function note(words) {
+    said.textContent = words;
+    said.dataset.note = "yes";
+  }
+
+  function ask(thisRound) {
+    asking = null;
+    run("read").then((answer) => {
+      if (thisRound !== round) return;
+      show(answer);
+      if (running) asking = setTimeout(() => ask(thisRound), ASK_EVERY_MS);
+    });
+  }
+
+  function askAgain() {
+    clearTimeout(asking);
+    ask(round);
+  }
+
+  function open(nextDoor) {
+    if (isOpen) return;
+    isOpen = true;
+    door = nextDoor ?? null;
+    round += 1;
+    shownTurns = "";
+    now = null;
+    log.replaceChildren();
+    topic.textContent = "";
+    field.value = "";
+    box.dataset.loaded = "no";
+    delete said.dataset.note;
+    said.textContent = "Loading...";
+    box.hidden = false;
+    dock(box);
+    field.focus({ preventScroll: true });
+    ask(round);
+  }
+
+  /** Hides the box and stops asking; a reply still coming keeps going in the hub, and shows on the next open. */
+  function close({ giveFocusBack = true } = {}) {
+    if (!isOpen) return;
+    isOpen = false;
+    clearTimeout(asking);
+    asking = null;
+    round += 1;
+    setRunning(false);
+    box.hidden = true;
+    undock();
+    if (giveFocusBack) onClose();
+  }
+
+  /** One button's call: what it says comes back as the note under the talk. */
+  function act(what, word, wordsOf) {
+    if (!isOpen) return;
+    const thisRound = round;
+    delete said.dataset.note;
+    run(what, word).then((outcome) => {
+      if (thisRound !== round) return;
+      note(outcome === null ? HALL_CANT_REACH_WORDS : wordsOf(outcome));
+      if (outcome?.switched === true) {
+        shownTurns = "";
+        show(outcome.now);
+        note("A fresh topic. Say what's on your mind.");
+      }
+    });
+  }
+
+  function sendFromField() {
+    const message = field.value.trim();
+    if (message === "" || running || !isOpen) return;
+    const thisRound = round;
+    delete said.dataset.note;
+    setRunning(true);
+    said.textContent = "Sending...";
+    run("send", message).then((outcome) => {
+      if (thisRound !== round) return;
+      if (outcome?.sent !== true) {
+        setRunning(false);
+        note(outcome?.reason ?? HALL_CANT_REACH_WORDS);
+        return;
+      }
+      field.value = "";
+      said.textContent = "The crew is talking...";
+      askAgain();
+    });
+  }
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    sendFromField();
+  });
+  field.addEventListener("keydown", (event) => {
+    // isComposing: Enter that picks a word in an input method isn't a send.
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    sendFromField();
+  });
+  stopButton.addEventListener("click", () => {
+    if (!running) return;
+    run("stop").then(askAgain);
+  });
+  keepButton.addEventListener("click", () => act("keep", undefined, (outcome) => (outcome.kept ? "Kept as a note." : outcome.reason)));
+  ideaButton.addEventListener("click", () => {
+    if (now === null) return;
+    const idea = ideaTextOf(now);
+    act("idea", idea, (outcome) => (outcome.added ? `On the ideas list: ${idea}` : outcome.reason));
+  });
+  newButton.addEventListener("click", () => act("new", undefined, (outcome) => outcome.reason));
+  fullViewButton.addEventListener("click", () => act("full-view", undefined, (outcome) => (outcome.sent ? "Opened in Terminal." : outcome.reason)));
+  closeButton.addEventListener("click", () => close());
+
+  function closeOnEscape(event) {
+    if (event.key !== "Escape" || !isOpen) return;
+    // Heard before the close look's own Esc, so Esc shuts the hall first.
+    event.stopImmediatePropagation();
+    close();
+  }
+  page.addEventListener("keydown", closeOnEscape, true);
+
+  return {
+    open,
+    close,
+    get isOpen() {
+      return isOpen;
+    },
+    stop() {
+      close({ giveFocusBack: false });
+      page.removeEventListener("keydown", closeOnEscape, true);
       box.remove();
     },
   };
