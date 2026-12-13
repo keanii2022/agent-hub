@@ -1,10 +1,26 @@
-// Step 76c: the chat's look and feel. A status strip from the house's stats, a flash on a
-// save and a "PUSHED!" moment on a push, the whole-chat pulse while the crew works, the
-// code rain in an empty chat and the street's ticker. The pure parts are exported for the
-// tests; startGame() wires them to the page and never changes what a control does.
+// Step 76c: the chat as a game. A HUD from the house's stats, pop-ups and badges
+// when they change, the whole-chat pulse while the crew works, the code rain in an
+// empty chat and the street's ticker. The pure parts are exported for the tests;
+// startGame() wires them to the page and never changes what a control does.
 
-/** Round 1 kept badges here; cleared on load so nothing lingers. */
-const OLD_BADGES_KEY = "hub-badges";
+/** Badges kept in localStorage under BADGES_KEY as { id: "YYYY-MM-DD" }. */
+export const BADGES_KEY = "hub-badges";
+export const BADGES = [
+  { id: "first-push", name: "First push", words: "First push of the day" },
+  { id: "ten-saves", name: "Ten-save day", words: "10 saves in one day" },
+  { id: "streak-7", name: "Week streak", words: "7-day streak" },
+  { id: "streak-30", name: "Month streak", words: "30-day streak" },
+  { id: "plan-half", name: "Halfway", words: "Plan 50% done" },
+  { id: "plan-done", name: "Plan cleared", words: "Plan 100% done" },
+];
+
+/** The combo multiplier for saves today: x1 under 5, x2 from 5, x3 from 10, x4 from 20. */
+export function comboOf(savesToday) {
+  if (savesToday >= 20) return 4;
+  if (savesToday >= 10) return 3;
+  if (savesToday >= 5) return 2;
+  return 1;
+}
 
 const countIn = (words, pattern) => {
   const found = pattern.exec(words);
@@ -12,8 +28,8 @@ const countIn = (words, pattern) => {
 };
 
 /**
- * The numbers from chat-look's statusLineOf line. A number the house doesn't report is null.
- * @returns {{ total: number | null, today: number | null, streak: number | null, unpushed: boolean, gitWords: string }}
+ * The game's numbers from chat-look's statusLineOf line. A number the house doesn't report is null.
+ * @returns {{ total: number | null, today: number | null, streak: number | null, done: number | null, steps: number | null, unpushed: boolean, gitWords: string }}
  */
 export function statsOf(line) {
   const fun = line.funWords ?? "";
@@ -21,16 +37,44 @@ export function statsOf(line) {
     total: countIn(fun, /([\d,]+) saves? total/),
     today: countIn(fun, /(\d+) saves? today/),
     streak: countIn(fun, /(\d+)-day streak/),
+    done: line.progress?.done ?? null,
+    steps: line.progress?.total ?? null,
     unpushed: /not pushed yet|\d+ to push/.test(line.gitWords ?? ""),
     gitWords: line.gitWords ?? "",
   };
 }
 
-/** What happened between two reads of the same house: "pushed" when the push warning clears, else "saved" when saves went up, else null. */
-export function momentBetween(before, after) {
-  if (before.unpushed && !after.unpushed) return "pushed";
-  if (before.total !== null && after.total !== null && after.total > before.total) return "saved";
-  return null;
+/**
+ * What happened between two reads of the same house, as pop-up events, in the order they show.
+ * @returns {({ kind: "save", count: number } | { kind: "combo", times: number } | { kind: "pushed" } | { kind: "step" })[]}
+ */
+export function eventsBetween(before, after) {
+  const events = [];
+  if (before.total !== null && after.total !== null && after.total > before.total) events.push({ kind: "save", count: after.total - before.total });
+  if (before.today !== null && after.today !== null && comboOf(after.today) > comboOf(before.today)) events.push({ kind: "combo", times: comboOf(after.today) });
+  if (before.unpushed && !after.unpushed) events.push({ kind: "pushed" });
+  if (before.done !== null && after.done !== null && after.done > before.done) events.push({ kind: "step" });
+  return events;
+}
+
+/** Badge ids these stats and events earn that `unlocked` doesn't hold yet, in BADGES order. */
+export function badgesEarned(stats, events, unlocked) {
+  const earned = new Set();
+  if (events.some((event) => event.kind === "pushed")) earned.add("first-push");
+  if ((stats.today ?? 0) >= 10) earned.add("ten-saves");
+  if ((stats.streak ?? 0) >= 7) earned.add("streak-7");
+  if ((stats.streak ?? 0) >= 30) earned.add("streak-30");
+  if (stats.steps && stats.done !== null && stats.done * 2 >= stats.steps) earned.add("plan-half");
+  if (stats.steps && stats.done === stats.steps) earned.add("plan-done");
+  return BADGES.map((badge) => badge.id).filter((id) => earned.has(id) && !(id in unlocked));
+}
+
+/** The pop-up words for one event. */
+export function popWordsOf(event) {
+  if (event.kind === "save") return `+${event.count} SAVE${event.count === 1 ? "" : "S"}`;
+  if (event.kind === "combo") return `COMBO x${event.times}`;
+  if (event.kind === "pushed") return "PUSHED!";
+  return "STEP CLEARED";
 }
 
 const PULSE_OF_KIND = { typing: "typing", reading: "reading", running: "running", waiting: "waiting", done: "done" };
@@ -46,10 +90,28 @@ export function pulseOf({ busy, asking, kind }) {
   return busy ? "typing" : "off";
 }
 
+/** Whether a crew-activity event reads as tests passing (it may carry any shape of event). */
+export function isTestPass(event) {
+  if (event === undefined || event === null) return false;
+  const words = typeof event === "string" ? event : JSON.stringify(event);
+  return /\btests?\b/i.test(words) && /\bpass(ed|es|ing)?\b/i.test(words) && !/\bfail/i.test(words);
+}
+
 /** The street's ticker line from the road's words, how many houses there are and the time. */
 export function tickerOf(roadWords, houseCount, time) {
   const words = roadWords.trim() === "" ? "NO SIGNAL" : roadWords.trim().replace(/\s*→$/, "").toUpperCase();
   return [`SYS ${time}`, words, `${houseCount} NODE${houseCount === 1 ? "" : "S"} ONLINE`, "UPLINK STABLE", "GRID HOLDING"].join("  //  ");
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+function readBadges(storage) {
+  try {
+    const kept = JSON.parse(storage.getItem(BADGES_KEY) ?? "{}");
+    return kept !== null && typeof kept === "object" ? kept : {};
+  } catch {
+    return {};
+  }
 }
 
 const element = (tag, className, words = "") => {
@@ -71,7 +133,7 @@ export function terminalNoteNodes(note) {
   return [tag, element("span", "colon", ": "), document.createTextNode(note.slice(verb[0].length))];
 }
 
-/** Wires the look to the page. Returns showStats(line) for phone.js's status line; openHouseNow() names the open house. */
+/** Wires the game to the page. Returns showStats(line) for phone.js's status line; openHouseNow() names the open house. */
 export function startGame({ openHouseNow, storage = localStorage }) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const chat = document.getElementById("chat");
@@ -79,14 +141,20 @@ export function startGame({ openHouseNow, storage = localStorage }) {
   const said = document.getElementById("said");
   const status = document.getElementById("status");
 
-  storage.removeItem(OLD_BADGES_KEY);
-
-  // ---- the push moment, flash and shake
+  // ---- pop-ups, flash and shake
   const pops = element("div", "game-pops");
   pops.setAttribute("aria-live", "polite");
   const flash = element("div", "game-flash");
   flash.setAttribute("aria-hidden", "true");
   document.body.append(pops, flash);
+
+  function pop(words, tone = "save") {
+    const each = element("p", "game-pop", words);
+    each.dataset.tone = tone;
+    pops.append(each);
+    // Timed, not animationend: with reduced motion there is no animation to end.
+    setTimeout(() => each.remove(), 1600);
+  }
 
   let fxTimer = 0;
   function bigMoment(kind) {
@@ -101,15 +169,52 @@ export function startGame({ openHouseNow, storage = localStorage }) {
     }, 520);
   }
 
-  // ---- the status strip under the plan line: streak, saves today, the push warning
-  const strip = element("div", "stats-strip");
-  const streak = element("span", "streak");
-  const streakCount = element("span", "");
-  streak.append(element("i", "flame"), streakCount);
-  const savesToday = element("span", "saves-today");
-  const warn = element("span", "push-warn");
-  strip.append(streak, savesToday, warn);
-  status.append(strip);
+  // ---- the HUD (every number says what it counts) and the badge shelf
+  const hud = element("div", "hud");
+  const badgesButton = element("button", "hud-badges");
+  badgesButton.type = "button";
+  badgesButton.setAttribute("aria-expanded", "false");
+  badgesButton.setAttribute("aria-controls", "badge-shelf");
+  const badgesWords = element("span", "");
+  badgesButton.append(element("i", "trophy"), badgesWords);
+  const streak = element("span", "hud-streak");
+  const streakWords = element("span", "");
+  streak.append(element("i", "flame"), streakWords);
+  const combo = element("span", "hud-combo");
+  const warn = element("span", "hud-warn");
+  warn.hidden = true;
+  hud.append(streak, combo, warn, badgesButton);
+  const shelf = element("div", "badge-shelf");
+  shelf.id = "badge-shelf";
+  shelf.hidden = true;
+  status.prepend(hud);
+  status.after(shelf);
+
+  function showShelf() {
+    const unlocked = readBadges(storage);
+    shelf.replaceChildren(
+      element("p", "shelf-title", "BADGES"),
+      ...BADGES.map((badge) => {
+        const got = badge.id in unlocked;
+        const each = element("p", "badge", got ? badge.name : "LOCKED");
+        each.dataset.got = got ? "yes" : "no";
+        each.dataset.badge = badge.id;
+        each.title = badge.words;
+        each.append(element("small", "", badge.words));
+        return each;
+      }),
+    );
+  }
+  function showBadgeCount() {
+    const got = BADGES.filter((badge) => badge.id in readBadges(storage)).length;
+    badgesWords.textContent = `BADGES ${got}/${BADGES.length}`;
+    badgesButton.setAttribute("aria-label", `Badges: ${got} of ${BADGES.length} unlocked`);
+  }
+  badgesButton.addEventListener("click", () => {
+    shelf.hidden = !shelf.hidden;
+    badgesButton.setAttribute("aria-expanded", String(!shelf.hidden));
+    if (!shelf.hidden) showShelf();
+  });
 
   const lastStats = new Map();
 
@@ -117,25 +222,35 @@ export function startGame({ openHouseNow, storage = localStorage }) {
     const house = openHouseNow();
     const stats = statsOf(line);
     streak.hidden = stats.streak === null;
-    streakCount.textContent = String(stats.streak ?? "");
-    streak.setAttribute("aria-label", `${stats.streak}-day streak`);
-    savesToday.hidden = stats.today === null;
-    savesToday.textContent = `${stats.today} ${stats.today === 1 ? "save" : "saves"} today`;
+    streakWords.textContent = `${stats.streak}-day streak`;
+    streak.dataset.hot = (stats.streak ?? 0) >= 7 ? "yes" : "no";
+    combo.hidden = stats.today === null;
+    const times = comboOf(stats.today ?? 0);
+    combo.textContent = `${stats.today} ${stats.today === 1 ? "save" : "saves"} today`;
+    if (times > 1) combo.append(element("b", "", `combo x${times}`));
     warn.hidden = stats.gitWords === "";
     warn.textContent = stats.gitWords.toUpperCase();
-    strip.hidden = streak.hidden && savesToday.hidden && warn.hidden;
-    status.dataset.strip = strip.hidden ? "no" : "yes";
+    showBadgeCount();
+    hud.hidden = stats.total === null && stats.streak === null && stats.today === null && stats.gitWords === "";
+    status.dataset.hud = hud.hidden ? "no" : "yes";
 
     const before = lastStats.get(house);
     lastStats.set(house, stats);
-    const moment = before === undefined ? null : momentBetween(before, stats);
-    if (moment === "pushed") {
-      const each = element("p", "game-pop", "PUSHED!");
-      pops.append(each);
-      // Timed, not animationend: with reduced motion there is no animation to end.
-      setTimeout(() => each.remove(), 1600);
-      bigMoment("shake");
-    } else if (moment === "saved") bigMoment("flash");
+    const events = before === undefined ? [] : eventsBetween(before, stats);
+    for (const event of events) pop(popWordsOf(event), event.kind);
+    if (events.some((event) => event.kind === "pushed" || event.kind === "step")) bigMoment("shake");
+    else if (events.length > 0) bigMoment("flash");
+    const unlocked = readBadges(storage);
+    const earned = badgesEarned(stats, events, unlocked);
+    if (earned.length > 0) {
+      for (const id of earned) {
+        unlocked[id] = today();
+        pop(`BADGE: ${BADGES.find((badge) => badge.id === id).name.toUpperCase()}`, "badge");
+      }
+      storage.setItem(BADGES_KEY, JSON.stringify(unlocked));
+      showBadgeCount();
+      if (!shelf.hidden) showShelf();
+    }
     placeEffects();
   }
 
@@ -178,6 +293,10 @@ export function startGame({ openHouseNow, storage = localStorage }) {
     effects.dataset.beat = "yes";
     clearTimeout(beatTimer);
     beatTimer = setTimeout(() => (effects.dataset.beat = "no"), 260);
+    if (isTestPass(detail.event)) {
+      pop("TESTS PASS", "step");
+      bigMoment("shake");
+    }
   });
 
   const GLYPHS = "01アイウエオカキクケコサシスセソタチツテトナニヌネノ<>/{}[]=+*#$%";
