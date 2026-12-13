@@ -569,6 +569,34 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Goal:** owner: each house has a mailbox; once a day, or on the send button, the crew (a cheap Haiku run on the owner's plan, no API credits) drops a short letter: what the project is, what you can do with it, what it can't do yet, "Your turn" (steps waiting on the owner), and progress. The letter pops out of the mailbox as an airmail card.
   - **Done when:** letters arrive daily and on the button, a failed crew run keeps the last good letter, frozen projects never get a crew run, and the owner has lived with it for a few days.
 
+- [ ] **Step 70: Phone chat gets its screen back**
+  - **Status:** not-started
+  - **Goal:** owner (2026-12-12): the phone should carry the Mac workflow. Usability pass found the chat log gets ~20% of a small iPhone. While reading or typing, fold the room picture to a strip and the status to one line; follow the keyboard (visualViewport) so the box never hides; one quick row (Next, To do, ⋯) with Link, Commit + push and Parallel in a tray away from the thumb; a "new reply ↓" pill; older long replies fold with "more"; quick rows hide while an approval card shows; the plan opens as done / now / next rows, not one cut-off line; "Make space" gets a broom glyph (it reads as Push today); Simplify / Elaborate / Teach me and the status's small words get real contrast.
+  - **Scope:** phone/phone.js, phone/phone.css, phone/index.html, phone/chat-look.js, tests/hub/phone-*.
+  - **Done when:** on a 17e-sized screen a reply shows 15+ lines while reading, and the box stays above the keyboard.
+  - **Depends on:** 61.
+
+- [ ] **Step 71: Run the street from the phone**
+  - **Status:** not-started
+  - **Goal:** the phone can reach any project, as the widget can: the for-sale lot shows with a "+" that lists folders to move in (the street's own `foldersToMoveIn`, never a path typed on the phone); a long-press on a house sign asks "Move X out?"; houses keep a fixed spot (status shows on the house, not by re-sorting); the road says how many houses need you; inside a chat, a strip of tiny houses (or swipe) switches project without going back.
+  - **Scope:** phone/street.js, phone/street-look.js, phone/phone.js, phone/index.html, phone/phone.css, scripts/hub/phone-api.ts (GET street candidates, POST move-in / move-out behind the paired token), tests/hub/phone*.
+  - **Depends on:** 61.
+
+- [ ] **Step 72: Alerts when the app is closed**
+  - **Status:** not-started
+  - **Goal:** an approval waiting on the phone denies itself after 15 minutes, so the phone has to hear about it while closed: the hub's notices go to a second sender (owner picks: ntfy over the tailnet, or web push to the Home Screen app), with a nudge at 5 and 12 minutes. Only the house name travels, never the command text, and the sender can't approve anything.
+  - **Depends on:** 61. Needs the owner's pick of sender.
+
+- [ ] **Step 73: The rest of the widget on the phone**
+  - **Status:** not-started
+  - **Goal:** mailbox letters (read, and send the bots after a yes), the ledger (every project's progress and today's commits), decision asks ("!" with its countdown, full draft shown before anything is sent), the whole plan in a sheet, the run button, a screenshot from the photo picker on send, and "who got it / send to…". Each is a read or a fixed action route behind the paired token; nothing takes a command string from the phone.
+  - **Depends on:** 70, 71.
+
+- [ ] **Step 74: Dev server preview and a hub that stays up**
+  - **Status:** not-started
+  - **Goal:** the status line's server link opens the house's dev server on the phone through a hub pass-through (paired cookie, only that house's own port, localhost only), since dev servers listen on localhost and the bare Tailscale address fails. The hub restarts itself if it dies (a launchd agent, Tailscale-only bind kept) and the owner knows the Mac must stay awake. /pair lands on / so pairing doesn't stack Safari tabs.
+  - **Depends on:** 61. The launchd agent lives outside the repo, so it needs the owner's yes.
+
 - **Run rules (owner, 2026-12-11):** keep agents running until the 5-hour limit, shared with the BOX REVAMP chat under the 3-at-once cap (agent-hub takes 2 slots, boxcutter 1); when the limit resets, resume and finish what's open, then go to step 65.
 
 ## Calls to review
