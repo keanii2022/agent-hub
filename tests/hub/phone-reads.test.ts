@@ -1,0 +1,186 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { request as httpRequest, type Server } from "node:http";
+import { createServer as createNetServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { houseListOf } from "../../lib/hub/street-file";
+import { carryingChatLauncher, type ChatDesk } from "../../scripts/hub/talk-to-house";
+import { createPhoneServer, tokenOrNew } from "../../scripts/hub/phone-api";
+import {
+  COMMIT_LETTERS_AT_MOST,
+  COMMITS_LISTED_AT_MOST,
+  PLAN_STEPS_AT_MOST,
+  STEP_TITLE_LETTERS_AT_MOST,
+  commitSubjectsToday,
+  phoneLedgerOf,
+  phonePlanOf,
+} from "../../scripts/hub/phone-reads";
+import { PHONE_PROJECT, writeFakeHub } from "./phone-fixture";
+
+const temporaryFolders: string[] = [];
+const servers: Server[] = [];
+
+function temporaryFolder(): string {
+  const folder = mkdtempSync(join(tmpdir(), "agent-hub-phone-reads-"));
+  temporaryFolders.push(folder);
+  return folder;
+}
+
+afterEach(async () => {
+  for (const server of servers.splice(0)) await new Promise((done) => server.close(done));
+  for (const folder of temporaryFolders.splice(0)) rmSync(folder, { recursive: true, force: true });
+});
+
+const planText = (states: string[], name = (at: number) => `Step ${at + 1}`) =>
+  `# Kites\n\n## Steps\n\n${states.map((state, at) => `### ${at + 1}. ${name(at)}\n\n**Status:** ${state}\n`).join("\n")}`;
+
+function fakeDesk() {
+  const hub = writeFakeHub(temporaryFolder(), join(import.meta.dirname, "fake-claude.mjs"));
+  const street = [{ project: PHONE_PROJECT, folder: hub.projectFolder }];
+  const desk = (): ChatDesk => ({
+    street,
+    houses: houseListOf(street),
+    chatsFolder: join(hub.root, "data", "chats"),
+    claudeHome: hub.environment.CLAUDE_CONFIG_DIR,
+    environment: hub.environment,
+    launch: carryingChatLauncher,
+    now: new Date(),
+    notifier: null,
+  });
+  return { hub, desk };
+}
+
+function freePort(): Promise<number> {
+  return new Promise((done) => {
+    const probe = createNetServer().listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      probe.close(() => done(typeof address === "object" && address !== null ? address.port : 0));
+    });
+  });
+}
+
+type Reply = { status: number; body: any; text: string };
+
+async function phoneHub() {
+  const { hub, desk } = fakeDesk();
+  const port = await freePort();
+  const tokenFile = join(hub.root, "data", "phone-token");
+  const token = tokenOrNew(tokenFile);
+  const files = { phone: join(hub.root, "phone"), widget: join(hub.root, "widget"), village: join(hub.root, "village") };
+  const server = createPhoneServer({ host: "127.0.0.1", port, tokenFile, deskNow: desk, files });
+  servers.push(server);
+  await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
+  let cookie = "";
+
+  function call(method: string, path: string, body?: unknown): Promise<Reply> {
+    return new Promise((done, fail) => {
+      const sent = body === undefined ? undefined : JSON.stringify(body);
+      const headers = { host: `127.0.0.1:${port}`, ...(method === "POST" && { origin: `http://127.0.0.1:${port}` }), ...(cookie && { cookie }), ...(sent && { "content-type": "application/json" }) };
+      const asked = httpRequest({ host: "127.0.0.1", port, method, path, headers }, (response) => {
+        const parts: Buffer[] = [];
+        response.on("data", (part: Buffer) => parts.push(part));
+        response.on("end", () => {
+          const text = Buffer.concat(parts).toString("utf8");
+          done({ status: response.statusCode ?? 0, body: text.startsWith("{") ? JSON.parse(text) : text, text });
+        });
+      });
+      asked.on("error", fail);
+      asked.end(sent);
+    });
+  }
+
+  async function pair(): Promise<void> {
+    const reply = await new Promise<string>((done, fail) => {
+      const asked = httpRequest(
+        { host: "127.0.0.1", port, method: "POST", path: "/api/pair", headers: { host: `127.0.0.1:${port}`, origin: `http://127.0.0.1:${port}`, "content-type": "application/json" } },
+        (response) => {
+          response.resume();
+          done(response.headers["set-cookie"]?.[0] ?? "");
+        },
+      );
+      asked.on("error", fail);
+      asked.end(JSON.stringify({ token }));
+    });
+    cookie = reply.split(";")[0] ?? "";
+  }
+
+  return { hub, call, pair };
+}
+
+function gitRepoWithCommits(folder: string, subjects: string[]): void {
+  const git = (...args: string[]) => execFileSync("git", ["-C", folder, "-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", ...args], { stdio: "ignore" });
+  git("init", "-q");
+  for (const subject of subjects) git("commit", "-q", "--allow-empty", "-m", subject);
+}
+
+describe("the phone's ledger and whole plan routes (step 73)", () => {
+  it("refuse a phone without the pairing cookie", async () => {
+    const hub = await phoneHub();
+    expect((await hub.call("GET", "/api/ledger")).status).toBe(401);
+    expect((await hub.call("GET", `/api/houses/${PHONE_PROJECT}/plan`)).status).toBe(401);
+  });
+
+  it("refuse a project that isn't on the street, by any name", async () => {
+    const hub = await phoneHub();
+    await hub.pair();
+    for (const name of ["kites", "..", encodeURIComponent("../Projects"), encodeURIComponent(hub.hub.projectFolder)]) {
+      const reply = await hub.call("GET", `/api/houses/${name}/plan`);
+      expect(reply.status, name).toBe(404);
+      expect(reply.text).not.toContain(hub.hub.root);
+    }
+  });
+
+  it("send the street's plans and commits by name, never a path", async () => {
+    const hub = await phoneHub();
+    writeFileSync(join(hub.hub.projectFolder, "PLAN.md"), planText(["done", "current", "built, waiting on Keani", "todo", "todo", "todo"]));
+    gitRepoWithCommits(hub.hub.projectFolder, ["First thing", "Second thing"]);
+    await hub.pair();
+
+    const ledger = await hub.call("GET", "/api/ledger");
+    expect(ledger.status).toBe(200);
+    expect(ledger.body.projects).toEqual([{ project: PHONE_PROJECT, steps: { done: 1, total: 6 }, commitsToday: 2, commits: ["Second thing", "First thing"] }]);
+    expect(ledger.text).not.toContain(hub.hub.root);
+
+    const plan = await hub.call("GET", `/api/houses/${PHONE_PROJECT}/plan`);
+    expect(plan.status).toBe(200);
+    expect(plan.body.steps.map((step: { status: string }) => step.status)).toEqual(["done", "now", "to try", "next", "next", "not started"]);
+    expect(plan.body.steps[0]).toEqual({ number: "1", title: "Step 1", status: "done" });
+    expect(plan.text).not.toContain(hub.hub.root);
+    expect(plan.text).not.toContain("PLAN.md");
+  });
+
+  it("leave other calls to the house routes", async () => {
+    const hub = await phoneHub();
+    await hub.pair();
+    expect((await hub.call("POST", "/api/ledger", {})).status).toBe(404);
+    expect((await hub.call("GET", `/api/houses/${PHONE_PROJECT}/plan/more`)).status).toBe(404);
+  });
+});
+
+describe("the phone reads' caps", () => {
+  it("send at most PLAN_STEPS_AT_MOST steps with trimmed titles", () => {
+    const { hub, desk } = fakeDesk();
+    const states = Array.from({ length: PLAN_STEPS_AT_MOST + 50 }, () => "todo");
+    writeFileSync(join(hub.projectFolder, "PLAN.md"), planText(states, (at) => `Step ${at + 1} ${"long words ".repeat(40)}`));
+    const plan = phonePlanOf(desk(), PHONE_PROJECT);
+    expect(plan?.steps).toHaveLength(PLAN_STEPS_AT_MOST);
+    expect(plan?.more).toBe(50);
+    expect(Math.max(...(plan?.steps ?? []).map((step) => step.title.length))).toBeLessThanOrEqual(STEP_TITLE_LETTERS_AT_MOST);
+    expect(phonePlanOf(desk(), "kites")).toBeNull();
+  });
+
+  it("list at most COMMITS_LISTED_AT_MOST trimmed commits but count them all", () => {
+    const { desk } = fakeDesk();
+    const subjects = Array.from({ length: COMMITS_LISTED_AT_MOST + 5 }, (_, at) => `Commit ${at} ${"x".repeat(200)}`);
+    const [row] = phoneLedgerOf(desk(), () => subjects);
+    expect(row?.commitsToday).toBe(subjects.length);
+    expect(row?.commits).toHaveLength(COMMITS_LISTED_AT_MOST);
+    expect(Math.max(...(row?.commits ?? []).map((commit) => commit.length))).toBeLessThanOrEqual(COMMIT_LETTERS_AT_MOST);
+  });
+
+  it("count no commits for a folder that isn't a repo", () => {
+    expect(commitSubjectsToday(temporaryFolder())).toBeNull();
+  });
+});

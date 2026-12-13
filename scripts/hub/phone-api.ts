@@ -26,6 +26,7 @@ import {
 import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
 import { APPROVAL_TIMEOUT_MS, approvalsOf } from "./chat-approvals";
 import { readOfAsync } from "./chat-read";
+import { phoneReadOf } from "./phone-reads";
 import { unpinLink } from "./pinned-link";
 import { approvalNudger, pushKeeperOf, subscriptionFrom, type PushKeeper, type WaitingApproval } from "./push";
 
@@ -604,6 +605,8 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       send(response, status, body);
       return;
     }
+    const read = phoneReadOf(method, path, deskNow);
+    if (read !== null) return send(response, read[0], read[1]);
     if (path === "/api/houses" && method === "GET") {
       send(response, 200, { houses: housesOf(deskNow()) });
       return;

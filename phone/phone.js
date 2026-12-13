@@ -14,6 +14,7 @@ import { startTypingPulse } from "/widget/typing-pulse.js";
 import { DONE_NOTES, HOTBAR_LABELS, answerNoteOf, cardTitleOf, isLongReply, logItemsOf, planRowsOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
 import { cheerWorkshop, hideWorkshop, isCheering, showWorkshop, startWorkshop } from "/phone/house-scene.js";
 import { startKnocks, swipeToAnswer } from "/phone/knock.js";
+import { startLedger } from "/phone/ledger.js";
 import { showPixelText } from "/phone/pixel-type.js";
 import { setAway, showStreet, startStreet, wakeStreet, windowGlassOf } from "/phone/street.js";
 
@@ -734,6 +735,7 @@ $("status-line").addEventListener("click", () => {
   plan.hidden = !plan.hidden || plan.childElementCount === 0;
   $("status-line").setAttribute("aria-expanded", String(!plan.hidden));
 });
+startLedger({ api, pixelGlyph, openHouseNow: () => openHouse });
 
 let shownPin = null;
 function showPinned(link) {

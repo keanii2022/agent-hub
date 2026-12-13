@@ -1,0 +1,163 @@
+// The phone's read-only sheets (step 73): the ledger (every house's plan
+// progress and today's commits) from the street's header, and a house's whole
+// plan from the chat's plan card. The server answers /api/ledger and
+// /api/houses/:project/plan (scripts/hub/phone-reads.ts).
+
+const LEDGER_ROWS = ["#####..", ".......", "###....", ".......", "######.", ".......", "##....."];
+const CLOSE_ROWS = ["#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"];
+const COMMITS_SHOWN = 5;
+const CANT_REACH_WORDS = "The phone couldn't reach the hub. Try again.";
+const STATUS_WORDS = { done: "done", now: "now", "to try": "to try", next: "next", "not started": "not started" };
+
+const pixelsOfRows = (rows) => rows.flatMap((row, y) => [...row].flatMap((mark, x) => (mark === "#" ? [[x, y]] : [])));
+
+function element(tag, className = "", text = "") {
+  const made = document.createElement(tag);
+  if (className !== "") made.className = className;
+  if (text !== "") made.textContent = text;
+  return made;
+}
+
+function makeSheet(pixelGlyph) {
+  const sheet = element("div", "sheet");
+  sheet.hidden = true;
+  sheet.setAttribute("role", "dialog");
+  sheet.setAttribute("aria-modal", "true");
+  sheet.setAttribute("aria-labelledby", "sheet-title");
+  const card = element("div", "sheet-card");
+  const bar = element("header", "sheet-bar");
+  const title = element("h2");
+  title.id = "sheet-title";
+  const close = element("button", "icon");
+  close.type = "button";
+  close.setAttribute("aria-label", "Close");
+  close.title = "Close";
+  close.append(pixelGlyph(pixelsOfRows(CLOSE_ROWS)));
+  const body = element("div", "sheet-body");
+  bar.append(title, close);
+  card.append(bar, body);
+  sheet.append(card);
+  document.body.append(sheet);
+
+  let returnFocus = null;
+  const hide = () => {
+    if (sheet.hidden) return;
+    sheet.hidden = true;
+    returnFocus?.focus();
+  };
+  close.addEventListener("click", hide);
+  sheet.addEventListener("click", (event) => {
+    if (event.target === sheet) hide();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (!sheet.hidden && event.key === "Escape") hide();
+  });
+
+  return {
+    /** Opens the sheet saying `waitWords`, then fills it with what `read` gives, or says the hub couldn't be reached. */
+    async show(heading, waitWords, read) {
+      returnFocus = document.activeElement;
+      title.textContent = heading;
+      body.replaceChildren(element("p", "sheet-said", waitWords));
+      sheet.hidden = false;
+      close.focus();
+      const filled = await read().catch(() => null);
+      if (sheet.hidden || title.textContent !== heading) return;
+      body.replaceChildren(...(filled ?? [element("p", "sheet-said", CANT_REACH_WORDS)]));
+      body.scrollTop = 0;
+      body.querySelector("[data-here]")?.scrollIntoView({ block: "center" });
+    },
+  };
+}
+
+function progressBar(done, total) {
+  const bar = element("span", "ledger-bar");
+  bar.setAttribute("aria-hidden", "true");
+  const fill = element("i");
+  fill.style.width = `${Math.round((done / total) * 100)}%`;
+  bar.append(fill);
+  if (done === total) bar.dataset.full = "yes";
+  return bar;
+}
+
+function ledgerRowOf(row) {
+  const item = element("li", "ledger-row");
+  const top = element("p", "ledger-top");
+  top.append(element("span", "ledger-name", row.project));
+  if (row.steps === null) top.append(element("span", "ledger-none", "no plan"));
+  else top.append(progressBar(row.steps.done, row.steps.total), element("span", "ledger-count", `${row.steps.done}/${row.steps.total}`));
+  item.append(top);
+  const commits = row.commitsToday ?? 0;
+  const said = row.commitsToday === null ? "no repo" : commits === 0 ? "no commits today" : commits === 1 ? "1 commit today" : `${commits} commits today`;
+  item.append(element("p", "ledger-commits", said));
+  if (row.commits.length > 0) {
+    const list = element("ul", "ledger-messages");
+    for (const message of row.commits.slice(0, COMMITS_SHOWN)) list.append(element("li", "", message));
+    if (commits > COMMITS_SHOWN) list.append(element("li", "ledger-more", `+${commits - COMMITS_SHOWN} more`));
+    item.append(list);
+  }
+  return item;
+}
+
+/** Where the sheet opens: the step being worked on, else the first one not done, else the last. */
+function hereOf(steps) {
+  const now = steps.findIndex((step) => step.status === "now");
+  if (now >= 0) return now;
+  const notDone = steps.findIndex((step) => step.status !== "done");
+  return notDone >= 0 ? notDone : steps.length - 1;
+}
+
+function planRowsOf(plan) {
+  if (!Array.isArray(plan.steps)) return [element("p", "sheet-said", plan.reason ?? CANT_REACH_WORDS)];
+  if (plan.steps.length === 0) return [element("p", "sheet-said", "This house has no plan with steps yet.")];
+  const list = element("ol", "whole-plan-steps");
+  const here = hereOf(plan.steps);
+  plan.steps.forEach((step, at) => {
+    const item = element("li");
+    item.dataset.status = step.status;
+    if (at === here) item.dataset.here = "yes";
+    item.append(element("span", "step-number", step.number), element("span", "step-title", step.title), element("span", "step-status", STATUS_WORDS[step.status] ?? step.status));
+    list.append(item);
+  });
+  const done = plan.steps.filter((step) => step.status === "done").length;
+  const rows = [element("p", "whole-plan-progress", `${done} of ${plan.steps.length + plan.more} done`), list];
+  if (plan.more > 0) rows.push(element("p", "sheet-said", `${plan.more} more steps not shown.`));
+  return rows;
+}
+
+/**
+ * Adds the ledger button to the street's header and the whole-plan link under the chat's plan card.
+ * @param {{ api: (path: string) => Promise<any>, pixelGlyph: (pixels: number[][]) => HTMLElement, openHouseNow: () => string | null }} hub
+ */
+export function startLedger({ api, pixelGlyph, openHouseNow }) {
+  const sheet = makeSheet(pixelGlyph);
+
+  const ledgerButton = element("button", "icon");
+  ledgerButton.id = "ledger";
+  ledgerButton.type = "button";
+  ledgerButton.setAttribute("aria-label", "Ledger");
+  ledgerButton.title = "Ledger";
+  ledgerButton.append(pixelGlyph(pixelsOfRows(LEDGER_ROWS)));
+  document.getElementById("music").before(ledgerButton);
+  ledgerButton.addEventListener("click", () =>
+    sheet.show("Ledger", "Reading the ledger...", async () => {
+      const { projects } = await api("ledger");
+      if (projects.length === 0) return [element("p", "sheet-said", "No houses on the street yet.")];
+      const list = element("ul", "ledger-list");
+      list.append(...projects.map(ledgerRowOf));
+      return [list];
+    }),
+  );
+
+  const showWholePlan = () => {
+    const project = openHouseNow();
+    if (project === null) return;
+    sheet.show(`${project} plan`, "Reading the plan...", async () => planRowsOf(await api(`houses/${encodeURIComponent(project)}/plan`)));
+  };
+  const planCard = document.getElementById("plan");
+  const wholePlan = element("button", "whole-plan", "Whole plan");
+  wholePlan.type = "button";
+  planCard.after(wholePlan);
+  wholePlan.addEventListener("click", showWholePlan);
+  planCard.addEventListener("click", showWholePlan);
+}
