@@ -1,25 +1,90 @@
-// Draws the phone page's home-screen icons (step 61) from the village's own house
-// sprite into phone/icons/*.png. The files are committed; run this again only
-// when the house's look changes:
-//   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/hub/find-typescript.ts scripts/hub/make-phone-icons.ts
+// Draws the phone page's home-screen icons into phone/icons/*.png: the village's own house
+// sprite on fire, with a crew member out front having a smoke about it (step 76). The files
+// are committed; run this again only when the look changes:
+//   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./scripts/hub/find-typescript.ts scripts/hub/make-phone-icons.ts [folder]
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
-import { createSurface, drawSprite, fillRect, type Surface } from "../../lib/village/engine";
+import { createSurface, drawSprite, fillRect, setPixel, type ColourName, type Surface } from "../../lib/village/engine";
+import { AGENT_HEIGHT, AGENT_WIDTH, agentPicturesFor } from "../../lib/village/characters/agent/sprites";
 import { BODY_HEIGHT, BODY_WIDTH, ROWS_ABOVE_ROOF, bodySprite } from "../../lib/village/houses";
 
 const ICONS = { "apple-touch-icon": 180, "icon-192": 192, "icon-512": 512 };
-/** The house is drawn on a square this many village pixels wide, then scaled up whole. */
-const SIDE = 80;
+/** The scene is drawn on a square this many village pixels wide, then scaled up. */
+const SIDE = 96;
+const ROOF_ROWS = 22;
+
+// A fixed seed so the flames come out the same every run and the committed icons don't churn.
+let seed = 76;
+const random = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+
+/** One tongue of fire: hottest at the root, a white-yellow core, red at the tip. */
+function flame(surface: Surface, x: number, bottom: number, height: number, width: number): void {
+  for (let row = 0; row < height; row += 1) {
+    const left = height - row;
+    const half = Math.max(0, Math.round((width / 2) * Math.min(1, left / (height * 0.7))));
+    const sway = Math.round(Math.sin(row * 0.55 + x) * (row / height) * 2);
+    for (let dx = -half; dx <= half; dx += 1) {
+      const edge = Math.abs(dx) / Math.max(1, half);
+      const up = row / height;
+      const colour: ColourName = up > 0.78 || edge > 0.85 ? "ember" : up > 0.5 || edge > 0.55 ? "sunset" : up > 0.22 || edge > 0.3 ? "lamp" : "cream";
+      setPixel(surface, x + dx + sway, bottom - row, colour);
+    }
+  }
+}
+
+function smokePuff(surface: Surface, cx: number, cy: number, r: number, colour: ColourName): void {
+  for (let y = -r; y <= r; y += 1) for (let x = -r; x <= r; x += 1) if (x * x + y * y <= r * r + r * 0.6) setPixel(surface, cx + x, cy + y, colour);
+}
 
 function iconSurface(): Surface {
   const surface = createSurface(SIDE, SIDE);
   const height = BODY_HEIGHT + ROWS_ABOVE_ROOF;
-  const ground = SIDE - Math.floor((SIDE - height) / 2);
-  fillRect(surface, 0, 0, SIDE, ground, "night");
-  fillRect(surface, 0, ground, SIDE, SIDE - ground, "moss");
-  drawSprite(surface, bodySprite("brick office", false), Math.floor((SIDE - BODY_WIDTH) / 2), ground - height);
+  const ground = SIDE - 14;
+  const houseX = 4;
+  const houseTop = ground - height;
+  const roofTop = houseTop + ROWS_ABOVE_ROOF;
+
+  // Night sky going red where the fire lights it.
+  const bands: ColourName[] = ["ink", "ink", "night", "dusk", "plum", "mauve"];
+  for (let y = 0; y < ground; y += 1) fillRect(surface, 0, y, SIDE, 1, bands[Math.min(bands.length - 1, Math.floor((y / ground) * bands.length))]);
+  for (let i = 0; i < 18; i += 1) setPixel(surface, Math.floor(random() * SIDE), Math.floor(random() * 22), random() > 0.7 ? "cream" : "mist");
+
+  // Black smoke rolling off to the top right.
+  for (let i = 0; i < 26; i += 1) {
+    const t = i / 26;
+    smokePuff(surface, houseX + 20 + Math.round(t * 60 + random() * 6), roofTop - 6 - Math.round(t * 28 + random() * 4), 3 + Math.round(t * 5), random() > 0.5 ? "slate" : "dusk");
+  }
+
+  fillRect(surface, 0, ground, SIDE, SIDE - ground, "bark");
+  fillRect(surface, 0, ground, SIDE, 1, "wood");
+  drawSprite(surface, bodySprite("brick office", false), houseX, houseTop);
+
+  // Flames along the roof line and licking out of the top.
+  for (let x = houseX + 3; x < houseX + BODY_WIDTH - 3; x += 4 + Math.floor(random() * 2)) {
+    const rise = Math.abs(x - (houseX + BODY_WIDTH / 2)) < 18 ? 0 : 6;
+    flame(surface, x, roofTop + rise + 10, 14 + Math.floor(random() * 12), 5 + Math.floor(random() * 3));
+  }
+  // And out of the windows.
+  for (const wx of [houseX + 12, houseX + BODY_WIDTH - 14]) flame(surface, wx, roofTop + ROOF_ROWS + 14, 10, 6);
+
+  // Embers drifting up.
+  for (let i = 0; i < 26; i += 1) setPixel(surface, houseX + Math.floor(random() * (BODY_WIDTH + 20)), Math.floor(random() * roofTop), random() > 0.5 ? "lamp" : "sunset");
+
+  // The crew member, facing us, not bothered, cigarette in its mouth.
+  const look = { stripe: "cyan", isWornOut: true, bulb: "lime", tiredness: undefined } as const;
+  const agent = agentPicturesFor(look).emptyHanded.standing.down;
+  const agentX = SIDE - AGENT_WIDTH - 1;
+  const agentY = ground - AGENT_HEIGHT + 2;
+  drawSprite(surface, agent, agentX, agentY);
+  for (let dx = 11; dx <= 14; dx += 1) setPixel(surface, agentX + dx, agentY + 8, "cream");
+  setPixel(surface, agentX + 15, agentY + 8, "ember");
+  setPixel(surface, agentX + 15, agentY + 7, "lamp");
+  // Its own thin wisp of smoke.
+  for (const [dx, dy] of [[16, 6], [16, 5], [15, 4], [15, 3], [16, 2], [17, 1], [17, 0], [16, -1], [16, -2], [17, -3]]) setPixel(surface, agentX + dx, agentY + dy, "cloud");
+  // The fire's glow on the ground.
+  for (let x = houseX - 2; x < houseX + BODY_WIDTH + 6; x += 1) if ((x + ground) % 3 !== 0) setPixel(surface, x, ground + 1, "clay");
   return surface;
 }
 
@@ -68,7 +133,7 @@ function pngOf(surface: Surface, size: number): Buffer {
   return Buffer.concat([signature, chunk("IHDR", header), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
 }
 
-const folder = join(process.cwd(), "phone", "icons");
+const folder = process.argv[2] ?? join(process.cwd(), "phone", "icons");
 mkdirSync(folder, { recursive: true });
 const surface = iconSurface();
 for (const [name, size] of Object.entries(ICONS)) writeFileSync(join(folder, `${name}.png`), pngOf(surface, size));
