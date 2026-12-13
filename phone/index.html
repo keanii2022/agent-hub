@@ -141,10 +141,21 @@
             <button type="button" data-do="new">New topic</button>
             <button type="button" data-do="past">Past topics</button>
             <button type="button" data-do="terminal">Open in Terminal</button>
+            <button type="button" data-do="voices">Voices</button>
+            <button id="hall-out-loud" type="button" data-do="out-loud" aria-pressed="false">Crew talks out loud</button>
           </div>
         </div>
       </header>
       <ul id="hall-crew" class="hall-crew" aria-label="The crew"></ul>
+      <section id="hall-call" class="hall-call" aria-label="Call with the crew" hidden>
+        <p class="hall-call-top"><span class="hall-call-dot" aria-hidden="true"></span>on a call <span id="hall-call-time" class="hall-call-time">0:00</span></p>
+        <ul id="hall-call-crew" class="hall-call-crew" aria-label="On the call"></ul>
+        <p id="hall-call-said" class="hall-call-said" role="status"></p>
+        <div class="hall-call-buttons">
+          <button id="hall-call-mute" class="icon hall-call-mute" type="button" aria-pressed="false"></button>
+          <button id="hall-call-end" class="icon hall-call-end" type="button"></button>
+        </div>
+      </section>
       <ol id="hall-log" class="log hall-log" aria-label="Hall talk" tabindex="-1"></ol>
       <p id="hall-talking" class="hall-talking" aria-live="polite" hidden><span class="dot" aria-hidden="true"></span>the crew is talking…</p>
       <p id="hall-said" class="said" role="status"></p>
@@ -152,6 +163,7 @@
         <p class="hall-panel-title"></p>
         <textarea id="hall-idea" rows="3" aria-label="The idea" hidden></textarea>
         <ul class="hall-topics" hidden></ul>
+        <div id="hall-voices" class="hall-voices" hidden></div>
         <div class="row">
           <button type="button" class="no">Not now</button>
           <button type="button" class="yes" hidden>OK</button>
@@ -162,6 +174,7 @@
         <button id="hall-at" class="icon hall-at" type="button" aria-label="Mention someone" title="Mention someone" aria-expanded="false" aria-controls="hall-mentions">@</button>
         <textarea id="hall-field" rows="1" aria-label="Message to the hall" placeholder="Talk to the crew" enterkeyhint="send"></textarea>
         <button id="hall-stop" class="icon" type="button" hidden></button>
+        <button id="hall-call-start" class="icon hall-call-start" type="button"></button>
         <button id="hall-send" class="icon send" type="submit"></button>
       </form>
     </main>

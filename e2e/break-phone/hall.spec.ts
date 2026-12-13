@@ -229,6 +229,88 @@ test("New topic starts fresh, Past topics reopens one, and Open in Terminal hide
   await expect(page.getByRole("button", { name: "Open in Terminal" })).toHaveCount(0);
 });
 
+// Step 78: voice. Without a voice API the hub 404s; with one, the phone has no mic here, so a call shows why.
+const VOICE_READY = {
+  ready: true,
+  missing: null,
+  voices: { hexx: "am_adam" },
+  choices: [
+    { id: "am_adam", label: "Adam" },
+    { id: "af_bella", label: "Bella" },
+  ],
+  enrolled: 1,
+  needed: 3,
+  phrases: ["first one", "the quick brown fox", "third one"],
+};
+
+async function mockVoice(page: Page, answer: unknown) {
+  await page.route("**/api/hall/voice", (route) => (answer === null ? route.fulfill({ status: 404, body: "Not found" }) : route.fulfill({ json: answer })));
+}
+
+test("without voice on the Mac: the call button says so, and Voices shows the same words", async ({ page }) => {
+  await mockHall(page);
+  await mockVoice(page, null);
+  await page.goto(`${hub.origin}/#hall`);
+  const callButton = page.getByRole("button", { name: "Call the crew" });
+  await expect(callButton).toBeVisible();
+  await callButton.tap();
+  await expect(page.locator("#hall-said")).toHaveText("Voice isn't set up on the Mac yet.");
+  await expect(page.locator("#hall-call")).toBeHidden();
+  await page.getByRole("button", { name: "Hall actions" }).tap();
+  await page.getByRole("button", { name: "Voices" }).tap();
+  await expect(page.locator("#hall-voices")).toHaveText("Voice isn't set up on the Mac yet.");
+});
+
+test("Crew talks out loud stays on across a reload", async ({ page }) => {
+  await mockHall(page);
+  await mockVoice(page, null);
+  await page.goto(`${hub.origin}/#hall`);
+  const outLoud = page.locator("#hall-out-loud");
+  await expect(outLoud).toHaveAttribute("aria-pressed", "false");
+  await page.getByRole("button", { name: "Hall actions" }).tap();
+  await outLoud.tap();
+  await expect(outLoud).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(page.locator(".hall-landed")).toBeVisible();
+  await expect(outLoud).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Voices lists the crew with their voice, and the phrase to teach it", async ({ page }) => {
+  await mockHall(page);
+  await mockVoice(page, VOICE_READY);
+  await page.goto(`${hub.origin}/#hall`);
+  await expect(page.locator(".hall-landed")).toBeVisible();
+  await page.getByRole("button", { name: "Hall actions" }).tap();
+  await page.getByRole("button", { name: "Voices" }).tap();
+  await expect(page.locator(".hall-voice")).toHaveCount(ROSTER.length);
+  await expect(page.getByRole("combobox", { name: "Hexx's voice" })).toHaveValue("am_adam");
+  await expect(page.getByRole("button", { name: "Hear Hexx" })).toBeVisible();
+  await expect(page.locator(".hall-phrase")).toHaveText("“the quick brown fox”");
+  await expect(page.locator(".hall-teach-count")).toHaveText("1 of 3");
+  await expectNoSidewaysOverflow(page);
+});
+
+test("a call opens over the hall with the crew on it; with no mic it says why; hang up closes it", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError"));
+  });
+  await mockHall(page);
+  await mockVoice(page, VOICE_READY);
+  await page.goto(`${hub.origin}/#hall`);
+  await expect(page.locator(".hall-landed")).toBeVisible();
+  await page.getByRole("button", { name: "Call the crew" }).tap();
+  const call = page.locator("#hall-call");
+  await expect(call).toBeVisible();
+  await expect(call.locator(".hall-call-tile")).toHaveCount(ROSTER.length + 1);
+  await expect(page.locator("#hall-call-time")).toHaveText(/^0:0\d$/);
+  await expect(page.locator("#hall-call-said")).toHaveText(/mic is off/);
+  await expect(page.locator("#hall-composer")).toBeHidden();
+  await expect(page.locator("#hall-log")).toBeVisible();
+  await page.getByRole("button", { name: "Hang up" }).tap();
+  await expect(call).toBeHidden();
+  await expect(page.locator("#hall-composer")).toBeVisible();
+});
+
 for (const [name, device] of [
   ["320px", iPhoneSE],
   ["landscape", iPhone15Landscape],
@@ -259,6 +341,28 @@ for (const [name, device] of [
           .map(({ name, box }) => `${name} ${Math.round(box.width)}x${Math.round(box.height)}`),
       );
       expect(small).toEqual([]);
+    });
+
+    test("a call and the Voices panel fit, with 44px buttons", async ({ page }) => {
+      await page.addInitScript(() => {
+        navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError"));
+      });
+      await mockHall(page);
+      await mockVoice(page, VOICE_READY);
+      await page.goto(`${hub.origin}/#hall`);
+      await expect(page.locator(".hall-landed")).toBeVisible();
+      await page.getByRole("button", { name: "Hall actions" }).tap();
+      await page.getByRole("button", { name: "Voices" }).tap();
+      await expect(page.locator(".hall-voice").first()).toBeVisible();
+      await expectNoSidewaysOverflow(page);
+      await page.getByRole("button", { name: "Not now" }).tap();
+      await page.getByRole("button", { name: "Call the crew" }).tap();
+      await expect(page.locator("#hall-call-said")).toHaveText(/mic is off/);
+      await expectNoSidewaysOverflow(page);
+      for (const name of ["Mute", "Hang up"]) {
+        const box = await page.getByRole("button", { name }).boundingBox();
+        expect(Math.min(box?.width ?? 0, box?.height ?? 0), name).toBeGreaterThanOrEqual(44);
+      }
     });
   });
 }

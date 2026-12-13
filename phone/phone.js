@@ -43,6 +43,8 @@ const LIGHT_WORDS = { "needs-you": "needs you", working: "working", idle: "resti
 const NOTHING_TO_MOVE_IN_WORDS = "No project folder is free to move in.";
 // A Mac asleep over Tailscale can leave a fetch hanging for a minute or more; this lets the page say so sooner.
 const API_WAIT_MS = 10000;
+/** Hearing 30 s of speech or saying a long turn takes the Mac a while. */
+const VOICE_WAIT_MS = 60000;
 const QUICK_GLYPHS = { next: "next", left: "left", commit: "commit", phone: "phone" };
 const VOLUME_STEPS = [0, 50, 100];
 /** How near the bottom still counts as reading the newest. */
@@ -69,20 +71,13 @@ for (const [name, colour] of Object.entries(palette)) document.documentElement.s
 class NotPaired extends Error {}
 class Locked extends Error {}
 
-/** `raw` answers { status, data } instead of the body, for a call whose "not here" (404) means something. */
-async function api(path, body, { raw = false } = {}) {
-  const signal = AbortSignal.timeout(API_WAIT_MS);
+/** One call to the phone server: a poll while hidden is marked, a quiet Mac is noticed, and 401 means unpaired or locked. */
+async function reach(path, init, waitMs = API_WAIT_MS) {
   // A poll from the background doesn't count as use, so the lock still closes while the app sits unseen.
   const seen = document.hidden ? { "x-hub-hidden": "yes" } : {};
   let response;
   try {
-    response = await fetch(`/api/${path}`, body === undefined ? { credentials: "same-origin", headers: seen, signal } : {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json", ...seen },
-      body: JSON.stringify(body),
-      signal,
-    });
+    response = await fetch(`/api/${path}`, { ...init, credentials: "same-origin", headers: { ...init.headers, ...seen }, signal: AbortSignal.timeout(waitMs) });
   } catch (problem) {
     macWentQuiet();
     throw problem;
@@ -94,8 +89,27 @@ async function api(path, body, { raw = false } = {}) {
     lock.showLocked();
     throw new Locked();
   }
+  return response;
+}
+
+/** `raw` answers { status, data } instead of the body, for a call whose "not here" (404) means something. */
+async function api(path, body, { raw = false } = {}) {
+  const response = await reach(path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   if (raw) return { status: response.status, data: await response.json().catch(() => null) };
   return response.json();
+}
+
+/** The hall's voice calls: `bytes` posts raw sound. Answers { status, data, audio }, audio being the bytes of a sound answer. */
+async function voiceApi(path, { body, bytes } = {}) {
+  const init =
+    bytes !== undefined
+      ? { method: "POST", headers: { "content-type": "application/octet-stream" }, body: bytes }
+      : body !== undefined
+        ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
+        : {};
+  const response = await reach(path, init, VOICE_WAIT_MS);
+  const isSound = response.ok && (response.headers.get("content-type") ?? "").startsWith("audio/");
+  return { status: response.status, data: isSound ? null : await response.json().catch(() => null), audio: isSound ? await response.arrayBuffer() : null };
 }
 
 const houseApi = (project, what = "") => `houses/${encodeURIComponent(project)}${what === "" ? "" : `/${what}`}`;
@@ -516,14 +530,20 @@ $("road").addEventListener("click", () => {
   if (roadHouse !== null) openChat(roadHouse);
 });
 
+const HANDSET_ROWS = ["##.....", "###....", ".##....", "..##...", "...##.#", "....###", ".....##"];
+const MIC_ROWS = ["..###..", "..###..", "#.###.#", "#.###.#", ".#...#.", "..###..", "...#..."];
 const hall = startHall({
   api,
+  voiceApi,
+  lockNow: () => lock.lockNow(),
   lost,
   back: () => (history.state?.hall ? history.back() : showHome()),
   replyNodes,
   iconButton,
   showTitle,
   moreGlyph: () => pixelGlyph(pixelsOfRows(MORE_ROWS), { width: MORE_WIDTH }),
+  micGlyph: () => pixelGlyph(pixelsOfRows(MIC_ROWS)),
+  callGlyph: () => pixelGlyph(pixelsOfRows(HANDSET_ROWS)),
 });
 
 function openHall({ push = true } = {}) {

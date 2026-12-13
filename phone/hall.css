@@ -78,3 +78,71 @@ body[data-offline="yes"] .hall-house { opacity: 0.6; }
   .hall-crew { display: none; }
 }
 #hall-back .glyph { transform: scaleX(-1); }
+
+/* Step 78: a call with the crew. It takes the top of the hall; the talk keeps landing in the log below it. */
+#hall[data-call="yes"] > .bar, #hall[data-call="yes"] .hall-crew, #hall[data-call="yes"] #hall-composer, #hall[data-call="yes"] .hall-mentions, #hall[data-call="yes"] .hall-panel { display: none; }
+.hall-call {
+  flex: none; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: var(--void);
+  box-shadow: 4px 4px 0 #000, inset 0 0 24px -8px var(--accent);
+}
+.hall-call[hidden] { display: none; }
+.hall-call-top { display: flex; align-items: center; gap: var(--space-2); margin: 0; font: 700 var(--text-sm)/1.2 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.hall-call-dot { width: 8px; height: 8px; background: var(--win); box-shadow: 0 0 8px var(--win); }
+.hall-call-time { margin-left: auto; color: var(--cream); font-variant-numeric: tabular-nums; }
+.hall-call-crew { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: var(--space-1); max-height: 34dvh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.hall-call-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 60px; padding: 6px 2px;
+  border: 1px solid color-mix(in srgb, var(--agent-colour, var(--accent)) 30%, transparent); background: color-mix(in srgb, var(--agent-colour, var(--accent)) 6%, var(--void));
+  opacity: 0.7; transition: opacity 160ms ease-out;
+}
+.hall-call-tile .hall-face { width: 28px; }
+.hall-call-tile .hall-member-name { max-width: 100%; }
+.hall-call-you { width: 22px; height: 22px; border: 2px solid var(--accent); border-radius: 50%; }
+.hall-call-tile[data-talking="yes"] {
+  opacity: 1; border-color: var(--agent-colour, var(--accent));
+  box-shadow: 0 0 14px -2px var(--agent-colour, var(--accent)), inset 0 0 12px color-mix(in srgb, var(--agent-colour, var(--accent)) 25%, transparent);
+  animation: hall-call-glow 1.1s ease-in-out infinite;
+}
+@keyframes hall-call-glow { 50% { box-shadow: 0 0 4px -2px var(--agent-colour, var(--accent)), inset 0 0 4px transparent; } }
+.hall-call-said { min-height: 1.3em; margin: 0; overflow-wrap: anywhere; font: 600 var(--text-sm)/1.3 var(--mono); color: var(--mist); }
+.hall-call-buttons { display: flex; justify-content: center; gap: var(--space-4, 24px); }
+.hall-call-mute[aria-pressed="true"] { border-color: var(--mist); color: var(--mist); background-color: color-mix(in srgb, var(--mist) 18%, var(--void)); }
+.hall-call-end { border-color: #e0303a; background-color: #e0303a; background-image: none; color: #fff; box-shadow: 3px 3px 0 #000, 0 0 14px rgba(224, 48, 58, 0.5); }
+.hall-call-end .glyph { transform: rotate(135deg); }
+
+/* Not saved: what the crew said to a stranger stays on this phone only. */
+.hall-unsaved { opacity: 0.85; border-style: dashed; }
+.hall-unsaved-tag { margin-left: auto; font: 600 10px/1.3 var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--mist); }
+
+/* The Voices panel. */
+.hall-voices { display: flex; flex-direction: column; gap: var(--space-2); }
+.hall-voices[hidden] { display: none; }
+.hall-voice-list { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.hall-voice { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: center; gap: var(--space-2); }
+.hall-voice .hall-member-name { max-width: 100%; font-size: var(--text-xs); }
+.hall-voice select { min-width: 0; min-height: 44px; padding: 0 var(--space-2); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); background: var(--void); color: var(--cream); font: 500 16px/1 var(--font-ui); }
+.hall-teach { display: flex; flex-direction: column; gap: 4px; padding-top: var(--space-2); border-top: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); }
+.hall-teach p { margin: 0; }
+.hall-teach-title { font: 800 var(--text-sm)/1.2 var(--mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+.hall-phrase { font: 500 var(--text-chat, 16px)/1.4 var(--font-ui); color: var(--cream); overflow-wrap: anywhere; }
+.hall-teach-count { font: 600 var(--text-xs)/1.2 var(--mono); color: var(--mist); }
+.hall-teach .row button[hidden] { display: none; }
+.hall-record[data-listening="yes"] { border-color: var(--accent); color: var(--accent); }
+
+/* The out-loud switch says its state at the end of its line. */
+#hall-out-loud::after { content: "off"; margin-left: auto; color: var(--mist); }
+#hall-out-loud[aria-pressed="true"]::after { content: "on"; color: var(--accent); }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .hall-call { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .hall-call-top { flex: 1 1 100%; }
+  .hall-call-crew { flex: 1 1 0; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); max-height: 30dvh; }
+  .hall-call-tile { min-height: 48px; }
+  .hall-call-said { flex: 1 1 100%; order: 3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hall-call-tile[data-talking="yes"] { animation: none; }
+  .hall-call-tile { transition: none; }
+}
