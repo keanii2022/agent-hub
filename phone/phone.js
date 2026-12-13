@@ -12,6 +12,7 @@ import { NOTES, loadAmbient, startSounds, volumeGain } from "/widget/sounds.js";
 import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
 import { startTypingPulse } from "/widget/typing-pulse.js";
 import { DONE_NOTES, HOTBAR_LABELS, answerNoteOf, cardTitleOf, isLongReply, logItemsOf, pairLinkIn, planRowsOf, serverLinkOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
+import { hearHouse } from "/phone/crew-activity.js";
 import { startGame, terminalNoteNodes } from "/phone/game.js";
 import { cheerWorkshop, hideWorkshop, isCheering, showWorkshop, startWorkshop } from "/phone/house-scene.js";
 import { startKnocks, swipeToAnswer } from "/phone/knock.js";
@@ -1409,6 +1410,7 @@ function showRunning(read) {
 function showRead(read) {
   const finished = turnFinished(lastRead, read);
   lastRead = read;
+  hearHouse(openHouse, read);
   // A finished turn rings "done" in place of the reply chime, and only where it can be seen.
   sounds.hear(read, finished ? ["reply"] : []);
   if (finished && !document.hidden && sounds.volume > 0) player.play("done");
