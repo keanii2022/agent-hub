@@ -168,7 +168,7 @@ export function startGame({ openHouseNow, storage = localStorage }) {
     streakWords.textContent = `${stats.streak}-day streak`;
     streak.dataset.hot = (stats.streak ?? 0) >= 7 ? "yes" : "no";
     today.hidden = stats.today === null;
-    const count = element("b", "", String(stats.today));
+    const count = element("span", "hud-count", String(stats.today));
     count.dataset.heat = heatOf(stats.today ?? 0);
     today.replaceChildren(count, ` ${stats.today === 1 ? "save" : "saves"} today`);
     warn.hidden = stats.gitWords === "";

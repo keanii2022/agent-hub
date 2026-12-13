@@ -15,9 +15,8 @@
 .hud-streak .flame { width: 11px; height: 14px; background: linear-gradient(0deg, var(--neon-magenta), var(--neon-amber) 55%, #fff3c4); clip-path: polygon(50% 0, 64% 28%, 86% 18%, 100% 60%, 82% 100%, 18% 100%, 0 60%, 20% 34%, 36% 44%); transform-origin: bottom; animation: flicker 0.5s steps(3, end) infinite alternate; }
 .hud-streak[data-hot="yes"] .flame { width: 13px; height: 17px; filter: drop-shadow(0 0 4px var(--neon-amber)); }
 .hud-today { gap: 0; font-size: 12px; color: var(--cloud); white-space: pre; }
-.hud-today b { font-weight: inherit; }
-.hud-today b[data-heat="warm"] { color: var(--neon-magenta); text-shadow: 0 0 6px rgba(255, 43, 214, 0.6); }
-.hud-today b[data-heat="hot"] { color: var(--cream); font-weight: 700; text-shadow: 0 0 4px var(--neon-magenta), 0 0 10px var(--neon-magenta), 0 0 18px rgba(255, 43, 214, 0.8); }
+.hud-today .hud-count[data-heat="warm"] { color: var(--neon-magenta); text-shadow: 0 0 6px rgba(255, 43, 214, 0.6); }
+.hud-today .hud-count[data-heat="hot"] { color: var(--cream); font-weight: 700; text-shadow: 0 0 4px var(--neon-magenta), 0 0 10px var(--neon-magenta), 0 0 18px rgba(255, 43, 214, 0.8); }
 .hud-warn { flex: none; padding: 3px 6px; border: 1px solid var(--neon-amber); background: color-mix(in srgb, var(--neon-amber) 14%, var(--void)); color: var(--neon-amber); font-size: 10px; animation: warn-blink 1.1s steps(2, jump-none) infinite; }
 
 /* ---- the chat pulse: the whole log glows and a light sweeps through it while the crew works */
