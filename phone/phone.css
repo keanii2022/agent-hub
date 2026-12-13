@@ -139,6 +139,8 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
   gap: var(--space-2);
 }
 .screen[hidden] { display: none; }
+/* The CSP drops inline styles, so the gradient holder is taken out of flow here. */
+.rainbow-defs { position: absolute; }
 #chat:not([hidden]) { animation: settle-in 200ms var(--glide) backwards; }
 /* Step 70: the chat follows the visual viewport (set by phone.js), so the box rides on the keyboard. */
 #chat { height: var(--view-height, 100dvh); translate: 0 var(--view-top, 0); }
