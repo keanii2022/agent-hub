@@ -733,3 +733,23 @@ body[data-offline="yes"] .for-sale { filter: grayscale(1); opacity: 0.6; }
 @media (prefers-reduced-motion: reduce) {
   #chat .bar h1 .pixel-letters, #chat:is([data-pulse="typing"], [data-pulse="running"]) .bar h1 .pixel-letters { fill: url(#rainbow-text-still) var(--accent); }
 }
+
+/* The street's top bar: mail and music named under their icons, the rest folded into "⋯". */
+#home > .bar { padding-bottom: 14px; }
+.icon.labelled { position: relative; overflow: visible; }
+.icon.labelled::after {
+  content: attr(data-label); position: absolute; left: 50%; top: calc(100% + 3px); translate: -50% 0;
+  font: 700 9px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; color: var(--mist); pointer-events: none;
+}
+.more { position: relative; flex: none; }
+#more[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 12px -2px var(--accent); }
+.more-menu {
+  position: absolute; z-index: 40; right: 0; top: calc(100% + 18px);
+  display: flex; flex-direction: column; gap: var(--space-1); min-width: 220px; padding: var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: var(--void);
+  box-shadow: 4px 4px 0 #000, 0 0 22px -6px var(--accent);
+}
+.more-menu[hidden] { display: none; }
+.more-menu .icon { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-3); width: 100%; min-height: 44px; padding: 0 var(--space-3); }
+.more-menu .icon[hidden] { display: none; }
+.more-menu .icon::after { content: attr(aria-label); text-align: left; white-space: nowrap; font: 600 var(--text-sm)/1 var(--mono); letter-spacing: 0.04em; color: var(--cloud); }

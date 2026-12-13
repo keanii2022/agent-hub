@@ -42,6 +42,13 @@ async function sendWithoutTouching(page: Page, house: string, message: string): 
   expect((await answer.json()).sent).toBe(true);
 }
 
+
+/** Volume lives in the street's "⋯" menu (step 76h): open it first when it's shut. */
+async function tapVolume(page: Page) {
+  if (await page.locator("#more-menu").isHidden()) await page.locator("#more").tap();
+  await page.locator("#volume").tap();
+}
+
 test("nothing plays before a tap, even when a reply lands", async ({ page }) => {
   await page.goto(hub.pairLink);
   await expect(page.locator(".house").first()).toBeVisible();
@@ -70,14 +77,14 @@ test("the volume button steps 50, 100, off, 50 and is kept across a reload", asy
   await page.goto(hub.pairLink);
   const volume = page.locator("#volume");
   await expect(volume).toHaveAttribute("aria-label", "Sounds at 50%");
-  await volume.tap();
+  await tapVolume(page);
   await expect(volume).toHaveAttribute("aria-label", "Sounds at 100%");
-  await volume.tap();
+  await tapVolume(page);
   await expect(volume).toHaveAttribute("aria-label", "Sounds off");
   await page.reload();
   await expect(page.locator("#volume")).toHaveAttribute("aria-label", "Sounds off");
   expect(await page.evaluate(() => localStorage.getItem("agent-hub-chat-volume"))).toBe("0");
-  await page.locator("#volume").tap();
+  await tapVolume(page);
   await expect(page.locator("#volume")).toHaveAttribute("aria-label", "Sounds at 50%");
 });
 
@@ -93,14 +100,14 @@ test("a broken saved volume falls back to 50%, and a widget-style 30% steps on",
   await page.evaluate(() => localStorage.setItem("agent-hub-chat-volume", "30"));
   await page.reload();
   await expect(page.locator("#volume")).toHaveAttribute("aria-label", "Sounds at 30%");
-  await page.locator("#volume").tap();
+  await tapVolume(page);
   await expect(page.locator("#volume")).not.toHaveAttribute("aria-label", "Sounds at 30%");
 });
 
 test("with sounds off, a reply after a tap plays nothing", async ({ page }) => {
   await page.goto(hub.pairLink);
-  await page.locator("#volume").tap();
-  await page.locator("#volume").tap();
+  await tapVolume(page);
+  await tapVolume(page);
   await expect(page.locator("#volume")).toHaveAttribute("aria-label", "Sounds off");
   await page.locator(".house", { hasText: "muted" }).tap();
   const before = (await audio(page)).started;
@@ -114,6 +121,7 @@ test("with sounds off, a reply after a tap plays nothing", async ({ page }) => {
 test("Enter on the volume button with a keyboard plays the preview", async ({ page }) => {
   await page.goto(hub.pairLink);
   await expect(page.locator(".house").first()).toBeVisible();
+  await page.locator("#more").tap();
   await page.locator("#volume").focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#volume")).toHaveAttribute("aria-label", "Sounds at 100%");

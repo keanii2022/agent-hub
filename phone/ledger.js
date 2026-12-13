@@ -161,7 +161,7 @@ export function startLedger({ api, pixelGlyph, openHouseNow }) {
   ledgerButton.setAttribute("aria-label", "Ledger");
   ledgerButton.title = "Ledger";
   ledgerButton.append(pixelGlyph(pixelsOfRows(LEDGER_ROWS)));
-  document.getElementById("music").before(ledgerButton);
+  document.getElementById("more-menu").prepend(ledgerButton);
   ledgerButton.addEventListener("click", () =>
     sheet.show("Ledger", "Reading the ledger...", async () => {
       const { projects } = await api("ledger");

@@ -439,6 +439,7 @@ test("sounds off: the knock stays silent, in front or behind", async ({ page }) 
   await liveMock(page, [house("loud", "needs-you"), house("calm")], {});
   await page.goto(`${hub.origin}/`);
   // Off by the volume button, wherever the page keeps it.
+  await page.locator("#more").click();
   while ((await page.locator("#volume").getAttribute("data-volume")) !== "0") await page.locator("#volume").click();
   const before = await tones(page);
   await expect(knocker(page, "loud")).toBeVisible();

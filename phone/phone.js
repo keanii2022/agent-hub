@@ -250,6 +250,32 @@ $("volume").addEventListener("click", () => {
 });
 showVolume();
 
+// The street's "⋯" menu holds the less-used buttons; volume and alerts keep it open so their new state shows on their own row.
+function startMoreMenu() {
+  const more = $("more");
+  const menu = $("more-menu");
+  iconButton(more, pixelGlyph(pixelsOfRows(MORE_ROWS), { width: MORE_WIDTH }), "More");
+  const setOpen = (open) => {
+    menu.hidden = !open;
+    more.setAttribute("aria-expanded", String(open));
+  };
+  more.addEventListener("click", () => setOpen(menu.hidden));
+  menu.addEventListener("click", (event) => {
+    const chosen = event.target.closest("button");
+    if (chosen !== null && chosen.id !== "volume" && chosen.id !== "alerts") setOpen(false);
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (!menu.hidden && !event.target.closest(".more")) setOpen(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !menu.hidden) {
+      setOpen(false);
+      more.focus();
+    }
+  });
+}
+startMoreMenu();
+
 function showMusic() {
   const words = `Music: ${MODE_NAMES[soundtrack.mode]}`;
   for (const button of [$("music"), $("tune-chat")]) {

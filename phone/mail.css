@@ -14,6 +14,7 @@
   box-shadow: 0 0 0 1px var(--ink), 1px 1px 0 1px var(--ink), 0 0 10px color-mix(in srgb, var(--lamp) 50%, transparent);
 }
 .mail-count:empty { display: none; }
+#mailbox[data-unread="yes"] .mail-count { background: var(--neon-magenta, #ff2bd6); color: #fff; box-shadow: 0 0 0 1px var(--ink), 0 0 10px var(--neon-magenta, #ff2bd6); animation: warn-blink 1.4s steps(2, jump-none) infinite; }
 
 .mail-sheet {
   position: fixed; z-index: 50;

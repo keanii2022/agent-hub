@@ -56,11 +56,16 @@
     <main id="home" class="screen" hidden>
       <header class="bar">
         <h1>Hub</h1>
-        <button id="mailbox" class="icon" type="button"></button>
-        <button id="music" class="icon" type="button"></button>
-        <button id="volume" class="icon" type="button"></button>
-        <button id="alerts" class="icon" type="button"></button>
-        <button id="lock-now" class="icon" type="button" hidden></button>
+        <button id="mailbox" class="icon labelled" type="button" data-label="Mail"></button>
+        <button id="music" class="icon labelled" type="button" data-label="Music"></button>
+        <div class="more">
+          <button id="more" class="icon labelled" type="button" data-label="More" aria-expanded="false" aria-controls="more-menu"></button>
+          <div id="more-menu" class="more-menu" hidden>
+            <button id="volume" class="icon" type="button"></button>
+            <button id="alerts" class="icon" type="button"></button>
+            <button id="lock-now" class="icon" type="button" hidden></button>
+          </div>
+        </div>
       </header>
       <div id="street" class="street">
         <canvas id="scene" aria-hidden="true"></canvas>
