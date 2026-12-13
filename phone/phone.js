@@ -18,6 +18,7 @@ import { startHall } from "/phone/hall.js";
 import { cheerWorkshop, hideWorkshop, isCheering, showWorkshop, startWorkshop } from "/phone/house-scene.js";
 import { startKnocks, swipeToAnswer } from "/phone/knock.js";
 import { startLedger } from "/phone/ledger.js";
+import { startMoney } from "/phone/money.js";
 import { startLock } from "/phone/lock.js";
 import { startMail } from "/phone/mail.js";
 import { showPixelText } from "/phone/pixel-type.js";
@@ -558,6 +559,7 @@ function openHall({ push = true } = {}) {
   knocks.moveTo("chat", null);
   show("hall");
   hall.open();
+  money.openedHall();
 }
 
 startStreet({
@@ -812,6 +814,7 @@ $("status-line").addEventListener("click", () => {
 });
 startLedger({ api, pixelGlyph, openHouseNow: () => openHouse });
 const game = startGame({ openHouseNow: () => openHouse });
+const money = startMoney({ api, board: $("money"), hallLine: $("hall-moved") });
 
 let shownPin = null;
 function showPinned(link) {
@@ -1381,7 +1384,7 @@ const tray = document.createElement("div");
 tray.id = "quick-tray";
 tray.className = "quick-row quick-tray";
 tray.append(...[linkButton, pushButton, parallelButton].filter(Boolean));
-const actions = startActions({ api, houseApi, askFirst, say: keepSaying, hotbarButton, glyph, pixelGlyph });
+const actions = startActions({ api, houseApi, askFirst, say: keepSaying, hotbarButton, glyph, pixelGlyph, answered: (project) => money.answered(project) });
 tray.append(actions.runButton);
 const everydayRow = document.createElement("div");
 everydayRow.className = "quick-row";
@@ -1624,6 +1627,7 @@ function openChat(project, { push = true } = {}) {
   mail.hideRouted();
   actions.openedHouse(project);
   game.openedHouse(project);
+  money.openedHouse(project);
   lastRead = null;
   shownLog = "";
   shownApprovals = "";

@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { decideAtTheDesk } from "../../lib/decisions/decide";
 import { deskDoors } from "../../lib/decisions/desk-doors";
+import { liveStreet } from "../../lib/hub/street-file";
 import { NOTE_MAX_LENGTH, type DecisionOutcome } from "../../lib/decisions/words";
 import { configuredRealFeeds, hubDatabasePath, hubFrozenAt, lookAtRealFeeds, villageNow } from "../../lib/hub";
 import { openHubStore } from "../../lib/store";
@@ -59,7 +60,7 @@ export function hubActionDoors(): PhoneActionDoors {
     async decide(request) {
       const store = openHubStore(hubDatabasePath());
       try {
-        return await decideAtTheDesk({ store, doors: deskDoors(), now: now() }, request);
+        return await decideAtTheDesk({ store, doors: deskDoors(liveStreet().houses), now: now() }, request);
       } finally {
         store.close();
       }

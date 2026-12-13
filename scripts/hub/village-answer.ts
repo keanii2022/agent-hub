@@ -42,7 +42,7 @@ export function villageAnswer(
       new Date(),
     ),
     ...(withLedger && { ledger: readLedger(plans), canMoveIn: foldersToMoveIn(street, projectsFolders) }),
-    ...answerableProjects(deskDoors()),
+    ...answerableProjects(deskDoors(houses)),
     ...(closeLook && { closeLook: true }),
     approvalsWaiting: projectsWithApprovalWaiting(
       chatsFolderOf(hubDatabasePath()),
@@ -58,7 +58,7 @@ export function villageAnswer(
 export async function widgetRefreshAnswer(): Promise<string> {
   const frozenAt = hubFrozenAt();
   const now = () => frozenAt ?? new Date();
-  const feeds = configuredRealFeeds(process.env, { now });
+  const feeds = configuredRealFeeds(process.env, { houses: liveStreet().houses, now });
   await refreshRealFeeds(feeds);
   const store = openHubStore(hubDatabasePath());
   try {

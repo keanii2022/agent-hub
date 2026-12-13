@@ -67,7 +67,7 @@ async function shrunkPicture(file) {
  * chat's own confirm, `say` keeps words in the chat's status line,
  * `hotbarButton`, `glyph` and `pixelGlyph` draw buttons the way the hotbar does.
  */
-export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph, pixelGlyph }) {
+export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph, pixelGlyph, answered = () => {} }) {
   let openHouse = null;
   let waiting = [];
   let fetchedAt = Date.now();
@@ -247,6 +247,7 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
       waiting = waiting.filter((each) => !(each.project === ask.project && each.askId === ask.askId));
       markStreet();
       markHeader();
+      answered(ask.project);
     }
     const after = askWords.wordsAfterAnswer(outcome, ask.project);
     if (!askWords.answerIsOnRecord(outcome)) {
