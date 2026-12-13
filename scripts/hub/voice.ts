@@ -97,7 +97,9 @@ const ROASTS: Record<string, string[]> = {
   benjamin: ["You're not in the budget.", "This one costs us. Shutting it down.", "Not spending a second on you, sorry."],
 };
 // Said the moment a call turn lands, so the line isn't dead air while the crew thinks.
-const FILLERS = ["Mm, okay.", "Hmm.", "Okay okay.", "Ooh.", "Bet, one sec.", "Hold up.", "Yeah yeah.", "Aight."];
+// A held line, so the wait after it sounds like thinking, not a dropped call.
+// Every word is in the voice's dictionary as said; slang like "aight" comes out as "ite".
+export const FILLERS = ["Hmm, let me think.", "Okay, one sec.", "Ooh, hold up, thinking.", "Yeah yeah, give me a sec.", "Mm, okay, one sec.", "Bet, let me think."];
 const SAID_KEPT_AT_MOST = 64;
 
 const CLOSERS = ["We not talking to you. We shutting down.", "Aight, we going quiet. Bye.", "Nah. Lights out."];
@@ -461,6 +463,39 @@ export function wavOf({ samples, sampleRate }: Spoken): Buffer {
   return wav;
 }
 
+const HISSING_ENDS = new Set(["s", "z", "ʃ", "ʒ", "ʧ", "ʤ"]);
+const VOICELESS_ENDS = new Set(["p", "t", "k", "f", "θ"]);
+
+/**
+ * Plurals and -s verbs the dictionary lacks ("agents", "questions"), built
+ * from their base words. sherpa-onnx 2 ignores espeak, so a word missing
+ * from every lexicon is dropped from the sentence without a sound.
+ */
+export function pluralLexiconOf(lexicon: string): string {
+  const known = new Map<string, string>();
+  for (const line of lexicon.split("\n")) {
+    const at = line.indexOf(" ");
+    if (at > 0) known.set(line.slice(0, at), line.slice(at + 1).trim());
+  }
+  const added: string[] = [];
+  for (const [word, sounds] of known) {
+    if (!/^[a-z]{2,}$/.test(word)) continue;
+    const last = sounds.split(" ").at(-1) ?? "";
+    const hissing = HISSING_ENDS.has(last);
+    const plural = /[^aeiou]y$/.test(word) ? `${word.slice(0, -1)}ies` : hissing && !word.endsWith("e") ? `${word}es` : `${word}s`;
+    if (known.has(plural)) continue;
+    added.push(`${plural} ${sounds} ${hissing ? "ᵻ z" : VOICELESS_ENDS.has(last) ? "s" : "z"}`);
+  }
+  return `${added.join("\n")}\n`;
+}
+
+/** Written once next to the main lexicon; sherpa takes lexicons as a comma list. */
+function pluralLexiconFileOf(kokoro: string): string {
+  const file = join(kokoro, "lexicon-us-en-plurals.txt");
+  if (!existsSync(file)) writeFileSync(file, pluralLexiconOf(readFileSync(join(kokoro, "lexicon-us-en.txt"), "utf8")));
+  return file;
+}
+
 type SherpaWave = { samples: Float32Array; sampleRate: number };
 type SherpaStream = { acceptWaveform(wave: SherpaWave): void; inputFinished?(): void };
 
@@ -469,9 +504,10 @@ function sherpaEngineOf(modelsFolder: string): VoiceEngine {
   const sherpa = createRequire(import.meta.url)("sherpa-onnx-node");
   const kokoro = join(modelsFolder, "kokoro-multi-lang-v1_0");
   const whisper = join(modelsFolder, "sherpa-onnx-whisper-base.en");
+  const plurals = pluralLexiconFileOf(kokoro);
   const tts = new sherpa.OfflineTts({
     model: {
-      kokoro: { model: join(kokoro, "model.onnx"), voices: join(kokoro, "voices.bin"), tokens: join(kokoro, "tokens.txt"), dataDir: join(kokoro, "espeak-ng-data"), lexicon: join(kokoro, "lexicon-us-en.txt") },
+      kokoro: { model: join(kokoro, "model.onnx"), voices: join(kokoro, "voices.bin"), tokens: join(kokoro, "tokens.txt"), dataDir: join(kokoro, "espeak-ng-data"), lexicon: `${join(kokoro, "lexicon-us-en.txt")},${plurals}` },
       numThreads: 2,
       provider: "cpu",
       debug: false,
@@ -488,7 +524,7 @@ function sherpaEngineOf(modelsFolder: string): VoiceEngine {
       debug: false,
     },
   });
-  const dictionary = new Set(readFileSync(join(kokoro, "lexicon-us-en.txt"), "utf8").split("\n").map((line) => line.slice(0, line.indexOf(" ")).toLowerCase()));
+  const dictionary = new Set([readFileSync(join(kokoro, "lexicon-us-en.txt"), "utf8"), readFileSync(plurals, "utf8")].join("\n").split("\n").map((line) => line.slice(0, line.indexOf(" ")).toLowerCase()));
   const extractor = new sherpa.SpeakerEmbeddingExtractor({ model: join(modelsFolder, "speaker.onnx"), numThreads: 1, debug: false });
   return {
     async speak(text, sid, speed) {

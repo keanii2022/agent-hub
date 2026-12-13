@@ -297,8 +297,11 @@ function sessionLinesOf(desk: ChatDesk, hubFolder: string, topic: HallTopic): st
   return linesOf(readText(sessionFileOf(desk.claudeHome, hubFolder, topic.sessionId)));
 }
 
+/** What Claude Code writes in place of a reply that was stopped before it said anything. */
+const STOPPED_REPLY = "No response requested.";
+
 function turnsOfLines(lines: readonly string[], crew: readonly CrewAgent[]): HallTurn[] {
-  return turnsOfSession(lines).flatMap((turn): HallTurn[] => (turn.who === "you" ? [{ who: "you", text: turn.text, at: turn.at }] : roomTurnsOf(turn.text, crew, turn.at)));
+  return turnsOfSession(lines).filter((turn) => turn.who === "you" || turn.text.trim() !== STOPPED_REPLY).flatMap((turn): HallTurn[] => (turn.who === "you" ? [{ who: "you", text: turn.text, at: turn.at }] : roomTurnsOf(turn.text, crew, turn.at)));
 }
 
 /** Only whole lines while the reply streams: a half-written one could still turn out to be a new speaker's. */

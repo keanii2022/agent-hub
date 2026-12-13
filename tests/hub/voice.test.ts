@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { houseListOf } from "../../lib/hub/street-file";
 import { createPhoneServer, tokenOrNew } from "../../scripts/hub/phone-api";
 import type { ChatDesk, ChatToLaunch } from "../../scripts/hub/talk-to-house";
-import { cleanHeard, cosine, ENROLL_PHRASES, ownerScoreFor, sayableOf, speedOf, spokenTextOf, trimmedOf, VoiceNotReady, voiceOf, wavOf, type VoiceEngine } from "../../scripts/hub/voice";
+import { cleanHeard, cosine, ENROLL_PHRASES, ownerScoreFor, pluralLexiconOf, sayableOf, FILLERS, speedOf, spokenTextOf, trimmedOf, VoiceNotReady, voiceOf, wavOf, type VoiceEngine } from "../../scripts/hub/voice";
 import { writeInventedCrew } from "./crew-fixture";
 import { PHONE_PROJECT, writeFakeHub } from "./phone-fixture";
 
@@ -312,6 +312,23 @@ function freePort(): Promise<number> {
 }
 
 describe("the call sounds like people talking", () => {
+  it("adds the plurals the dictionary lacks, with the right ending sound", () => {
+    const added = pluralLexiconOf("agent ˈ A ʤ ə n t\nquestion k w ˈ ɛ s ʧ ə n\nbox b ˈ ɑ k s\nparty p ˈ ɑ ɹ t i\nplan p l ˈ æ n\nplans p l ˈ æ n z\n");
+    expect(added).toContain("agents ˈ A ʤ ə n t s");
+    expect(added).toContain("questions k w ˈ ɛ s ʧ ə n z");
+    expect(added).toContain("boxes b ˈ ɑ k s ᵻ z");
+    expect(added).toContain("parties p ˈ ɑ ɹ t i z");
+    expect(added.split("\n").filter((line) => line.startsWith("plans "))).toEqual([]);
+  });
+
+  it("holds the line with words the voice actually knows", () => {
+    const lexicon = join(resolve("data/voice-models"), "kokoro-multi-lang-v1_0", "lexicon-us-en.txt");
+    if (!existsSync(lexicon)) return;
+    const known = new Set(readFileSync(lexicon, "utf8").split("\n").map((line) => line.slice(0, line.indexOf(" "))));
+    for (const line of FILLERS) for (const word of line.toLowerCase().match(/[a-z']+/g) ?? []) expect(known.has(word), word).toBe(true);
+    expect(FILLERS.join(" ")).not.toMatch(/aight/i);
+  });
+
   it("cuts the dead air the voice leaves before and after a line, keeping a hair of it", () => {
     const samples = new Float32Array(1000);
     samples.fill(0.5, 400, 600);

@@ -400,6 +400,8 @@ describe("the hall's routes on the phone hub", () => {
     writeFileSync(
       sessionFile,
       [
+        { type: "user", timestamp: AT, message: { content: "hello" } },
+        { type: "assistant", timestamp: AT, message: { content: [{ type: "text", text: "No response requested." }] } },
         { type: "user", timestamp: AT, message: { content: "hi crew" } },
         { type: "assistant", timestamp: AT, message: { content: [{ type: "text", text: "@hexx: Yo.\n@mars: Hey!" }] } },
       ]
@@ -407,6 +409,7 @@ describe("the hall's routes on the phone hub", () => {
         .join("\n"),
     );
     expect((await hub.call("GET", "/api/hall")).body.turns).toEqual([
+      { who: "you", text: "hello", at: AT },
       { who: "you", text: "hi crew", at: AT },
       { who: "agent", agent: "hexx", name: "Hexx", text: "Yo.", at: AT },
       { who: "agent", agent: "mars", name: "Mars", text: "Hey!", at: AT },
@@ -427,7 +430,7 @@ describe("the hall's routes on the phone hub", () => {
     expect(fresh.body.topics.map((topic: { title: string }) => topic.title)).toEqual(["New topic", "hi crew"]);
     const back = await hub.call("POST", "/api/hall/open", { id: read.body.topic.id });
     expect(back.body.topic).toEqual({ id: read.body.topic.id, title: "hi crew", startedAt: AT });
-    expect(back.body.turns).toHaveLength(3);
+    expect(back.body.turns).toHaveLength(4);
     expect((await hub.call("POST", "/api/hall/open", { id: "nope" })).status).toBe(409);
     expect((await hub.call("POST", "/api/hall/dance")).status).toBe(404);
   });
