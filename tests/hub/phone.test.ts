@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { request as httpRequest, type Server } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -241,7 +241,7 @@ async function phoneHub() {
     throw new Error("The house never got there.");
   }
 
-  return { token, tokenFile, call, pair, readUntil };
+  return { root: hub.root, token, tokenFile, call, pair, readUntil };
 }
 
 describe("the pair code", () => {
@@ -410,6 +410,33 @@ describe("the phone API, with a fake claude", () => {
     expect((await hub.call("POST", `/api/houses/${PHONE_PROJECT}/stop`, {})).body).toEqual({ stopped: true });
     const done = await hub.readUntil((read) => !read.running);
     expect(done.note).toBe(STOPPED_WORDS);
+  });
+
+  it("moves houses in and out by name, from the street's own list, once paired (step 71)", async () => {
+    const hub = await phoneHub();
+    const lampPost = join(hub.root, "Projects", "lamp-post");
+    mkdirSync(lampPost);
+    const streetFile = join(hub.root, "data", "street.json");
+    const onStreet = () => JSON.parse(readFileSync(streetFile, "utf8")).street.map((house: { project: string }) => house.project);
+    expect((await hub.call("GET", "/api/street/candidates")).status).toBe(401);
+    expect((await hub.call("POST", "/api/street/move-in", { project: "lamp-post" })).status).toBe(401);
+    expect((await hub.call("POST", "/api/street/move-out", { project: PHONE_PROJECT })).status).toBe(401);
+    await hub.pair();
+    const candidates = await hub.call("GET", "/api/street/candidates");
+    expect(candidates.body).toEqual({ candidates: [{ project: "lamp-post" }] });
+    expect(JSON.stringify(candidates.body)).not.toContain(hub.root);
+    expect((await hub.call("POST", "/api/street/move-in", { project: lampPost })).status).toBe(409);
+    expect((await hub.call("POST", "/api/street/move-in", { project: "../elsewhere" })).status).toBe(409);
+    expect((await hub.call("POST", "/api/street/move-in", { folder: "lamp-post" })).status).toBe(400);
+    expect(onStreet()).toEqual([PHONE_PROJECT]);
+    expect((await hub.call("POST", "/api/street/move-in", { project: "lamp-post" })).body).toEqual({ moved: true });
+    expect(onStreet()).toEqual([PHONE_PROJECT, "lamp-post"]);
+    expect((await hub.call("GET", "/api/street/candidates")).body).toEqual({ candidates: [] });
+    expect((await hub.call("POST", "/api/street/move-out", { project: PHONE_PROJECT })).body).toEqual({ moved: true });
+    expect(onStreet()).toEqual(["lamp-post"]);
+    expect((await hub.call("POST", "/api/street/move-out", { project: PHONE_PROJECT })).status).toBe(409);
+    expect((await hub.call("POST", "/api/street/move-out", { project: "lamp-post" }, { origin: "http://evil.example" })).status).toBe(403);
+    expect(onStreet()).toEqual(["lamp-post"]);
   });
 
   it("serves no file outside its folders", async () => {

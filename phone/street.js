@@ -198,6 +198,9 @@ let lastFrameAt = -Infinity;
 let dirty = true;
 let frames = 0;
 let opening = null;
+/** The for-sale lot after the houses: its list item, made once, shown while some folder can move in. */
+let saleItem = null;
+let hasSaleLot = false;
 const scratch = { surface: null, canvas: null };
 /** Where each house's crew member stands or walks to, by project. */
 const crewOf = new Map();
@@ -748,12 +751,13 @@ function fit() {
   const height = wrap.clientHeight;
   if (width === 0 || height === 0) return false;
   pixelRatio = Math.max(1, Math.round(devicePixelRatio || 1));
-  fitted = streetFitOf({ count: shown.length, cssWidth: width, cssHeight: height, pixelRatio, signHeightOf });
+  const count = shown.length + (hasSaleLot ? 1 : 0);
+  fitted = streetFitOf({ count, cssWidth: width, cssHeight: height, pixelRatio, signHeightOf });
   scale = fitted.scale;
   const worldWidth = Math.floor(width / scale);
   offsetX = Math.floor((width - worldWidth * scale) / 2);
   viewHeight = Math.ceil(height / scale);
-  layout = streetLayout(shown.length, worldWidth, fitted.rowHeight);
+  layout = streetLayout(count, worldWidth, fitted.rowHeight);
   // A short street still fills the screen with grass and road.
   layout.height = Math.max(layout.height, viewHeight);
   canvas.width = Math.round(worldWidth * scale * pixelRatio);
@@ -790,20 +794,31 @@ function markOf(lot) {
   return { x: lot.left + (lot.flag ? (lot.outward < 0 ? 14 : HOUSE_WIDTH - 14) : HOUSE_WIDTH / 2), y: ridge };
 }
 
+function placeOnLot(button, left, top) {
+  const x = left - 4;
+  const y = top + 4;
+  const ground = top + GROUND_Y;
+  button.style.left = `${offsetX + x * scale}px`;
+  button.style.top = `${y * scale}px`;
+  button.style.width = `${(HOUSE_WIDTH + 8) * scale}px`;
+  button.style.height = `${(ground + 2 + fitted.signRows - y) * scale}px`;
+  // The sign hangs from the foundation and grows down, so a long name never climbs over the door.
+  button.style.setProperty("--sign-top", `${(ground + 2 - y) * scale}px`);
+}
+
 function placeButtons() {
   for (const lot of shown) {
     const button = lot.button;
     const x = lot.left - 4;
     const y = lot.top + 4;
-    button.style.left = `${offsetX + x * scale}px`;
-    button.style.top = `${y * scale}px`;
-    button.style.width = `${(HOUSE_WIDTH + 8) * scale}px`;
-    button.style.height = `${(lot.ground + 2 + fitted.signRows - y) * scale}px`;
-    // The sign hangs from the foundation and grows down, so a long name never climbs over the door.
-    button.style.setProperty("--sign-top", `${(lot.ground + 2 - y) * scale}px`);
+    placeOnLot(button, lot.left, lot.top);
     const mark = markOf(lot);
     button.style.setProperty("--badge-x", `${Math.round((mark.x - x) * scale)}px`);
     button.style.setProperty("--badge-y", `${Math.round((mark.y - y) * scale)}px`);
+  }
+  if (hasSaleLot) {
+    const place = layout.lots[shown.length];
+    placeOnLot(saleItem.firstChild, place.x, place.y + HOUSE_TOP);
   }
   // A street that fits adds no scroll room, so home stays still under the thumb.
   list.style.setProperty("--street-height", fitted.fits ? "0px" : `${layout.height * scale}px`);
@@ -863,6 +878,44 @@ function openHouse(project) {
 
 // ---- the page's side
 
+const LONG_PRESS_MS = 600;
+/** How far a finger may drift (CSS px) and still be pressing, not scrolling. */
+const PRESS_SLACK_PX = 10;
+
+/** The press being held on a house, if any: one at a time, so the street's scroll can cancel it. */
+let press = null;
+
+function cancelPress() {
+  if (press !== null) clearTimeout(press.timer);
+  press = null;
+}
+
+/** A press held on a house asks to move it out; the tap that ends it opens nothing. */
+function listenForLongPress(button) {
+  let held = false;
+  button.addEventListener("pointerdown", (event) => {
+    cancelPress();
+    held = false;
+    const timer = setTimeout(() => {
+      press = null;
+      held = true;
+      hooks.onMoveOut?.(button.dataset.project);
+    }, LONG_PRESS_MS);
+    press = { timer, x: event.clientX, y: event.clientY };
+  });
+  button.addEventListener("pointermove", (event) => {
+    if (press !== null && Math.hypot(event.clientX - press.x, event.clientY - press.y) > PRESS_SLACK_PX) cancelPress();
+  });
+  for (const name of ["pointerup", "pointercancel", "pointerleave"]) button.addEventListener(name, cancelPress);
+  // iOS shows its own callout on a long press; the move-out ask takes its place.
+  button.addEventListener("contextmenu", (event) => event.preventDefault());
+  button.addEventListener("click", (event) => {
+    if (!held) return;
+    held = false;
+    event.stopImmediatePropagation();
+  });
+}
+
 function houseButton() {
   const item = document.createElement("li");
   const button = document.createElement("button");
@@ -879,8 +932,31 @@ function houseButton() {
   words.className = "crew";
   sign.append(name, words);
   button.append(badge, sign);
+  listenForLongPress(button);
   button.addEventListener("click", () => openHouse(button.dataset.project));
   item.append(button);
+  return item;
+}
+
+function saleLotItem() {
+  const item = document.createElement("li");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "for-sale";
+  button.setAttribute("aria-label", "For sale: move a project in");
+  const plus = document.createElement("span");
+  plus.className = "plus";
+  plus.setAttribute("aria-hidden", "true");
+  plus.textContent = "+";
+  const sign = document.createElement("span");
+  sign.className = "sign";
+  const name = document.createElement("span");
+  name.className = "name";
+  sign.append(name);
+  button.append(plus, sign);
+  button.addEventListener("click", () => hooks.onForSale?.());
+  item.append(button);
+  showPixelText(name, "FOR SALE", { scales: signScalesAt, upper: true, align: "center", watch: button, roomOf: (around) => around.clientWidth - sidePaddingOf(sign) });
   return item;
 }
 
@@ -929,6 +1005,7 @@ export function startStreet(parts) {
   ({ wrap, list, canvas } = parts);
   hooks = parts;
   list.addEventListener("scroll", redraw, { passive: true });
+  list.addEventListener("scroll", cancelPress, { passive: true });
   new ResizeObserver(relayout).observe(wrap);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) redraw();
@@ -939,23 +1016,30 @@ export function startStreet(parts) {
   });
 }
 
-/** Shows the houses, already sorted, top to bottom. Cheap to call on every poll: it redraws only what changed. */
-export function showStreet(sorted) {
+/**
+ * Shows the houses top to bottom in the street file's order, then the
+ * for-sale lot when `forSale`. Cheap to call on every poll: it redraws only what changed.
+ */
+export function showStreet(sorted, { forSale = false } = {}) {
   const now = new Date();
   const nextTime = timeOfDay(now);
-  const key = JSON.stringify(sorted);
+  const key = JSON.stringify([sorted, forSale]);
   if (key === shownKey && nextTime === time && layout !== null) {
     wake();
     return;
   }
   time = nextTime;
-  const items = [...list.children];
+  const items = [...list.children].filter((item) => item !== saleItem);
   while (items.length < sorted.length) {
     const item = houseButton();
     list.append(item);
     items.push(item);
   }
   for (const item of items.splice(sorted.length)) item.remove();
+  saleItem ??= saleLotItem();
+  hasSaleLot = forSale;
+  if (forSale) list.append(saleItem);
+  else saleItem.remove();
   shownKey = key;
   shown = sorted.map((house, at) => ({ house, button: items[at].firstChild }));
   shown.forEach((lot) => dressButton(lot.button, lot.house));
@@ -972,7 +1056,7 @@ export function showStreet(sorted) {
 
 /** Wakes the street after its screen comes back; it sleeps by itself while hidden. */
 export function wakeStreet() {
-  if (layout === null && shown.length > 0) showStreet(shown.map((lot) => lot.house));
+  if (layout === null && shown.length > 0) showStreet(shown.map((lot) => lot.house), { forSale: hasSaleLot });
   else redraw();
 }
 

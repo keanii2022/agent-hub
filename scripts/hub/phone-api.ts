@@ -10,6 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { BlockList, isIP } from "node:net";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { PLAN_FILE, projectPlanOf } from "../../lib/hub/plans-on-disk";
+import { foldersToMoveIn, liveStreet, moveIn, moveOut, type Moving } from "../../lib/hub/street-file";
 import { isForSale, type BuildName } from "../../lib/village/houses";
 import {
   answerHouseApproval,
@@ -306,6 +307,25 @@ export function housesOf(desk: ChatDesk): HouseCard[] {
   });
 }
 
+/** The projects the for-sale lot offers, by name only: the phone never sees or sends a folder path. */
+export function streetCandidatesOf(desk: ChatDesk): { project: string }[] {
+  const { street, projectsFolders } = liveStreet(desk.environment);
+  return foldersToMoveIn(street, projectsFolders).map(({ project }) => ({ project }));
+}
+
+/** Moves in the offered project of this name; a name the lot doesn't offer moves nothing. */
+export function moveInByName(desk: ChatDesk, project: string): Moving {
+  const { file, street, projectsFolders } = liveStreet(desk.environment);
+  const offered = foldersToMoveIn(street, projectsFolders).find((candidate) => candidate.project === project);
+  if (offered?.folder === undefined) return { moved: false, reason: `${project} isn't a project folder the street can take, so nothing moved.` };
+  return moveIn(file, offered.folder, projectsFolders);
+}
+
+export function moveOutByName(desk: ChatDesk, project: string): Moving {
+  const { file, projectsFolders } = liveStreet(desk.environment);
+  return moveOut(file, project, projectsFolders);
+}
+
 const STATIC_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -464,6 +484,16 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files }: Pho
     return [404, NOT_UNDERSTOOD];
   }
 
+  async function streetCall(method: string, what: string | undefined, request: IncomingMessage): Promise<[number, unknown]> {
+    const desk = deskNow();
+    if (method === "GET" && what === "candidates") return [200, { candidates: streetCandidatesOf(desk) }];
+    if (method !== "POST" || (what !== "move-in" && what !== "move-out")) return [404, NOT_UNDERSTOOD];
+    const body = await readBody(request);
+    if (typeof body?.project !== "string" || body.project === "") return [400, NOT_UNDERSTOOD];
+    const moving = what === "move-in" ? moveInByName(desk, body.project) : moveOutByName(desk, body.project);
+    return [moving.moved ? 200 : 409, moving.moved ? { moved: true } : moving];
+  }
+
   async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const method = request.method ?? "GET";
     const refused = headerRefusal(method, request.headers.host, request.headers.origin, allowedHosts);
@@ -491,6 +521,11 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files }: Pho
       return;
     }
     const [, , houses, project, what, extra, ...more] = path.split("/");
+    if (houses === "street" && what === undefined) {
+      const [status, body] = await streetCall(method, project, request);
+      send(response, status, body);
+      return;
+    }
     if (houses !== "houses" || project === undefined || project === "" || more.length > 0) {
       send(response, 404, NOT_UNDERSTOOD);
       return;

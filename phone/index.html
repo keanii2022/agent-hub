@@ -44,6 +44,14 @@
       </div>
       <p id="home-said" class="said" role="status"></p>
       <button id="road" class="road" type="button" disabled>All quiet.</button>
+      <div id="street-panel" class="confirm street-panel" role="dialog" aria-label="Move houses" hidden>
+        <p aria-live="polite"></p>
+        <ul class="lots" hidden></ul>
+        <div class="row">
+          <button type="button" class="no"></button>
+          <button type="button" class="yes" hidden></button>
+        </div>
+      </div>
     </main>
 
     <main id="chat" class="screen" hidden>
@@ -56,6 +64,7 @@
         </div>
         <button id="space" class="icon" type="button"></button>
       </header>
+      <nav id="switcher" class="switcher" aria-label="Other houses" hidden></nav>
       <div id="status" class="status" hidden>
         <button id="status-line" type="button" aria-label="The plan" aria-expanded="false" aria-controls="plan"><span class="progress" aria-hidden="true"><i></i></span><span class="words"></span><span class="git"></span><span class="fun"></span></button>
         <a id="server" target="_blank" rel="noopener noreferrer" hidden></a>

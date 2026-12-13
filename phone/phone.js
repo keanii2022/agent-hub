@@ -31,7 +31,7 @@ const TRY_AGAIN_WORDS = `${CANT_REACH_WORDS} Try again.`;
 const KEEP_SAID_MS = 6000;
 const TOO_LONG_WORDS = `That's too long for the chat box (${HUB_MESSAGE_LETTERS_AT_MOST.toLocaleString("en")} letters at most).`;
 const LIGHT_WORDS = { "needs-you": "needs you", working: "working", idle: "resting", dark: "dark" };
-const LIGHT_ORDER = { "needs-you": 0, working: 1, idle: 2, dark: 3 };
+const NOTHING_TO_MOVE_IN_WORDS = "No project folder is free to move in.";
 // A Mac asleep over Tailscale can leave a fetch hanging for a minute or more; this lets the page say so sooner.
 const API_WAIT_MS = 10000;
 const QUICK_GLYPHS = { next: "next", left: "left", commit: "commit", phone: "phone" };
@@ -405,17 +405,18 @@ function crewWords(house, who) {
 
 let roadHouse = null;
 
-/** The bar along the bottom: the first house that needs you, one tap away, or how quiet the street is. */
-function showRoad(sorted) {
+/** The bar along the bottom: how many houses need you, the first one tap away, or how quiet the street is. */
+function showRoad(list) {
   const road = $("road");
-  const needy = sorted.find((house) => house.light === "needs-you");
-  const busy = sorted.filter((house) => house.light === "working").length;
-  roadHouse = needy?.project ?? null;
-  road.hidden = sorted.length === 0;
-  road.disabled = needy === undefined;
-  road.dataset.tone = needy === undefined ? "quiet" : "needs-you";
-  road.textContent = needy !== undefined ? `${needy.project} needs you →` : busy === 0 ? "All quiet." : `All quiet. ${busy} ${busy === 1 ? "crew" : "crews"} on it.`;
-  if (needy !== undefined) road.setAttribute("aria-label", `${needy.project} needs you: open it`);
+  const needy = list.filter((house) => house.light === "needs-you");
+  const busy = list.filter((house) => house.light === "working").length;
+  roadHouse = needy[0]?.project ?? null;
+  road.hidden = list.length === 0;
+  road.disabled = needy.length === 0;
+  road.dataset.tone = needy.length === 0 ? "quiet" : "needs-you";
+  const needWords = needy.length === 1 ? `${needy[0].project} needs you` : `${needy.length} houses need you`;
+  road.textContent = needy.length > 0 ? `${needWords} →` : busy === 0 ? "All quiet." : `All quiet. ${busy} ${busy === 1 ? "crew" : "crews"} on it.`;
+  if (needy.length > 0) road.setAttribute("aria-label", `${needWords}: open ${needy[0].project}`);
   else road.removeAttribute("aria-label");
 }
 $("road").addEventListener("click", () => {
@@ -427,18 +428,112 @@ startStreet({
   list: $("houses"),
   canvas: $("scene"),
   onOpen: (project) => openChat(project),
+  onForSale: () => openForSale(),
+  onMoveOut: (project) => askStreet(`Move ${project} out?`, "Move out", () => moveHouse("move-out", project)),
   labelOf: (house) => `${house.project}: ${LIGHT_WORDS[house.light]}${house.answering ? `, ${house.answering.display} answering` : ""}`,
   crewWordsOf: (house) => crewWords(house, house.answering ?? house.lastAgent),
 });
 
-function showHouses(list) {
-  const sorted = [...list].sort((one, other) => LIGHT_ORDER[one.light] - LIGHT_ORDER[other.light]);
-  showRoad(sorted);
-  noteCrew(list);
-  if (openHouse === null) knocks.show(sorted.filter((house) => house.light === "needs-you").map((house) => knockerOf(house.project)), { where: "home" });
-  readForPopup(list.filter((house) => house.light === "needs-you").map((house) => house.project));
-  showStreet(sorted);
+/** The street's houses as last read, in the street file's order: home and the chat's switcher both show them. */
+let streetHouses = [];
+let canMoveIn = false;
+let candidatesFor = null;
+
+/** Asks which folders can move in only when the street itself changed, not on every poll. */
+function checkForSale(list) {
+  const key = list.map((house) => house.project).join("\n");
+  if (key === candidatesFor) return;
+  candidatesFor = key;
+  api("street/candidates")
+    .then((answer) => {
+      canMoveIn = (answer.candidates ?? []).length > 0;
+      if (openHouse === null) showStreet(streetHouses, { forSale: canMoveIn });
+    })
+    .catch(() => {});
 }
+
+// Houses keep their spot on the street; their light shows how each stands, never the order.
+function showHouses(list) {
+  streetHouses = list;
+  showRoad(list);
+  noteCrew(list);
+  if (openHouse === null) knocks.show(list.filter((house) => house.light === "needs-you").map((house) => knockerOf(house.project)), { where: "home" });
+  readForPopup(list.filter((house) => house.light === "needs-you").map((house) => house.project));
+  showStreet(list, { forSale: canMoveIn });
+  checkForSale(list);
+}
+
+// ---- moving houses in and out (step 71): the street's own list of folders, never a path typed here
+
+const streetPanel = $("street-panel");
+const streetYes = streetPanel.querySelector(".yes");
+const streetNo = streetPanel.querySelector(".no");
+let streetAction = null;
+
+function openStreetPanel(words, { lots = [], yes = null } = {}) {
+  streetPanel.querySelector("p").textContent = words;
+  streetPanel.querySelector(".lots").replaceChildren(...lots);
+  streetPanel.querySelector(".lots").hidden = lots.length === 0;
+  streetYes.hidden = yes === null;
+  if (yes !== null) streetYes.replaceChildren(glyph("allow"), yes);
+  streetNo.replaceChildren(glyph("close"), yes === null && lots.length === 0 ? "Close" : "Not now");
+  streetPanel.hidden = false;
+}
+
+function closeStreetPanel() {
+  streetPanel.hidden = true;
+  streetAction = null;
+}
+
+function askStreet(words, yes, then) {
+  streetAction = then;
+  openStreetPanel(words, { yes });
+}
+
+async function openForSale() {
+  openStreetPanel("Looking for folders…");
+  const answer = await api("street/candidates").catch((problem) => {
+    if (problem instanceof NotPaired) showPair();
+    return null;
+  });
+  if (streetPanel.hidden) return;
+  if (answer === null) {
+    openStreetPanel(TRY_AGAIN_WORDS);
+    return;
+  }
+  const candidates = answer.candidates ?? [];
+  if (candidates.length === 0) {
+    openStreetPanel(NOTHING_TO_MOVE_IN_WORDS);
+    return;
+  }
+  const lots = candidates.map(({ project }) => {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = project;
+    button.addEventListener("click", () => askStreet(`Move ${project} in?`, "Move in", () => moveHouse("move-in", project)));
+    item.append(button);
+    return item;
+  });
+  openStreetPanel("Move in", { lots });
+}
+
+async function moveHouse(what, project) {
+  openStreetPanel(what === "move-in" ? `Moving ${project} in…` : `Moving ${project} out…`);
+  const outcome = await api(`street/${what}`, { project }).catch(() => null);
+  if (outcome?.moved === true) {
+    closeStreetPanel();
+    candidatesFor = null;
+    homeStep();
+  } else openStreetPanel(outcome?.reason ?? TRY_AGAIN_WORDS);
+}
+
+streetNo.addEventListener("click", closeStreetPanel);
+streetYes.addEventListener("click", () => {
+  const then = streetAction;
+  streetAction = null;
+  then?.();
+});
 
 async function homeStep() {
   try {
@@ -454,6 +549,7 @@ async function homeStep() {
 
 function showHome() {
   openHouse = null;
+  closeStreetPanel();
   sounds.forget();
   show("home");
   knocks.moveTo("home");
@@ -1089,6 +1185,43 @@ $("elsewhere").addEventListener("click", () => {
   if (project) openChat(project);
 });
 
+// ---- the switcher: a tiny house per project under the chat's header, so another house is one tap away
+
+function initialsOf(project) {
+  const words = project.split(/[^\p{L}\p{N}]+/u).filter((word) => word !== "");
+  const letters = words.length > 1 ? words[0][0] + words[1][0] : [...(words[0] ?? project)].slice(0, 2).join("");
+  return letters.toUpperCase();
+}
+
+function showSwitcher(needYou) {
+  const strip = $("switcher");
+  strip.hidden = streetHouses.length < 2;
+  const key = JSON.stringify([streetHouses.map((house) => house.project), openHouse, needYou]);
+  if (strip.dataset.key === key) return;
+  strip.dataset.key = key;
+  const buttons = streetHouses.map((house) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = initialsOf(house.project);
+    button.dataset.project = house.project;
+    const here = house.project === openHouse;
+    const needs = needYou.includes(house.project);
+    if (here) button.setAttribute("aria-current", "page");
+    if (needs) button.dataset.needs = "yes";
+    button.setAttribute("aria-label", `${house.project}${needs ? ": needs you" : ""}`);
+    button.title = house.project;
+    return button;
+  });
+  strip.replaceChildren(...buttons);
+}
+$("switcher").addEventListener("click", (event) => {
+  const project = event.target.closest("button")?.dataset.project;
+  if (project === undefined || project === openHouse) return;
+  // In place of the open house, so Back still goes to the street.
+  history.replaceState({ house: project }, "", `#${encodeURIComponent(project)}`);
+  openChat(project, { push: false });
+});
+
 function showRunning(read) {
   const running = read.running;
   for (const button of [...quickButtons, parallelButton, $("send")]) button.disabled = running;
@@ -1118,6 +1251,7 @@ function showRead(read) {
   showApprovals(read);
   showAsking();
   showElsewhere(read.othersNeedYou);
+  showSwitcher(read.othersNeedYou ?? []);
   readForPopup(read.othersNeedYou ?? []);
   knockInChat(read);
   showRunning(read);
@@ -1247,6 +1381,16 @@ function openChat(project, { push = true } = {}) {
   $("plan").hidden = true;
   $("status-line").setAttribute("aria-expanded", "false");
   $("elsewhere").hidden = true;
+  showSwitcher([]);
+  // A house opened by link has no street read yet.
+  if (streetHouses.length === 0) {
+    api("houses")
+      .then((answer) => {
+        streetHouses = answer.houses;
+        showSwitcher(lastRead?.othersNeedYou ?? []);
+      })
+      .catch(() => {});
+  }
   showAsking();
   delete $("chat").dataset.gone;
   $("gone").hidden = true;

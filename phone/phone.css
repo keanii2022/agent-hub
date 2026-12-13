@@ -533,3 +533,45 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .haptic { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
 .popup-said { margin: 0; color: var(--ember); font-size: var(--text-sm); }
 .popup-said:empty { display: none; }
+
+/* Step 71: running the street from the phone. */
+/* A house held to move it out: no iOS callout or text pick in the way. */
+.house { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+/* The for-sale lot: placed like a house, a dashed empty plot with a "+", the FOR SALE board hung where a house's name would be. */
+.for-sale {
+  position: absolute; min-width: 44px; min-height: 44px; flex-direction: column; justify-content: flex-start;
+  padding: var(--sign-top, 0) 0 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+}
+.for-sale:active { background: rgba(255, 209, 102, 0.12); transform: none; box-shadow: none; }
+.for-sale::after {
+  content: ""; position: absolute; left: 12%; right: 12%; top: 18%; height: calc(var(--sign-top, 80%) - 22%);
+  border: 2px dashed color-mix(in srgb, var(--sand) 70%, transparent); background: rgba(13, 11, 26, 0.12); pointer-events: none;
+}
+.for-sale .plus {
+  position: absolute; left: 50%; top: calc((var(--sign-top, 80%) - 4%) / 2 + 9%); z-index: 1; transform: translate(-50%, -50%);
+  width: 32px; height: 32px; display: grid; place-items: center; pointer-events: none;
+  border: 2px solid var(--bark); background: var(--wood); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 var(--ink);
+  color: var(--cream); font: 900 22px/1 var(--font-display);
+}
+.for-sale:active .plus { background: var(--lamp); color: var(--ink); }
+.for-sale .sign {
+  position: relative; pointer-events: none; max-width: 100%; display: flex; justify-content: center; padding: 3px var(--space-2) 4px; border-radius: 2px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cream) 30%, var(--clay)) 0%, var(--clay) 50%, color-mix(in srgb, var(--clay) 80%, var(--bark)) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -2px 0 rgba(0, 0, 0, 0.22), 0 0 0 1px var(--bark), 0 3px 0 1px rgba(13, 11, 26, 0.75);
+}
+.for-sale .name { max-width: 100%; padding: 2px 0 1px; color: var(--cream); font: 700 12px/1.25 var(--font-ui); letter-spacing: 0.02em; }
+.for-sale .name .pixel-letters { filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.45)); }
+body[data-offline="yes"] .for-sale { filter: grayscale(1); opacity: 0.6; }
+.street-panel { position: fixed; z-index: 5; left: calc(env(safe-area-inset-left) + var(--space-4)); right: calc(env(safe-area-inset-right) + var(--space-4)); bottom: calc(env(safe-area-inset-bottom) + 72px); max-height: 60dvh; display: flex; flex-direction: column; }
+.street-panel[hidden] { display: none; }
+.street-panel .lots { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 0 var(--space-3); padding: 0; list-style: none; display: grid; gap: var(--space-2); }
+.street-panel .lots[hidden] { display: none; }
+.street-panel .lots button { width: 100%; min-height: 44px; justify-content: flex-start; padding: 0 var(--space-3); font: 700 var(--text-md)/1.2 var(--font-ui); }
+.street-panel .yes[hidden] { display: none; }
+/* The chat's switcher: one tiny house sign per project, the open one lit, a lamp dot on any that needs you. */
+.switcher { flex: none; display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; }
+.switcher[hidden] { display: none; }
+.switcher::-webkit-scrollbar { display: none; }
+.switcher button { position: relative; flex: none; min-width: 36px; min-height: 30px; padding: 0 6px; border-color: var(--bark); background: var(--wood); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 var(--ink); color: var(--cream); font: 800 var(--text-xs)/1 var(--font-display); letter-spacing: 0.08em; }
+.switcher button[aria-current="page"] { border-color: color-mix(in srgb, var(--lamp) 70%, var(--ink)); background: var(--lamp); color: var(--ink); }
+.switcher button[data-needs="yes"]::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; background: var(--lamp); box-shadow: 0 0 0 1px var(--ink), 0 0 8px rgba(255, 209, 102, 0.7); }
