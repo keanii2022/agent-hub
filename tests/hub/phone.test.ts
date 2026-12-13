@@ -266,6 +266,8 @@ describe("the served name (step 72)", () => {
   it("takes a tailnet name on a loopback hub only", () => {
     expect(servedNameRefusal(SERVED, "127.0.0.1")).toBeNull();
     expect(servedNameRefusal("evil.example", "127.0.0.1")).not.toBeNull();
+    expect(servedNameRefusal(`${SERVED}:8444`, "127.0.0.1")).toBeNull();
+    expect(servedNameRefusal(`${SERVED}:port`, "127.0.0.1")).not.toBeNull();
     expect(servedNameRefusal("Mac.ts.net", "127.0.0.1")).not.toBeNull();
     expect(servedNameRefusal(SERVED, "100.101.102.103")).not.toBeNull();
   });

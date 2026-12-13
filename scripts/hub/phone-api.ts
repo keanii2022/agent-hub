@@ -215,7 +215,7 @@ export function allowedHostsOf(host: string, port: number): string[] {
  * hub on loopback, which is where `tailscale serve` sends it.
  */
 export function servedNameRefusal(name: string, host: string): string | null {
-  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/.test(name)) return `--served-name takes the tailnet name tailscale serve uses, like mac.tailnet.ts.net, not "${name}".`;
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net(:\d{2,5})?$/.test(name)) return `--served-name takes the tailnet name tailscale serve uses, like mac.tailnet.ts.net, not "${name}".`;
   if (!isLoopback(host)) return "--served-name needs the hub on loopback (the default --host), where tailscale serve sends it.";
   return null;
 }

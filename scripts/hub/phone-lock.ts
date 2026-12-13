@@ -96,6 +96,8 @@ const secureCookie = (name: string, value: string, extra: string) => `${name}=${
 export function phoneLockOf({ servedName, tokenFile, now = Date.now }: PhoneLockOptions): PhoneLock {
   const file = passkeysFileOf(tokenFile);
   const origin = `https://${servedName}`;
+  // A second hub on another `tailscale serve --https=<port>` has "name:port"; passkeys belong to the bare name.
+  const rpID = servedName.replace(/:\d+$/, "");
   const setups = new Map<string, { expiresAt: number; challenge: string | null }>();
   const unlocks = new Map<string, { lastUsed: number; awaySince: number | null }>();
   const challenges = new Map<string, number>();
@@ -173,7 +175,7 @@ export function phoneLockOf({ servedName, tokenFile, now = Date.now }: PhoneLock
     if (live === null) return [403, { reason: "Setting up Face ID needs a fresh pair. Run hub:phone -- pair on the Mac." }];
     const options = await generateRegistrationOptions({
       rpName: RP_NAME,
-      rpID: servedName,
+      rpID,
       userName: USER_NAME,
       attestationType: "none",
       authenticatorSelection: { authenticatorAttachment: "platform", residentKey: "preferred", userVerification: "required" },
@@ -193,7 +195,7 @@ export function phoneLockOf({ servedName, tokenFile, now = Date.now }: PhoneLock
         response: body?.response as RegistrationResponseJSON,
         expectedChallenge: challenge,
         expectedOrigin: origin,
-        expectedRPID: servedName,
+        expectedRPID: rpID,
         requireUserVerification: true,
       });
     } catch {
@@ -218,7 +220,7 @@ export function phoneLockOf({ servedName, tokenFile, now = Date.now }: PhoneLock
   async function unlockOptions(): Promise<LockAnswer> {
     const passkeys = readPasskeys(file) ?? [];
     const options = await generateAuthenticationOptions({
-      rpID: servedName,
+      rpID,
       userVerification: "required",
       allowCredentials: passkeys.map(({ id, transports }) => ({ id, transports })),
     });
@@ -239,7 +241,7 @@ export function phoneLockOf({ servedName, tokenFile, now = Date.now }: PhoneLock
         response,
         expectedChallenge: takeChallenge,
         expectedOrigin: origin,
-        expectedRPID: servedName,
+        expectedRPID: rpID,
         credential: { id: passkey.id, publicKey: Buffer.from(passkey.publicKey, "base64url"), counter: passkey.counter, transports: passkey.transports },
         requireUserVerification: true,
       });
