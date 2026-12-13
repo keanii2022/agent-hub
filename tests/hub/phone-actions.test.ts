@@ -1,0 +1,258 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { request as httpRequest, type Server } from "node:http";
+import { createServer as createNetServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { DecisionOutcome } from "../../lib/decisions/words";
+import { houseListOf } from "../../lib/hub/street-file";
+import { stampsFor, type Ask } from "../../lib/village/asks";
+import type { FeedLine } from "../../lib/feed/format";
+import { PHONE_SCREENSHOT_BYTES_AT_MOST, type DecisionRequest } from "../../scripts/hub/phone-actions";
+import { cookieValueOf, createPhoneServer, tokenOrNew } from "../../scripts/hub/phone-api";
+import type { RunToLaunch } from "../../scripts/hub/run-house";
+import { screenshotsFolderOf, type ChatDesk } from "../../scripts/hub/talk-to-house";
+import { writeInventedCrew } from "./crew-fixture";
+
+const PROJECT = "kite-shop";
+const temporaryFolders: string[] = [];
+const servers: Server[] = [];
+
+afterEach(async () => {
+  for (const server of servers.splice(0)) await new Promise((done) => server.close(done));
+  for (const folder of temporaryFolders.splice(0)) rmSync(folder, { recursive: true, force: true });
+});
+
+function askOf(project: string, lineId: string): Ask {
+  const line = {
+    project,
+    id: lineId,
+    agent: "Quill",
+    what: "Reply to the kite club",
+    details: { draft: "Hi club,\n\nThe red kites are back in stock.\n\nKite shop" },
+    choices: [
+      { id: "approve", label: "Send it" },
+      { id: "reject", label: "Hold it" },
+    ],
+  } as unknown as FeedLine;
+  return {
+    kind: "decision",
+    line,
+    waitedMs: 90_000,
+    isUrgent: false,
+    key: `${project}/${lineId}`,
+    project,
+    lineId,
+    type: "email",
+    stamps: stampsFor(line, "email"),
+    from: "Quill",
+    title: null,
+    preview: "Hi club",
+    fullText: "Hi club,\n\nThe red kites are back in stock.\n\nKite shop",
+  };
+}
+
+function freePort(): Promise<number> {
+  return new Promise((done) => {
+    const probe = createNetServer().listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      probe.close(() => done(typeof address === "object" && address !== null ? address.port : 0));
+    });
+  });
+}
+
+type Reply = { status: number; body: any };
+
+async function actionHub({ wake = true } = {}) {
+  const root = mkdtempSync(join(tmpdir(), "agent-hub-phone-actions-"));
+  temporaryFolders.push(root);
+  const projectFolder = join(root, "Projects", PROJECT);
+  mkdirSync(projectFolder, { recursive: true });
+  writeInventedCrew(join(root, "claude-home"));
+  const street = [{ project: PROJECT, folder: projectFolder }];
+  const houses = houseListOf(street).map((house) =>
+    wake ? { ...house, wake: { kind: "project command" as const, folder: projectFolder, command: ["npm", "run", "dev"] } } : house,
+  );
+  const chatLaunch = vi.fn(() => 4242);
+  const deskNow = (): ChatDesk => ({
+    street,
+    houses,
+    chatsFolder: join(root, "chats"),
+    claudeHome: join(root, "claude-home"),
+    environment: { PATH: "" },
+    launch: chatLaunch,
+    now: new Date(),
+    notifier: null,
+  });
+  const launched: RunToLaunch[] = [];
+  const decided: DecisionRequest[] = [];
+  const asks = [askOf(PROJECT, "7"), askOf("not-on-street", "8")];
+  const actions = {
+    asksNow: () => asks,
+    decide: async (request: DecisionRequest): Promise<DecisionOutcome> => {
+      decided.push(request);
+      return { outcome: "accepted", words: "ok", answer: { choice: request.choice } } as unknown as DecisionOutcome;
+    },
+    runsFolder: join(root, "runs"),
+    launch: (run: RunToLaunch) => {
+      launched.push(run);
+      return process.pid;
+    },
+  };
+  const tokenFile = join(root, "phone-token");
+  const token = tokenOrNew(tokenFile);
+  const port = await freePort();
+  const files = { phone: join(root, "phone"), widget: join(root, "widget"), village: join(root, "village") };
+  const server = createPhoneServer({ host: "127.0.0.1", port, tokenFile, deskNow, files, actions });
+  servers.push(server);
+  await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
+  let cookie = `hub_phone=${cookieValueOf(token)}`;
+
+  function call(method: string, path: string, body?: unknown): Promise<Reply> {
+    return new Promise((done, fail) => {
+      const sent = body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body);
+      const asked = httpRequest(
+        {
+          host: "127.0.0.1",
+          port,
+          method,
+          path,
+          headers: {
+            host: `127.0.0.1:${port}`,
+            ...(method === "POST" && { origin: `http://127.0.0.1:${port}` }),
+            ...(cookie && { cookie }),
+            ...(sent && { "content-type": "application/json" }),
+          },
+        },
+        (response) => {
+          const parts: Buffer[] = [];
+          response.on("data", (part: Buffer) => parts.push(part));
+          response.on("end", () => {
+            const text = Buffer.concat(parts).toString("utf8");
+            done({ status: response.statusCode ?? 0, body: text.startsWith("{") ? JSON.parse(text) : text });
+          });
+        },
+      );
+      asked.on("error", fail);
+      asked.end(sent);
+    });
+  }
+
+  return { root, call, launched, decided, chatLaunch, signOut: () => (cookie = "") };
+}
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 2)]);
+
+describe("the phone's actions need the paired cookie", () => {
+  it("refuses every action route without it", async () => {
+    const hub = await actionHub();
+    hub.signOut();
+    for (const [method, path, body] of [
+      ["GET", "/api/asks"],
+      ["POST", "/api/asks/answer", { project: PROJECT, askId: "7", choice: "approve" }],
+      ["GET", "/api/runs"],
+      ["POST", `/api/houses/${PROJECT}/run`, { confirm: true }],
+      ["POST", `/api/houses/${PROJECT}/attach`, { message: "look", image: PNG.toString("base64") }],
+    ] as const) {
+      expect((await hub.call(method, path, body)).status, path).toBe(401);
+    }
+    expect(hub.launched).toEqual([]);
+    expect(hub.decided).toEqual([]);
+  });
+});
+
+describe("decision asks on the phone", () => {
+  it("lists only street houses' asks, each with its whole draft and every choice", async () => {
+    const hub = await actionHub();
+    const { status, body } = await hub.call("GET", "/api/asks");
+    expect(status).toBe(200);
+    expect(body.asks).toHaveLength(1);
+    expect(body.asks[0]).toMatchObject({ project: PROJECT, askId: "7", fullText: expect.stringContaining("red kites are back") });
+    expect(body.asks[0].choices.map((choice: { id: string }) => choice.id)).toEqual(["approve", "reject"]);
+    expect(body.asks[0].choices.find((choice: { id: string }) => choice.id === "reject").needsNote).toBe(true);
+  });
+
+  it("refuses an answer to an ask the phone wasn't shown", async () => {
+    const hub = await actionHub();
+    const reply = await hub.call("POST", "/api/asks/answer", { project: PROJECT, askId: "7", choice: "approve" });
+    expect(reply.status).toBe(409);
+    expect(hub.decided).toEqual([]);
+  });
+
+  it("refuses unknown houses, asks and choices, and a missing note", async () => {
+    const hub = await actionHub();
+    await hub.call("GET", "/api/asks");
+    expect((await hub.call("POST", "/api/asks/answer", { project: "not-on-street", askId: "8", choice: "approve" })).status).toBe(404);
+    expect((await hub.call("POST", "/api/asks/answer", { project: PROJECT, askId: "99", choice: "approve" })).status).toBe(404);
+    expect((await hub.call("POST", "/api/asks/answer", { project: PROJECT, askId: "7", choice: "post-it" })).status).toBe(400);
+    expect((await hub.call("POST", "/api/asks/answer", { project: PROJECT, askId: "7", choice: "reject", note: "  " })).status).toBe(400);
+    expect((await hub.call("POST", "/api/asks/answer", { project: PROJECT, askId: 7, choice: "approve" })).status).toBe(400);
+    expect(hub.decided).toEqual([]);
+  });
+
+  it("sends one picked choice, with its note, to the hub's decision writer", async () => {
+    const hub = await actionHub();
+    await hub.call("GET", "/api/asks");
+    const reply = await hub.call("POST", "/api/asks/answer", { project: PROJECT, askId: "7", choice: "reject", note: " Not this week. " });
+    expect(reply.status).toBe(200);
+    expect(reply.body.outcome).toBe("accepted");
+    expect(hub.decided).toEqual([{ project: PROJECT, lineId: "7", choice: "reject", note: "Not this week." }]);
+  });
+});
+
+describe("the run button on the phone", () => {
+  it("needs a yes, then runs only the house's own wake from the hub's config", async () => {
+    const hub = await actionHub();
+    expect((await hub.call("POST", `/api/houses/${PROJECT}/run`, {})).status).toBe(400);
+    expect(hub.launched).toEqual([]);
+    const reply = await hub.call("POST", `/api/houses/${PROJECT}/run`, { confirm: true, command: ["rm", "-rf", "/"], folder: "/" });
+    expect(reply.status).toBe(200);
+    expect(reply.body.outcome).toBe("started");
+    expect(hub.launched).toHaveLength(1);
+    expect(hub.launched[0].command).toEqual(["npm", "run", "dev"]);
+    expect(hub.launched[0].folder).toContain(join("Projects", PROJECT));
+    const runs = await hub.call("GET", "/api/runs");
+    expect(runs.body.runs).toEqual([expect.objectContaining({ project: PROJECT, running: true })]);
+  });
+
+  it("refuses a house off the street, a house with no wake, and extra path parts", async () => {
+    const hub = await actionHub({ wake: false });
+    expect((await hub.call("POST", "/api/houses/elsewhere/run", { confirm: true })).status).toBe(404);
+    const noWake = await hub.call("POST", `/api/houses/${PROJECT}/run`, { confirm: true });
+    expect(noWake.status).toBe(409);
+    expect(noWake.body.outcome).toBe("no_way_to_wake");
+    expect((await hub.call("POST", `/api/houses/${PROJECT}/run/now`, { confirm: true })).status).toBe(404);
+    expect(hub.launched).toEqual([]);
+  });
+});
+
+describe("a screenshot sent from the phone", () => {
+  it("keeps a real PNG or JPEG where the widget keeps them, under a name the hub picks, and sends it", async () => {
+    for (const [image, extension] of [[PNG, ".png"], [JPEG, ".jpg"]] as const) {
+      const hub = await actionHub();
+      const reply = await hub.call("POST", `/api/houses/${PROJECT}/attach`, { message: "this button", image: image.toString("base64"), path: "/etc/passwd" });
+      expect(reply.status).toBe(200);
+      expect(reply.body).toMatchObject({ sent: true });
+      const kept = readdirSync(screenshotsFolderOf(join(hub.root, "chats"), PROJECT));
+      expect(kept).toHaveLength(1);
+      expect(kept[0]).toMatch(/^[0-9a-f-]{36}\.(png|jpg)$/);
+      expect(kept[0].endsWith(extension)).toBe(true);
+      expect(hub.chatLaunch).toHaveBeenCalledOnce();
+    }
+  });
+
+  it("refuses bytes that aren't a PNG or JPEG, broken base64 and oversized pictures", async () => {
+    const hub = await actionHub();
+    const gif = Buffer.from("GIF89a-not-allowed-here");
+    expect((await hub.call("POST", `/api/houses/${PROJECT}/attach`, { message: "x", image: gif.toString("base64") })).status).toBe(415);
+    expect((await hub.call("POST", `/api/houses/${PROJECT}/attach`, { message: "x", image: "not base64!" })).status).toBe(400);
+    const big = Buffer.concat([PNG, Buffer.alloc(PHONE_SCREENSHOT_BYTES_AT_MOST)]);
+    expect((await hub.call("POST", `/api/houses/${PROJECT}/attach`, { message: "x", image: big.toString("base64") })).status).toBe(413);
+    const huge = Buffer.concat([PNG, Buffer.alloc(PHONE_SCREENSHOT_BYTES_AT_MOST * 2)]);
+    expect((await hub.call("POST", `/api/houses/${PROJECT}/attach`, { message: "x", image: huge.toString("base64") })).status).toBe(413);
+    expect((await hub.call("POST", "/api/houses/elsewhere/attach", { message: "x", image: PNG.toString("base64") })).status).toBe(404);
+    expect(existsSync(screenshotsFolderOf(join(hub.root, "chats"), PROJECT))).toBe(false);
+    expect(hub.chatLaunch).not.toHaveBeenCalled();
+  });
+});

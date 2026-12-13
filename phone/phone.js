@@ -18,6 +18,7 @@ import { startLedger } from "/phone/ledger.js";
 import { startMail } from "/phone/mail.js";
 import { showPixelText } from "/phone/pixel-type.js";
 import { setAway, showStreet, startStreet, wakeStreet, windowGlassOf } from "/phone/street.js";
+import { startActions } from "/phone/asks.js";
 
 const CHAT_EVERY_MS = 2000;
 const HOME_EVERY_MS = 6000;
@@ -547,6 +548,7 @@ function showHouses(list) {
   if (openHouse === null) knocks.show(list.filter((house) => house.light === "needs-you").map((house) => knockerOf(house.project)), { where: "home" });
   readForPopup(list.filter((house) => house.light === "needs-you").map((house) => house.project));
   showStreet(list, { forSale: canMoveIn });
+  actions.markStreet();
   checkForSale(list);
 }
 
@@ -636,6 +638,7 @@ async function homeStep() {
 
 function showHome() {
   openHouse = null;
+  actions.openedHouse(null);
   closeStreetPanel();
   sounds.forget();
   show("home");
@@ -1301,12 +1304,14 @@ moreButton.type = "button";
 const moreWords = document.createElement("span");
 moreWords.textContent = "More";
 moreButton.append(pixelGlyph(pixelsOfRows(MORE_ROWS), { width: MORE_WIDTH }), moreWords);
-moreButton.setAttribute("aria-label", "More: Link, Commit + push, Parallel");
+moreButton.setAttribute("aria-label", "More: Link, Commit + push, Parallel, Run");
 moreButton.setAttribute("aria-controls", "quick-tray");
 const tray = document.createElement("div");
 tray.id = "quick-tray";
 tray.className = "quick-row quick-tray";
 tray.append(...[linkButton, pushButton, parallelButton].filter(Boolean));
+const actions = startActions({ api, houseApi, askFirst, say: keepSaying, hotbarButton, glyph, pixelGlyph });
+tray.append(actions.runButton);
 const everydayRow = document.createElement("div");
 everydayRow.className = "quick-row";
 everydayRow.append(nextButton, resumeButton, ...otherQuickButtons.filter((button) => button !== pushButton && button !== linkButton), moreButton);
@@ -1471,10 +1476,12 @@ async function sendMessage(text) {
     return;
   }
   const project = openHouse;
-  const outcome = await api(houseApi(project, "send"), { message: text }).catch(() => null);
+  const sending = actions.hasPicture() ? actions.sendWithPicture(project, text) : api(houseApi(project, "send"), { message: text });
+  const outcome = await sending.catch(() => null);
   if (outcome?.sent === true) {
     sounds.sent();
     mail.showSent(project, outcome.answering, lastRead?.crew);
+    actions.sentPicture();
     // Your own message always brings the chat to the newest, so the reply shows as it lands.
     atNewest = true;
     toNewest();
@@ -1502,7 +1509,7 @@ $("field").addEventListener("input", () => {
 const typingPulse = startTypingPulse({ field: $("field"), panel: $("composer"), palette });
 function sendFromField() {
   const text = $("field").value;
-  if (text.trim() === "") return;
+  if (text.trim() === "" && !actions.hasPicture()) return;
   typingPulse.sweep();
   sendMessage(text);
 }
@@ -1542,6 +1549,7 @@ function openChat(project, { push = true } = {}) {
   if (push) history.pushState({ house: project }, "", `#${encodeURIComponent(project)}`);
   openHouse = project;
   mail.hideRouted();
+  actions.openedHouse(project);
   lastRead = null;
   shownLog = "";
   shownApprovals = "";

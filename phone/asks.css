@@ -1,0 +1,60 @@
+/* Step 73c: decision asks, the Run button and a picture sent with a message (phone/asks.js). Same palette, buttons and popup as phone.css. */
+
+/* The ask's "!" and how long it has waited: a lamp tag on the house's sign, ember when urgent. */
+.ask-mark {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 1px 5px; border-radius: 2px;
+  background: var(--lamp); color: var(--ink);
+  font: 800 10px/1.2 var(--font-ui); letter-spacing: 0.04em;
+  box-shadow: 0 0 0 1px var(--ink), 0 0 10px rgba(255, 209, 102, 0.5);
+}
+.ask-mark b { font: 900 12px/1 var(--font-display); }
+.ask-mark[data-urgent="yes"] { background: var(--ember); color: var(--cream); }
+
+/* The same tag in the chat header, as a button: one tap opens the ask. */
+.ask-open {
+  flex: none; gap: var(--space-1); padding: 0 var(--space-2);
+  border-color: color-mix(in srgb, var(--lamp) 55%, var(--ink)); background-color: var(--lamp); color: var(--ink);
+  font: 800 var(--text-sm)/1 var(--font-ui);
+  box-shadow: var(--button-up), 0 0 14px rgba(255, 209, 102, 0.45);
+}
+.ask-open b { font: 900 var(--text-xl)/1 var(--font-display); }
+.ask-open[data-urgent="yes"] { border-color: var(--ink); background-color: var(--ember); color: var(--cream); }
+.ask-open[hidden] { display: none; }
+
+/* The ask: the whole draft scrolls on its own, so the choices and Send stay in reach. */
+.ask-panel .popup-card { border-radius: var(--radius-panel); }
+.ask-panel .ask-whole { max-height: 34dvh; font: 400 var(--text-md)/1.5 var(--font-ui); }
+.ask-choices { display: flex; flex-direction: column; gap: var(--space-2); }
+.ask-choice {
+  min-height: 52px; justify-content: flex-start; gap: var(--space-3); padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--slate); background: var(--well); text-align: left;
+}
+.ask-choice b { flex: none; min-width: 72px; font: 800 var(--text-sm)/1 var(--font-display); letter-spacing: 0.08em; color: var(--grass); }
+.ask-choice span { font: 500 var(--text-md)/1.3 var(--font-ui); overflow-wrap: anywhere; }
+.ask-choice[data-role="edit"] b { color: var(--sunset); }
+.ask-choice[data-role="no"] b { color: var(--ember); }
+.ask-choice[aria-checked="true"] { border-color: var(--lamp); background: color-mix(in srgb, var(--lamp) 14%, var(--night)); box-shadow: 0 0 0 1px var(--ink), 0 0 14px -4px var(--lamp); }
+.ask-note {
+  min-height: 64px; padding: 11px var(--space-3); resize: none;
+  border: 1px solid var(--slate); border-radius: var(--radius-panel); background: var(--well);
+  font: 400 16px/20px var(--font-ui);
+}
+.ask-note[hidden] { display: none; }
+.ask-panel .popup-yes { text-transform: none; font-size: var(--text-lg); }
+
+/* Run in the More tray: hidden for a house with no run command, dimmed while it runs. */
+.quick .quick-tray button[aria-disabled="true"] { opacity: 0.5; }
+
+/* The picture button by the chat box, and the picture waiting for the next send. */
+.composer .attach { flex: none; }
+.composer .attach[data-on="yes"] { border-color: var(--lamp); color: var(--lamp); }
+.attached {
+  display: flex; align-items: center; gap: var(--space-2); flex: none;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+  border: 1px solid var(--edge); border-radius: var(--radius-panel); background: var(--well);
+  color: var(--mist); font-size: var(--text-sm);
+}
+.attached[hidden] { display: none; }
+.attached img { flex: none; width: 44px; height: 44px; object-fit: cover; border-radius: 2px; box-shadow: 0 0 0 1px var(--ink); }
+.attached span { flex: 1; min-width: 0; }
