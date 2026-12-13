@@ -31,6 +31,8 @@ import { hubActionDoors, phoneActions, type PhoneActionDoors } from "./phone-act
 import { APPROVAL_TIMEOUT_MS, approvalsOf } from "./chat-approvals";
 import { readOfAsync } from "./chat-read";
 import { phoneReadOf } from "./phone-reads";
+import { phoneMoneyReadOf } from "./phone-money";
+import { moneyFolderFrom } from "../../lib/money/lanes";
 import { unpinLink } from "./pinned-link";
 import { phoneMailCall } from "./phone-mail";
 import { phoneLockOf, type PhoneLock } from "./phone-lock";
@@ -424,6 +426,8 @@ export type PhoneServerOptions = {
   hall?: HallOptions & { openTerminal?: FullViewOpener };
   /** Voice in the hall (step 78): the Kokoro/Whisper models on this Mac. */
   voice?: Voice;
+  /** The money crew's private folder (step 79); HUB_MONEY_FOLDER or ~/Projects/money-crew when missing. */
+  moneyFolder?: string;
 };
 
 /** The page's files by their path: the phone page, the widget's shared chat helpers, and the built village package. */
@@ -500,7 +504,7 @@ function readBody(request: IncomingMessage): Promise<Record<string, unknown> | n
 
 const NOT_UNDERSTOOD = { sent: false, reason: "The phone sent something the hub didn't understand." };
 
-export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions, previews, lock, hall = {}, voice = voiceOf(hall) }: PhoneServerOptions): Server {
+export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions, previews, lock, hall = {}, voice = voiceOf(hall), moneyFolder = moneyFolderFrom() }: PhoneServerOptions): Server {
   const allowedHosts = allowedHostsOf(host, port);
   const phoneLock = servedName === null ? null : (lock ?? phoneLockOf({ servedName, tokenFile }));
   // Apple's push service turns down a subject it can't read as a real https URL or mailto.
@@ -721,6 +725,8 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     }
     const read = phoneReadOf(method, path, deskNow);
     if (read !== null) return send(response, read[0], read[1]);
+    const money = phoneMoneyReadOf(method, path, moneyFolder);
+    if (money !== null) return send(response, money[0], money[1]);
     const mailed = await phoneMailCall(method, path, () => readBody(request), deskNow, { tokenFile });
     if (mailed !== null) return send(response, ...mailed);
     const acted = await phoneActionCalls.call(method, path, request, deskNow);

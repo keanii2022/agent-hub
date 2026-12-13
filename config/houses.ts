@@ -122,6 +122,21 @@ export const houseLooks: Readonly<Record<string, HouseLooks>> = {
     props: ["cardboard box", "box cutter"],
     folders: ["~/Projects/boxcutter", "~/Ventures/boxcutter-business"],
   },
+  // The money crew (step 79): its folder is private and lives outside this
+  // repo. Its desk brings the crew's asks (accounts, money, publishing,
+  // posting, messages) to the owner; a yes only puts the job on the owner's
+  // own to-do. Talking to the house may look things up on the web, never run
+  // anything.
+  "money-crew": {
+    build: "plaster cottage",
+    sign: "pink star",
+    props: ["cardboard box", "stamped papers"],
+    commands: { folder: "~/Projects/money-crew", asks: ["node", "hub/desk.mjs", "asks"], decide: ["node", "hub/desk.mjs", "decide"] },
+    chat: {
+      allowedTools: ["Read(./**)", "Grep", "Glob", "Edit(./**)", "Write(./**)", "WebSearch", "WebFetch"],
+      disallowedTools: ["Bash", "NotebookEdit"],
+    },
+  },
 };
 
 export const plainHouseLooks: HouseLooks = { build: "brick office", sign: "green tick marquee", props: [] };

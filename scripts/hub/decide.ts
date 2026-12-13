@@ -5,6 +5,7 @@
 
 import { hubDatabasePath, hubFrozenAt } from "../../lib/hub";
 import { deskDoors } from "../../lib/decisions/desk-doors";
+import { liveStreet } from "../../lib/hub/street-file";
 import type { DecisionOutcome } from "../../lib/decisions/words";
 import { openHubStore, type HubStore } from "../../lib/store";
 import { RECORD_UNREADABLE_WORDS, decideByCommand } from "./decide-by-command";
@@ -16,7 +17,7 @@ async function decide(): Promise<void> {
     const outcome = await decideByCommand(
       {
         store,
-        doors: deskDoors(),
+        doors: deskDoors(liveStreet().houses),
         now: hubFrozenAt() ?? new Date(),
       },
       process.argv.slice(2),
