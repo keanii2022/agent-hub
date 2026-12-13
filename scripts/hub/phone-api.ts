@@ -630,7 +630,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     // The page says when it polls from the background, so a hidden app doesn't keep itself unlocked.
     const inView = request.headers["x-hub-hidden"] !== "yes";
     const pushKey = method === "GET" && path === "/api/push/key";
-    if (onServedName && phoneLock !== null && !pushKey && phoneLock.isOn() && !phoneLock.isUnlocked(request.headers.cookie, inView)) {
+    if (onServedName && phoneLock !== null && !pushKey && phoneLock.isOn() && !phoneLock.isUnlocked(request.headers.cookie, inView ? "app" : "background")) {
       return send(response, 401, { locked: true, reason: "The hub is locked. Unlock it with Face ID." });
     }
     if (path.startsWith("/api/push/")) {

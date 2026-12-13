@@ -2,7 +2,8 @@
 // Only the served name (https://<name> through tailscale serve) has it: WebAuthn
 // needs https and a real domain for the passkey to belong to. A pair opens a
 // short window to register a passkey; a fresh passkey check gives an unlock
-// cookie that lasts while the app is used and ends after a few idle minutes.
+// cookie that lasts while the app is in view. A fresh open, the lock button, or
+// more than a few seconds in the background ends it; a few idle minutes do too.
 
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -24,6 +25,8 @@ export const SETUP_COOKIE_NAME = "hub_passkey_setup";
 export const SETUP_MINUTES = 10;
 /** Idle minutes before the app asks for Face ID again. */
 export const UNLOCK_IDLE_MINUTES = 5;
+/** Seconds the app may sit in the background and come back still unlocked: the photo picker, a look at notifications, a quick app switch. */
+export const AWAY_GRACE_SECONDS = 15;
 /** How long an unlock's challenge stays good: the lock screen fetches one before the tap, so Face ID starts inside the tap. */
 export const CHALLENGE_MINUTES = 5;
 /** Unlock challenges waiting at once; the oldest goes first, so a page asking over and over can't grow the hub's memory. */
@@ -61,11 +64,19 @@ function writePasskeys(file: string, passkeys: readonly StoredPasskey[]): void {
 
 export type LockAnswer = [number, unknown, Record<string, string | string[]>?];
 
+/**
+ * Who asks whether a cookie is unlocked. "app": the page in view; it slides the
+ * idle minutes, and ends an unlock that was away past the grace. "background": the
+ * hidden page's polls; they neither slide nor look at the away mark. "preview": the
+ * dev-server preview on :8443; opening it hides the app, so it slides but ignores the away mark.
+ */
+export type UnlockAsker = "app" | "background" | "preview";
+
 export type PhoneLock = {
   /** True once a passkey is registered (or the passkeys file is unreadable). */
   isOn(): boolean;
-  /** Whether the Cookie header holds a live unlock; `slide` (a call while the app is in view) restarts its idle minutes. */
-  isUnlocked(cookieHeader: string | undefined, slide?: boolean): boolean;
+  /** Whether the Cookie header holds a live unlock, by the rules of who asks. */
+  isUnlocked(cookieHeader: string | undefined, asker?: UnlockAsker): boolean;
   /** The Set-Cookie that opens the registration window, given out by a pair through the served name. */
   setupCookieAfterPair(): string;
   /** /api/lock/<what>. `readBody` is the hub's own, with its size cap. */
@@ -86,13 +97,13 @@ export function phoneLockOf({ servedName, tokenFile, now = Date.now }: PhoneLock
   const file = passkeysFileOf(tokenFile);
   const origin = `https://${servedName}`;
   const setups = new Map<string, { expiresAt: number; challenge: string | null }>();
-  const unlocks = new Map<string, number>();
+  const unlocks = new Map<string, { lastUsed: number; awaySince: number | null }>();
   const challenges = new Map<string, number>();
 
   function dropOld(): void {
     const at = now();
     for (const [ticket, setup] of setups) if (at > setup.expiresAt) setups.delete(ticket);
-    for (const [unlock, lastUsed] of unlocks) if (at - lastUsed > UNLOCK_IDLE_MINUTES * 60_000) unlocks.delete(unlock);
+    for (const [unlock, { lastUsed }] of unlocks) if (at - lastUsed > UNLOCK_IDLE_MINUTES * 60_000) unlocks.delete(unlock);
     for (const [challenge, expiresAt] of challenges) if (at > expiresAt) challenges.delete(challenge);
   }
 
@@ -106,7 +117,7 @@ export function phoneLockOf({ servedName, tokenFile, now = Date.now }: PhoneLock
   function unlockCookie(): string {
     dropOld();
     const unlock = newSecret();
-    unlocks.set(unlock, now());
+    unlocks.set(unlock, { lastUsed: now(), awaySince: null });
     return secureCookie(UNLOCK_COOKIE_NAME, unlock, "Path=/");
   }
 
@@ -118,12 +129,43 @@ export function phoneLockOf({ servedName, tokenFile, now = Date.now }: PhoneLock
 
   const isOn = () => readPasskeys(file)?.length !== 0;
 
-  function isUnlocked(cookieHeader: string | undefined, slide = true): boolean {
+  function liveUnlock(cookieHeader: string | undefined): string | null {
     dropOld();
     const unlock = cookieOf(cookieHeader, UNLOCK_COOKIE_NAME);
-    if (unlock === null || !unlocks.has(unlock)) return false;
-    if (slide) unlocks.set(unlock, now());
+    return unlock !== null && unlocks.has(unlock) ? unlock : null;
+  }
+
+  /** Back in view: an unlock away past the grace ends, one back inside it is no longer away. */
+  function isBack(unlock: string): boolean {
+    const held = unlocks.get(unlock);
+    if (held === undefined) return false;
+    if (held.awaySince !== null && now() - held.awaySince > AWAY_GRACE_SECONDS * 1000) {
+      unlocks.delete(unlock);
+      return false;
+    }
+    held.awaySince = null;
     return true;
+  }
+
+  function isUnlocked(cookieHeader: string | undefined, asker: UnlockAsker = "app"): boolean {
+    const unlock = liveUnlock(cookieHeader);
+    if (unlock === null) return false;
+    if (asker === "app" && !isBack(unlock)) return false;
+    if (asker !== "background") unlocks.get(unlock)!.lastUsed = now();
+    return true;
+  }
+
+  function goneAway(cookieHeader: string | undefined): LockAnswer {
+    const unlock = liveUnlock(cookieHeader);
+    const held = unlock === null ? undefined : unlocks.get(unlock);
+    if (held !== undefined) held.awaySince ??= now();
+    return [200, { away: held !== undefined }];
+  }
+
+  function lockNow(cookieHeader: string | undefined): LockAnswer {
+    const unlock = liveUnlock(cookieHeader);
+    if (unlock !== null) unlocks.delete(unlock);
+    return [200, { on: isOn(), unlocked: false }, { "set-cookie": secureCookie(UNLOCK_COOKIE_NAME, "", "Path=/; Max-Age=0") }];
   }
 
   async function setupOptions(cookieHeader: string | undefined): Promise<LockAnswer> {
@@ -223,13 +265,16 @@ export function phoneLockOf({ servedName, tokenFile, now = Date.now }: PhoneLock
     },
     async call(method, what, cookieHeader, readBody) {
       if (method === "GET" && what === "state") {
-        return [200, { on: isOn(), unlocked: isUnlocked(cookieHeader, false), canSetUp: liveSetup(cookieHeader) !== null }];
+        const unlock = liveUnlock(cookieHeader);
+        return [200, { on: isOn(), unlocked: unlock !== null && isBack(unlock), canSetUp: liveSetup(cookieHeader) !== null }];
       }
       if (method !== "POST") return [404, { reason: "The phone sent something the hub didn't understand." }];
       if (what === "setup-options") return setupOptions(cookieHeader);
       if (what === "setup") return setUp(cookieHeader, await readBody());
       if (what === "unlock-options") return unlockOptions();
       if (what === "unlock") return unlock(await readBody());
+      if (what === "away") return goneAway(cookieHeader);
+      if (what === "lock") return lockNow(cookieHeader);
       return [404, { reason: "The phone sent something the hub didn't understand." }];
     },
   };

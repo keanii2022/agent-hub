@@ -45,10 +45,11 @@ function cancelledWords(problem, action) {
 /**
  * The lock screen and the setup screen, one #lock screen in two modes.
  * Hooks from phone.js: `api` talks to the hub, `enter` hides every other
- * screen and stops their polls, `leave` goes back to where the page was.
- * @param {{ api: (path: string, body?: unknown) => Promise<any>, enter: () => void, leave: () => void, house: () => HTMLElement, showTitle: (heading: HTMLElement, words: string) => void }} hooks
+ * screen and stops their polls, `leave` goes back to where the page was,
+ * `lockIsOn` hears whenever the page learns whether the lock is on.
+ * @param {{ api: (path: string, body?: unknown) => Promise<any>, enter: () => void, leave: () => void, house: () => HTMLElement, showTitle: (heading: HTMLElement, words: string) => void, lockIsOn: (on: boolean) => void }} hooks
  */
-export function startLock({ api, enter, leave, house, showTitle }) {
+export function startLock({ api, enter, leave, house, showTitle, lockIsOn }) {
   const screen = document.getElementById("lock");
   const heading = screen.querySelector("h1");
   const words = document.getElementById("lock-words");
@@ -105,7 +106,10 @@ export function startLock({ api, enter, leave, house, showTitle }) {
       }
       const credential = await navigator.credentials.create({ publicKey: creationOptionsOf(options) });
       const outcome = await api("lock/setup", { response: registrationJsonOf(credential) });
-      if (outcome?.unlocked === true) return leave();
+      if (outcome?.unlocked === true) {
+        lockIsOn(true);
+        return leave();
+      }
       words.textContent = outcome?.reason ?? "Face ID setup didn't go through. Tap Set up Face ID to try again.";
     } catch (problem) {
       words.textContent = cancelledWords(problem, "Set up Face ID");
@@ -122,12 +126,36 @@ export function startLock({ api, enter, leave, house, showTitle }) {
     freshOptions().catch(() => {});
   }
 
+  /** The lock screen, trying Face ID where the phone allows it without a tap. */
+  function askForFaceId() {
+    showLocked();
+    // Safari wants a tap to start Face ID; where it refuses, the Unlock button stays.
+    if (!go.disabled) unlock({ quiet: true }).catch(() => {});
+  }
+
   return {
     showLocked,
+    /** A fresh open: ends whatever unlock the last visit left, so every open asks for Face ID. False when the lock is off. */
+    async lockOnOpen(lockOn) {
+      lockIsOn(lockOn);
+      if (!lockOn) return false;
+      await api("lock/lock", {}).catch(() => {});
+      askForFaceId();
+      return true;
+    },
+    /** The lock button: ends the unlock now and shows the lock screen. */
+    async lockNow() {
+      await api("lock/lock", {}).catch(() => {});
+      showLocked();
+    },
+    /** Hidden: the hub starts the away clock. keepalive, so the call still goes out while the phone puts the page away. */
+    away() {
+      fetch("/api/lock/away", { method: "POST", credentials: "same-origin", keepalive: true }).catch(() => {});
+    },
     /** Right after a pair through the served name: offers this phone's own passkey. */
     offerSetup(lockOn) {
       if (window.PublicKeyCredential === undefined) return leave();
-      const said = lockOn ? "This hub is locked with Face ID. Set it up on this phone too." : "The lock is off until you set up Face ID. Then the hub asks for it after 5 minutes away.";
+      const said = lockOn ? "This hub is locked with Face ID. Set it up on this phone too." : "The lock is off until you set up Face ID. Then the hub asks for it every time you open it.";
       paint("setup", "Face ID", said, "Set up Face ID");
       setupOptions = null;
       api("lock/setup-options", {})
@@ -139,10 +167,9 @@ export function startLock({ api, enter, leave, house, showTitle }) {
     /** Back in view: true when the hub is locked, after trying Face ID where the phone allows it without a tap. */
     async lockedOnReturn() {
       const state = await api("lock/state").catch(() => null);
+      if (state !== null) lockIsOn(state.on === true);
       if (state?.on !== true || state.unlocked === true) return false;
-      showLocked();
-      // Safari wants a tap to start Face ID; where it refuses, the Unlock button stays.
-      if (!go.disabled) unlock({ quiet: true }).catch(() => {});
+      askForFaceId();
       return true;
     },
   };

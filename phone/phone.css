@@ -73,6 +73,7 @@ button {
 }
 button:active { background-color: var(--dusk); transform: translateY(1px); box-shadow: var(--button-down); }
 button:disabled { opacity: 0.4; }
+button[hidden] { display: none; }
 button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
 /* Focus parked here by the page after an answer, not a tab stop, so no ring. */
 [tabindex="-1"]:focus { outline: none; }

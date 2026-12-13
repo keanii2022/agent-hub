@@ -1639,7 +1639,10 @@ window.addEventListener("hashchange", () => {
   openChat(house, { push: false });
 });
 document.addEventListener("visibilitychange", async () => {
-  if (document.hidden) return;
+  if (document.hidden) {
+    lock.away();
+    return;
+  }
   if (await lock.lockedOnReturn()) return;
   if (openHouse === null) homeStep();
   else chatStep();
@@ -1692,6 +1695,9 @@ $("pair-code").addEventListener("submit", async (event) => {
 
 // ---- the Face ID lock (step 75): only through the served name, once a passkey is set up
 
+/** A house the open's link asked for, shown once Face ID lets the page in. */
+let houseAfterUnlock = null;
+
 const lock = startLock({
   api,
   enter() {
@@ -1700,7 +1706,10 @@ const lock = startLock({
     show("lock");
   },
   leave() {
-    if (openHouse === null) showHome();
+    if (houseAfterUnlock !== null) {
+      openChat(houseAfterUnlock, { push: false });
+      houseAfterUnlock = null;
+    } else if (openHouse === null) showHome();
     else {
       show("chat");
       chatStep();
@@ -1708,7 +1717,14 @@ const lock = startLock({
   },
   house: () => houseCanvas(houses.buildNames[0], false),
   showTitle,
+  lockIsOn(on) {
+    $("lock-now").hidden = !on;
+  },
 });
+
+const PADLOCK_ROWS = ["..###..", ".#...#.", ".#...#.", "#######", "###.###", "###.###", "#######"];
+iconButton($("lock-now"), pixelGlyph(pixelsOfRows(PADLOCK_ROWS)), "Lock the hub");
+$("lock-now").addEventListener("click", () => lock.lockNow());
 
 // ---- start: pair once from the link's #token, then the houses
 
@@ -1737,6 +1753,8 @@ async function start() {
     lock.offerSetup(lockState.on);
     return;
   }
+  // Ended before the first app call, so a fresh open never shows the houses before Face ID.
+  const lockedNow = await lock.lockOnOpen(lockState?.on === true);
   let house = "";
   try {
     house = decodeURIComponent(location.hash.slice(1));
@@ -1747,8 +1765,9 @@ async function start() {
   if (house !== "") {
     history.replaceState(null, "", "/");
     history.pushState({ house }, "", `#${encodeURIComponent(house)}`);
-    openChat(house, { push: false });
-  } else showHome();
+    if (lockedNow) houseAfterUnlock = house;
+    else openChat(house, { push: false });
+  } else if (!lockedNow) showHome();
 }
 
 start();

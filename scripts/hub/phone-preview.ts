@@ -85,7 +85,7 @@ export function createPreviewServer({ servedName, tokenFile, previews, hubPorts,
     if (request.headers.host?.toLowerCase() !== ownHost) return { status: 403, words: "That address isn't this preview." };
     if (!request.url?.startsWith("/")) return { status: 400, words: "bad address" };
     if (!hasPairedCookie(request.headers.cookie, readToken(tokenFile))) return { status: 401, words: "This phone isn't paired. Pair it on the hub first." };
-    if (lock.isOn() && !lock.isUnlocked(request.headers.cookie)) return { status: 401, words: "The hub is locked. Open the Hub app, unlock it with Face ID, then come back." };
+    if (lock.isOn() && !lock.isUnlocked(request.headers.cookie, "preview")) return { status: 401, words: "The hub is locked. Open the Hub app, unlock it with Face ID, then come back." };
     const choice = previews.choiceOf(cookieOf(request.headers.cookie) ?? "");
     if (choice === undefined) return { status: 404, words: "Tap a house's server link on the phone first." };
     if (choice.port === null) return { status: 502, words: `No dev server running for ${choice.project}.` };

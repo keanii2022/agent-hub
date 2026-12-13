@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { houseListOf } from "../../lib/hub/street-file";
 import { carryingChatLauncher, type ChatDesk } from "../../scripts/hub/talk-to-house";
 import { cookieValueOf, createPhoneServer, tokenOrNew } from "../../scripts/hub/phone-api";
-import { SETUP_MINUTES, UNLOCK_IDLE_MINUTES, passkeysFileOf, phoneLockOf } from "../../scripts/hub/phone-lock";
+import { AWAY_GRACE_SECONDS, SETUP_MINUTES, UNLOCK_IDLE_MINUTES, passkeysFileOf, phoneLockOf } from "../../scripts/hub/phone-lock";
 import { PREVIEW_PUBLIC_PORT, createPreviewServer, previewsOf } from "../../scripts/hub/phone-preview";
 import { PHONE_PROJECT, writeFakeHub } from "./phone-fixture";
 import { assertionJsonOf, creationOptionsOf, registrationJsonOf, requestOptionsOf } from "../../phone/lock.js";
@@ -134,6 +134,7 @@ async function lockSetup() {
   const served = (method: string, path: string, cookie: string, body?: unknown, extra: Record<string, string> = {}) =>
     call(hubPort, method, path, { host: SERVED, origin: ORIGIN, cookie, ...extra }, body);
   const loopback = (path: string) => call(hubPort, "GET", path, { host: `127.0.0.1:${hubPort}`, cookie: paired });
+  const loopbackPost = (path: string) => call(hubPort, "POST", path, { host: `127.0.0.1:${hubPort}`, origin: `http://127.0.0.1:${hubPort}`, cookie: paired }, {});
   const preview = (cookie: string) => call(previewPort, "GET", "/", { host: `${SERVED}:${PREVIEW_PUBLIC_PORT}`, cookie });
 
   async function pair(): Promise<string> {
@@ -157,7 +158,7 @@ async function lockSetup() {
     return served("POST", "/api/lock/unlock", paired, { response: authenticator.assert(options.json.challenge, how) });
   }
 
-  return { tokenFile, paired, clock, served, loopback, preview, pair, register, unlock };
+  return { tokenFile, paired, clock, hubPort, served, loopback, loopbackPost, preview, pair, register, unlock };
 }
 
 describe("the Face ID lock (step 75)", () => {
@@ -253,6 +254,86 @@ describe("the Face ID lock (step 75)", () => {
     const response = authenticator.assert(options.json.challenge);
     expect((await hub.served("POST", "/api/lock/unlock", hub.paired, { response })).status).toBe(200);
     expect((await hub.served("POST", "/api/lock/unlock", hub.paired, { response })).status).toBe(403);
+  });
+
+  it("ends the unlock on a fresh open or the lock button, and clears the cookie", async () => {
+    const hub = await lockSetup();
+    const { unlocked } = await hub.register();
+    const locked = await hub.served("POST", "/api/lock/lock", unlocked, {});
+    expect(locked.json).toEqual({ on: true, unlocked: false });
+    expect(locked.headers["set-cookie"]?.[0]).toMatch(/^hub_unlock=; HttpOnly; Secure; SameSite=Strict; Path=\/; Max-Age=0$/);
+    expect((await hub.served("GET", "/api/houses", unlocked)).json).toMatchObject({ locked: true });
+    expect((await hub.served("GET", "/api/lock/state", unlocked)).json).toMatchObject({ unlocked: false });
+    expect((await hub.preview(unlocked)).status).toBe(401);
+  });
+
+  it("ends an unlock that comes back to the app after more than the grace away", async () => {
+    const hub = await lockSetup();
+    const { unlocked } = await hub.register();
+    expect((await hub.served("POST", "/api/lock/away", unlocked)).json).toEqual({ away: true });
+    hub.clock.now += AWAY_GRACE_SECONDS * 1000 + 1;
+    expect((await hub.served("GET", "/api/houses", unlocked)).json).toMatchObject({ locked: true });
+    expect((await hub.served("GET", "/api/houses", unlocked, undefined, { "x-hub-hidden": "yes" })).status).toBe(401);
+  });
+
+  it("keeps an unlock back inside the grace, and clears its away mark", async () => {
+    const hub = await lockSetup();
+    const { unlocked } = await hub.register();
+    await hub.served("POST", "/api/lock/away", unlocked);
+    hub.clock.now += AWAY_GRACE_SECONDS * 1000 - 1;
+    expect((await hub.served("GET", "/api/houses", unlocked)).status).toBe(200);
+    hub.clock.now += AWAY_GRACE_SECONDS * 1000;
+    expect((await hub.served("GET", "/api/houses", unlocked)).status).toBe(200);
+  });
+
+  it("answers lock/state on return by the same rule", async () => {
+    const hub = await lockSetup();
+    const { unlocked } = await hub.register();
+    await hub.served("POST", "/api/lock/away", unlocked);
+    hub.clock.now += 5000;
+    expect((await hub.served("GET", "/api/lock/state", unlocked)).json).toMatchObject({ on: true, unlocked: true });
+    await hub.served("POST", "/api/lock/away", unlocked);
+    hub.clock.now += AWAY_GRACE_SECONDS * 1000 + 1;
+    expect((await hub.served("GET", "/api/lock/state", unlocked)).json).toMatchObject({ on: true, unlocked: false });
+    expect((await hub.served("GET", "/api/houses", unlocked)).status).toBe(401);
+  });
+
+  it("lets background polls and the preview through while away, until the idle minutes run out", async () => {
+    const hub = await lockSetup();
+    const { unlocked } = await hub.register();
+    await hub.served("POST", "/api/lock/away", unlocked);
+    hub.clock.now += 60_000;
+    expect((await hub.served("GET", "/api/houses", unlocked, undefined, { "x-hub-hidden": "yes" })).status).toBe(200);
+    // Past the lock: no house picked yet.
+    expect((await hub.preview(unlocked)).status).toBe(404);
+    // The preview slid the idle minutes; the hidden poll didn't.
+    hub.clock.now += UNLOCK_IDLE_MINUTES * MINUTE - 1000;
+    expect((await hub.preview(unlocked)).status).toBe(404);
+    hub.clock.now += UNLOCK_IDLE_MINUTES * MINUTE + 1;
+    expect((await hub.served("GET", "/api/houses", unlocked, undefined, { "x-hub-hidden": "yes" })).status).toBe(401);
+    expect((await hub.preview(unlocked)).status).toBe(401);
+  });
+
+  it("checks the Origin on the away and lock routes", async () => {
+    const hub = await lockSetup();
+    const { unlocked } = await hub.register();
+    for (const path of ["/api/lock/away", "/api/lock/lock"]) {
+      for (const origin of ["https://evil.example", `http://${SERVED}`]) {
+        expect((await hub.served("POST", path, unlocked, {}, { origin })).status, `${path} ${origin}`).toBe(403);
+      }
+      expect((await call(hub.hubPort, "POST", path, { host: SERVED, cookie: unlocked })).status, `${path} without Origin`).toBe(403);
+    }
+    // Neither the refused lock nor the refused away took: still unlocked past the grace.
+    hub.clock.now += AWAY_GRACE_SECONDS * 1000 + 1;
+    expect((await hub.served("GET", "/api/houses", unlocked)).status).toBe(200);
+  });
+
+  it("leaves loopback alone on the new routes too", async () => {
+    const hub = await lockSetup();
+    await hub.register();
+    expect((await hub.loopbackPost("/api/lock/lock")).status).toBe(404);
+    expect((await hub.loopbackPost("/api/lock/away")).status).toBe(404);
+    expect((await hub.loopback("/api/houses")).status).toBe(200);
   });
 
   it("needs the pair cookie for its own routes too", async () => {
