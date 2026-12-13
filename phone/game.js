@@ -14,22 +14,6 @@ export const BADGES = [
   { id: "plan-done", name: "Plan cleared", words: "Plan 100% done" },
 ];
 
-/**
- * Level from total saves: level 1 at 0, and each level costs 5 more than the last (10, 15, 20, ...).
- * @returns {{ level: number, into: number, need: number }} into: saves past this level, need: saves this level takes
- */
-export function levelOf(totalSaves) {
-  let level = 1;
-  let left = Math.max(0, Math.floor(totalSaves));
-  let need = 10;
-  while (left >= need) {
-    left -= need;
-    level += 1;
-    need += 5;
-  }
-  return { level, into: left, need };
-}
-
 /** The combo multiplier for saves today: x1 under 5, x2 from 5, x3 from 10, x4 from 20. */
 export function comboOf(savesToday) {
   if (savesToday >= 20) return 4;
@@ -45,7 +29,7 @@ const countIn = (words, pattern) => {
 
 /**
  * The game's numbers from chat-look's statusLineOf line. A number the house doesn't report is null.
- * @returns {{ total: number | null, today: number | null, streak: number | null, day: number | null, done: number | null, steps: number | null, unpushed: boolean, gitWords: string }}
+ * @returns {{ total: number | null, today: number | null, streak: number | null, done: number | null, steps: number | null, unpushed: boolean, gitWords: string }}
  */
 export function statsOf(line) {
   const fun = line.funWords ?? "";
@@ -53,7 +37,6 @@ export function statsOf(line) {
     total: countIn(fun, /([\d,]+) saves? total/),
     today: countIn(fun, /(\d+) saves? today/),
     streak: countIn(fun, /(\d+)-day streak/),
-    day: countIn(fun, /day (\d+)/),
     done: line.progress?.done ?? null,
     steps: line.progress?.total ?? null,
     unpushed: /not pushed yet|\d+ to push/.test(line.gitWords ?? ""),
@@ -63,15 +46,11 @@ export function statsOf(line) {
 
 /**
  * What happened between two reads of the same house, as pop-up events, in the order they show.
- * @returns {({ kind: "save", count: number } | { kind: "combo", times: number } | { kind: "level", level: number } | { kind: "pushed" } | { kind: "step" })[]}
+ * @returns {({ kind: "save", count: number } | { kind: "combo", times: number } | { kind: "pushed" } | { kind: "step" })[]}
  */
 export function eventsBetween(before, after) {
   const events = [];
-  if (before.total !== null && after.total !== null && after.total > before.total) {
-    events.push({ kind: "save", count: after.total - before.total });
-    const level = levelOf(after.total).level;
-    if (level > levelOf(before.total).level) events.push({ kind: "level", level });
-  }
+  if (before.total !== null && after.total !== null && after.total > before.total) events.push({ kind: "save", count: after.total - before.total });
   if (before.today !== null && after.today !== null && comboOf(after.today) > comboOf(before.today)) events.push({ kind: "combo", times: comboOf(after.today) });
   if (before.unpushed && !after.unpushed) events.push({ kind: "pushed" });
   if (before.done !== null && after.done !== null && after.done > before.done) events.push({ kind: "step" });
@@ -94,7 +73,6 @@ export function badgesEarned(stats, events, unlocked) {
 export function popWordsOf(event) {
   if (event.kind === "save") return `+${event.count} SAVE${event.count === 1 ? "" : "S"}`;
   if (event.kind === "combo") return `COMBO x${event.times}`;
-  if (event.kind === "level") return `LEVEL ${event.level}`;
   if (event.kind === "pushed") return "PUSHED!";
   return "STEP CLEARED";
 }
@@ -191,26 +169,21 @@ export function startGame({ openHouseNow, storage = localStorage }) {
     }, 520);
   }
 
-  // ---- the HUD and the badge shelf
+  // ---- the HUD (every number says what it counts) and the badge shelf
   const hud = element("div", "hud");
-  const levelButton = element("button", "hud-level");
-  levelButton.type = "button";
-  levelButton.setAttribute("aria-expanded", "false");
-  levelButton.setAttribute("aria-controls", "badge-shelf");
-  const levelNumber = element("span", "number");
-  levelButton.append(element("b", "", "LV"), levelNumber);
-  const xp = element("div", "hud-xp");
-  xp.setAttribute("role", "img");
-  const xpFill = element("i", "");
-  const xpWords = element("span", "", "");
-  xp.append(xpFill, xpWords);
+  const badgesButton = element("button", "hud-badges");
+  badgesButton.type = "button";
+  badgesButton.setAttribute("aria-expanded", "false");
+  badgesButton.setAttribute("aria-controls", "badge-shelf");
+  const badgesWords = element("span", "");
+  badgesButton.append(element("i", "trophy"), badgesWords);
   const streak = element("span", "hud-streak");
-  const streakCount = element("span", "");
-  streak.append(element("i", "flame"), streakCount);
+  const streakWords = element("span", "");
+  streak.append(element("i", "flame"), streakWords);
   const combo = element("span", "hud-combo");
   const warn = element("span", "hud-warn");
   warn.hidden = true;
-  hud.append(levelButton, xp, streak, combo, warn);
+  hud.append(streak, combo, warn, badgesButton);
   const shelf = element("div", "badge-shelf");
   shelf.id = "badge-shelf";
   shelf.hidden = true;
@@ -232,9 +205,14 @@ export function startGame({ openHouseNow, storage = localStorage }) {
       }),
     );
   }
-  levelButton.addEventListener("click", () => {
+  function showBadgeCount() {
+    const got = BADGES.filter((badge) => badge.id in readBadges(storage)).length;
+    badgesWords.textContent = `BADGES ${got}/${BADGES.length}`;
+    badgesButton.setAttribute("aria-label", `Badges: ${got} of ${BADGES.length} unlocked`);
+  }
+  badgesButton.addEventListener("click", () => {
     shelf.hidden = !shelf.hidden;
-    levelButton.setAttribute("aria-expanded", String(!shelf.hidden));
+    badgesButton.setAttribute("aria-expanded", String(!shelf.hidden));
     if (!shelf.hidden) showShelf();
   });
 
@@ -243,35 +221,24 @@ export function startGame({ openHouseNow, storage = localStorage }) {
   function showStats(line) {
     const house = openHouseNow();
     const stats = statsOf(line);
-    const hasLevel = stats.total !== null;
-    levelButton.hidden = !hasLevel;
-    xp.hidden = !hasLevel;
-    if (hasLevel) {
-      const level = levelOf(stats.total);
-      levelNumber.textContent = String(level.level);
-      levelButton.setAttribute("aria-label", `Level ${level.level}${stats.day === null ? "" : `, day ${stats.day}`}. Badges`);
-      xpFill.style.width = `${(100 * level.into) / level.need}%`;
-      xpWords.textContent = `${level.into}/${level.need} XP`;
-      xp.setAttribute("aria-label", `${level.into} of ${level.need} saves to level ${level.level + 1}`);
-    }
     streak.hidden = stats.streak === null;
-    streakCount.textContent = String(stats.streak ?? "");
-    streak.setAttribute("aria-label", `${stats.streak}-day streak`);
+    streakWords.textContent = `${stats.streak}-day streak`;
     streak.dataset.hot = (stats.streak ?? 0) >= 7 ? "yes" : "no";
     combo.hidden = stats.today === null;
-    combo.textContent = `x${comboOf(stats.today ?? 0)}`;
-    combo.append(element("small", "", `${stats.today} today`));
-    combo.setAttribute("aria-label", `${stats.today} saves today`);
+    const times = comboOf(stats.today ?? 0);
+    combo.textContent = `${stats.today} ${stats.today === 1 ? "save" : "saves"} today`;
+    if (times > 1) combo.append(element("b", "", `combo x${times}`));
     warn.hidden = stats.gitWords === "";
     warn.textContent = stats.gitWords.toUpperCase();
-    hud.hidden = !hasLevel && stats.streak === null && stats.today === null && stats.gitWords === "";
+    showBadgeCount();
+    hud.hidden = stats.total === null && stats.streak === null && stats.today === null && stats.gitWords === "";
     status.dataset.hud = hud.hidden ? "no" : "yes";
 
     const before = lastStats.get(house);
     lastStats.set(house, stats);
     const events = before === undefined ? [] : eventsBetween(before, stats);
     for (const event of events) pop(popWordsOf(event), event.kind);
-    if (events.some((event) => event.kind === "pushed" || event.kind === "step" || event.kind === "level")) bigMoment("shake");
+    if (events.some((event) => event.kind === "pushed" || event.kind === "step")) bigMoment("shake");
     else if (events.length > 0) bigMoment("flash");
     const unlocked = readBadges(storage);
     const earned = badgesEarned(stats, events, unlocked);
@@ -281,6 +248,7 @@ export function startGame({ openHouseNow, storage = localStorage }) {
         pop(`BADGE: ${BADGES.find((badge) => badge.id === id).name.toUpperCase()}`, "badge");
       }
       storage.setItem(BADGES_KEY, JSON.stringify(unlocked));
+      showBadgeCount();
       if (!shelf.hidden) showShelf();
     }
     placeEffects();
