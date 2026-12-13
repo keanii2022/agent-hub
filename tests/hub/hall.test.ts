@@ -183,6 +183,7 @@ describe("the room's claude run", () => {
     expect(voice).toMatch(/ONLY in lines of the form `@<agent file name>: <words>`/);
     expect(voice).toMatch(/LANDED: /);
     expect(voice).toMatch(/Never claim to have done work/);
+    expect(voice).toMatch(/Never tell the owner to go to another chat/);
   });
 
   it("starts one reply per message in the hub's folder, in the topic's session, then resumes it", () => {

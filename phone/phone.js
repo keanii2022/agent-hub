@@ -530,7 +530,8 @@ $("road").addEventListener("click", () => {
   if (roadHouse !== null) openChat(roadHouse);
 });
 
-const HANDSET_ROWS = ["##.....", "###....", ".##....", "..##...", "...##.#", "....###", ".....##"];
+// An old-school receiver, cups down: the thin tilted one read as an arrow on the phone.
+const HANDSET_ROWS = [".......", ".......", ".#####.", "#######", "##...##", "##...##", "......."];
 const MIC_ROWS = ["..###..", "..###..", "#.###.#", "#.###.#", ".#...#.", "..###..", "...#..."];
 const hall = startHall({
   api,
@@ -544,6 +545,7 @@ const hall = startHall({
   moreGlyph: () => pixelGlyph(pixelsOfRows(MORE_ROWS), { width: MORE_WIDTH }),
   micGlyph: () => pixelGlyph(pixelsOfRows(MIC_ROWS)),
   callGlyph: () => pixelGlyph(pixelsOfRows(HANDSET_ROWS)),
+  broomGlyph: () => pixelGlyph(pixelsOfRows(BROOM_ROWS)),
 });
 
 function openHall({ push = true } = {}) {

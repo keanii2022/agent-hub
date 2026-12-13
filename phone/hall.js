@@ -4,6 +4,7 @@
 // actions (keep, idea, topics, Terminal). The street's hall house opens it.
 
 import { crew, engine, plaza } from "/village/index.js";
+import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
 import { colourNameFor, ideaStartOf, isHallRead, mentionPartsOf, turnLookOf, withMention } from "/phone/hall-look.js";
 import { CALL_START, MOST_HEAR_MS, NOT_READY, NOT_SET_UP_WORDS, callGateFor, createVoice, nextCallState, turnsToSpeak } from "/phone/voice.js";
 
@@ -83,7 +84,7 @@ const colourOf = (agent) => palette[colourNameFor(agent, plaza.plazaLayout.cotta
  * `lost(problem, said)` handles an unpaired or locked phone (true when it
  * did); `back()` leaves for the street; `lockNow()` locks the app.
  */
-export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, iconButton, showTitle, moreGlyph, micGlyph, callGlyph }) {
+export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, iconButton, showTitle, moreGlyph, micGlyph, callGlyph, broomGlyph }) {
   const screen = $("hall");
   const log = $("hall-log");
   const field = $("hall-field");
@@ -124,6 +125,26 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
   iconButton($("hall-call-end"), callGlyph(), "Hang up");
   iconButton(muteButton, micGlyph(), "Mute");
   iconButton(more, moreGlyph(), "Hall actions");
+  iconButton($("hall-space"), broomGlyph(), "Make space: clear the screen, earlier talk stays a scroll up");
+  // Each topic keeps its own spaces, apart from the project chats' ones.
+  const spaceKeyOf = (topicId) => `hall:${topicId}`;
+  $("hall-space").addEventListener("click", () => {
+    if (read === null) return;
+    makeSpace(localStorage, spaceKeyOf(read.topic.id), read.turns.length);
+    shownTurns = "";
+    showTurns(read);
+    log.scrollTop = log.scrollHeight;
+  });
+
+  function spacer() {
+    const item = document.createElement("li");
+    item.className = "space";
+    item.setAttribute("aria-label", "Space made here; earlier talk is above");
+    const words = document.createElement("span");
+    words.textContent = "earlier talk is above";
+    item.append(words);
+    return item;
+  }
   showTitle($("hall-name"), "Community hall");
 
   const pops = document.createElement("div");
@@ -342,7 +363,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     const firstShow = shownTurns === "";
     shownTurns = written;
     const atNewest = log.scrollHeight - log.scrollTop - log.clientHeight <= NEWEST_SLACK_PX;
-    const items = answer.turns.map((turn) => turnItem(turn, answer.roster));
+    const items = answer.turns.map((turn, at) => Object.assign(turnItem(turn, answer.roster), { turnsUpTo: at + 1 }));
     if (items.length === 0) {
       const empty = document.createElement("li");
       empty.className = "note";
@@ -350,7 +371,8 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
       items.push(empty);
     }
     for (const each of ours.toReversed()) items.splice(Math.min(each.after, items.length), 0, strangerItem(each.line, answer.roster));
-    log.replaceChildren(...items);
+    const spaces = spacesOf(localStorage, spaceKeyOf(answer.topic.id), answer.turns.length);
+    log.replaceChildren(...withSpaceAfter(items, spaces, spacer, (item) => item.turnsUpTo ?? null));
     if (firstShow || atNewest) log.scrollTop = log.scrollHeight;
   }
 

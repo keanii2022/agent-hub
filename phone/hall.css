@@ -146,3 +146,6 @@ body[data-offline="yes"] .hall-house { opacity: 0.6; }
   .hall-call-tile[data-talking="yes"] { animation: none; }
   .hall-call-tile { transition: none; }
 }
+
+/* Green like a phone app call button, so it reads as "call", not another teal arrow. */
+.hall-call-start { color: var(--win); border-color: color-mix(in srgb, var(--win) 55%, transparent); }
