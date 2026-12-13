@@ -613,6 +613,18 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Burnt-out robot (Keani 2026-12-13):** between jobs the room's robot smokes, drinks and gets drunk, yells at itself in a cracked mirror, and shows loneliness (slumped with a rain cloud, staring out the window, checking an empty phone). The longer the house sits idle, the further it sinks; real work snaps it out of it.
   - **76c Game feel:** the stats box turns into a HUD (level, XP bar, streak flame), pop-ups for saves and pushes, unlockable badges, chunky buttons that press in. Calmer when the phone asks for reduced motion.
 
+- [ ] **Step 77: The community hall**
+  - **Status:** current
+  - **Branch:** fun-hub, next to step 76.
+  - **Goal (Keani 2026-12-13):** a community hall sits in the middle of the street, on the phone and in the widget. Tap it and every crew member walks out of their house and into the hall. Inside is one group chat with the whole crew (Maya, Hexx, C, Mello, Jig, Mars, Sora, Neo, Big Bro, Benjamin), not tied to any project: rubber-ducking while studying, general questions, new project ideas. It's a real conversation, not prompt → one merged answer: the crew members with something to add answer in their own voices, react to each other, and Keani jumps in whenever. Each bubble shows the robot, name and role, so Keani learns who's who.
+  - **How the room talks:** one reply plays the room. It's given every crew member's name and role (from their agent files) and the hall's recent talk. Two to four of them speak per round, short and casual; anyone Keani @names always speaks. At most two rounds of back-and-forth, then, when something needed deciding, a "Landed on" line says what they agreed. No bickering forever.
+  - **Tokens:** short lines; one Claude Code session per topic, so the context stays small; "New topic" starts a fresh one.
+  - **Access:** read-only across ~/Projects plus web search, like asking around. No edits, no commands, no Notion or mail. Hall data stays in the hub's data folder.
+  - **Keeping track:** "Keep this" saves the topic as a readable note. "That's a project" drops an idea on the hall's ideas list. Past topics can be reopened.
+  - **Pick it up anywhere:** the phone and the widget show the same hall live. In the desktop app or a terminal, `/hall` in agent-hub loads the current topic and its notes and carries on in the room's voice. The terminal's full view also resumes the exact session.
+  - **77a Engine:** the hall's API, the room reply, topics, keeps and ideas. **77b Phone:** the hall house, the walk-in, the room screen. **77c Widget and desktop:** the hall in the widget, plus `/hall`.
+  - **Depends on:** 76's look (fun-hub).
+
 ## Calls to review
 
 Choices made for the owner during the parallel run. Each is a best guess that can be changed.
