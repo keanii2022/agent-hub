@@ -9,6 +9,7 @@
   --text-sm: 13px;
   --text-md: 15px;
   --text-body: 16px;
+  --text-chat: 14px;
   --text-lg: 17px;
   --text-xl: 20px;
 
@@ -313,6 +314,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .ended .last { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Step 62: nothing here is ever cut; the words wrap and git wraps between its parts, so the strip just grows a line. */
 #status-line .words { overflow-wrap: anywhere; color: var(--cloud); }
+#status-line .words:empty { display: none; }
 #status-line .git { font-size: 12px; color: var(--peach); white-space: normal; }
 #status-line .git:empty { display: none; }
 #server { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font: 600 var(--text-sm)/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--grass); text-decoration: none; }
@@ -344,7 +346,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .pinned button { border: 0; background: none; box-shadow: none; }
 
 /* Bubbles: the crew's lean left on their own colour tab, tinted by it; yours sit right in warm dusk. */
-.log { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: var(--space-1) 0; display: flex; flex-direction: column; gap: var(--space-3); overscroll-behavior: contain; }
+.log { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: var(--space-1) 0; display: flex; flex-direction: column; gap: var(--space-2); overscroll-behavior: contain; }
 .turn {
   max-width: 94%;
   padding: var(--space-2) var(--space-3) 10px;
@@ -354,7 +356,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
   background: linear-gradient(180deg, color-mix(in srgb, var(--agent-colour, var(--stone)) 12%, var(--night)) 0%, var(--night) 70%);
   box-shadow: var(--shine), var(--drop);
   word-wrap: break-word;
-  font: 400 var(--text-body)/1.45 var(--font-ui);
+  font: 400 var(--text-chat)/1.42 var(--font-ui);
   color: var(--cream);
 }
 .turn.you {
@@ -367,12 +369,12 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .turn[data-age="older"] { opacity: 0.78; }
 .turn[data-live="yes"] { border-left-style: dashed; }
 .turn p { margin: 0; white-space: pre-wrap; }
-.turn p + p, .turn p + ul, .turn ul + p { margin-top: 6px; }
+.turn p + p, .turn p + ul, .turn ul + p { margin-top: 5px; }
 .turn ul { margin: 0; padding: 0; }
 .turn li { margin-left: 1.2em; list-style: square; }
 .turn li::marker { color: var(--agent-colour, var(--mist)); }
 .turn strong { color: var(--cream); font-weight: 700; }
-.turn code { padding: 1px 4px; border-radius: 3px; background: rgba(13, 11, 26, 0.55); box-shadow: inset 0 0 0 1px rgba(248, 194, 125, 0.14); color: var(--peach); font: 500 14px/1 var(--font-code); }
+.turn code { padding: 1px 4px; border-radius: 3px; background: rgba(13, 11, 26, 0.55); box-shadow: inset 0 0 0 1px rgba(248, 194, 125, 0.14); color: var(--peach); font: 500 12.5px/1 var(--font-code); }
 .signed { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font: 800 var(--text-xs)/1.6 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; color: color-mix(in srgb, var(--agent-colour, var(--mist)) 75%, var(--cream)); }
 .signed::before { content: ""; flex: none; width: 6px; height: 6px; background: var(--agent-colour, var(--mist)); box-shadow: 0 0 0 1px var(--ink); }
 /* Step 70: chips in the crew member's colour, outlined so they read as tappable. */
