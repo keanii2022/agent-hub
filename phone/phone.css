@@ -393,8 +393,10 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .log .note { align-self: center; padding: 2px var(--space-3); border-radius: 999px; background: rgba(151, 160, 191, 0.08); font-size: var(--text-sm); color: var(--mist); }
 
 /* On short screens the request gives up height after the log, its words and whole text shrinking (and scrolling) so Allow and Deny stay on screen. */
-.approvals { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-2); padding: 2px 0 4px; }
+/* An ask is never squeezed below its own size; the chat log gives up the room instead. */
+.approvals { flex: none; max-height: 55dvh; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-2); padding: 2px 0 4px; }
 .approvals:empty { display: none; }
+@media (max-height: 700px) { #chat:has(.approval:not([data-answered])) .workshop { display: none; } }
 /* Step 61e: the look follows the risk; what Allow approves never changes. Step 61g: a framed dialog that glows in its risk colour. */
 .approval {
   --risk: var(--lamp);
@@ -409,7 +411,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 }
 .approval[data-risk="read"] { --risk: var(--teal); }
 .approval[data-risk="risky"] { --risk: var(--ember); }
-.approval p { flex: 0 1 auto; min-height: 1.4em; overflow-y: auto; margin: 0 0 var(--space-3); display: flex; gap: var(--space-2); align-items: flex-start; word-break: break-word; }
+.approval p { flex: 0 1 auto; min-height: 1.4em; overflow-y: auto; margin: 0 0 var(--space-3); display: flex; gap: var(--space-2); align-items: flex-start; word-break: break-word; overflow-wrap: anywhere; }
 .approval .title { font: 700 var(--text-lg)/1.35 var(--font-ui); letter-spacing: -0.005em; color: var(--cream); }
 .approval .why { margin-top: calc(-1 * var(--space-1)); font-size: var(--text-sm); line-height: 1.4; color: var(--cloud); }
 .approval .done { margin: 0; font-weight: 700; color: var(--grass); }
