@@ -45,6 +45,17 @@ describe("a house's letter", () => {
 
   it("gives up on an answer that isn't the JSON asked for", () => {
     expect(crewWordsFrom("Sorry, I can't.")).toBeNull();
+    expect(crewWordsFrom("{}")).toBeNull();
+    expect(crewWordsFrom(JSON.stringify({ what: "  ", youCan: [], cantYet: [] }))).toBeNull();
     expect(crewWordsFrom("{not json}")).toBeNull();
+  });
+});
+
+describe("crew words that run long", () => {
+  it("are cut at a word, so the card stays a glance", () => {
+    const words = crewWordsFrom(JSON.stringify({ what: "word ".repeat(60), youCan: ["thing ".repeat(30)], cantYet: [] }));
+    expect(words?.what?.length).toBeLessThanOrEqual(140);
+    expect(words?.what?.endsWith("word…")).toBe(true);
+    expect(words?.youCan[0]?.length).toBeLessThanOrEqual(60);
   });
 });

@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { hubDatabasePath } from "../../lib/hub";
 import { housePlanOf } from "../../lib/hub/plans-on-disk";
 import { liveStreet } from "../../lib/hub/street-file";
-import { mailFolderOf, markFetching, writeLetter } from "../../lib/hub/mailboxes";
+import { mailFolderOf, markFetching, readLetter, writeLetter } from "../../lib/hub/mailboxes";
 import { plansFolderFrom } from "../../lib/village/clipboard";
 import { CREW_SYSTEM_PROMPT, crewBriefOf, crewWordsFrom, letterOf, planOnlyWords, type CrewWords } from "../../lib/village/mail";
 
@@ -22,9 +22,12 @@ const COMMITS_READ = 15;
 const README_LINES_READ = 25;
 const CREW_TIMEOUT_MS = 3 * 60 * 1000;
 
+// Always frozen, whatever the variable says; the variable only adds more.
+const ALWAYS_FROZEN = ["data-operations"];
+
 function frozenProjects(): Set<string> {
-  const listed = process.env[FROZEN_PROJECTS_VARIABLE] ?? "data-operations";
-  return new Set(listed.split(",").map((name) => name.trim()).filter((name) => name !== ""));
+  const listed = (process.env[FROZEN_PROJECTS_VARIABLE] ?? "").split(",").map((name) => name.trim());
+  return new Set([...ALWAYS_FROZEN, ...listed.filter((name) => name !== "")]);
 }
 
 function latestCommits(folder: string): string[] {
@@ -60,6 +63,9 @@ function askCrew(brief: string): CrewWords | null {
         "--tools",
         "",
         "--strict-mcp-config",
+        // No user settings, hooks or CLAUDE.md: the crew reads only the brief.
+        "--setting-sources",
+        "",
         "--no-session-persistence",
         "--system-prompt",
         CREW_SYSTEM_PROMPT,
@@ -76,19 +82,28 @@ function askCrew(brief: string): CrewWords | null {
 function deliver(project: string): string {
   const { houses } = liveStreet();
   const house = houses.find((entry) => !("forSale" in entry) && entry.project === project);
-  if (house === undefined || "forSale" in house) return `${project}: no such house`;
   const folder = mailFolderOf(hubDatabasePath());
+  if (house === undefined || "forSale" in house) {
+    markFetching(folder, project, false);
+    process.exitCode = 1;
+    return `${project}: no such house`;
+  }
   markFetching(folder, project, true);
   try {
     const plan = housePlanOf(house, { plansFolder: plansFolderFrom(process.env), hubFolder: process.cwd(), houses });
+    const before = readLetter(folder, project);
     if (plan === null) {
+      // A plan that can't be found right now (a moved or unplugged folder) keeps the letter already there.
+      if (before !== null) return `${project}: no plan found, kept the last letter`;
       writeLetter(folder, letterOf(project, [], { what: null, youCan: [], cantYet: [] }, new Date()));
       return `${project}: no plan, empty letter`;
     }
     const isFrozen = frozenProjects().has(project);
     const crew = isFrozen ? null : askCrew(crewBriefOf(project, plan.text, plan.steps, latestCommits(plan.folder), readmeStart(plan.folder)));
-    writeLetter(folder, letterOf(project, plan.steps, crew ?? planOnlyWords(plan.text), new Date()));
-    return `${project}: ${crew === null ? "plan-only letter" : "letter from the crew"}`;
+    // When the crew can't be reached, the last crew words stay, with the plan's facts brought up to date.
+    const lastWords = !isFrozen && before !== null && before.what !== null ? { what: before.what, youCan: before.youCan, cantYet: before.cantYet } : null;
+    writeLetter(folder, letterOf(project, plan.steps, crew ?? lastWords ?? planOnlyWords(plan.text), new Date()));
+    return `${project}: ${crew !== null ? "letter from the crew" : lastWords !== null ? "crew unreachable, kept its last words" : "plan-only letter"}`;
   } finally {
     markFetching(folder, project, false);
   }
@@ -108,7 +123,18 @@ function main(): void {
   // Every bot leaves at once, so each mailbox shows its bot out until its own letter lands.
   const folder = mailFolderOf(hubDatabasePath());
   for (const project of projects) markFetching(folder, project, true);
-  for (const project of projects) console.log(deliver(project));
+  projects.forEach((project, at) => {
+    // Marked again as the queue moves, so a house still waiting doesn't look stale behind slow ones.
+    for (const waiting of projects.slice(at)) markFetching(folder, waiting, true);
+    try {
+      console.log(deliver(project));
+    } catch (error) {
+      // One house going wrong doesn't stop the round for the rest.
+      markFetching(folder, project, false);
+      process.exitCode = 1;
+      console.error(`${project}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  });
 }
 
 main();

@@ -315,7 +315,8 @@ export function startMailboxes(lens, stage, village, { storage, onChange, onOpen
   card.hidden = true;
   stage.append(card);
   const view = page.defaultView;
-  if (view?.ResizeObserver) new view.ResizeObserver(() => fit()).observe(stage);
+  const watcher = view?.ResizeObserver ? new view.ResizeObserver(() => fit()) : null;
+  watcher?.observe(stage);
 
   let opened = loadMailOpened(storage);
   let shown = { news: "loading", door: null, houses: [] };
@@ -592,6 +593,12 @@ export function startMailboxes(lens, stage, village, { storage, onChange, onOpen
     stop() {
       page.removeEventListener("keydown", closeOnEscape, true);
       page.removeEventListener("pointerdown", closeOnClickAway);
+      watcher?.disconnect();
+      view?.clearTimeout(opening);
+      view?.clearTimeout(closing);
+      for (const envelope of stage.querySelectorAll(".agent-hub-envelope")) envelope.remove();
+      for (const spot of spots) spot.remove();
+      card.remove();
     },
   };
 }

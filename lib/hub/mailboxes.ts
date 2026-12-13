@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { looksLikeLetter, type MailLetter, type Mailbox } from "../village/mail";
 
@@ -22,8 +22,10 @@ export function letterFileOf(folder: string, project: string): string {
   return join(folder, `${fileNameOf(project)}.json`);
 }
 
-function fetchingFileOf(folder: string, project: string): string {
-  return join(folder, `${fileNameOf(project)}.fetching`);
+// One mark per running round, so a round that finishes first can't clear the mark of one still going.
+// "@" can't appear in an encoded project name, so one house's marks never match another's.
+function fetchingFileOf(folder: string, project: string, round: number): string {
+  return join(folder, `${fileNameOf(project)}@${round}.fetching`);
 }
 
 export function readLetter(folder: string, project: string): MailLetter | null {
@@ -39,12 +41,14 @@ export function readLetter(folder: string, project: string): MailLetter | null {
 export function writeLetter(folder: string, letter: MailLetter): void {
   mkdirSync(folder, { recursive: true });
   const file = letterFileOf(folder, letter.project);
-  writeFileSync(`${file}.writing`, `${JSON.stringify(letter, null, 2)}\n`);
-  renameSync(`${file}.writing`, file);
+  // Each writer has its own half-written file, so two rounds finishing together don't trip over one.
+  const writing = `${file}.${process.pid}.writing`;
+  writeFileSync(writing, `${JSON.stringify(letter, null, 2)}\n`);
+  renameSync(writing, file);
 }
 
-export function markFetching(folder: string, project: string, isFetching: boolean): void {
-  const file = fetchingFileOf(folder, project);
+export function markFetching(folder: string, project: string, isFetching: boolean, round = process.pid): void {
+  const file = fetchingFileOf(folder, project, round);
   if (!isFetching) {
     rmSync(file, { force: true });
     return;
@@ -54,8 +58,11 @@ export function markFetching(folder: string, project: string, isFetching: boolea
 }
 
 function isFetching(folder: string, project: string, now: Date): boolean {
+  const start = `${fileNameOf(project)}@`;
   try {
-    return now.getTime() - statSync(fetchingFileOf(folder, project)).mtimeMs < FETCHING_GOES_STALE_MS;
+    return readdirSync(folder)
+      .filter((name) => name.startsWith(start) && name.endsWith(".fetching"))
+      .some((name) => now.getTime() - statSync(join(folder, name)).mtimeMs < FETCHING_GOES_STALE_MS);
   } catch {
     return false;
   }

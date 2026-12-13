@@ -111,11 +111,22 @@ export function crewBriefOf(project: string, planText: string, steps: readonly P
   return lines.join("\n");
 }
 
+// The prompt asks for short words; these catch an answer that ignores it, so the card stays a glance.
+const WHAT_AT_MOST = 140;
+const ITEM_AT_MOST = 60;
+
+function clipped(text: string, most: number): string {
+  if (text.length <= most) return text;
+  const cut = text.slice(0, most - 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > most / 2 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+}
+
 function shortList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value
     .filter((item): item is string => typeof item === "string" && item.trim() !== "")
-    .map((item) => item.trim())
+    .map((item) => clipped(item.trim(), ITEM_AT_MOST))
     .slice(0, MAIL_ITEMS_AT_MOST);
 }
 
@@ -128,11 +139,13 @@ export function crewWordsFrom(answer: string): CrewWords | null {
     const parsed: unknown = JSON.parse(answer.slice(start, end + 1));
     if (typeof parsed !== "object" || parsed === null) return null;
     const { what, youCan, cantYet } = parsed as Record<string, unknown>;
-    return {
-      what: typeof what === "string" && what.trim() !== "" ? what.trim() : null,
+    const words = {
+      what: typeof what === "string" && what.trim() !== "" ? clipped(what.trim(), WHAT_AT_MOST) : null,
       youCan: shortList(youCan),
       cantYet: shortList(cantYet),
     };
+    // An empty answer is no answer: the plan's own opening words beat a blank letter.
+    return words.what === null && words.youCan.length === 0 && words.cantYet.length === 0 ? null : words;
   } catch {
     return null;
   }
