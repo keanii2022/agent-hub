@@ -1731,6 +1731,12 @@ async function start() {
       return;
     }
   }
+  // A pair made from an older page never showed the setup screen; its setup ticket still lasts 10 minutes.
+  const lockState = await api("lock/state").catch(() => null);
+  if (lockState?.canSetUp === true) {
+    lock.offerSetup(lockState.on);
+    return;
+  }
   let house = "";
   try {
     house = decodeURIComponent(location.hash.slice(1));
