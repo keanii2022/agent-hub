@@ -583,7 +583,7 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Depends on:** 61.
 
 - [ ] **Step 72: Alerts when the app is closed**
-  - **Status:** not-started
+  - **Status:** current (built with web push; waiting on Tailscale HTTPS and a try on the iPhone)
   - **Goal:** an approval waiting on the phone denies itself after 15 minutes, so the phone has to hear about it while closed: the hub's notices go to a second sender (owner picks: ntfy over the tailnet, or web push to the Home Screen app), with a nudge at 5 and 12 minutes. Only the house name travels, never the command text, and the sender can't approve anything.
   - **Depends on:** 61. Needs the owner's pick of sender.
 
