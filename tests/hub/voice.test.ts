@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { houseListOf } from "../../lib/hub/street-file";
 import { createPhoneServer, tokenOrNew } from "../../scripts/hub/phone-api";
 import type { ChatDesk, ChatToLaunch } from "../../scripts/hub/talk-to-house";
-import { cleanHeard, cosine, ENROLL_PHRASES, ownerScoreFor, sayableOf, spokenTextOf, VoiceNotReady, voiceOf, wavOf, type VoiceEngine } from "../../scripts/hub/voice";
+import { cleanHeard, cosine, ENROLL_PHRASES, ownerScoreFor, sayableOf, speedOf, spokenTextOf, trimmedOf, VoiceNotReady, voiceOf, wavOf, type VoiceEngine } from "../../scripts/hub/voice";
 import { writeInventedCrew } from "./crew-fixture";
 import { PHONE_PROJECT, writeFakeHub } from "./phone-fixture";
 
@@ -119,7 +119,7 @@ describe("voice in the hall", () => {
     expect(wav.subarray(0, 4).toString()).toBe("RIFF");
     expect(wav.subarray(8, 12).toString()).toBe("WAVE");
     expect(room.spoke[0]).toEqual({ text: "Bold move. See the plan", sid: 27, speed: 1.08 });
-    expect(room.spoke[1]).toMatchObject({ sid: 3, speed: 1 });
+    expect(room.spoke[1]).toMatchObject({ sid: 3, speed: 1.08 });
     expect(room.loads()).toBe(1);
   });
 
@@ -134,6 +134,7 @@ describe("voice in the hall", () => {
     const answer = await room.voice.hear(room.desk, "call", speech(2, 2));
     expect(answer).toMatchObject({ heard: "let's build the store", owner: true, sent: true, filler: { line: expect.any(String) } });
     expect(room.launched[0].command.join(" ")).toContain("live voice call");
+    expect(room.launched[0].command.join(" ")).toContain("react to the one before them by name");
     expect(room.launched[0].command).toContain("claude-sonnet-5-5");
     const talk = inventedRoom();
     await talk.voice.hear(talk.desk, "talk", speech(2, 2));
@@ -309,3 +310,19 @@ function freePort(): Promise<number> {
     });
   });
 }
+
+describe("the call sounds like people talking", () => {
+  it("cuts the dead air the voice leaves before and after a line, keeping a hair of it", () => {
+    const samples = new Float32Array(1000);
+    samples.fill(0.5, 400, 600);
+    const trimmed = trimmedOf({ samples, sampleRate: 1000 });
+    expect(trimmed.samples.length).toBe(200 + 2 * 30);
+    expect(trimmedOf({ samples: new Float32Array(10), sampleRate: 1000 }).samples.length).toBe(10);
+  });
+
+  it("says quick reactions a bit faster than full lines, on top of each member's own pace", () => {
+    expect(speedOf("maya", "Ha, facts.")).toBe(1.08);
+    expect(speedOf("maya", "Okay so I'd start with who's already selling it")).toBe(1);
+    expect(speedOf("jig", "Okay so that is actually a strong play!")).toBe(1.12);
+  });
+});

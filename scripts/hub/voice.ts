@@ -60,6 +60,29 @@ const STARTING_VOICES: Record<string, string> = {
 
 const SPEEDS: Record<string, number> = { jig: 1.08, "big-bro": 0.95, neo: 0.95, mars: 1.05 };
 
+/** How fast a line is said: each member's own pace, a bit quicker for quick reactions and hype, so lines don't all land at one reading speed. */
+export function speedOf(agent: string, words: string): number {
+  const base = SPEEDS[agent] ?? 1;
+  const count = words.split(/\s+/).filter(Boolean).length;
+  const lift = count <= 4 ? 1.08 : /!\s*$/.test(words) ? 1.04 : 1;
+  return Math.round(base * lift * 100) / 100;
+}
+
+const QUIET_AT_MOST = 0.01;
+const EDGE_KEPT_SECONDS = 0.03;
+
+/** The line without the silence the voice leaves before and after it: that dead air between speakers is what made the call sound like clips read one by one. */
+export function trimmedOf(spoken: Spoken): Spoken {
+  const { samples, sampleRate } = spoken;
+  let start = 0;
+  while (start < samples.length && Math.abs(samples[start]) < QUIET_AT_MOST) start += 1;
+  let end = samples.length;
+  while (end > start && Math.abs(samples[end - 1]) < QUIET_AT_MOST) end -= 1;
+  if (start >= end) return spoken;
+  const edge = Math.round(EDGE_KEPT_SECONDS * sampleRate);
+  return { samples: samples.subarray(Math.max(0, start - edge), Math.min(samples.length, end + edge)), sampleRate };
+}
+
 // A stranger gets one round: two or three of these, then a closer. All original lines.
 const ROASTS: Record<string, string[]> = {
   maya: ["Ummm, who are you?", "I looked it up. You're not on the list.", "Source? Because you are not Yani."],
@@ -246,8 +269,8 @@ export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngine
       if (kept !== undefined) return kept;
       const words = sayableOf(spokenTextOf(text), (word) => voiceEngine.knows(word));
       const voice = voiceFor(agent);
-      const spoken = await voiceEngine.speak(words === "" ? "..." : words, voice.sid, SPEEDS[agent] ?? 1);
-      const wav = wavOf(spoken);
+      const spoken = await voiceEngine.speak(words === "" ? "..." : words, voice.sid, speedOf(agent, words));
+      const wav = wavOf(trimmedOf(spoken));
       said.set(key, wav);
       if (said.size > SAID_KEPT_AT_MOST) said.delete(said.keys().next().value as string);
       return wav;

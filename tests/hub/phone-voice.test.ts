@@ -4,6 +4,7 @@ import {
   CREW_START_GRACE_MS,
   HEAR_RATE,
   SPEECH_LEVEL,
+  turnGapOf,
   callGateFor,
   downsampleTo16k,
   int16LittleEndianOf,
@@ -165,5 +166,14 @@ describe("a call, step by step", () => {
     const ended = nextCallState(CALL_START, { type: "hangup" });
     expect(ended.phase).toBe("ended");
     expect(nextCallState(ended, { type: "speech-end" }).phase).toBe("ended");
+  });
+});
+
+describe("turnGapOf", () => {
+  it("leaves a short uneven beat when the speaker changes and almost none when they keep going", () => {
+    expect(turnGapOf(null, "maya")).toBe(0);
+    expect(turnGapOf("maya", "maya")).toBe(0.06);
+    expect(turnGapOf("maya", "hexx", () => 0)).toBeCloseTo(0.12);
+    expect(turnGapOf("maya", "hexx", () => 1)).toBeCloseTo(0.28);
   });
 });

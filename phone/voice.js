@@ -93,6 +93,13 @@ export function speechGate({ quietAfterMs = QUIET_AFTER_MS, nothingAfterMs = NOT
  * with (`from`): only agent turns, and only finished ones (a later turn
  * exists, or the crew stopped answering). `upTo` is the next `from`.
  */
+/** Seconds of quiet before a line: a short, slightly uneven beat when the speaker changes, almost none when the same one keeps going. */
+export function turnGapOf(before, agent, random = Math.random) {
+  if (before === null) return 0;
+  if (before === agent) return 0.06;
+  return 0.12 + random() * 0.16;
+}
+
 export function turnsToSpeak(turns, answering, from) {
   if (from > turns.length) return { speak: [], upTo: turns.length };
   const finished = answering ? Math.max(0, turns.length - 1) : turns.length;
@@ -336,6 +343,8 @@ export function createVoice({ voiceApi, onSpeaking = () => {} }) {
     }
   }
 
+  let spokeLast = null;
+
   function playNext() {
     const next = queue.shift();
     if (next === undefined) {
@@ -361,7 +370,9 @@ export function createVoice({ voiceApi, onSpeaking = () => {} }) {
         next.done();
         if (round === playRound) playNext();
       };
-      source.start();
+      // A beat between speakers like people leave on a call: a new voice takes a moment, the same one keeps going.
+      source.start(context.currentTime + turnGapOf(spokeLast, next.agent));
+      spokeLast = next.agent;
     });
   }
 

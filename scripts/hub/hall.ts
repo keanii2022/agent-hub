@@ -191,8 +191,11 @@ const CALL_MODEL = "claude-sonnet-5-5";
 
 const CALL_LINES = [
   "",
-  "This message came in on a live voice call: the owner said it out loud, and every line is spoken back in that member's own voice, like a group phone call.",
-  "- One round only: two or three members, each one short spoken sentence, under about twenty words. Quick back-and-forth, like friends on the phone.",
+  "This message came in on a live voice call: the owner said it out loud, and every line is spoken back in that member's own voice, like a group phone call with friends.",
+  "- One round only: two or three members, each one short spoken line, under about twenty words. Some lines are just a reaction (\"Ha, facts.\", \"Wait, for real?\").",
+  "- Talk, don't write. Contractions, half sentences, starting with \"oh\", \"nah\", \"wait\", \"yo\", \"okay so\". Never tidy summary lines like \"Loud and clear\" or \"Test passed on our end\".",
+  "- It's a conversation, not a list of answers: the second and third speaker react to the one before them by name, agree, push back or finish their thought, instead of each answering the owner fresh.",
+  "- Don't repeat back what the owner said. Answer it, laugh at it, or ask one quick thing back.",
   "- Say it, don't write it: no links, emoji, code, lists, file names or symbols. Numbers the way people say them.",
   "- The owner's words came through speech-to-text, so read past small mishearings. If it's truly unclear, one member asks them to say it again.",
   "- No LANDED line on a call unless the owner asks to lock something in.",
