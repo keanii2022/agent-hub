@@ -143,6 +143,8 @@ listens on loopback or a Tailscale address and refuses anything else,
 including 0.0.0.0. Never put it behind a public tunnel: it can approve
 commands on the Mac.
 
+The Mac must stay awake (Settings → Battery → prevent sleep when plugged in), and `npm run hub:install -- <mac>.<tailnet>.ts.net` keeps the hub up.
+
 ## What the hub promises
 
 - **It never decides by itself.** A decision exists only when I click it.
