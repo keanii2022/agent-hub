@@ -97,10 +97,10 @@ test("the Home Screen app pairs with a one-time code from hub:phone -- pair", as
   await second.close();
 });
 
-test("in Safari the pair screen shows the link steps, not the code field", async ({ page }) => {
+test("in Safari the pair screen offers the link or the code", async ({ page }) => {
   await page.goto(hub.origin);
   await expect(page.locator("#pair")).toBeVisible();
-  await expect(page.getByText("Open the link it prints, here in Safari.")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Pair code" })).toBeHidden();
+  await expect(page.getByText("Open the link it prints, here in Safari, or type the 6-digit code it prints:")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Pair code" })).toBeVisible();
   await expect(page.locator("#pair-command")).toHaveText("npm run hub:phone -- pair");
 });
