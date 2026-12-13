@@ -587,8 +587,8 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Goal:** an approval waiting on the phone denies itself after 15 minutes, so the phone has to hear about it while closed: the hub's notices go to a second sender (owner picks: ntfy over the tailnet, or web push to the Home Screen app), with a nudge at 5 and 12 minutes. Only the house name travels, never the command text, and the sender can't approve anything.
   - **Depends on:** 61. Needs the owner's pick of sender.
 
-- [ ] **Step 73: The rest of the widget on the phone**
-  - **Status:** not-started
+- [x] **Step 73: The rest of the widget on the phone**
+  - **Status:** done (mail and send-to, ledger and whole plan, asks, run and pictures; asks show how long they've waited, since asks have no deadline)
   - **Goal:** mailbox letters (read, and send the bots after a yes), the ledger (every project's progress and today's commits), decision asks ("!" with its countdown, full draft shown before anything is sent), the whole plan in a sheet, the run button, a screenshot from the photo picker on send, and "who got it / send to…". Each is a read or a fixed action route behind the paired token; nothing takes a command string from the phone.
   - **Depends on:** 70, 71.
 
