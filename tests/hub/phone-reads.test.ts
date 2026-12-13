@@ -140,7 +140,7 @@ describe("the phone's ledger and whole plan routes (step 73)", () => {
 
     const ledger = await hub.call("GET", "/api/ledger");
     expect(ledger.status).toBe(200);
-    expect(ledger.body.projects).toEqual([{ project: PHONE_PROJECT, steps: { done: 1, total: 6 }, commitsToday: 2, commits: ["Second thing", "First thing"] }]);
+    expect(ledger.body.projects).toEqual([{ project: PHONE_PROJECT, steps: { done: 1, total: 6 }, waiting: 1, commitsToday: 2, commits: ["Second thing", "First thing"] }]);
     expect(ledger.text).not.toContain(hub.hub.root);
 
     const plan = await hub.call("GET", `/api/houses/${PHONE_PROJECT}/plan`);
@@ -178,6 +178,13 @@ describe("the phone reads' caps", () => {
     expect(row?.commitsToday).toBe(subjects.length);
     expect(row?.commits).toHaveLength(COMMITS_LISTED_AT_MOST);
     expect(Math.max(...(row?.commits ?? []).map((commit) => commit.length))).toBeLessThanOrEqual(COMMIT_LETTERS_AT_MOST);
+  });
+
+  it("leave merge commits out of the count and the list", () => {
+    const { desk } = fakeDesk();
+    const [row] = phoneLedgerOf(desk(), () => ["Step 2: thing", "Merge branch 'fun-76b' into fun-hub", "Step 1: other"]);
+    expect(row?.commitsToday).toBe(2);
+    expect(row?.commits).toEqual(["Step 2: thing", "Step 1: other"]);
   });
 
   it("count no commits for a folder that isn't a repo", () => {
