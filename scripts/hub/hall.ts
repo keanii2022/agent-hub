@@ -186,6 +186,8 @@ export function hallVoiceOf(crew: readonly CrewAgent[], onCall = false): string 
   ].join("\n");
 }
 
+const CALL_MODEL = "claude-sonnet-5-5";
+
 const CALL_LINES = [
   "",
   "This message came in on a live voice call: the owner said it out loud, and every line is spoken back in that member's own voice, like a group phone call.",
@@ -196,10 +198,12 @@ const CALL_LINES = [
 ];
 
 /** The words that start one room reply: headless and streamed, as the main thread (never --agent), read-only, with no MCP at all. */
-export function hallArgsFor(message: string, sessionId: string, isFirst: boolean, voice: string, projectsFolders: readonly string[]): string[] {
+export function hallArgsFor(message: string, sessionId: string, isFirst: boolean, voice: string, projectsFolders: readonly string[], onCall = false): string[] {
   return [
     "claude",
     "-p",
+    // A call waits on the first spoken line, so it trades a little depth for a quicker answer.
+    ...(onCall ? ["--model", CALL_MODEL] : []),
     "--output-format",
     "stream-json",
     "--verbose",
@@ -406,7 +410,7 @@ export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FO
     const pid = desk.launch({
       runId,
       folder: hubFolder,
-      command: hallArgsFor(text, topic.sessionId, isFirst, hallVoiceOf(crew, onCall), projectsFoldersFrom(desk.environment)),
+      command: hallArgsFor(text, topic.sessionId, isFirst, hallVoiceOf(crew, onCall), projectsFoldersFrom(desk.environment), onCall),
       environment: chatEnvironment(desk.environment),
       streamFile: files.stream,
       logFile: files.log,

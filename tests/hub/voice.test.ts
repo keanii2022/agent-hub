@@ -133,6 +133,7 @@ describe("voice in the hall", () => {
     const room = inventedRoom();
     expect(await room.voice.hear(room.desk, "call", speech(2, 2))).toEqual({ heard: "let's build the store", owner: true, sent: true });
     expect(room.launched[0].command.join(" ")).toContain("live voice call");
+    expect(room.launched[0].command).toContain("claude-sonnet-5-5");
     const talk = inventedRoom();
     await talk.voice.hear(talk.desk, "talk", speech(2, 2));
     expect(talk.launched[0].command.join(" ")).not.toContain("live voice call");
