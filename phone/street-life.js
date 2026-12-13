@@ -453,6 +453,7 @@ function drawCans(pen, plan, dog, now) {
 }
 
 function drawDog(pen, plan, now, reduced) {
+  if (plan.route === null) return;
   const dog = dogAt(now, plan.route, reduced);
   drawCans(pen, plan, dog, now);
   const left = dog.facing === "left";

@@ -99,6 +99,7 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
   const headerButton = make("button", "ask-open");
   headerButton.type = "button";
   headerButton.hidden = true;
+  headerButton.setAttribute("aria-label", "Open asks");
   $("elsewhere").after(headerButton);
   headerButton.addEventListener("click", () => openPanel(asksOf(openHouse)[0]));
 

@@ -166,6 +166,10 @@ function pixelsOfRows(rows) {
   return rows.flatMap((row, y) => [...row].flatMap((mark, x) => (mark === "#" ? [[x, y]] : [])));
 }
 
+// One AudioContext for the chimes and the soundtrack: iOS limits how many a page may run, and each one costs battery.
+let sharedAudio = null;
+const audioContext = () => (sharedAudio ??= new AudioContext());
+
 function webAudioPlayer() {
   let audio = null;
   let bus = null;
@@ -176,7 +180,7 @@ function webAudioPlayer() {
     },
     unlock() {
       if (audio === null) {
-        audio = new AudioContext();
+        audio = audioContext();
         // Step 61k: the notes go through a hot master and a compressor, so 100% is really loud and stacked notes never clip.
         const squeeze = audio.createDynamicsCompressor();
         squeeze.threshold.value = -12;
@@ -223,7 +227,7 @@ function webAudioPlayer() {
 const player = webAudioPlayer();
 const sounds = startSounds({ storage: localStorage, player });
 // Step 76a: the old ambient loop lives on as the soundtrack's Village mode, the default unless it was switched off.
-const soundtrack = startSoundtrack({ storage: localStorage, fallback: loadAmbient(localStorage) ? "village" : "off" });
+const soundtrack = startSoundtrack({ storage: localStorage, fallback: loadAmbient(localStorage) ? "village" : "off", makeAudio: audioContext });
 soundtrack.setGain(volumeGain(sounds.volume));
 const unlockAudio = () => {
   sounds.unlock();

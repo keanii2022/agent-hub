@@ -354,7 +354,7 @@ const BEDS = {
 
 const hzOf = (note) => 440 * 2 ** ((note - 69) / 12);
 
-export function startSoundtrack({ storage, fallback = "village", target = window }) {
+export function startSoundtrack({ storage, fallback = "village", target = window, makeAudio = () => new AudioContext() }) {
   let position = loadPosition(storage, fallback);
   let mix = mixOf(position);
   let gain = 0;
@@ -386,7 +386,7 @@ export function startSoundtrack({ storage, fallback = "village", target = window
   const playing = () => audio !== null && position > 0 && visible && gain > 0;
 
   function build() {
-    audio = new AudioContext();
+    audio = makeAudio();
     const limiter = audio.createDynamicsCompressor();
     limiter.threshold.value = -10;
     limiter.knee.value = 4;

@@ -40,7 +40,7 @@ test("A1: a risky request says why, and Allow needs a held press; a tap sends no
   await expect(card).toHaveAttribute("data-risk", "risky");
   await expect(card.locator(".title")).toHaveText("Run git push");
   await expect(card.locator(".why")).toHaveText("It pushes to GitHub.");
-  expect(await card.evaluate((element) => getComputedStyle(element).borderTopColor)).toBe("rgb(226, 69, 60)");
+  expect(await card.evaluate((element) => getComputedStyle(element).borderTopColor)).toBe("rgb(255, 59, 92)");
   await expect(page.locator("#answering")).toHaveText("Hexx needs you");
 
   // A3: the request takes the bottom.
@@ -75,7 +75,7 @@ test("A1: read and change requests keep a plain one-tap Allow, in calm and norma
   const card = page.locator(".approval");
   await expect(card).toHaveAttribute("data-risk", "read");
   await expect(card.locator(".why")).toHaveCount(0);
-  expect(await card.evaluate((element) => getComputedStyle(element).borderTopColor)).toBe("rgb(47, 143, 157)");
+  expect(await card.evaluate((element) => getComputedStyle(element).borderTopColor)).toBe("rgb(31, 163, 166)");
   await card.getByRole("button", { name: "Allow", exact: true }).tap();
   await expect.poll(() => answers(posts).length).toBe(1);
 });
@@ -98,29 +98,33 @@ test("A2: Deny is calm (stone and cloud, not red) and sits 12px left of Allow", 
   const deny = page.locator(".approval").getByRole("button", { name: "Deny" });
   const allow = page.locator(".approval").getByRole("button", { name: "Allow", exact: true });
   const look = await deny.evaluate((element) => [getComputedStyle(element).borderTopColor, getComputedStyle(element).color]);
-  expect(look).toEqual(["rgb(90, 97, 130)", "rgb(211, 216, 234)"]);
+  expect(look).toEqual(["rgb(61, 77, 102)", "rgb(188, 203, 220)"]);
   const [left, right] = [await deny.boundingBox(), await allow.boundingBox()];
   expect(Math.round((right?.x ?? 0) - ((left?.x ?? 0) + (left?.width ?? 0)))).toBe(12);
   expect(left?.height ?? 0).toBeGreaterThanOrEqual(56);
 });
 
-test("A4: Parallel and Push ask first, Not now left and the yes right in violet", async ({ page }) => {
+test("A4: Parallel and Push ask first, Not now left and the yes right in magenta", async ({ page }) => {
   const posts = await openMocked(page, readOf("quiet", { turns: [{ who: "you", text: "hi" }, agentSaid("Hey.")] }));
-  await page.getByRole("button", { name: "Parallel" }).tap();
+  const more = page.locator("#quick").getByRole("button", { name: /^More/ });
+  await more.tap();
+  await page.locator("#quick-tray").getByRole("button", { name: "Parallel" }).tap();
   const confirm = page.locator("#confirm");
   const notNow = confirm.getByRole("button", { name: "Not now" });
   const runIt = confirm.getByRole("button", { name: "Run it" });
   expect(((await notNow.boundingBox())?.x ?? 0) < ((await runIt.boundingBox())?.x ?? 0)).toBe(true);
-  expect(await runIt.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color])).toEqual(["rgb(178, 107, 255)", "rgb(253, 241, 214)"]);
+  expect(await runIt.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color])).toEqual(["rgb(255, 43, 214)", "rgb(234, 243, 255)"]);
   await expect(page.locator("#quick")).toBeHidden();
   await notNow.tap();
   await expect(confirm).toBeHidden();
 
-  await page.getByRole("button", { name: "Commit + push" }).tap();
+  await more.tap();
+  await page.locator("#quick-tray").getByRole("button", { name: "Commit + push" }).tap();
   await expect(confirm).toContainText("Commit and push quiet?");
   await confirm.getByRole("button", { name: "Not now" }).tap();
   expect(posts.filter((post) => post.path.endsWith("/send"))).toEqual([]);
-  await page.getByRole("button", { name: "Commit + push" }).tap();
+  await more.tap();
+  await page.locator("#quick-tray").getByRole("button", { name: "Commit + push" }).tap();
   await confirm.getByRole("button", { name: "Push it" }).tap();
   await expect.poll(() => posts.filter((post) => post.path.endsWith("/send")).length).toBe(1);
 });
@@ -128,28 +132,32 @@ test("A4: Parallel and Push ask first, Not now left and the yes right in violet"
 test.describe("A5 at 320px wide", () => {
   test.use({ ...iPhone15, viewport: { width: 320, height: 700 } });
 
-  test("the hotbar keeps the safe asks in one row and Push and Parallel in their own row below, nothing cut or sticking out", async ({ page }) => {
+  // Step 70: one everyday row; Link, Push and Parallel wait in a tray above it, behind More.
+  test("the hotbar keeps the everyday asks in one row and the risky ones in a tray above it, nothing cut or sticking out", async ({ page }) => {
     await openMocked(page, readOf("quiet", { turns: [{ who: "you", text: "hi" }, agentSaid("Hey.")] }));
-    const slots = page.locator("#quick button:visible");
-    await expect(slots).toHaveText(["Next", "To do", "Link", "Push", "Parallel"]);
-    const boxes = await slots.evaluateAll((buttons) => buttons.map((button) => ({ ...button.getBoundingClientRect().toJSON(), cut: [...button.querySelectorAll("span")].some((span) => span.scrollWidth > span.clientWidth) })));
-    const [safe, risky] = [boxes.slice(0, 3), boxes.slice(3)];
-    for (const box of boxes) {
-      expect(box.cut).toBe(false);
-      expect(box.right).toBeLessThanOrEqual(320);
-      expect(box.height).toBeGreaterThanOrEqual(44);
+    const row = page.locator("#quick .quick-row:not(.quick-tray) button:visible");
+    await expect(row).toHaveText(["Next", "To do", "More"]);
+    await page.locator("#quick").getByRole("button", { name: /^More/ }).tap();
+    const tray = page.locator("#quick-tray button:visible");
+    await expect(tray.first()).toBeVisible();
+    for (const slots of [row, tray]) {
+      const boxes = await slots.evaluateAll((buttons) => buttons.map((button) => ({ ...button.getBoundingClientRect().toJSON(), cut: [...button.querySelectorAll("span")].some((span) => span.scrollWidth > span.clientWidth) })));
+      for (const box of boxes) {
+        expect(box.cut).toBe(false);
+        expect(box.right).toBeLessThanOrEqual(320);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
     }
-    for (const box of safe) expect(Math.round(box.width)).toBe(Math.round(safe[0].width));
-    for (const box of risky) expect(Math.round(box.width)).toBe(Math.round(risky[0].width));
-    // A clear gap between the rows, so a thumb can't slide from Next onto Push.
-    expect(risky[0].top - safe[0].bottom).toBeGreaterThanOrEqual(10);
-    expect(await page.locator("#quick").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    // A clear gap between the tray and the row, so a thumb can't slide from Next onto Push.
+    const trayBottom = Math.max(...(await tray.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().bottom))));
+    const rowTop = Math.min(...(await row.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top))));
+    expect(rowTop - trayBottom).toBeGreaterThanOrEqual(10);
     await expectNoSidewaysOverflow(page);
   });
 
   test("Resume takes Next's slot after a stopped reply", async ({ page }) => {
     await openMocked(page, readOf("stopped", { turns: [{ who: "you", text: "hi" }, agentSaid("Hal")], resumable: true }));
-    await expect(page.locator("#quick button:visible")).toHaveText(["Resume", "To do", "Link", "Push", "Parallel"]);
+    await expect(page.locator("#quick .quick-row:not(.quick-tray) button:visible")).toHaveText(["Resume", "To do", "More"]);
   });
 });
 
@@ -157,7 +165,7 @@ test("A9: another house waiting shows a lamp badge by Back, and tapping it opens
   await openMocked(page, readOf("here", { othersNeedYou: ["needy"] }), ["needy"]);
   const badge = page.getByRole("button", { name: "needy needs you", exact: true });
   await expect(badge).toBeVisible();
-  expect(await badge.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(255, 209, 102)");
+  expect(await badge.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(255, 43, 214)");
   await badge.tap();
   await expect(page.locator("#house-name")).toHaveText("needy");
   await expect(badge).toBeHidden();

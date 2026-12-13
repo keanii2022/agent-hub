@@ -548,6 +548,8 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .quick-tray[hidden] { display: none; }
 .quick-tray::after { content: ""; position: absolute; left: 0; right: 0; bottom: calc(var(--space-3) / -2 - 1px); height: 0; border-top: 2px dashed color-mix(in srgb, var(--slate) 60%, transparent); }
 .quick .quick-tray button { min-height: 44px; flex-direction: column; gap: 4px; }
+/* On a 320px screen "Commit + push" is wider than its quarter of the tray; it wraps onto two lines rather than being cut. */
+.quick .quick-tray button > span:not(.glyph) { white-space: normal; text-align: center; line-height: 1.15; }
 .quick button[aria-expanded="true"] { border-color: color-mix(in srgb, var(--lamp) 55%, var(--ink)); }
 .quick .risky { min-height: 44px; flex-direction: row; gap: var(--space-2); border-color: color-mix(in srgb, var(--ember) 70%, var(--ink)); background: transparent; box-shadow: 3px 3px 0 #000, inset 0 0 0 1px color-mix(in srgb, var(--ember) 25%, transparent); color: color-mix(in srgb, var(--ember) 45%, var(--cream)); }
 .quick .risky .glyph { color: color-mix(in srgb, var(--ember) 75%, var(--cream)); }
@@ -587,12 +589,17 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 /* Short screens (iPhone SE, sideways, page zoom, the keyboard up): the rows that never shrink go, so the request and the composer stay on screen. */
 @media (max-height: 640px) {
   #chat :is(#pinned, #quick) { display: none; }
+  #chat:has(.approval:not([data-answered])) #switcher { display: none; }
   .workshop { height: 128px; }
   .approval pre { max-height: 20dvh; }
 }
 @media (max-height: 420px) {
-  #chat :is(#plan, #status, #answering, #workshop) { display: none; }
+  #chat :is(#plan, #status, #answering, #workshop, #switcher) { display: none; }
   .approval pre { max-height: 15dvh; }
+  /* Sideways, the card's own rows outgrow its 55dvh box and clip Allow; a tighter card without the why line fits. */
+  .approval { padding: var(--space-3); }
+  .approval .why { display: none; }
+  .approval :is(p, pre) { margin-bottom: var(--space-2); }
 }
 
 /* The knock (step 61f): crew at the glass, on a layer over every screen. Only the crew member's body (the button) takes taps. */
@@ -704,7 +711,7 @@ body[data-offline="yes"] .for-sale { filter: grayscale(1); opacity: 0.6; }
 .switcher { flex: none; display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; }
 .switcher[hidden] { display: none; }
 .switcher::-webkit-scrollbar { display: none; }
-.switcher button { position: relative; flex: none; min-width: 36px; min-height: 30px; padding: 0 6px; border-color: var(--bark); background: var(--wood); box-shadow: 2px 2px 0 #000; color: var(--cream); font: 700 12.5px/1 var(--mono); letter-spacing: 0.02em; white-space: nowrap; }
+.switcher button { position: relative; flex: none; min-width: 44px; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; min-height: 44px; padding: 0 6px; border-color: var(--bark); background: var(--wood); box-shadow: 2px 2px 0 #000; color: var(--cream); font: 700 12.5px/1 var(--mono); letter-spacing: 0.02em; white-space: nowrap; }
 .switcher button[aria-current="page"] { border-color: color-mix(in srgb, var(--lamp) 70%, var(--ink)); background: var(--lamp); color: var(--ink); }
 .switcher button[data-needs="yes"]::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; background: var(--alarm); box-shadow: 0 0 0 1px var(--ink), 0 0 8px rgba(255, 43, 214, 0.8); }
 

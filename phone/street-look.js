@@ -381,6 +381,8 @@ const DOG_ACTS = [
  * knocked over, a scrap found, or a lie-down. Worked out once per street.
  */
 export function dogRouteOf(stops, roadXOf) {
+  // A street with no rows yet (empty, or not measured) has no trash piles, so no dog.
+  if (stops.length === 0) return null;
   const legs = [];
   let at = 0;
   for (let leg = 0; leg < DOG_LEGS; leg += 1) {

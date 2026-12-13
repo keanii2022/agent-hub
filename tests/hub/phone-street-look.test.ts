@@ -242,3 +242,7 @@ describe("the stray dog's rounds", () => {
     expect(dogAt(5000, route, true)).toMatchObject({ x: 40, y: 100, pose: "lie" });
   });
 });
+
+it("a street with no trash piles has no dog route instead of crashing", () => {
+  expect(dogRouteOf([], () => 50)).toBeNull();
+});

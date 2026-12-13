@@ -113,5 +113,6 @@ body[data-fx="shake"] .bar h1 .pixel-letters { animation: glitch 0.42s steps(1, 
   /* The pulse is a calm, still glow; the ticker sits still at its start. */
   #chat:is([data-pulse="typing"], [data-pulse="reading"], [data-pulse="running"], [data-pulse="waiting"]) .log-fx { box-shadow: inset 0 0 30px -8px var(--pulse), 0 0 18px -6px var(--pulse); }
   .log-fx::before { display: none; }
+  .log-fx, .log-fx::after, .log-fx canvas { transition: none; }
   .road::after { padding-left: calc(var(--space-5) + env(safe-area-inset-left)); }
 }
