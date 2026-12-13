@@ -109,7 +109,7 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 :is(.bar, #pair) h1 .pixel-letters { filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.55)); }
 .icon { padding: 0; border-color: var(--slate); }
 /* Music off: the same note, faded, so the two header switches read apart at a glance. */
-#music[data-on="no"] .glyph { opacity: 0.35; }
+#music[data-on="no"] .glyph, #alerts[data-on="no"] .glyph { opacity: 0.35; }
 
 .glyph { position: relative; flex: none; display: inline-block; }
 .glyph i { position: absolute; top: 0; left: 0; display: block; }

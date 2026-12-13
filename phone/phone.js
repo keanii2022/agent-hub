@@ -294,6 +294,81 @@ document.addEventListener("visibilitychange", () => player.setMusic(musicOn && d
 player.setMusic(musicOn);
 showMusic();
 
+// ---- alerts while the app is closed (step 72): web push, which iOS gives only to a Home Screen app opened over https
+
+const BELL_ROWS = ["...#...", "..###..", ".#####.", ".#####.", ".#####.", "#######", "...#..."];
+const ALERTS_NEED_WORDS = "Alerts need the Home Screen app, added from the hub's https link.";
+const ALERTS_DENIED_WORDS = "Alerts are blocked for this app. Allow them in the iPhone's Settings, Notifications.";
+let homeKeptUntil = 0;
+let alertsOn = false;
+
+function homeSaid(words) {
+  $("home-said").textContent = words;
+  homeKeptUntil = Date.now() + KEEP_SAID_MS;
+}
+
+const canAlert = () => isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const alertsWorker = canAlert() ? navigator.serviceWorker.register("/sw.js", { scope: "/" }).then(() => navigator.serviceWorker.ready) : null;
+
+function showAlerts() {
+  iconButton($("alerts"), pixelGlyph(pixelsOfRows(BELL_ROWS)), alertsOn ? "Alerts on" : "Alerts off");
+  $("alerts").dataset.on = alertsOn ? "yes" : "no";
+}
+
+/** The server's key as the bytes PushManager wants. */
+function keyBytesOf(base64url) {
+  const plain = atob(base64url.replaceAll("-", "+").replaceAll("_", "/").padEnd(Math.ceil(base64url.length / 4) * 4, "="));
+  return Uint8Array.from(plain, (letter) => letter.charCodeAt(0));
+}
+
+async function turnAlertsOn(worker) {
+  // Asked straight from the tap: iOS refuses a permission prompt that isn't.
+  if ((await Notification.requestPermission()) !== "granted") return homeSaid(ALERTS_DENIED_WORDS);
+  const { key } = await api("push/key");
+  const subscription = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytesOf(key) });
+  const outcome = await api("push/subscribe", { subscription: subscription.toJSON() });
+  if (outcome?.subscribed !== true) {
+    await subscription.unsubscribe();
+    return homeSaid(outcome?.reason ?? CANT_REACH_WORDS);
+  }
+  alertsOn = true;
+  homeSaid("Alerts on: the phone hears when a house needs you.");
+}
+
+async function turnAlertsOff(worker) {
+  const subscription = await worker.pushManager.getSubscription();
+  if (subscription !== null) {
+    await api("push/unsubscribe", { endpoint: subscription.endpoint });
+    await subscription.unsubscribe();
+  }
+  alertsOn = false;
+  homeSaid("Alerts off.");
+}
+
+$("alerts").addEventListener("click", async () => {
+  if (alertsWorker === null) return homeSaid(ALERTS_NEED_WORDS);
+  try {
+    const worker = await alertsWorker;
+    await (alertsOn ? turnAlertsOff(worker) : turnAlertsOn(worker));
+  } catch (problem) {
+    if (problem instanceof NotPaired) showPair();
+    else homeSaid(alertsOn ? "Couldn't turn alerts off. Try again." : "Couldn't turn alerts on. Try again.");
+  }
+  showAlerts();
+});
+
+alertsWorker
+  ?.then(async (worker) => {
+    alertsOn = (await worker.pushManager.getSubscription()) !== null;
+    showAlerts();
+  })
+  .catch(() => {});
+// A tapped alert while the app is already open: the worker asks the page to open that house.
+navigator.serviceWorker?.addEventListener("message", (event) => {
+  if (typeof event.data?.open === "string" && event.data.open !== "") openChat(event.data.open);
+});
+showAlerts();
+
 // ---- the knock (step 61f): a waiting house's crew member at the glass
 
 const knocks = startKnocks({ open: (project) => openChat(project), play: (name) => player.play(name) });
@@ -549,7 +624,7 @@ async function homeStep() {
     const answer = await api("houses");
     showHouses(answer.houses);
     const words = answer.houses.length === 0 ? "No houses on the street yet." : "";
-    if ($("home-said").textContent !== words) $("home-said").textContent = words;
+    if (Date.now() >= homeKeptUntil && $("home-said").textContent !== words) $("home-said").textContent = words;
   } catch (problem) {
     if (lost(problem, $("home-said"))) return;
   }

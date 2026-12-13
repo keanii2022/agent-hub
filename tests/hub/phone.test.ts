@@ -30,8 +30,11 @@ import {
   sameSecret,
   tokenOrNew,
   newToken,
+  servedNameRefusal,
+  type PhoneServerOptions,
   type ShownRequests,
 } from "../../scripts/hub/phone-api";
+import type { PushKeeper, PushPayload, PushSubscription } from "../../scripts/hub/push";
 import { PHONE_PROJECT, writeFakeHub } from "./phone-fixture";
 
 const temporaryFolders: string[] = [];
@@ -193,7 +196,7 @@ function freePort(): Promise<number> {
 
 type Reply = { status: number; body: any; headers: Record<string, string | string[] | undefined> };
 
-async function phoneHub() {
+async function phoneHub(options: Pick<PhoneServerOptions, "servedName" | "push" | "pushCheckEveryMs"> = {}) {
   const hub = writeFakeHub(temporaryFolder(), join(import.meta.dirname, "fake-claude.mjs"));
   const port = await freePort();
   const deskNow = (): ChatDesk => {
@@ -212,7 +215,7 @@ async function phoneHub() {
   const tokenFile = join(hub.root, "data", "phone-token");
   const token = tokenOrNew(tokenFile);
   const files = { phone: join(hub.root, "phone"), widget: join(hub.root, "widget"), village: join(hub.root, "village") };
-  const server = createPhoneServer({ host: "127.0.0.1", port, tokenFile, deskNow, files });
+  const server = createPhoneServer({ host: "127.0.0.1", port, tokenFile, deskNow, files, ...options });
   servers.push(server);
   await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
   const origin = `http://127.0.0.1:${port}`;
@@ -255,6 +258,96 @@ async function phoneHub() {
 
   return { root: hub.root, token, tokenFile, call, pair, readUntil };
 }
+
+describe("the served name (step 72)", () => {
+  const SERVED = "keanis-macbook-air.taild279d5.ts.net";
+  const loopback = allowedHostsOf("127.0.0.1", 4180);
+
+  it("takes a tailnet name on a loopback hub only", () => {
+    expect(servedNameRefusal(SERVED, "127.0.0.1")).toBeNull();
+    expect(servedNameRefusal("evil.example", "127.0.0.1")).not.toBeNull();
+    expect(servedNameRefusal("Mac.ts.net", "127.0.0.1")).not.toBeNull();
+    expect(servedNameRefusal(SERVED, "100.101.102.103")).not.toBeNull();
+  });
+
+  it("answers the served name only with its https origin", () => {
+    expect(headerRefusal("GET", SERVED, undefined, loopback, SERVED)).toBeNull();
+    expect(headerRefusal("POST", SERVED, `https://${SERVED}`, loopback, SERVED)).toBeNull();
+    expect(headerRefusal("POST", SERVED, `http://${SERVED}`, loopback, SERVED)).not.toBeNull();
+    expect(headerRefusal("POST", SERVED, "https://other.taild279d5.ts.net", loopback, SERVED)).not.toBeNull();
+    expect(headerRefusal("GET", "other.taild279d5.ts.net", undefined, loopback, SERVED)).not.toBeNull();
+    expect(headerRefusal("GET", `${SERVED}:443`, undefined, loopback, SERVED)).not.toBeNull();
+    expect(headerRefusal("GET", SERVED, undefined, loopback)).not.toBeNull();
+    expect(headerRefusal("POST", "127.0.0.1:4180", "https://127.0.0.1:4180", loopback, SERVED)).not.toBeNull();
+    expect(headerRefusal("POST", "127.0.0.1:4180", "http://127.0.0.1:4180", loopback, SERVED)).toBeNull();
+  });
+
+  it("makes the cookie Secure through the served name, and not on plain http", async () => {
+    const hub = await phoneHub({ servedName: SERVED });
+    const served = await hub.call("POST", "/api/pair", { token: hub.token }, { host: SERVED, origin: `https://${SERVED}` });
+    expect(served.headers["set-cookie"]?.[0]).toMatch(/; Secure$/);
+    const plain = await hub.call("POST", "/api/pair", { token: hub.token });
+    expect(plain.headers["set-cookie"]?.[0]).not.toMatch(/Secure/);
+  });
+});
+
+describe("alerts to the phone (step 72)", () => {
+  const subscription: PushSubscription = { endpoint: "https://web.push.apple.com/abc", keys: { p256dh: "BPk", auth: "c2VjcmV0" } };
+
+  function fakePushes(): PushKeeper & { sent: PushPayload[]; kept: PushSubscription[] } {
+    const kept: PushSubscription[] = [];
+    const sent: PushPayload[] = [];
+    return {
+      kept,
+      sent,
+      publicKey: () => "public-key",
+      subscribe: (each) => void kept.push(each),
+      unsubscribe: (endpoint) => void kept.splice(kept.findIndex((each) => each.endpoint === endpoint), 1),
+      subscriptions: () => kept,
+      sendToAll: async (payload) => void sent.push(payload),
+    };
+  }
+
+  it("keeps the routes behind the pairing cookie", async () => {
+    const hub = await phoneHub({ push: fakePushes() });
+    expect((await hub.call("GET", "/api/push/key")).status).toBe(401);
+    expect((await hub.call("POST", "/api/push/subscribe", { subscription })).status).toBe(401);
+  });
+
+  it("gives the key, takes a whole subscription, and lets it go", async () => {
+    const pushes = fakePushes();
+    const hub = await phoneHub({ push: pushes });
+    await hub.pair();
+    expect((await hub.call("GET", "/api/push/key")).body).toEqual({ key: "public-key" });
+    expect((await hub.call("POST", "/api/push/subscribe", { subscription: { endpoint: "https://evil.example/x", keys: subscription.keys } })).status).toBe(400);
+    expect((await hub.call("POST", "/api/push/subscribe", { subscription })).body).toEqual({ subscribed: true });
+    expect(pushes.kept).toEqual([subscription]);
+    expect((await hub.call("POST", "/api/push/unsubscribe", { endpoint: subscription.endpoint })).body).toEqual({ subscribed: false });
+    expect(pushes.kept).toEqual([]);
+  });
+
+  it("pushes the waiting house's name and nothing of the request", async () => {
+    const pushes = fakePushes();
+    pushes.kept.push(subscription);
+    const hub = await phoneHub({ push: pushes, pushCheckEveryMs: 20 });
+    await hub.pair();
+    await hub.call("POST", `/api/houses/${PHONE_PROJECT}/send`, { message: "read the plan" });
+    await hub.readUntil((read) => read.approvals.length > 0);
+    for (let tries = 0; tries < 100 && pushes.sent.length === 0; tries += 1) await wait(20);
+    expect(pushes.sent).toEqual([{ title: `${PHONE_PROJECT} needs you`, body: "An approval is waiting.", house: PHONE_PROJECT }]);
+    expect(JSON.stringify(pushes.sent)).not.toMatch(/PLAN|plan|Read|jig|Jig/);
+  });
+
+  it("serves the service worker from the root as JavaScript, never cached stale", async () => {
+    const hub = await phoneHub();
+    mkdirSync(join(hub.root, "phone"), { recursive: true });
+    writeFileSync(join(hub.root, "phone", "sw.js"), "self;");
+    const worker = await hub.call("GET", "/sw.js");
+    expect(worker.status).toBe(200);
+    expect(worker.headers["content-type"]).toMatch(/^text\/javascript/);
+    expect(worker.headers["cache-control"]).toBe("no-cache");
+  });
+});
 
 describe("the pair code", () => {
   const MINUTE = 60_000;

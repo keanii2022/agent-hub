@@ -24,9 +24,10 @@ import {
   type PendingApproval,
 } from "./talk-to-house";
 import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
-import { approvalsOf } from "./chat-approvals";
+import { APPROVAL_TIMEOUT_MS, approvalsOf } from "./chat-approvals";
 import { readOfAsync } from "./chat-read";
 import { unpinLink } from "./pinned-link";
+import { approvalNudger, pushKeeperOf, subscriptionFrom, type PushKeeper, type WaitingApproval } from "./push";
 
 export const PHONE_PORT = 4180;
 export const PHONE_HOST = "127.0.0.1";
@@ -39,6 +40,10 @@ export const PAIR_CODE_TRIES = 5;
 const COOKIE_DAYS = 365;
 /** A send carries at most the widget's 20000 letters; anything past this is not a chat call. */
 const BODY_BYTES_AT_MOST = 128 * 1024;
+/** How often the server looks for waiting approvals to push to the phone. */
+export const PUSH_CHECK_EVERY_MS = 5000;
+/** The setting that names the HTTPS address `tailscale serve` gives the hub, like --served-name. */
+export const SERVED_NAME_VARIABLE = "HUB_SERVED_NAME";
 
 const allowedAddresses = new BlockList();
 allowedAddresses.addSubnet("127.0.0.0", 8, "ipv4");
@@ -79,7 +84,7 @@ export function tokenFileOf(databasePath: string): string {
 }
 
 /** Written to a fresh 0600 draft and renamed over: a mode only applies to a file being created. */
-function writePrivately(file: string, text: string): void {
+export function writePrivately(file: string, text: string): void {
   mkdirSync(dirname(file), { recursive: true });
   const draft = `${file}.${process.pid}.draft`;
   writeFileSync(draft, text, { mode: 0o600 });
@@ -199,11 +204,27 @@ export function allowedHostsOf(host: string, port: number): string[] {
   return [hostAndPort(host, port), ...(isLoopback(host) ? [`localhost:${port}`] : [])];
 }
 
-/** Why a request is refused before it is read: a Host that isn't the server, or a POST from another origin. */
-export function headerRefusal(method: string, hostHeader: string | undefined, originHeader: string | undefined, allowedHosts: readonly string[]): string | null {
+/**
+ * Why `name` can't be the hub's served name, or null when it can: a tailnet
+ * name (`tailscale serve` only makes certificates for *.ts.net), proxied to a
+ * hub on loopback, which is where `tailscale serve` sends it.
+ */
+export function servedNameRefusal(name: string, host: string): string | null {
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/.test(name)) return `--served-name takes the tailnet name tailscale serve uses, like mac.tailnet.ts.net, not "${name}".`;
+  if (!isLoopback(host)) return "--served-name needs the hub on loopback (the default --host), where tailscale serve sends it.";
+  return null;
+}
+
+/**
+ * Why a request is refused before it is read: a Host that isn't the server, or a POST from another origin.
+ * Through the served name the page is on HTTPS, so its origin is https://<served name>.
+ */
+export function headerRefusal(method: string, hostHeader: string | undefined, originHeader: string | undefined, allowedHosts: readonly string[], servedName: string | null = null): string | null {
   const host = hostHeader?.toLowerCase();
-  if (host === undefined || !allowedHosts.includes(host)) return "That address isn't this phone hub.";
-  if (method !== "GET" && method !== "HEAD" && originHeader?.toLowerCase() !== `http://${host}`) return "That request didn't come from the phone page.";
+  const served = servedName !== null && host === servedName;
+  if (host === undefined || (!served && !allowedHosts.includes(host))) return "That address isn't this phone hub.";
+  const origin = `${served ? "https" : "http"}://${host}`;
+  if (method !== "GET" && method !== "HEAD" && originHeader?.toLowerCase() !== origin) return "That request didn't come from the phone page.";
   return null;
 }
 
@@ -336,6 +357,18 @@ export function moveInByName(desk: ChatDesk, project: string): Moving {
   return moveIn(file, offered.folder, projectsFolders);
 }
 
+/** Approvals waiting on the owner right now, unanswered and not yet timed out. */
+export function waitingApprovalsOf(desk: ChatDesk, now: number): WaitingApproval[] {
+  return housesOf(desk)
+    .filter((card) => card.light === "needs-you")
+    .flatMap((card) =>
+      approvalsOf(desk.chatsFolder, card.project)
+        .filter((request) => request.answer === undefined)
+        .map((request) => ({ project: card.project, id: request.id, askedAt: Date.parse(request.askedAt) }))
+        .filter((approval) => Number.isFinite(approval.askedAt) && now - approval.askedAt < APPROVAL_TIMEOUT_MS),
+    );
+}
+
 export function moveOutByName(desk: ChatDesk, project: string): Moving {
   const { file, projectsFolders } = liveStreet(desk.environment);
   return moveOut(file, project, projectsFolders);
@@ -365,12 +398,20 @@ export type PhoneServerOptions = {
   tokenFile: string;
   deskNow: () => ChatDesk;
   files: PhoneFiles;
+  /** The HTTPS name `tailscale serve` gives the hub, lower case; null or missing when it isn't served. */
+  servedName?: string | null;
+  /** Where pushes go; by default the keys and subscriptions next to the token. */
+  push?: PushKeeper;
+  /** How often to look for approvals to push; the tests use milliseconds. */
+  pushCheckEveryMs?: number;
 };
 
 /** The page's files by their path: the phone page, the widget's shared chat helpers, and the built village package. */
 function staticFileOf(path: string, files: PhoneFiles): string | null {
   const roots: [string, string][] = [["/phone/", files.phone], ["/widget/", files.widget], ["/village/", files.village]];
   if (path === "/" || path === "/pair") return join(files.phone, "index.html");
+  // The service worker sits at the root so its scope covers the whole page.
+  if (path === "/sw.js") return join(files.phone, "sw.js");
   if (path === "/manifest.webmanifest") return join(files.phone, "manifest.webmanifest");
   for (const [prefix, root] of roots) {
     if (!path.startsWith(prefix)) continue;
@@ -423,8 +464,11 @@ function readBody(request: IncomingMessage): Promise<Record<string, unknown> | n
 
 const NOT_UNDERSTOOD = { sent: false, reason: "The phone sent something the hub didn't understand." };
 
-export function createPhoneServer({ host, port, tokenFile, deskNow, files }: PhoneServerOptions): Server {
+export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS }: PhoneServerOptions): Server {
   const allowedHosts = allowedHostsOf(host, port);
+  // Apple's push service turns down a subject it can't read as a real https URL or mailto.
+  const pushes = push ?? pushKeeperOf({ folder: dirname(tokenFile), writePrivately, subject: servedName === null ? "mailto:agent-hub@localhost.invalid" : `https://${servedName}` });
+  const nudger = approvalNudger((payload) => void pushes.sendToAll(payload));
   const shown: ShownRequests = new Map();
   const pairCodes = pairCodeKeeper(pairCodeFileOf(tokenFile));
 
@@ -442,6 +486,27 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files }: Pho
     response.end(body);
   }
 
+  function checkForPushes(): void {
+    if (pushes.subscriptions().length === 0) return;
+    const now = Date.now();
+    nudger.check(waitingApprovalsOf(deskNow(), now), now);
+  }
+
+  async function pushCall(method: string, what: string, request: IncomingMessage): Promise<[number, unknown]> {
+    if (method === "GET" && what === "key") return [200, { key: pushes.publicKey() }];
+    if (method !== "POST" || (what !== "subscribe" && what !== "unsubscribe")) return [404, NOT_UNDERSTOOD];
+    const body = await readBody(request);
+    if (what === "unsubscribe") {
+      if (typeof body?.endpoint !== "string") return [400, NOT_UNDERSTOOD];
+      pushes.unsubscribe(body.endpoint);
+      return [200, { subscribed: false }];
+    }
+    const subscription = subscriptionFrom(body?.subscription);
+    if (subscription === null) return [400, { subscribed: false, reason: "That isn't an alerts subscription the hub can use." }];
+    pushes.subscribe(subscription);
+    return [200, { subscribed: true }];
+  }
+
   async function pair(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const body = await readBody(request);
     const token = readToken(tokenFile);
@@ -454,7 +519,9 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files }: Pho
       send(response, 403, { paired: false, reason: "That pair link is old or wrong. Run hub:phone -- pair for a fresh one." });
       return;
     }
-    const cookie = `${COOKIE_NAME}=${cookieValueOf(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${COOKIE_DAYS * 24 * 60 * 60}`;
+    // Secure only through the served name: the tailnet-IP and loopback hubs are plain http.
+    const secure = servedName !== null && request.headers.host?.toLowerCase() === servedName ? "; Secure" : "";
+    const cookie = `${COOKIE_NAME}=${cookieValueOf(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${COOKIE_DAYS * 24 * 60 * 60}${secure}`;
     send(response, 200, { paired: true }, { "set-cookie": cookie });
   }
 
@@ -512,7 +579,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files }: Pho
 
   async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const method = request.method ?? "GET";
-    const refused = headerRefusal(method, request.headers.host, request.headers.origin, allowedHosts);
+    const refused = headerRefusal(method, request.headers.host, request.headers.origin, allowedHosts, servedName);
     if (refused !== null) {
       send(response, 403, { reason: refused });
       return;
@@ -530,6 +597,11 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files }: Pho
     if (path === "/api/pair" && method === "POST") return pair(request, response);
     if (!hasPairedCookie(request.headers.cookie, readToken(tokenFile))) {
       send(response, 401, { reason: "This phone isn't paired. Open the pair link from hub:phone -- pair." });
+      return;
+    }
+    if (path.startsWith("/api/push/")) {
+      const [status, body] = await pushCall(method, path.slice("/api/push/".length), request);
+      send(response, status, body);
       return;
     }
     if (path === "/api/houses" && method === "GET") {
@@ -550,7 +622,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files }: Pho
     send(response, status, body);
   }
 
-  return createServer((request, response) => {
+  const server = createServer((request, response) => {
     answer(request, response).catch((problem: unknown) => {
       if (problem instanceof BodyTooBig && !response.headersSent) {
         // The rest of the body is read and dropped so the phone gets to read this reason, then the connection closes.
@@ -562,4 +634,17 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files }: Pho
       else response.end();
     });
   });
+  let pushTimer: NodeJS.Timeout | undefined;
+  server.on("listening", () => {
+    pushTimer = setInterval(() => {
+      try {
+        checkForPushes();
+      } catch (problem) {
+        console.error(problem instanceof Error ? problem.message : String(problem));
+      }
+    }, pushCheckEveryMs);
+    pushTimer.unref();
+  });
+  server.on("close", () => clearInterval(pushTimer));
+  return server;
 }

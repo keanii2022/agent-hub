@@ -24,7 +24,11 @@
   "devDependencies": {
     "@playwright/test": "^1.65.0",
     "@types/node": "^24.19.2",
+    "@types/web-push": "^3.6.4",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"
+  },
+  "dependencies": {
+    "web-push": "^4.0.0"
   }
 }
