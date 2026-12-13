@@ -319,15 +319,13 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 #server::before { content: ""; width: 6px; height: 6px; background: var(--grass); box-shadow: 0 0 6px var(--grass); }
 #server[hidden] { display: none; }
 
-/* Step 70: while reading or typing, the status keeps one line and the room picture an 85px band, head to floor, around the crew member.
-   The band is clipped, not resized, so the canvas isn't redrawn at each fold. */
+/* Step 70: while reading or typing, the status keeps one line; the room picture stays whole (the keyboard still hides it). */
 #chat[data-compact="yes"] #status-line :is(.git, .fun) { display: none; }
 #chat[data-compact="yes"] #status-line .words { white-space: nowrap; text-overflow: ellipsis; }
 /* A house with no plan has no words, so the folded line keeps its fun fact instead of going blank. */
 #chat[data-compact="yes"] #status-line .words:empty ~ .fun { display: revert; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #chat[data-compact="yes"] #status-line .progress { grid-row: auto; }
 #chat[data-compact="yes"] #server { min-height: 0; }
-#chat[data-compact="yes"] .workshop { margin: -50px 0 -25px; clip-path: inset(50px 0 25px 0 round var(--radius-panel)); }
 
 /* Step 70: the opened plan is a pixel list: done in grass, now in lamp, next in cream, each wrapping rather than cut. */
 .plan { display: flex; flex-direction: column; gap: 2px; padding: 0 var(--space-3); font-size: var(--text-sm); line-height: 1.4; color: color-mix(in srgb, var(--cream) 70%, transparent); }
@@ -498,7 +496,6 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 @media (max-height: 640px) {
   #chat :is(#pinned, #quick) { display: none; }
   .workshop { height: 128px; }
-  #chat[data-compact="yes"] .workshop { margin: -40px 0 -20px; clip-path: inset(40px 0 20px 0 round var(--radius-panel)); }
   .approval pre { max-height: 20dvh; }
 }
 @media (max-height: 420px) {
