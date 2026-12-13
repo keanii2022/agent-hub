@@ -36,10 +36,10 @@
       <p id="pair-words" role="status">This phone isn't paired yet.</p>
       <ol class="steps">
         <li>On the Mac, run this (tap to copy):<button id="pair-command" class="command" type="button"><code>npm run hub:phone -- pair</code></button></li>
-        <li class="in-safari">Open the link it prints, here in Safari.</li>
+        <li class="in-safari">Open the link it prints, here in Safari, or type the 6-digit code it prints:</li>
         <li class="in-app">Type the 6-digit code it prints:</li>
       </ol>
-      <form id="pair-code" class="in-app">
+      <form id="pair-code">
         <input id="code-field" inputmode="numeric" autocomplete="one-time-code" maxlength="7" aria-label="Pair code" placeholder="123456" />
         <button type="submit">Pair</button>
       </form>
