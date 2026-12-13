@@ -634,9 +634,9 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Depends on:** 77.
 
 - [ ] **Step 79: The money crew**
-  - **Status:** planned, after 78. Lane order still to pick with Keani.
+  - **Status:** planned, after 78.
   - **Goal (Keani 2026-12-13):** the crew works while Keani is at work, building income that earns on its own and grows into a real stream: books on Amazon written from what Keani and the crew talk about, original designs, products, dropshipping. The shared target is the crew's own machine, so when Keani grows, the crew grows.
-  - **Lanes (Keani 2026-12-13):** books on Amazon; original shirt and merch designs on a Shopify store, printed on demand so there's no stock to hold; dropshipping products through the same store. Each lane that works becomes one more online business in the set, so it grows into a whole lineup of them.
+  - **Lanes (Keani 2026-12-13):** not a fixed list. Books, shirt designs on a Shopify store and dropshipping are examples Keani threw out, not a menu. The crew stays curious: if they were people with a computer, how would they make money? They explore that, pitch their own ideas in the hall, and pick lanes with Keani in conversation. Each lane that works becomes one more online business in the set.
   - **Setup energy:** the crew treats setting up a new store or lane as the fun part. They plan it end to end (name, look, first products, prices, launch post) and have it ready to switch on, so Keani's part is the yes and the sign-up.
   - **When:** scheduled runs every 2 hours on weekdays during work hours, on the Mac while it's on the charger. Each run picks up the lanes' to-do lists and moves one thing forward.
   - **What the crew does on its own:** research what sells (Maya), outline and draft books from hall talks and Keani's ideas (Neo and Mars), make original designs and covers (Sora), build store pages and listings as drafts (Hexx), test the numbers (Jig), keep the books on money in and out (Benjamin), and post a short "what moved today" note in the hall.
