@@ -168,6 +168,18 @@ function tentCanvas(colour) {
 const MOON_ROWS = ["..ccc..", ".cc....", "cc.....", "cc.....", "cc.....", "cc.....", "cc.....", ".cc....", "..ccc.."];
 const moonCanvas = () => pictureOf(madeSprite("moon", () => engine.spriteFromRows(MOON_ROWS, { c: "cream" })));
 
+// ---- the community hall (step 77b): a bigger block on its own lot in the middle of the street
+
+const HALL_WIDTH = 72;
+const HALL_HEIGHT = 64;
+const HALL_TOWER = { left: 21, width: 30, height: 16 };
+const HALL_NEON = "#ff2bd6";
+const HALL_GLASS = ["lamp", "#2de2e6", "#ff2bd6", "lamp"];
+/** The walk-in: every robot reaches the hall door within this, the later ones leaving a beat after the first. */
+const HALL_WALK_MS = 1500;
+const HALL_STAGGER_MS = 250;
+const HALL_DOOR_MS = 150;
+
 const CAT_ROWS = ["k.k......", "kkk......", "kkkkkkkk.", ".kkkkkkkk"];
 const catCanvas = (tail) => pictureOf(madeSprite(`cat|${tail}`, () => engine.spriteFromRows(tail ? [CAT_ROWS[0], "kkk.....k", ...CAT_ROWS.slice(2)] : CAT_ROWS, { k: "bark" })));
 
@@ -236,6 +248,11 @@ let glowing = { neons: [], blinks: [] };
 /** The for-sale lot after the houses: its list item, made once, shown while some folder can move in. */
 let saleItem = null;
 let hasSaleLot = false;
+/** The hall's lot number on the street, its spot worked out with the layout, its button, and the walk-in under way. */
+let hallAt = 0;
+let hallLot = null;
+let hallItem = null;
+let walkingIn = null;
 const scratch = { surface: null, canvas: null };
 /** Where each house's crew member stands or walks to, by project. */
 const crewOf = new Map();
@@ -301,6 +318,24 @@ function lotOf(house, at) {
   return { house, place, stage, flag, who, colour: colourNameOf(who), outward, scaffoldSide, top, left, shift, body, ground, spots, chimney, look: houseLookOf(house.project), accent: accentOf(house.project) };
 }
 
+/** The street's lot for the house at `at`: the hall keeps its own lot, so houses after it move one on. */
+const spotOf = (at) => (at < hallAt ? at : at + 1);
+
+/** The middle row's first lot, nearest the road; it only moves when the number of houses changes. */
+function hallIndexOf(houseCount) {
+  const perRow = layout.lots.filter((lot) => lot.row === 0).length;
+  return Math.min(houseCount, Math.floor((layout.rows - 1) / 2) * perRow);
+}
+
+/** The hall's own lot, shaped like a house's so the life and the plantings keep clear of it. */
+function hallLotOf() {
+  const place = layout.lots[hallAt];
+  const left = place.side === "left" ? place.x - 8 : place.x - 3;
+  const ground = place.y + HOUSE_TOP + GROUND_Y;
+  const top = ground - HALL_HEIGHT + 1;
+  return { house: { steps: null }, place, scaffoldSide: 1, left, top, ground, body: { left, right: left + HALL_WIDTH }, door: { x: left + HALL_WIDTH / 2, y: ground + 1 } };
+}
+
 /** Where a house's crew member stands for its light, and how. */
 function postOf(lot) {
   const task = crewTaskOf(lot.house.light);
@@ -342,9 +377,10 @@ function alongPath(path, walked) {
 
 function placeOf(member, now) {
   if (member.walk !== null) {
-    const walked = ((now - member.walk.since) / 1000) * crew.CREW_PACE;
+    const walked = (Math.max(0, now - member.walk.since) / 1000) * (member.walk.pace ?? crew.CREW_PACE);
     const place = alongPath(member.walk.path, walked);
     if (place !== null) return { ...place, walked };
+    if (member.walk.intoHall) return { at: member.walk.path.points.at(-1), facing: "up", walked: null, inside: true };
     member.walk = null;
   }
   return { at: member.post.at, facing: member.post.facing, walked: null };
@@ -621,8 +657,69 @@ function bakeHouse(pen, light, lot) {
   bakeWindowMarks(light, lot, lot.look, true);
 }
 
+/** The hall: a concrete block with a tower, two floors of lit windows, a wide double door and the HALL neon on the tower. */
+function bakeHall(pen, light, hall) {
+  const { left, top, ground } = hall;
+  const blockTop = ground - 47;
+  const tower = { x: left + HALL_TOWER.left, y: top };
+  fill(pen, "moss", left - 1, ground + 1, HALL_WIDTH + 2, 2);
+  fill(pen, "#14161c", tower.x, tower.y, HALL_TOWER.width, HALL_TOWER.height + 1);
+  fill(pen, "#272b36", tower.x + 1, tower.y + 1, HALL_TOWER.width - 2, HALL_TOWER.height);
+  fill(pen, "#14161c", left, blockTop, HALL_WIDTH, 48);
+  fill(pen, "#2e3340", left + 1, blockTop + 2, HALL_WIDTH - 2, 46);
+  fill(pen, "#454b5a", left + 1, blockTop + 2, HALL_WIDTH - 2, 1);
+  fill(pen, "#1a1d24", left + 1, ground - 3, HALL_WIDTH - 2, 3);
+  // Wear: rust under the roof and cracks down the wall.
+  for (let at = 0; at < 14; at += 1) fill(pen, scatter(at, 81) < 0.5 ? "#5a2c18" : "#8a4a2a", left + 1 + Math.floor(scatter(at, 82) * (HALL_WIDTH - 2)), blockTop + 3 + Math.floor(scatter(at, 83) * 3), 1, 1 + Math.floor(scatter(at, 84) * 3));
+  for (const [x, y] of [[9, 13], [58, 20], [24, 33]]) for (let step = 0; step < 5; step += 1) fill(pen, "#1a1d24", left + x + (step % 2), blockTop + y + step, 1, 1);
+  // Two floors of windows, four a floor round the door; one is boarded up.
+  const columns = [4, 15, HALL_WIDTH - 23, HALL_WIDTH - 12];
+  [blockTop + 7, blockTop + 22].forEach((y, floor) => {
+    columns.forEach((x, at) => {
+      fill(pen, "#14161c", left + x, y, 8, 10);
+      if (floor === 1 && at === 3) {
+        fill(pen, "#4a3626", left + x + 1, y + 1, 6, 8);
+        fill(pen, "#2a1d14", left + x + 1, y + 3, 6, 1);
+        fill(pen, "#2a1d14", left + x + 1, y + 6, 6, 1);
+        return;
+      }
+      fill(pen, "#1b2230", left + x + 1, y + 1, 6, 8);
+      light.globalAlpha = time === "day" ? 0.55 : 0.85;
+      fill(light, HALL_GLASS[(at + floor) % HALL_GLASS.length], left + x + 1, y + 1, 6, 8);
+      light.globalAlpha = 1;
+      fill(light, "#14161c", left + x + 4, y + 1, 1, 8);
+    });
+  });
+  // The double door, open a crack with light behind it, on two wide steps.
+  const doorX = left + HALL_WIDTH / 2 - 8;
+  fill(pen, "#14161c", doorX - 1, ground - 18, 18, 16);
+  fill(pen, "bark", doorX, ground - 17, 16, 15);
+  fill(pen, "wood", doorX + 1, ground - 16, 6, 14);
+  fill(pen, "wood", doorX + 9, ground - 16, 6, 14);
+  light.globalAlpha = 0.9;
+  fill(light, "lamp", doorX + 7, ground - 16, 2, 14);
+  fill(light, "lamp", doorX, ground - 20, 16, 1);
+  light.globalAlpha = 1;
+  fill(pen, "#5a5f6c", doorX - 3, ground - 2, 22, 1);
+  fill(pen, "#4a4f5c", doorX - 5, ground - 1, 26, 2);
+  // Posters by the door and a tag on the wall.
+  fill(pen, "#ff2bd6", doorX - 7, ground - 15, 4, 5);
+  fill(pen, "#2de2e6", doorX + 19, ground - 14, 4, 5);
+  fill(pen, "#05070a", doorX - 6, ground - 13, 2, 1);
+  fill(pen, "#39ff88", left + 6, ground - 9, 7, 1);
+  fill(pen, "#39ff88", left + 7, ground - 8, 1, 2);
+  // A neon trim along the roof, lit like the windows.
+  light.globalAlpha = 0.8;
+  fill(light, "#2de2e6", left + 2, blockTop + 1, HALL_WIDTH - 4, 1);
+  light.globalAlpha = 1;
+  // An antenna on the tower with its red light.
+  fill(pen, "stone", tower.x + HALL_TOWER.width - 5, tower.y - 8, 1, 8);
+  glowing.blinks.push({ x: tower.x + HALL_TOWER.width - 5, y: tower.y - 9 });
+  glowing.neons.push({ word: "HALL", style: "board", accent: HALL_NEON, flicker: 3, x: tower.x + Math.floor((HALL_TOWER.width - 19) / 2), y: tower.y + 4, width: 19, height: 9 });
+}
+
 function bake(lots) {
-  const key = JSON.stringify([layout.width, layout.height, time, lots.map((lot) => [lot.house.project, lot.house.build, lot.house.light, lot.house.answering != null, lot.house.steps, lot.stage, lot.flag, lot.colour])]);
+  const key = JSON.stringify([layout.width, layout.height, time, hallAt, lots.map((lot) => [lot.house.project, lot.house.build, lot.house.light, lot.house.answering != null, lot.house.steps, lot.stage, lot.flag, lot.colour])]);
   if (key === baked && ground !== null) return;
   baked = key;
   ground ??= document.createElement("canvas");
@@ -637,12 +734,16 @@ function bake(lots) {
   glowing = { neons: [], blinks: [] };
   const tints = streetTintsOf(lots.map((lot) => lot.house.project));
   lots.forEach((lot, at) => (lot.look = { ...lot.look, tint: tints[at] }));
-  lifePlan = planLife({ layout, lots, lamps: lampsOf(), roadXOf: (y) => roadXAt(layout, y) });
+  lifePlan = planLife({ layout, lots: [...lots, hallLot], lamps: lampsOf(), roadXOf: (y) => roadXAt(layout, y) });
   bakeSky(pen);
   bakeGround(pen);
   bakeLampposts(pen);
   // Back first, so whatever stands nearer covers what's behind it.
-  const standing = [...lots.map((lot) => ({ footY: lot.ground, draw: () => bakeHouse(pen, light, lot) })), ...plantingsOf(lots).map((planting) => ({ footY: planting.foot.y, draw: () => bakePlanting(pen, planting) }))];
+  const standing = [
+    ...lots.map((lot) => ({ footY: lot.ground, draw: () => bakeHouse(pen, light, lot) })),
+    { footY: hallLot.ground, draw: () => bakeHall(pen, light, hallLot) },
+    ...plantingsOf([...lots, hallLot]).map((planting) => ({ footY: planting.foot.y, draw: () => bakePlanting(pen, planting) })),
+  ];
   for (const thing of standing.sort((one, other) => one.footY - other.footY)) thing.draw();
   bakeLife(pen, lifePlan);
 }
@@ -676,6 +777,7 @@ function drawCrew(pen, lots, now, reduced) {
     const member = crewOf.get(project);
     if (member === undefined || away.has(project)) continue;
     const place = placeOf(member, now);
+    if (place.inside) continue;
     const isWalking = place.walked !== null;
     const look = { stripe: lot.colour, bulb: lot.colour, isWornOut: false, tiredness };
     const figure = {
@@ -823,7 +925,7 @@ const canRun = () => !document.hidden && layout !== null && wrap.offsetParent !=
 function tick(now) {
   frameId = 0;
   if (!canRun()) return;
-  const moving = streetMoves({ reduced: isReduced(), offline: isOffline(), opening: opening !== null });
+  const moving = streetMoves({ reduced: isReduced(), offline: isOffline(), opening: opening !== null || walkingIn !== null });
   if (dirty || (moving && now - lastFrameAt >= FRAME_MS - 1)) {
     draw(now);
     lastFrameAt = now;
@@ -848,7 +950,7 @@ function fit() {
   const height = wrap.clientHeight;
   if (width === 0 || height === 0) return false;
   pixelRatio = Math.max(1, Math.round(devicePixelRatio || 1));
-  const count = shown.length + (hasSaleLot ? 1 : 0);
+  const count = shown.length + 1 + (hasSaleLot ? 1 : 0);
   fitted = streetFitOf({ count, cssWidth: width, cssHeight: height, pixelRatio, signHeightOf });
   scale = fitted.scale;
   const worldWidth = Math.floor(width / scale);
@@ -857,6 +959,8 @@ function fit() {
   layout = streetLayout(count, worldWidth, fitted.rowHeight);
   // A short street still fills the screen with grass and road.
   layout.height = Math.max(layout.height, viewHeight);
+  hallAt = hallIndexOf(shown.length);
+  hallLot = hallLotOf();
   canvas.width = Math.round(worldWidth * scale * pixelRatio);
   canvas.height = Math.round(viewHeight * scale * pixelRatio);
   canvas.style.width = `${worldWidth * scale}px`;
@@ -913,8 +1017,14 @@ function placeButtons() {
     button.style.setProperty("--badge-x", `${Math.round((mark.x - x) * scale)}px`);
     button.style.setProperty("--badge-y", `${Math.round((mark.y - y) * scale)}px`);
   }
+  const hallButton = hallItem.firstChild;
+  hallButton.hidden = false;
+  hallButton.style.left = `${offsetX + (hallLot.left - 2) * scale}px`;
+  hallButton.style.top = `${(hallLot.top - 2) * scale}px`;
+  hallButton.style.width = `${(HALL_WIDTH + 4) * scale}px`;
+  hallButton.style.height = `${(hallLot.ground - hallLot.top + 5) * scale}px`;
   if (hasSaleLot) {
-    const place = layout.lots[shown.length];
+    const place = layout.lots[shown.length + 1];
     placeOnLot(saleItem.firstChild, place.x, place.y + HOUSE_TOP);
   }
   // A street that fits adds no scroll room, so home stays still under the thumb.
@@ -941,7 +1051,7 @@ function keepFirstRowWhole() {
 function relayout() {
   const houseList = shown.map((lot) => lot.house);
   if (!fit()) return;
-  shown = houseList.map((house, at) => ({ ...lotOf(house, at), button: shown[at].button }));
+  shown = houseList.map((house, at) => ({ ...lotOf(house, spotOf(at)), button: shown[at].button }));
   settleCrew(shown, clockMs());
   for (const member of crewOf.values()) member.walk = null;
   bake(shown);
@@ -971,6 +1081,44 @@ function openHouse(project) {
     wrap.style.transform = "";
     hooks.onOpen(project);
   }, OPEN_MS);
+}
+
+// ---- tapping the hall: every robot out on the street walks to its door, then the hall opens
+
+function enterHall() {
+  if (walkingIn !== null) return;
+  const now = clockMs();
+  const walkers = layout === null ? [] : shown.filter((lot) => crewOf.has(lot.house.project) && !away.has(lot.house.project));
+  if (isReduced() || walkers.length === 0) {
+    hooks.onHall?.();
+    return;
+  }
+  const gap = walkers.length > 1 ? Math.min(HALL_STAGGER_MS, HALL_WALK_MS / 2 / (walkers.length - 1)) : 0;
+  walkers.forEach((lot, at) => {
+    const member = crewOf.get(lot.house.project);
+    const from = placeOf(member, now);
+    const path = pathBetween(from.at, member.post.onRoof && member.walk === null ? member.ladder : null, hallLot.door, null);
+    member.walk = { path, since: now + at * gap, pace: path.length / ((HALL_WALK_MS - at * gap) / 1000), intoHall: true };
+  });
+  wake();
+  walkingIn = setTimeout(() => {
+    walkingIn = null;
+    for (const member of crewOf.values()) if (member.walk?.intoHall) member.walk = null;
+    hooks.onHall?.();
+    redraw();
+  }, HALL_WALK_MS + HALL_DOOR_MS);
+}
+
+function hallButtonItem() {
+  const item = document.createElement("li");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "hall-house";
+  button.hidden = true;
+  button.setAttribute("aria-label", "Community hall");
+  button.addEventListener("click", enterHall);
+  item.append(button);
+  return item;
 }
 
 // ---- the page's side
@@ -1096,11 +1244,14 @@ function dressButton(button, house) {
 /**
  * Puts the street on the page: `wrap` holds the canvas and the list of house
  * buttons. `onOpen(project)` opens a house's chat; `labelOf(house)` and
- * `crewWordsOf(house)` are the words the buttons say.
+ * `crewWordsOf(house)` are the words the buttons say. `onHall()` opens the
+ * community hall once the walk-in is over.
  */
 export function startStreet(parts) {
   ({ wrap, list, canvas } = parts);
   hooks = parts;
+  hallItem = hallButtonItem();
+  list.prepend(hallItem);
   list.addEventListener("scroll", redraw, { passive: true });
   list.addEventListener("scroll", cancelPress, { passive: true });
   new ResizeObserver(relayout).observe(wrap);
@@ -1126,7 +1277,7 @@ export function showStreet(sorted, { forSale = false } = {}) {
     return;
   }
   time = nextTime;
-  const items = [...list.children].filter((item) => item !== saleItem);
+  const items = [...list.children].filter((item) => item !== saleItem && item !== hallItem);
   while (items.length < sorted.length) {
     const item = houseButton();
     list.append(item);
@@ -1144,7 +1295,7 @@ export function showStreet(sorted, { forSale = false } = {}) {
     layout = null;
     return;
   }
-  shown = sorted.map((house, at) => ({ ...lotOf(house, at), button: items[at].firstChild }));
+  shown = sorted.map((house, at) => ({ ...lotOf(house, spotOf(at)), button: items[at].firstChild }));
   settleCrew(shown, clockMs());
   bake(shown);
   placeButtons();

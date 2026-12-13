@@ -14,6 +14,7 @@ import { startTypingPulse } from "/widget/typing-pulse.js";
 import { DONE_NOTES, HOTBAR_LABELS, answerNoteOf, cardTitleOf, isLongReply, logItemsOf, pairLinkIn, planRowsOf, serverLinkOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
 import { hearHouse } from "/phone/crew-activity.js";
 import { startGame, terminalNoteNodes } from "/phone/game.js";
+import { startHall } from "/phone/hall.js";
 import { cheerWorkshop, hideWorkshop, isCheering, showWorkshop, startWorkshop } from "/phone/house-scene.js";
 import { startKnocks, swipeToAnswer } from "/phone/knock.js";
 import { startLedger } from "/phone/ledger.js";
@@ -56,7 +57,9 @@ const SILENT = 0.0001;
 const MASTER_GAIN = 1.8;
 
 const $ = (id) => document.getElementById(id);
-const screens = { pair: $("pair"), home: $("home"), chat: $("chat"), lock: $("lock") };
+const screens = { pair: $("pair"), home: $("home"), chat: $("chat"), hall: $("hall"), lock: $("lock") };
+/** The community hall's link, #hall. */
+const HALL_HASH = "hall";
 const palette = engine.palette;
 
 for (const [name, colour] of Object.entries(palette)) document.documentElement.style.setProperty(`--${name}`, colour);
@@ -66,7 +69,8 @@ for (const [name, colour] of Object.entries(palette)) document.documentElement.s
 class NotPaired extends Error {}
 class Locked extends Error {}
 
-async function api(path, body) {
+/** `raw` answers { status, data } instead of the body, for a call whose "not here" (404) means something. */
+async function api(path, body, { raw = false } = {}) {
   const signal = AbortSignal.timeout(API_WAIT_MS);
   // A poll from the background doesn't count as use, so the lock still closes while the app sits unseen.
   const seen = document.hidden ? { "x-hub-hidden": "yes" } : {};
@@ -90,6 +94,7 @@ async function api(path, body) {
     lock.showLocked();
     throw new Locked();
   }
+  if (raw) return { status: response.status, data: await response.json().catch(() => null) };
   return response.json();
 }
 
@@ -511,8 +516,31 @@ $("road").addEventListener("click", () => {
   if (roadHouse !== null) openChat(roadHouse);
 });
 
+const hall = startHall({
+  api,
+  lost,
+  back: () => (history.state?.hall ? history.back() : showHome()),
+  replyNodes,
+  iconButton,
+  showTitle,
+  moreGlyph: () => pixelGlyph(pixelsOfRows(MORE_ROWS), { width: MORE_WIDTH }),
+});
+
+function openHall({ push = true } = {}) {
+  if (push) history.pushState({ hall: true }, "", `#${HALL_HASH}`);
+  clearTimeout(timer);
+  openHouse = null;
+  actions.openedHouse(null);
+  closeStreetPanel();
+  sounds.forget();
+  knocks.moveTo("chat", null);
+  show("hall");
+  hall.open();
+}
+
 startStreet({
   wrap: $("street"),
+  onHall: () => openHall(),
   list: $("houses"),
   canvas: $("scene"),
   onOpen: (project) => openChat(project),
@@ -633,10 +661,11 @@ async function homeStep() {
   } catch (problem) {
     if (lost(problem, $("home-said"))) return;
   }
-  if (openHouse === null) pollAgain(homeStep, HOME_EVERY_MS);
+  if (openHouse === null && !hall.isOpen) pollAgain(homeStep, HOME_EVERY_MS);
 }
 
 function showHome() {
+  hall.close();
   openHouse = null;
   actions.openedHouse(null);
   closeStreetPanel();
@@ -1568,6 +1597,7 @@ $("gone").addEventListener("click", backHome);
 
 function openChat(project, { push = true } = {}) {
   if (push) history.pushState({ house: project }, "", `#${encodeURIComponent(project)}`);
+  hall.close();
   openHouse = project;
   mail.hideRouted();
   actions.openedHouse(project);
@@ -1617,7 +1647,8 @@ function openChat(project, { push = true } = {}) {
 }
 
 window.addEventListener("popstate", (event) => {
-  if (event.state?.house) openChat(event.state.house, { push: false });
+  if (event.state?.hall) openHall({ push: false });
+  else if (event.state?.house) openChat(event.state.house, { push: false });
   else showHome();
 });
 // A house link opened while the page is open only changes the #hash. Its popstate (no state) came first and showed the houses.
@@ -1626,6 +1657,12 @@ window.addEventListener("hashchange", () => {
   try {
     house = decodeURIComponent(location.hash.slice(1));
   } catch {
+    return;
+  }
+  if (house === HALL_HASH) {
+    if (hall.isOpen) return;
+    history.replaceState({ hall: true }, "", location.hash);
+    openHall({ push: false });
     return;
   }
   if (house === "" || house === openHouse) return;
@@ -1638,7 +1675,8 @@ document.addEventListener("visibilitychange", async () => {
     return;
   }
   if (await lock.lockedOnReturn()) return;
-  if (openHouse === null) homeStep();
+  if (hall.isOpen) hall.refresh();
+  else if (openHouse === null) homeStep();
   else chatStep();
 });
 
@@ -1700,9 +1738,15 @@ const lock = startLock({
     show("lock");
   },
   leave() {
-    if (houseAfterUnlock !== null) {
+    if (houseAfterUnlock === HALL_HASH) {
+      houseAfterUnlock = null;
+      openHall({ push: false });
+    } else if (houseAfterUnlock !== null) {
       openChat(houseAfterUnlock, { push: false });
       houseAfterUnlock = null;
+    } else if (hall.isOpen) {
+      show("hall");
+      hall.refresh();
     } else if (openHouse === null) showHome();
     else {
       show("chat");
@@ -1756,7 +1800,12 @@ async function start() {
     // A malformed link (a lone %): the houses, not a blank page.
     history.replaceState(null, "", "/");
   }
-  if (house !== "") {
+  if (house === HALL_HASH) {
+    history.replaceState(null, "", "/");
+    history.pushState({ hall: true }, "", `#${HALL_HASH}`);
+    if (lockedNow) houseAfterUnlock = HALL_HASH;
+    else openHall({ push: false });
+  } else if (house !== "") {
     history.replaceState(null, "", "/");
     history.pushState({ house }, "", `#${encodeURIComponent(house)}`);
     if (lockedNow) houseAfterUnlock = house;
