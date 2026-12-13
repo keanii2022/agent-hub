@@ -1,25 +1,24 @@
-// Step 76c: the chat as a game. A HUD from the house's stats, pop-ups and badges
-// when they change, the whole-chat pulse while the crew works, the code rain in an
-// empty chat and the street's ticker. The pure parts are exported for the tests;
-// startGame() wires them to the page and never changes what a control does.
+// Step 76c: the chat's game feel. A status HUD from the house's stats, pop-ups for
+// saves, combos, pushes and cleared steps, the whole chat pulsing while the crew works,
+// code rain in an empty chat and the street's ticker. Each house gets its own accent.
+// The pure parts are exported for the tests; startGame() wires them to the page and
+// never changes what a control does.
 
-/** Badges kept in localStorage under BADGES_KEY as { id: "YYYY-MM-DD" }. */
-export const BADGES_KEY = "hub-badges";
-export const BADGES = [
-  { id: "first-push", name: "First push", words: "First push of the day" },
-  { id: "ten-saves", name: "Ten-save day", words: "10 saves in one day" },
-  { id: "streak-7", name: "Week streak", words: "7-day streak" },
-  { id: "streak-30", name: "Month streak", words: "30-day streak" },
-  { id: "plan-half", name: "Halfway", words: "Plan 50% done" },
-  { id: "plan-done", name: "Plan cleared", words: "Plan 100% done" },
+/** Combos by saves today, biggest first. */
+const COMBOS = [
+  { times: 4, from: 20 },
+  { times: 3, from: 10 },
+  { times: 2, from: 5 },
 ];
-
 /** The combo multiplier for saves today: x1 under 5, x2 from 5, x3 from 10, x4 from 20. */
 export function comboOf(savesToday) {
-  if (savesToday >= 20) return 4;
-  if (savesToday >= 10) return 3;
-  if (savesToday >= 5) return 2;
-  return 1;
+  return COMBOS.find((combo) => savesToday >= combo.from)?.times ?? 1;
+}
+
+/** The combo tag: "combo x3: 10+ saves today", or "" below x2. */
+export function comboWordsOf(savesToday) {
+  const combo = COMBOS.find((each) => savesToday >= each.from);
+  return combo === undefined ? "" : `combo x${combo.times}: ${combo.from}+ saves today`;
 }
 
 const countIn = (words, pattern) => {
@@ -57,24 +56,20 @@ export function eventsBetween(before, after) {
   return events;
 }
 
-/** Badge ids these stats and events earn that `unlocked` doesn't hold yet, in BADGES order. */
-export function badgesEarned(stats, events, unlocked) {
-  const earned = new Set();
-  if (events.some((event) => event.kind === "pushed")) earned.add("first-push");
-  if ((stats.today ?? 0) >= 10) earned.add("ten-saves");
-  if ((stats.streak ?? 0) >= 7) earned.add("streak-7");
-  if ((stats.streak ?? 0) >= 30) earned.add("streak-30");
-  if (stats.steps && stats.done !== null && stats.done * 2 >= stats.steps) earned.add("plan-half");
-  if (stats.steps && stats.done === stats.steps) earned.add("plan-done");
-  return BADGES.map((badge) => badge.id).filter((id) => earned.has(id) && !(id in unlocked));
-}
-
 /** The pop-up words for one event. */
 export function popWordsOf(event) {
   if (event.kind === "save") return `+${event.count} SAVE${event.count === 1 ? "" : "S"}`;
   if (event.kind === "combo") return `COMBO x${event.times}`;
   if (event.kind === "pushed") return "PUSHED!";
   return "STEP CLEARED";
+}
+
+/** Each house's own accent, from the street palette's brights; the same house always gets the same one. */
+export const HOUSE_ACCENTS = ["#3ddcf0", "#ff4fa8", "#b6f24a", "#b26bff", "#ffd166", "#f0875a", "#2de2e6", "#39ff88"];
+export function accentOf(house) {
+  let hash = 0;
+  for (const letter of house) hash = (hash * 31 + letter.codePointAt(0)) >>> 0;
+  return HOUSE_ACCENTS[hash % HOUSE_ACCENTS.length];
 }
 
 const PULSE_OF_KIND = { typing: "typing", reading: "reading", running: "running", waiting: "waiting", done: "done" };
@@ -103,17 +98,6 @@ export function tickerOf(roadWords, houseCount, time) {
   return [`SYS ${time}`, words, `${houseCount} NODE${houseCount === 1 ? "" : "S"} ONLINE`, "UPLINK STABLE", "GRID HOLDING"].join("  //  ");
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
-
-function readBadges(storage) {
-  try {
-    const kept = JSON.parse(storage.getItem(BADGES_KEY) ?? "{}");
-    return kept !== null && typeof kept === "object" ? kept : {};
-  } catch {
-    return {};
-  }
-}
-
 const element = (tag, className, words = "") => {
   const made = document.createElement(tag);
   if (className !== "") made.className = className;
@@ -133,13 +117,21 @@ export function terminalNoteNodes(note) {
   return [tag, element("span", "colon", ": "), document.createTextNode(note.slice(verb[0].length))];
 }
 
-/** Wires the game to the page. Returns showStats(line) for phone.js's status line; openHouseNow() names the open house. */
+/** Round 1 kept badges here; cleared on load so nothing lingers. */
+const OLD_BADGES_KEY = "hub-badges";
+
+/**
+ * Wires the game to the page. openHouseNow() names the open house.
+ * Returns showStats(line) for phone.js's status line and openedHouse(house) for a chat opening.
+ */
 export function startGame({ openHouseNow, storage = localStorage }) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const chat = document.getElementById("chat");
   const log = document.getElementById("log");
   const said = document.getElementById("said");
   const status = document.getElementById("status");
+
+  storage.removeItem(OLD_BADGES_KEY);
 
   // ---- pop-ups, flash and shake
   const pops = element("div", "game-pops");
@@ -169,52 +161,15 @@ export function startGame({ openHouseNow, storage = localStorage }) {
     }, 520);
   }
 
-  // ---- the HUD (every number says what it counts) and the badge shelf
+  // ---- the HUD: streak, saves today with its combo, and the push warning
   const hud = element("div", "hud");
-  const badgesButton = element("button", "hud-badges");
-  badgesButton.type = "button";
-  badgesButton.setAttribute("aria-expanded", "false");
-  badgesButton.setAttribute("aria-controls", "badge-shelf");
-  const badgesWords = element("span", "");
-  badgesButton.append(element("i", "trophy"), badgesWords);
   const streak = element("span", "hud-streak");
   const streakWords = element("span", "");
   streak.append(element("i", "flame"), streakWords);
   const combo = element("span", "hud-combo");
   const warn = element("span", "hud-warn");
-  warn.hidden = true;
-  hud.append(streak, combo, warn, badgesButton);
-  const shelf = element("div", "badge-shelf");
-  shelf.id = "badge-shelf";
-  shelf.hidden = true;
+  hud.append(streak, combo, warn);
   status.prepend(hud);
-  status.after(shelf);
-
-  function showShelf() {
-    const unlocked = readBadges(storage);
-    shelf.replaceChildren(
-      element("p", "shelf-title", "BADGES"),
-      ...BADGES.map((badge) => {
-        const got = badge.id in unlocked;
-        const each = element("p", "badge", got ? badge.name : "LOCKED");
-        each.dataset.got = got ? "yes" : "no";
-        each.dataset.badge = badge.id;
-        each.title = badge.words;
-        each.append(element("small", "", badge.words));
-        return each;
-      }),
-    );
-  }
-  function showBadgeCount() {
-    const got = BADGES.filter((badge) => badge.id in readBadges(storage)).length;
-    badgesWords.textContent = `BADGES ${got}/${BADGES.length}`;
-    badgesButton.setAttribute("aria-label", `Badges: ${got} of ${BADGES.length} unlocked`);
-  }
-  badgesButton.addEventListener("click", () => {
-    shelf.hidden = !shelf.hidden;
-    badgesButton.setAttribute("aria-expanded", String(!shelf.hidden));
-    if (!shelf.hidden) showShelf();
-  });
 
   const lastStats = new Map();
 
@@ -225,13 +180,12 @@ export function startGame({ openHouseNow, storage = localStorage }) {
     streakWords.textContent = `${stats.streak}-day streak`;
     streak.dataset.hot = (stats.streak ?? 0) >= 7 ? "yes" : "no";
     combo.hidden = stats.today === null;
-    const times = comboOf(stats.today ?? 0);
     combo.textContent = `${stats.today} ${stats.today === 1 ? "save" : "saves"} today`;
-    if (times > 1) combo.append(element("b", "", `combo x${times}`));
+    const comboWords = comboWordsOf(stats.today ?? 0);
+    if (comboWords !== "") combo.append(element("b", "", comboWords));
     warn.hidden = stats.gitWords === "";
     warn.textContent = stats.gitWords.toUpperCase();
-    showBadgeCount();
-    hud.hidden = stats.total === null && stats.streak === null && stats.today === null && stats.gitWords === "";
+    hud.hidden = stats.streak === null && stats.today === null && stats.gitWords === "";
     status.dataset.hud = hud.hidden ? "no" : "yes";
 
     const before = lastStats.get(house);
@@ -240,18 +194,11 @@ export function startGame({ openHouseNow, storage = localStorage }) {
     for (const event of events) pop(popWordsOf(event), event.kind);
     if (events.some((event) => event.kind === "pushed" || event.kind === "step")) bigMoment("shake");
     else if (events.length > 0) bigMoment("flash");
-    const unlocked = readBadges(storage);
-    const earned = badgesEarned(stats, events, unlocked);
-    if (earned.length > 0) {
-      for (const id of earned) {
-        unlocked[id] = today();
-        pop(`BADGE: ${BADGES.find((badge) => badge.id === id).name.toUpperCase()}`, "badge");
-      }
-      storage.setItem(BADGES_KEY, JSON.stringify(unlocked));
-      showBadgeCount();
-      if (!shelf.hidden) showShelf();
-    }
     placeEffects();
+  }
+
+  function openedHouse(house) {
+    chat.style.setProperty("--house-accent", accentOf(house));
   }
 
   // ---- the whole-chat pulse and the code rain, on one layer laid over the log
@@ -319,12 +266,13 @@ export function startGame({ openHouseNow, storage = localStorage }) {
       drops = Array.from({ length: Math.ceil(width / COLUMN) }, () => Math.random() * -40);
     }
     const pen = rain.getContext("2d");
+    const accent = getComputedStyle(chat).getPropertyValue("--house-accent").trim() || "#2de2e6";
     pen.fillStyle = "rgba(5, 7, 10, 0.18)";
     pen.fillRect(0, 0, width, height);
     pen.font = `${COLUMN - 2}px ui-monospace, Menlo, monospace`;
     drops.forEach((row, column) => {
       const letter = GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
-      pen.fillStyle = Math.random() < 0.06 ? "#d6ffe6" : "#39ff88";
+      pen.fillStyle = Math.random() < 0.06 ? "#f2f7ff" : accent;
       pen.fillText(letter, column * COLUMN, row * COLUMN);
       drops[column] = row * COLUMN > height && Math.random() > 0.96 ? 0 : row + 1;
     });
@@ -376,5 +324,5 @@ export function startGame({ openHouseNow, storage = localStorage }) {
   setInterval(showTicker, 30_000);
   showTicker();
 
-  return { showStats };
+  return { showStats, openedHouse };
 }
