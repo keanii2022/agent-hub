@@ -1,19 +1,27 @@
 import { describe, expect, it } from "vitest";
 import {
   IDLE_HOLD_MS,
-  MODES,
+  LEVEL_KEY,
+  OLD_MODE_KEY,
   QUIET_CREW,
-  SOUNDTRACK_KEY,
   STEPS,
+  STOPS,
   TOP_LAYER,
   UNHEARD_LAYER,
   barOf,
+  blendTempo,
+  boostOf,
   crewAfter,
+  crossesStop,
   hitAllowed,
   hitOf,
+  layerFor,
   layerOf,
-  loadMode,
-  saveMode,
+  loadPosition,
+  mixOf,
+  savePosition,
+  snapOf,
+  stopPosition,
   tempoOf,
 } from "../../phone/soundtrack.js";
 
@@ -24,20 +32,88 @@ const memory = () => {
 };
 const count = (steps: Array<Record<string, unknown>>, part: "kick" | "snare" | "lead" | "stab") => steps.filter((step) => step[part]).length;
 
-describe("soundtrack mode storage", () => {
-  it("keeps the pick and falls back when nothing valid is kept", () => {
+const GAP = 1 / (STOPS.length - 1);
+
+describe("soundtrack intensity bar storage", () => {
+  it("starts new owners on the Village stop and keeps where the bar was left", () => {
     const storage = memory();
-    expect(loadMode(storage, "chill")).toBe("chill");
-    saveMode(storage, "ultra");
-    expect(loadMode(storage, "chill")).toBe("ultra");
-    storage.setItem(SOUNDTRACK_KEY, "polka");
-    expect(loadMode(storage)).toBe("off");
+    expect(loadPosition(storage)).toBe(stopPosition("village"));
+    expect(loadPosition(storage, "off")).toBe(0);
+    savePosition(storage, 0.4567);
+    expect(loadPosition(storage)).toBeCloseTo(0.457, 3);
+    storage.setItem(LEVEL_KEY, "7");
+    expect(loadPosition(storage)).toBe(1);
+  });
+
+  it("moves an old saved mode onto its stop", () => {
+    const storage = memory();
+    storage.setItem(OLD_MODE_KEY, "focus");
+    expect(loadPosition(storage)).toBe(stopPosition("focus"));
+    storage.setItem(OLD_MODE_KEY, "polka");
+    expect(loadPosition(storage)).toBe(stopPosition("village"));
+    storage.setItem(LEVEL_KEY, "0.2");
+    storage.setItem(OLD_MODE_KEY, "ultra");
+    expect(loadPosition(storage)).toBe(0.2);
   });
 
   it("survives storage that throws", () => {
     const broken = { getItem: () => { throw new Error("private"); }, setItem: () => { throw new Error("private"); } };
-    expect(loadMode(broken, "focus")).toBe("focus");
-    expect(() => saveMode(broken, "ultra")).not.toThrow();
+    expect(loadPosition(broken, "chill")).toBe(stopPosition("chill"));
+    expect(() => savePosition(broken, 0.5)).not.toThrow();
+  });
+});
+
+describe("soundtrack intensity bar mix", () => {
+  it("runs calm to intense, silence at the far left and Ultra at the far right", () => {
+    expect(STOPS[0]).toBe("off");
+    expect(STOPS.at(-1)).toBe("ultra");
+    expect(mixOf(0).mode).toBe("off");
+    expect(mixOf(1)).toMatchObject({ mode: "ultra" });
+    expect(mixOf(1).weights.ultra).toBeCloseTo(1);
+    expect(mixOf(stopPosition("chill")).weights.chill).toBeCloseTo(1);
+  });
+
+  it("crossfades the two neighbours with equal power between stops", () => {
+    const halfway = mixOf(stopPosition("noir") + GAP / 2);
+    expect(Object.keys(halfway.weights).sort()).toEqual(["focus", "noir"]);
+    expect(halfway.weights.noir).toBeCloseTo(Math.SQRT1_2);
+    expect(halfway.weights.focus).toBeCloseTo(Math.SQRT1_2);
+    const nearer = mixOf(stopPosition("noir") + GAP * 0.8);
+    expect(nearer.mode).toBe("focus");
+    expect(nearer.weights.focus).toBeGreaterThan(nearer.weights.noir);
+    expect(nearer.weights.focus ** 2 + nearer.weights.noir ** 2).toBeCloseTo(1);
+  });
+
+  it("pushes a mode harder the further right of its stop the bar sits", () => {
+    const chill = stopPosition("chill");
+    expect(boostOf("chill", chill)).toBe(0);
+    expect(boostOf("chill", chill + GAP / 2)).toBeCloseTo(0.5);
+    expect(boostOf("chill", chill - GAP / 2)).toBe(0);
+    expect(boostOf("chill", 1)).toBe(1);
+    expect(layerFor(1, 0.4)).toBe(1);
+    expect(layerFor(1, 0.6)).toBe(2);
+    expect(layerFor(TOP_LAYER, 1)).toBe(TOP_LAYER);
+    expect(tempoOf("focus", 1, 0.5)).toBeGreaterThan(tempoOf("focus", 1));
+  });
+
+  it("shares one beat between two blended modes, ignoring the ones without a beat", () => {
+    expect(blendTempo([{ weight: 1, tempo: 90 }, { weight: 1, tempo: 110 }])).toBe(100);
+    expect(blendTempo([{ weight: 1, tempo: 0 }, { weight: 0.5, tempo: 70 }])).toBe(70);
+    expect(blendTempo([])).toBe(0);
+  });
+
+  it("settles gently onto a stop only when let go close to one", () => {
+    const rain = stopPosition("rain");
+    expect(snapOf(rain + GAP * 0.2)).toBeCloseTo(rain);
+    expect(snapOf(rain - GAP * 0.2)).toBeCloseTo(rain);
+    expect(snapOf(rain + GAP * 0.5)).toBeCloseTo(rain + GAP * 0.5);
+  });
+
+  it("ticks when the thumb crosses a stop, either way", () => {
+    const chill = stopPosition("chill");
+    expect(crossesStop(chill - 0.01, chill + 0.01)).toBe(true);
+    expect(crossesStop(chill + 0.01, chill - 0.01)).toBe(true);
+    expect(crossesStop(chill + 0.01, chill + 0.02)).toBe(false);
   });
 });
 
@@ -82,7 +158,7 @@ describe("soundtrack layers follow the crew", () => {
 
 describe("soundtrack patterns", () => {
   it("gives every mode a full bar of steps", () => {
-    for (const mode of MODES) expect(barOf(mode, 2, 0)).toHaveLength(STEPS);
+    for (const mode of STOPS) expect(barOf(mode, 2, 0)).toHaveLength(STEPS);
   });
 
   it("is only a bed at layer 0: no drums, no lead", () => {
@@ -149,7 +225,7 @@ describe("soundtrack hits", () => {
     expect(hit("commit")).toBe("fanfare");
     expect(hit("push")).toBe("fanfare");
     expect(hit("ask")).toBe("siren");
-    expect(hit("reply")).toBe("resolve");
+    expect(hit("reply")).toBeNull();
     expect(hit("read")).toBeNull();
     expect(hit("nonsense")).toBeNull();
   });
@@ -163,8 +239,8 @@ describe("soundtrack hits", () => {
     expect(hit("test-pass")).toBe("coin");
   });
 
-  it("resolves when a house is done, and is silent for plain state changes", () => {
-    expect(hitOf({ house: "a", kind: "done", busy: false })).toBe("resolve");
+  it("leaves finished turns to the hub's own done chime, and is silent for plain state changes", () => {
+    expect(hitOf({ house: "a", kind: "done", busy: false })).toBeNull();
     expect(hitOf({ house: "a", kind: "typing", busy: true })).toBeNull();
     expect(hitOf(undefined)).toBeNull();
   });
