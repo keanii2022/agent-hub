@@ -153,6 +153,7 @@ describe("H1: no path starts a run without the owner's press", () => {
   it("only the run command starts a run, and only the widget's run button calls it", () => {
     const allCode = codeFolders.flatMap(filesUnder);
     expect(allCode.filter((path) => /\bstartRun\b/.test(source(path))).sort()).toEqual([
+      "scripts/hub/phone-actions.ts",
       "scripts/hub/run-house.ts",
       "scripts/hub/run.ts",
     ]);
@@ -165,7 +166,7 @@ describe("H1: no path starts a run without the owner's press", () => {
     expect(button.match(/\bpress\(/g)).toHaveLength(2); // its definition and the click listener
     expect(button).toContain('addEventListener("click", () => press(run.project))');
     expect(button.match(/runCommandFor\(/g)).toHaveLength(2); // its definition and the one call inside press
-    for (const path of ["widget/run.js", "scripts/hub/run-house.ts", "scripts/hub/run.ts", "scripts/hub/carry-run.mjs"]) {
+    for (const path of ["widget/run.js", "scripts/hub/run-house.ts", "scripts/hub/run.ts", "scripts/hub/carry-run.mjs", "scripts/hub/phone-actions.ts"]) {
       expect(source(path)).not.toMatch(/setInterval|setTimeout|setImmediate/);
     }
   });

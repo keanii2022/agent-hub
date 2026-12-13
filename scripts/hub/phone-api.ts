@@ -24,6 +24,7 @@ import {
   type PendingApproval,
 } from "./talk-to-house";
 import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
+import { hubActionDoors, phoneActions, type PhoneActionDoors } from "./phone-actions";
 import { APPROVAL_TIMEOUT_MS, approvalsOf } from "./chat-approvals";
 import { readOfAsync } from "./chat-read";
 import { unpinLink } from "./pinned-link";
@@ -404,6 +405,8 @@ export type PhoneServerOptions = {
   push?: PushKeeper;
   /** How often to look for approvals to push; the tests use milliseconds. */
   pushCheckEveryMs?: number;
+  /** Asks, runs and screenshots (step 73c); the hub's own by default. */
+  actions?: PhoneActionDoors;
 };
 
 /** The page's files by their path: the phone page, the widget's shared chat helpers, and the built village package. */
@@ -464,13 +467,14 @@ function readBody(request: IncomingMessage): Promise<Record<string, unknown> | n
 
 const NOT_UNDERSTOOD = { sent: false, reason: "The phone sent something the hub didn't understand." };
 
-export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS }: PhoneServerOptions): Server {
+export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions }: PhoneServerOptions): Server {
   const allowedHosts = allowedHostsOf(host, port);
   // Apple's push service turns down a subject it can't read as a real https URL or mailto.
   const pushes = push ?? pushKeeperOf({ folder: dirname(tokenFile), writePrivately, subject: servedName === null ? "mailto:agent-hub@localhost.invalid" : `https://${servedName}` });
   const nudger = approvalNudger((payload) => void pushes.sendToAll(payload));
   const shown: ShownRequests = new Map();
   const pairCodes = pairCodeKeeper(pairCodeFileOf(tokenFile));
+  const phoneActionCalls = phoneActions(actions ?? hubActionDoors());
 
   function serveFile(path: string, response: ServerResponse): void {
     const file = staticFileOf(path, files);
@@ -604,6 +608,8 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       send(response, status, body);
       return;
     }
+    const acted = await phoneActionCalls.call(method, path, request, deskNow);
+    if (acted !== null) return send(response, ...acted);
     if (path === "/api/houses" && method === "GET") {
       send(response, 200, { houses: housesOf(deskNow()) });
       return;
