@@ -23,7 +23,7 @@ let file: string;
 function project(name: string, where: string = projects): string {
   const folder = join(where, name);
   mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, "README.md"), "a project\n");
+  writeFileSync(join(folder, "PLAN.md"), "a project\n");
   return folder;
 }
 
@@ -54,6 +54,16 @@ describe("where the projects are", () => {
 });
 
 describe("the folders the \"+\" offers", () => {
+  it("offers only folders that look like a project: a repo, a plan, a CLAUDE.md or a package.json", () => {
+    project("planned");
+    mkdirSync(join(projects, "repo", ".git"), { recursive: true });
+    mkdirSync(join(projects, "Archive"));
+    writeFileSync(join(projects, "Archive", "old-project.zip"), "zip\n");
+    mkdirSync(join(projects, "loose-notes"));
+    writeFileSync(join(projects, "loose-notes", "README.md"), "just notes\n");
+    expect(names(projectFoldersUnder([projects]))).toEqual(["planned", "repo"]);
+  });
+
   it("offers each project folder by name, and skips scratch, dot and group folders", () => {
     project("kite-shop");
     project("Alpha");
@@ -127,7 +137,7 @@ describe("moving houses in and out", () => {
     const boxcutter = project("boxcutter");
     expect(moveOut(file, "boxcutter", [projects])).toMatchObject({ moved: true });
     expect(names(readStreet(file, [projects]))).toEqual(startingStreet.filter((name) => name !== "boxcutter"));
-    expect(readFileSync(join(boxcutter, "README.md"), "utf8")).toBe("a project\n");
+    expect(readFileSync(join(boxcutter, "PLAN.md"), "utf8")).toBe("a project\n");
     expect(moveIn(file, boxcutter, [projects])).toMatchObject({ moved: true });
     expect(names(readStreet(file, [projects])).at(-1)).toBe("boxcutter");
   });

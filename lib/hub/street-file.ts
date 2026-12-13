@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { houseLooks, plainHouseLooks, startingStreet, type LookedHouseEntry } from "../../config/houses";
@@ -63,8 +63,14 @@ function isGroupFolder(folder: string): boolean {
   return entries !== null && entries.length > 0 && entries.every((name) => isFolder(join(folder, name)));
 }
 
+const PROJECT_MARKERS = [".git", "PLAN.md", "CLAUDE.md", "package.json"];
+
+function looksLikeProject(folder: string): boolean {
+  return PROJECT_MARKERS.some((marker) => existsSync(join(folder, marker)));
+}
+
 function isOffered(name: string, folder: string): boolean {
-  return name !== THIS_HUB && !name.startsWith(".") && !/scratch/i.test(name) && isFolder(folder) && !isGroupFolder(folder);
+  return name !== THIS_HUB && !name.startsWith(".") && !/scratch/i.test(name) && isFolder(folder) && !isGroupFolder(folder) && looksLikeProject(folder);
 }
 
 /** Every project folder under `projectsFolders`, by name, the first of a name winning, in name order. */

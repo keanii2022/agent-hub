@@ -521,6 +521,7 @@ describe("the phone API, with a fake claude", () => {
     const hub = await phoneHub();
     const lampPost = join(hub.root, "Projects", "lamp-post");
     mkdirSync(lampPost);
+    writeFileSync(join(lampPost, "PLAN.md"), "a project\n");
     const streetFile = join(hub.root, "data", "street.json");
     const onStreet = () => JSON.parse(readFileSync(streetFile, "utf8")).street.map((house: { project: string }) => house.project);
     expect((await hub.call("GET", "/api/street/candidates")).status).toBe(401);
