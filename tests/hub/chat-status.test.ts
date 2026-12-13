@@ -25,7 +25,7 @@ afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
-const HOUSE = "/Users/owner/Projects/kite-shop";
+const HOUSE = "/Users/someone/Projects/kite-shop";
 const PLAN = { done: 3, total: 6, current: { number: "4", name: "Checkout" }, next: [{ number: "5", name: "Emails" }] };
 
 /** A runner that answers git and both lsof calls from fixed text, and counts its calls. */
@@ -56,7 +56,7 @@ describe("git's state for the strip", () => {
 
 describe("a server running from the house", () => {
   const listening = "p101\nf23\nn*:3000\np101\nf24\nn[::1]:3000\np202\nf9\nn127.0.0.1:5173\np303\nf4\nn*:8080\n";
-  const cwd = `p101\nfcwd\nn${HOUSE}/web\np202\nfcwd\nn${HOUSE}-old\np303\nfcwd\nn/Users/owner\n`;
+  const cwd = `p101\nfcwd\nn${HOUSE}/web\np202\nfcwd\nn${HOUSE}-old\np303\nfcwd\nn/Users/someone\n`;
 
   it("parses listening ports and working folders from lsof", () => {
     expect(listeningPortsOf(listening)).toEqual([
@@ -117,7 +117,7 @@ describe("the strip during a Parallel run (step 60d)", () => {
           b: run("b", { cwd: `${HOUSE}/.claude/worktrees/agent-b`, project: "agent-b" }),
           c: run("c", { cwd: HOUSE, project: "kite-shop", who: "c" }),
           d: run("d", { cwd: HOUSE, status: "stuck" }),
-          e: run("e", { cwd: "/Users/owner/Projects/other", project: "other" }),
+          e: run("e", { cwd: "/Users/someone/Projects/other", project: "other" }),
         },
         agents: {},
       }),

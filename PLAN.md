@@ -448,8 +448,8 @@ Owner, 2026-12-09: "i think i dove too deep". The hub is for the main projects b
   - **Done when:** an ask can be read and answered from the widget and the web hub with no desk screen; H6 still holds (never sent twice).
   - **Dependencies:** step 48.
 
-- [ ] **Step 52: README for the lean hub**
-  - **Status:** built, waiting on the owner's README approval
+- [x] **Step 52: README for the lean hub**
+  - **Status:** done (owner, 2026-12-12: README brought up to date on main, mailboxes and phone included; the older step/52-w rewrite is left behind)
   - **Goal:** README and screenshots show the lean village, the "!" dialog, the house chat, the ledger and the MCP tools. Replaces step 28; the safety check still runs.
   - **Done when:** check:public is clean; the owner approves the README.
   - **Dependencies:** steps 48 to 51.
@@ -549,7 +549,7 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Depends on:** 64.
 
 - [ ] **Step 66: The hub on a wall tablet**
-  - **Status:** not-started
+  - **Status:** parked (owner, 2026-12-12: no tablet yet)
   - **Goal:** owner (2026-12-11, voice call): a touchscreen on the wall dedicated only to the hub, so it doesn't live on the computer or the phone's home screen and becomes its own workflow. The laptop and phone are for thinking, planning and context building; the wall is where building happens: Parallel, approvals, Resume, and checking on runs all live there. Plan: a cheap Android tablet or an old iPad on a wall mount, always plugged in, locked to the step 61 phone page in kiosk mode (a Raspberry Pi with a touchscreen works too but is more tinkering). Builds still run on the Mac, so the Mac stays plugged in and awake (caffeinate) or overnight runs die.
   - **Needs the owner:** the tablet and mount.
   - **Depends on:** 61.

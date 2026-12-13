@@ -36,6 +36,14 @@ that project without leaving the desktop.
   a red "!". The hub never answers for me.
 - **The ledger.** Under the village in the widget: every house's plan progress
   and today's commits.
+- **Mailboxes.** Each house has one. Once a day, or when I press send, a bot
+  walks out and comes back with a letter: what the project is, what I can do
+  with it now, what it can't do yet, the steps waiting on me ("Your turn"),
+  and how far the plan has come. The step facts come from the plan; a cheap
+  model (Haiku, through my own Claude login) writes the plain words from the
+  plan and the latest commits, with no tools. If it can't be reached, the last
+  good letter stays. Frozen projects get a letter from the plan alone.
+  `npm run hub:mail -- <project>` or `-- all` sends the bots by hand.
 - **MCP tools.** A Claude session can ask the hub where things stand, who on
   the crew is working, see what is waiting for me, add a line to its house,
   and tick a plan step.
@@ -156,6 +164,8 @@ run in, for example `HUB_PLANS_FOLDER=/path/to/projects npm run hub:village-stat
 | `HUB_PLANS_FOLDER` | A folder whose subfolders each hold a `PLAN.md`, for the plans and the ledger. Unset, only this hub's own plan shows. |
 | `HUB_PROJECTS_FOLDERS` | Folders the "+" offers projects from, joined like `PATH`. Unset, it is `HUB_PLANS_FOLDER`, else `~/Projects`. Set it empty to offer none. |
 | `HUB_DATABASE_PATH` | Where the hub keeps its record. Defaults to `data/hub.sqlite`, which git ignores. The street (which houses are up) is saved next to it. |
+| `HUB_MAIL_MODEL` | The model that writes the mailbox letters. Defaults to `haiku`. |
+| `HUB_FROZEN_PROJECTS` | More projects, comma-separated, whose letters come from the plan alone, with no crew run in their folder. Adds to the built-in frozen list. |
 | `HUB_CREW_FILE` | The crew file the crew hook writes and the village reads. Defaults to `data/crew.json`, which git ignores. Set it empty to turn the crew off. |
 
 ## Hook up a Claude session
