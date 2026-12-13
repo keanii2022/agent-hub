@@ -131,7 +131,8 @@ describe("voice in the hall", () => {
 
   it("on a call, tells the crew they're being heard out loud, so they talk short", async () => {
     const room = inventedRoom();
-    expect(await room.voice.hear(room.desk, "call", speech(2, 2))).toEqual({ heard: "let's build the store", owner: true, sent: true });
+    const answer = await room.voice.hear(room.desk, "call", speech(2, 2));
+    expect(answer).toMatchObject({ heard: "let's build the store", owner: true, sent: true, filler: { line: expect.any(String) } });
     expect(room.launched[0].command.join(" ")).toContain("live voice call");
     expect(room.launched[0].command).toContain("claude-sonnet-5-5");
     const talk = inventedRoom();
@@ -201,6 +202,14 @@ describe("voice helpers", () => {
     expect(ownerScoreFor([[1, 0], [1, 0], [1, 0]])).toBe(0.5);
     expect(ownerScoreFor([[1, 0], [-0.276, 0.961]])).toBeCloseTo(0.4, 2);
     expect(ownerScoreFor([[1, 0.2], [0.2, 1], [-1, 1]])).toBe(0.3);
+  });
+
+  it("keeps a line it already said, so a repeat comes back at once", async () => {
+    const room = inventedRoom();
+    const first = await room.voice.say("maya", "Hmm.");
+    const count = room.spoke.length;
+    expect(await room.voice.say("maya", "Hmm.")).toBe(first);
+    expect(room.spoke).toHaveLength(count);
   });
 
   it("measures how alike two voiceprints are", () => {
