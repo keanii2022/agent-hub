@@ -399,7 +399,7 @@ export function startHall({ api, lost, back, replyNodes, iconButton, showTitle, 
     const outcome = await api("hall/keep", {}).catch(() => null);
     if (outcome?.kept !== true) return say(outcome?.reason ?? CANT_REACH_WORDS);
     toast("KEPT");
-    say(`Kept as ${outcome.file}`);
+    say("Kept. It stays in Past topics.");
   }
 
   function offerIdea() {

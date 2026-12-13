@@ -73,8 +73,8 @@ body[data-offline="yes"] .hall-house { opacity: 0.6; }
 
 .hall-at { flex: none; width: 44px; font: 800 18px/1 var(--mono); }
 
+/* A phone on its side has no height to spare: the talk gets it, and the @ button still lists the crew. */
 @media (orientation: landscape) and (max-height: 500px) {
-  .hall-member { min-height: 44px; flex-direction: row; padding: 2px 6px; }
-  .hall-member .hall-face { width: 18px; }
+  .hall-crew { display: none; }
 }
 #hall-back .glyph { transform: scaleX(-1); }

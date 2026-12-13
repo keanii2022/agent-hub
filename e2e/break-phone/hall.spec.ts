@@ -191,7 +191,7 @@ test("Keep this and That's a project post, with toasts", async ({ page }) => {
   await page.getByRole("button", { name: "Hall actions" }).tap();
   await page.getByRole("button", { name: "Keep this" }).tap();
   await expect(page.locator(".game-pop", { hasText: "KEPT" })).toBeVisible();
-  await expect(page.locator("#hall-said")).toHaveText("Kept as hall-notes/closures.md");
+  await expect(page.locator("#hall-said")).toHaveText("Kept. It stays in Past topics.");
   expect(posts.map((post) => post.path)).toContain("/api/hall/keep");
 
   await page.getByRole("button", { name: "Hall actions" }).tap();
@@ -245,6 +245,7 @@ for (const [name, device] of [
       await hallHouse(page).tap();
       await expect(page.locator(".hall-landed")).toBeVisible({ timeout: 4000 });
       await expectNoSidewaysOverflow(page);
+      if (name === "landscape") await expect(page.locator("#hall-crew"), "on its side the talk gets the room; @ still lists the crew").toBeHidden();
       await page.getByRole("button", { name: "Hall actions" }).tap();
       await expectNoSidewaysOverflow(page);
       await page.getByRole("button", { name: "Hall actions" }).tap();
