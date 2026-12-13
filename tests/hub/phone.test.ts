@@ -156,7 +156,7 @@ describe("answering on the phone", () => {
   });
 
   it("names the other houses that need you, never the one open (step 61e)", () => {
-    const card = (project: string, light: "needs-you" | "working" | "idle" | "dark") => ({ project, build: "brick office" as const, light, answering: null, lastAgent: null, steps: null });
+    const card = (project: string, light: "needs-you" | "working" | "idle" | "dark") => ({ project, build: "brick office" as const, light, answering: null, lastAgent: null, steps: null, working: null });
     const cards = [card("here", "needs-you"), card("there", "needs-you"), card("busy", "working"), card("quiet", "idle")];
     expect(othersNeedingYou(cards, "here")).toEqual(["there"]);
     expect(othersNeedingYou(cards, "quiet")).toEqual(["here", "there"]);
@@ -426,7 +426,7 @@ describe("the phone API, with a fake claude", () => {
     const setCookie = String(paired.headers["set-cookie"]);
     expect(setCookie).toMatch(/^hub_phone=[^;]+; HttpOnly; SameSite=Strict; Path=\//);
     expect(setCookie).not.toContain(hub.token);
-    expect((await hub.call("GET", "/api/houses")).body).toEqual({ houses: [{ project: PHONE_PROJECT, build: "brick office", light: "idle", answering: null, lastAgent: null, steps: null }] });
+    expect((await hub.call("GET", "/api/houses")).body).toEqual({ houses: [{ project: PHONE_PROJECT, build: "brick office", light: "idle", answering: null, lastAgent: null, steps: null, working: null }] });
   });
 
   it("refuses another Host, another Origin, and a POST with none", async () => {

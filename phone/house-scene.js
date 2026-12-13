@@ -5,11 +5,13 @@
 // runs, waving a flashing "!" while it waits on you, and a dance when a turn ends.
 // Left alone it goes down a burnt-out spiral the longer the house sits idle:
 // smokes, drinks, yells at itself in the mirror, then slumps. Real work snaps it
-// out. The crew are the village's own sprites, the ones on the street's roofs.
+// out. Each house has its own den (a cyber den, a rooftop, a basement, a noodle
+// bar or a garage), neon word, accent and robot temper, picked from its name. The crew are the village's own sprites, the ones on the street's roofs.
 // One canvas; it animates only while shown, the page is visible and motion is
 // allowed, and otherwise draws a still pose once per change.
 
 import { crew, engine, plaza } from "/village/index.js";
+import { nameHashOf, personalityOf } from "/phone/crew-activity.js";
 import { tirednessAt } from "/phone/street-look.js";
 
 const palette = engine.palette;
@@ -43,16 +45,20 @@ const SMOKE = "#6b7385";
 const RAIN_CLOUD = "#39424f";
 const NEON = [GREEN, MAGENTA, CYAN, AMBER];
 
-/** How long after the house goes idle each step down the spiral starts. */
-const SPIRAL = { drink: 45_000, mirror: 110_000, slump: 170_000 };
-/** Each step rotates through its bits, one per stretch, so it never loops the same thing. */
-const BIT_MS = 9000;
-const BITS = {
-  smoke: ["smoke", "window", "smoke", "phone"],
-  drink: ["drink", "stagger", "drink", "smoke"],
-  mirror: ["mirror", "drink", "mirror", "stagger"],
-  slump: ["slump", "facedown", "window", "slump", "phone"],
+/**
+ * Each robot's own way down when its house sits idle: when each step starts
+ * (ms after going idle) and the bits it rotates through on each, one per
+ * stretch, so it never loops the same thing. Never is a step it skips.
+ */
+const NEVER = Infinity;
+const SPIRALS = {
+  smoker: { at: { drink: 90_000, mirror: 160_000, slump: 220_000 }, bits: { smoke: ["smoke", "window", "smoke", "phone", "smoke"], drink: ["smoke", "drink", "smoke", "pace"], mirror: ["smoke", "mirror", "smoke", "drink"], slump: ["slump", "smoke", "window", "smoke"] } },
+  drinker: { at: { drink: 20_000, mirror: 120_000, slump: 180_000 }, bits: { smoke: ["drink", "smoke"], drink: ["drink", "stagger", "drink", "drink", "phone"], mirror: ["drink", "mirror", "stagger"], slump: ["facedown", "slump", "drink", "facedown"] } },
+  yeller: { at: { drink: 60_000, mirror: 75_000, slump: 200_000 }, bits: { smoke: ["smoke", "mirror", "phone"], drink: ["drink", "mirror", "stagger"], mirror: ["mirror", "mirror", "drink", "mirror", "pace"], slump: ["slump", "mirror", "facedown"] } },
+  sleeper: { at: { drink: NEVER, mirror: NEVER, slump: 40_000 }, bits: { smoke: ["window", "smoke", "window", "facedown"], drink: [], mirror: [], slump: ["facedown", "window", "slump", "facedown", "phone"] } },
+  pacer: { at: { drink: 70_000, mirror: 140_000, slump: 200_000 }, bits: { smoke: ["pace", "smoke", "pace", "phone"], drink: ["pace", "drink", "stagger", "pace"], mirror: ["pace", "mirror", "pace"], slump: ["slump", "pace", "window"] } },
 };
+const BIT_MS = 9000;
 const BOTTLES_AT_MOST = 9;
 const EFFECT_MS = { commit: 1600, push: 2000, "test-fail": 1400, "test-pass": 900 };
 
@@ -60,10 +66,10 @@ const EFFECT_MS = { commit: 1600, push: 2000, "test-fail": 1400, "test-pass": 90
 const GLYPHS = {
   O: "111101101101111", N: "110101101101101", L: "100100100100111", I: "111010010010111", E: "111100110100111",
   P: "111101111100100", U: "101101101101111", R: "110101110101101", A: "010101111101101", D: "110101101101110",
-  B: "110101110101110", Y: "101101010010010", 1: "010110010010111", 0: "111101101101111", ":": "000010000010000",
+  B: "110101110101110", Y: "101101010010010", T: "111010010010010", S: "111100111001111", V: "101101101101010", X: "101101010101101",
+  2: "111001111100111", 4: "101101111001001", 7: "111001010010010", "/": "001001010100100", 1: "010110010010111", 0: "111101101101111", ":": "000010000010000",
   " ": "000000000000000", "#": "101111101111101", "@": "011101111100011", "!": "010010010000010", "%": "101001010100101",
 };
-const SIGN_WORD = "OPEN";
 const UNREAD_WORDS = "1 UNREAD: NOBODY   ";
 const CURSE_WORDS = "#@!%";
 /** The crack across the window, from its top left. */
@@ -96,6 +102,10 @@ let frameId = 0;
 let lastFrameAt = -Infinity;
 let bottles = 0;
 let lastDrinkBit = -1;
+/** The open house's own den, robot and sign, and its accent for the sign, the CRT's glow and the eyes. */
+let house = null;
+let own = personalityOf("");
+let accent = MAGENTA;
 const since = { at: 0 };
 const effect = { name: null, at: -Infinity };
 const scratch = { surface: null, canvas: null, image: null };
@@ -134,8 +144,9 @@ const actOf = (now) => (isDone(now) && state === "idle" ? "done" : kind === "don
 
 /** Where the idle spiral is: its step and the bit it is on now. */
 function idleBitOf(ms) {
-  const step = ms >= SPIRAL.slump ? "slump" : ms >= SPIRAL.mirror ? "mirror" : ms >= SPIRAL.drink ? "drink" : "smoke";
-  const bits = BITS[step];
+  const { at, bits: all } = SPIRALS[own.persona];
+  const step = ms >= at.slump ? "slump" : ms >= at.mirror ? "mirror" : ms >= at.drink ? "drink" : "smoke";
+  const bits = all[step];
   const index = Math.floor(ms / BIT_MS);
   return { step, bit: bits[index % bits.length], index, msIntoBit: ms % BIT_MS };
 }
@@ -174,26 +185,155 @@ function layout() {
 
 function drawRoom(pen, now, still, act) {
   const floor = rows - 5;
+  DEN_ROOMS[own.den](pen, now, still, floor);
+  drawSign(pen, now, still);
+  if (act === "idle") drawBottles(pen, floor);
+}
+
+/** The window pane every den but the rooftop has, left of the robot. */
+const paneOf = (floor) => ({ x: 2, y: 4, width: Math.max(10, Math.min(24, feet.x - 10)), height: Math.min(13, floor - 13) });
+
+function drawGrating(pen, floor, top, line) {
+  paint(pen, top, 0, floor, width, rows - floor);
+  paint(pen, line, 0, floor, width, 1);
+  for (let x = 2; x < width; x += 4) paint(pen, "#06080b", x, floor + 1, 1, rows - floor - 1);
+}
+
+/** The first den: wall plates, a pipe, grime, a cracked window and a server rack if there is room. */
+function drawDen(pen, now, still, floor) {
   paint(pen, BLACK, 0, 0, width, floor);
-  // Wall plates, a pipe along the top, grime where the damp gets in.
   for (let x = 11; x < width; x += 17) paint(pen, WALL_SEAM, x, 0, 1, floor);
   paint(pen, METAL, 0, 1, width, 1);
   for (let x = 5; x < width; x += 23) paint(pen, "#3a2416", x, 2, 2, 1);
   for (let x = 7; x < width; x += 29) paint(pen, GRIME, x, floor - 6 - (x % 4), 5, 6 + (x % 4));
-  // Floor grating.
-  paint(pen, "#0a0d11", 0, floor, width, rows - floor);
-  paint(pen, "#1a222b", 0, floor, width, 1);
-  for (let x = 2; x < width; x += 4) paint(pen, "#06080b", x, floor + 1, 1, rows - floor - 1);
-  drawWindow(pen, now, still);
-  drawSign(pen, now, still);
+  drawGrating(pen, floor, "#0a0d11", "#1a222b");
+  drawWindow(pen, now, still, paneOf(floor));
   if (width - desk.left - desk.width >= 16) drawRack(pen, now, still);
-  if (act === "idle") drawBottles(pen, floor);
 }
 
+/** Out on a roof: the whole city behind, stars, searchlights, a satellite dish blinking red, a parapet. */
+function drawRooftop(pen, now, still, floor) {
+  paint(pen, SKY, 0, 0, width, floor);
+  pen.globalAlpha = 0.18;
+  paint(pen, MAGENTA, 0, floor - 9, width, 9);
+  pen.globalAlpha = 1;
+  for (let star = 0; star < 12; star += 1) {
+    const seed = hash(star + 40);
+    if (still || (seed + Math.floor(now / 700)) % 5 !== 0) paint(pen, "#c8d0e0", seed % width, 3 + ((seed >> 8) % 8), 1, 1);
+  }
+  for (let x = 0; x < width; x += 1) {
+    const tall = 5 + (hash(Math.floor(x / 4) + 3) % 12);
+    paint(pen, CITY, x, floor - tall, 1, tall);
+    const lit = hash(x * 7 + Math.floor(still ? 0 : now / 2500));
+    if (lit % 6 === 0) paint(pen, lit % 2 === 0 ? AMBER : CYAN, x, floor - 1 - (lit % Math.max(1, tall - 1)), 1, 1);
+  }
+  pen.globalAlpha = 0.22;
+  for (let beam = 0; beam < 2; beam += 1) {
+    const lean = still ? (beam ? 0.6 : -0.5) : Math.sin(now / (2100 + beam * 700) + beam * 2) * 0.9;
+    const baseX = width * (beam ? 0.75 : 0.2);
+    for (let up = 0; up < floor - 2; up += 1) paint(pen, CYAN, Math.round(baseX + lean * up), floor - 3 - up, 1, 1);
+  }
+  pen.globalAlpha = 1;
+  // The dish, tilted at the sky on a pole.
+  const dish = { x: 4, y: floor - 14 };
+  paint(pen, METAL_LIT, dish.x + 4, dish.y + 5, 1, floor - dish.y - 5);
+  paint(pen, "#8a96a8", dish.x, dish.y + 1, 2, 4);
+  paint(pen, "#8a96a8", dish.x + 1, dish.y, 5, 1);
+  paint(pen, "#8a96a8", dish.x + 1, dish.y + 5, 5, 1);
+  paint(pen, METAL_LIT, dish.x + 2, dish.y + 1, 4, 4);
+  paint(pen, METAL_LIT, dish.x + 6, dish.y + 2, 2, 1);
+  if (still || now % 1400 < 300) paint(pen, "#ff3344", dish.x + 8, dish.y + 2, 1, 1);
+  // The parapet and the roof's tar.
+  paint(pen, "#14181e", 0, floor, width, rows - floor);
+  paint(pen, "#2a3038", 0, floor, width, 1);
+  for (let x = 0; x < width; x += 6) paint(pen, "#2a3038", x, floor - 4, 1, 4);
+  paint(pen, "#2a3038", 0, floor - 4, width, 1);
+}
+
+/** Under the street: brick, dripping pipes, a slit of window and one bare bulb that won't stay on. */
+function drawBasement(pen, now, still, floor) {
+  paint(pen, "#140c0c", 0, 0, width, floor);
+  for (let y = 0; y < floor; y += 3) {
+    paint(pen, "#0a0606", 0, y, width, 1);
+    for (let x = (y / 3) % 2 === 0 ? 0 : 3; x < width; x += 6) paint(pen, "#0a0606", x, y, 1, 3);
+  }
+  paint(pen, METAL, 0, 2, width, 2);
+  paint(pen, "#3a2416", 0, 5, width, 1);
+  for (let x = 9; x < width; x += 19) paint(pen, METAL_LIT, x, 1, 2, 4);
+  if (!still) {
+    const drop = Math.floor(now / 80) % 24;
+    if (drop < floor - 6) paint(pen, CYAN, 15, 6 + drop, 1, 1);
+  }
+  const slit = { x: 2, y: 7, width: Math.max(10, Math.min(18, feet.x - 10)), height: 4 };
+  drawWindow(pen, now, still, slit);
+  // The bare bulb on its cord, flickering.
+  const bulbX = Math.round(width * 0.62);
+  paint(pen, "#2a2a2a", bulbX, 0, 1, 6);
+  const lit = still || hash(Math.floor(now / 110)) % 7 !== 0;
+  paint(pen, lit ? "#fff0b0" : "#4a4030", bulbX - 1, 6, 3, 3);
+  if (lit) {
+    pen.globalAlpha = 0.04;
+    for (let reach = 4; reach < 20; reach += 4) paint(pen, AMBER, bulbX - reach * 2, 6, reach * 4 + 1, Math.min(floor - 6, reach * 2));
+    pen.globalAlpha = 1;
+  }
+  drawGrating(pen, floor, "#0d0a09", "#221a16");
+}
+
+/** A noodle bar after closing: a red wall, paper lanterns, rain down the shop window, a counter for a desk. */
+function drawNoodleBar(pen, now, still, floor) {
+  paint(pen, "#1a0710", 0, 0, width, floor);
+  paint(pen, "#2a0c18", 0, floor - 8, width, 8);
+  const pane = paneOf(floor);
+  drawWindow(pen, now, still, pane);
+  pen.globalAlpha = 0.45;
+  for (let streak = 0; streak < 6; streak += 1) {
+    const x = pane.x + ((streak * 5 + 2) % pane.width);
+    const y = pane.y + (still ? streak * 2 : Math.floor(now / 60 + streak * 7) % pane.height);
+    paint(pen, "#9fd8ff", x, y, 1, 2);
+  }
+  pen.globalAlpha = 1;
+  for (let lantern = 0; lantern < 3; lantern += 1) {
+    const x = Math.round(width * (0.3 + lantern * 0.22));
+    const sway = still ? 0 : Math.round(Math.sin(now / 900 + lantern));
+    paint(pen, "#3a1a1a", x + 1, 0, 1, 3);
+    pen.globalAlpha = 0.2;
+    paint(pen, "#ff4040", x - 2 + sway, 2, 8, 8);
+    pen.globalAlpha = 1;
+    paint(pen, "#e0302a", x - 1 + sway, 3, 5, 5);
+    paint(pen, "#ff7a50", x + sway, 4, 3, 3);
+    paint(pen, BLACK, x - 1 + sway, 5, 5, 1);
+  }
+  paint(pen, "#120608", 0, floor, width, rows - floor);
+  for (let x = 0; x < width; x += 4) paint(pen, (x / 4) % 2 === 0 ? "#1d0b10" : "#0d0507", x, floor + 1, 4, 2);
+  paint(pen, "#3a1a1a", 0, floor, width, 1);
+}
+
+/** A garage: corrugated metal, a car up on blocks with a wheel gone, an oil stain, a small high window. */
+function drawGarage(pen, now, still, floor) {
+  paint(pen, "#0c1014", 0, 0, width, floor);
+  for (let x = 0; x < width; x += 3) paint(pen, "#141b22", x, 0, 1, floor);
+  const pane = { x: 2, y: 3, width: Math.max(10, Math.min(16, feet.x - 10)), height: 5 };
+  drawWindow(pen, now, still, pane);
+  paint(pen, "#1c2028", 0, floor, width, rows - floor);
+  paint(pen, "#2a3038", 0, floor, width, 1);
+  paint(pen, "#06080a", 6, floor + 2, 9, 2);
+  // The car, nose to the left, up on cinder blocks.
+  const car = { x: 1, y: floor - 9, width: Math.max(12, feet.x - 9) };
+  paint(pen, "#5a1a22", car.x, car.y + 3, car.width, 4);
+  paint(pen, "#5a1a22", car.x + 3, car.y, car.width - 7, 3);
+  paint(pen, "#1a2a3a", car.x + 4, car.y + 1, car.width - 9, 2);
+  paint(pen, "#ffdd88", car.x, car.y + 4, 1, 1);
+  paint(pen, "#8a2a32", car.x, car.y + 3, car.width, 1);
+  paint(pen, "#111111", car.x + 2, car.y + 7, 4, 3);
+  paint(pen, "#4a4a4a", car.x + 3, car.y + 8, 2, 1);
+  paint(pen, "#6a6a6a", car.x + car.width - 6, car.y + 7, 4, 3);
+  paint(pen, "#4a4a4a", car.x + car.width - 6, car.y + 8, 4, 1);
+}
+
+const DEN_ROOMS = { den: drawDen, rooftop: drawRooftop, basement: drawBasement, "noodle-bar": drawNoodleBar, garage: drawGarage };
+
 /** A cracked window on a dystopian city: towers, a few lit windows, searchlights in the smog. */
-function drawWindow(pen, now, still) {
-  const floor = rows - 5;
-  const pane = { x: 2, y: 4, width: Math.max(10, Math.min(24, feet.x - 10)), height: Math.min(13, floor - 13) };
+function drawWindow(pen, now, still, pane) {
   paint(pen, METAL, pane.x - 1, pane.y - 1, pane.width + 2, pane.height + 2);
   paint(pen, SKY, pane.x, pane.y, pane.width, pane.height);
   pen.globalAlpha = 0.2;
@@ -221,17 +361,20 @@ function drawWindow(pen, now, still) {
   paint(pen, METAL, pane.x + Math.floor(pane.width / 2), pane.y, 1, pane.height);
 }
 
-/** A neon "OPEN" over the bench, the P long dead and the N on its way out. */
+/** The house's neon word over the bench in its accent, one letter long dead and another on its way out. */
 function drawSign(pen, now, still) {
-  const x = width - SIGN_WORD.length * 4 - 1;
+  const word = own.sign;
+  const x = width - word.length * 4 - 1;
   const y = 0;
   pen.globalAlpha = 0.12;
-  paint(pen, MAGENTA, x - 2, y, SIGN_WORD.length * 4 + 3, 7);
+  paint(pen, accent, x - 2, y, word.length * 4 + 3, 7);
   pen.globalAlpha = 1;
-  const nFlicker = !still && hash(Math.floor(now / 90)) % 6 === 0;
-  for (let at = 0; at < SIGN_WORD.length; at += 1) {
-    const dead = at === 1 || (at === 3 && nFlicker);
-    drawText(pen, SIGN_WORD[at], x + at * 4, y + 1, dead ? "#3a1035" : MAGENTA);
+  const flickering = !still && hash(Math.floor(now / 90)) % 6 === 0;
+  for (let at = 0; at < word.length; at += 1) {
+    const dead = at === own.dead || (at === own.flicker && flickering);
+    if (dead) pen.globalAlpha = 0.22;
+    drawText(pen, word[at], x + at * 4, y + 1, accent);
+    pen.globalAlpha = 1;
   }
 }
 
@@ -281,13 +424,15 @@ function drawDesk(pen, act, idle, now, still) {
   }
   if (idle?.bit === "mirror") drawMirror(pen, idle, now, still);
   else drawMirrorStill(pen, mirror);
-  paint(pen, METAL_LIT, left, top, desk.width, 1);
-  paint(pen, METAL, left, top + 1, desk.width, 2);
-  paint(pen, METAL, left + 2, top + 3, 2, floor - top - 3);
-  paint(pen, METAL, left + desk.width - 4, top + 3, 2, floor - top - 3);
+  // The noodle bar's desk is its wooden counter.
+  const [deskTop, deskBody] = own.den === "noodle-bar" ? ["#8a5a3a", "#4a2a1a"] : [METAL_LIT, METAL];
+  paint(pen, deskTop, left, top, desk.width, 1);
+  paint(pen, deskBody, left, top + 1, desk.width, 2);
+  paint(pen, deskBody, left + 2, top + 3, 2, floor - top - 3);
+  paint(pen, deskBody, left + desk.width - 4, top + 3, 2, floor - top - 3);
   // The CRT: a glow, its casing, then the screen and its scanlines.
   pen.globalAlpha = 0.1;
-  paint(pen, act === "waiting" ? MAGENTA : GREEN, screen.x - 3, screen.y - 3, screen.width + 6, screen.height + 6);
+  paint(pen, accent, screen.x - 3, screen.y - 3, screen.width + 6, screen.height + 6);
   pen.globalAlpha = 1;
   paint(pen, METAL, screen.x - 1, screen.y - 1, screen.width + 2, screen.height + 3);
   paint(pen, METAL_LIT, screen.x - 1, screen.y - 1, screen.width + 2, 1);
@@ -306,18 +451,40 @@ function drawDesk(pen, act, idle, now, still) {
     paint(pen, GREEN, left + 1 + (struck % keys), top - 1, 1, 1);
     paint(pen, GREEN, left + 1 + ((struck >> 4) % keys), top - 1, 1, 1);
   }
-  // A glowing can, unless it's in the robot's hand.
-  if (!(idle !== null && (idle.bit === "drink" || idle.bit === "stagger"))) {
-    const canX = left + keys + 2;
-    if (canX + 2 < screen.x - 1) {
-      pen.globalAlpha = 0.25;
-      paint(pen, GREEN, canX - 1, top - 5, 4, 5);
-      pen.globalAlpha = 1;
-      paint(pen, GREEN, canX, top - 3, 2, 3);
-      paint(pen, CODE_BRIGHT, canX, top - 3, 1, 1);
+  // Beside the keyboard: a noodle bowl at the bar, a bottle for the drinker, a glowing can for the rest, unless it's in the robot's hand.
+  const propX = left + keys + 2;
+  if (propX + 3 < screen.x - 1) {
+    if (own.den === "noodle-bar") drawBowl(pen, propX, top, now, still);
+    else if (!(idle !== null && (idle.bit === "drink" || idle.bit === "stagger"))) {
+      if (own.persona === "drinker") {
+        paint(pen, BOTTLE, propX, top - 5, 2, 5);
+        paint(pen, "#0e3a1f", propX, top - 7, 1, 2);
+        paint(pen, "#5fd08a", propX, top - 4, 1, 2);
+      } else {
+        pen.globalAlpha = 0.25;
+        paint(pen, GREEN, propX - 1, top - 5, 4, 5);
+        pen.globalAlpha = 1;
+        paint(pen, GREEN, propX, top - 3, 2, 3);
+        paint(pen, CODE_BRIGHT, propX, top - 3, 1, 1);
+      }
     }
   }
   if (act === "running") drawLever(pen, now, still);
+}
+
+/** A bowl of noodles on the counter, chopsticks in, steam curling off it. */
+function drawBowl(pen, x, top, now, still) {
+  paint(pen, "#d8d0c0", x - 1, top - 2, 5, 2);
+  paint(pen, "#e8c060", x - 1, top - 3, 5, 1);
+  paint(pen, "#8a5a3a", x + 2, top - 7, 1, 5);
+  paint(pen, "#8a5a3a", x + 3, top - 6, 1, 4);
+  if (still) return;
+  for (let wisp = 0; wisp < 2; wisp += 1) {
+    const age = (now / 1600 + wisp / 2) % 1;
+    pen.globalAlpha = 0.5 * (1 - age);
+    paint(pen, "#c8d0e0", x + wisp + Math.round(Math.sin(age * 6 + wisp)), top - 4 - Math.round(age * 7), 1, 1);
+  }
+  pen.globalAlpha = 1;
 }
 
 function drawMirrorStill(pen, mirror) {
@@ -463,10 +630,10 @@ const BIT_POSES = {
   phone: ["checking the phone", "down"],
   drink: ["coffee break", "down"],
   stagger: [null, "right"],
+  pace: [null, "right"],
   mirror: [null, "right"],
   slump: [null, "down"],
 };
-const EYE_GLOW = { reading: CYAN, typing: GREEN, running: AMBER, waiting: MAGENTA, done: GREEN, idle: CYAN };
 
 /** The eyes' glow and the antenna's blink, laid over the sprite; dim and slow the further down it is. */
 function drawEyes(pen, at, act, idle, now, still) {
@@ -475,7 +642,9 @@ function drawEyes(pen, at, act, idle, now, still) {
   const y = at.y - 18 + sunk;
   const blinking = !still && act === "idle" && now % 3700 < 140;
   const low = idle !== null && idle.step === "slump";
-  const hex = low ? "#3a5560" : EYE_GLOW[act];
+  const hex = low ? "#3a5560" : accent;
+  // The sleeper works with its eyes half shut.
+  const lidded = own.persona === "sleeper" && act !== "idle" && act !== "done";
   const eyes = front ? [at.x - 3, at.x + 2] : figure.facing === "left" ? [at.x - 3] : [at.x + 2];
   for (const x of eyes) {
     if (blinking) {
@@ -488,6 +657,7 @@ function drawEyes(pen, at, act, idle, now, still) {
       pen.globalAlpha = 1;
     }
     paint(pen, hex, x, y + (low ? 1 : 0), 2, low ? 1 : 2);
+    if (lidded) paint(pen, METAL_LIT, x, y, 2, 1);
   }
   return { y, eyes };
 }
@@ -720,7 +890,9 @@ function drawCrewMember(pen, act, idle, now, still) {
   let msIntoTask = idle === null ? ms : idle.msIntoBit;
   let sitting = false;
   if (!still) {
-    if (act === "waiting") at.y -= Math.round(Math.abs(Math.sin(ms / 180)) * 3);
+    // Waiting on you: most jump; the pacer steps side to side.
+    if (act === "waiting" && own.persona === "pacer") at.x += Math.round(Math.sin(ms / 300) * 3);
+    else if (act === "waiting") at.y -= Math.round(Math.abs(Math.sin(ms / 180)) * 3);
     if (act === "done") {
       at.x += Math.floor(ms / 250) % 2 === 0 ? 1 : -1;
       at.y -= Math.round(Math.abs(Math.sin(ms / 125)) * 2);
@@ -730,13 +902,13 @@ function drawCrewMember(pen, act, idle, now, still) {
       if (age < 1) at.y -= Math.round(Math.sin(age * Math.PI) * 3);
     }
     if (effect.name === "test-fail" && now - effect.at < EFFECT_MS["test-fail"] && Math.floor(now / 70) % 3 === 0) at.x += (hash(Math.floor(now / 70)) % 5) - 2;
-    if (idle !== null && idle.step !== "smoke") at.x += Math.round(Math.sin(now / 700) * (idle.step === "drink" ? 1 : 1.5));
+    if (idle !== null && idle.step !== "smoke" && idle.bit !== "pace") at.x += Math.round(Math.sin(now / 700) * (idle.step === "drink" ? 1 : 1.5));
   }
-  if (idle !== null && idle.bit === "stagger" && !still) {
-    // A wobbly walk back and forth in front of the bench.
-    const swing = Math.sin(idle.msIntoBit / 900);
-    at.x += Math.round(swing * 4);
-    facing = Math.cos(idle.msIntoBit / 900) >= 0 ? "right" : "left";
+  if (idle !== null && (idle.bit === "stagger" || idle.bit === "pace") && !still) {
+    // Back and forth in front of the bench: a drunk wobble, or a sober, restless pace.
+    const period = idle.bit === "pace" ? 1300 : 900;
+    at.x += Math.round(Math.sin(idle.msIntoBit / period) * (idle.bit === "pace" ? 6 : 4));
+    facing = Math.cos(idle.msIntoBit / period) >= 0 ? "right" : "left";
     figure.stride = Math.floor(idle.msIntoBit / 160) % 4;
   } else figure.stride = null;
   if (idle !== null && idle.bit === "slump") sitting = true;
@@ -776,6 +948,10 @@ function drawCrewMember(pen, act, idle, now, still) {
     drawCigarette(pen, at, now, still);
   }
   if (act === "typing" && !still) drawSparks(pen, now);
+  // The chain-smoker never puts it out, even at the keyboard or the lever.
+  if ((act === "typing" || act === "running") && own.persona === "smoker") drawCigarette(pen, at, now, still);
+  // The yeller takes a failed test personally.
+  if (own.persona === "yeller" && effect.name === "test-fail" && !still && now - effect.at < EFFECT_MS["test-fail"]) drawCurses(pen, at, { msIntoBit: 0 }, still);
   if (act === "waiting") {
     drawCigarette(pen, at, now, still);
     drawCall(pen, at, now, still);
@@ -887,8 +1063,24 @@ function fit() {
 }
 
 /** The crew-activity feed: a new kind restarts the act (and snaps it out of the spiral); a big event plays its moment. */
+/** The house's accent: 76c's --house-accent on the chat when it is set, else the crew's own colour, else a neon picked by the house's name. */
+function accentNow() {
+  const chat = document.getElementById("chat");
+  const set = chat === null ? "" : getComputedStyle(chat).getPropertyValue("--house-accent").trim();
+  if (set !== "") return set;
+  if (colour !== "cloud" && palette[colour] !== undefined) return palette[colour];
+  return NEON[nameHashOf(house ?? "") % NEON.length];
+}
+
 function hearActivity({ detail }) {
   const now = performance.now();
+  if (detail.house !== house) {
+    house = detail.house;
+    own = personalityOf(house);
+    bottles = 0;
+    lastDrinkBit = -1;
+    accent = accentNow();
+  }
   if (detail.kind !== kind) {
     kind = detail.kind;
     since.at = now;
@@ -915,6 +1107,7 @@ export function startWorkshop(element) {
 export function showWorkshop(nextState, who) {
   colour = colourNameOf(who);
   look.stripe = colour;
+  accent = accentNow();
   tiredness = tirednessAt(new Date());
   box.hidden = false;
   if (nextState !== "idle") endDone();

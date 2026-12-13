@@ -297,7 +297,8 @@ function isFolder(path: string | undefined): boolean {
 
 export type PlanSteps = { done: number; total: number } | null;
 
-export type HouseCard = { project: string; build: BuildName; light: HouseLight; answering: Answering | null; lastAgent: Answering | null; steps: PlanSteps };
+/** `working` is what the crew is at while a reply runs ("Using Read"), for the street's little icon over the house (step 76b). */
+export type HouseCard = { project: string; build: BuildName; light: HouseLight; answering: Answering | null; lastAgent: Answering | null; steps: PlanSteps; working: string | null };
 
 const readSteps = new Map<string, { stamp: string; steps: PlanSteps }>();
 
@@ -341,10 +342,10 @@ export function housesOf(desk: ChatDesk): HouseCard[] {
   return desk.houses.flatMap((entry): HouseCard[] => {
     if (isForSale(entry)) return [];
     const folder = desk.street.find((house) => house.project === entry.project)?.folder;
-    if (folder === undefined || !isFolder(folder)) return [{ project: entry.project, build: entry.build, light: "dark", answering: null, lastAgent: null, steps: null }];
+    if (folder === undefined || !isFolder(folder)) return [{ project: entry.project, build: entry.build, light: "dark", answering: null, lastAgent: null, steps: null, working: null }];
     const chat = chatOfHouse(desk, entry.project);
     const light: HouseLight = chat.running ? (chat.approvals.length > 0 ? "needs-you" : "working") : "idle";
-    return [{ project: entry.project, build: entry.build, light, answering: chat.answering, lastAgent: chat.lastAgent, steps: planStepsOf(entry.project, folder) }];
+    return [{ project: entry.project, build: entry.build, light, answering: chat.answering, lastAgent: chat.lastAgent, steps: planStepsOf(entry.project, folder), working: chat.working }];
   });
 }
 

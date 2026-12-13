@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { aheadIn, eventsBetween, kindOf, savesIn, toolOf } from "../../phone/crew-activity.js";
+import { DENS, PERSONAS, SIGN_WORDS, aheadIn, eventsBetween, isTestCommand, kindOf, personalityOf, savesIn, testEventOf, toolOf } from "../../phone/crew-activity.js";
 
 // Step 76b: what the crew is doing, from the reads the chat already polls.
-type Read = { running: boolean; working: string | null; approvals: { id: string }[]; turns: { who: string }[]; status?: string | null };
+type Ran = { id: string; command: string; failed: boolean | null };
+type Read = { running: boolean; working: string | null; approvals: { id: string }[]; turns: { who: string }[]; status?: string | null; ran?: Ran | null };
 
 const read = (extra: Partial<Read> = {}): Read => ({ running: false, working: null, approvals: [], turns: [], status: null, ...extra });
 const busy = (extra: Partial<Read> = {}) => read({ running: true, ...extra });
@@ -80,11 +81,52 @@ describe("the one-off events", () => {
     expect(eventsBetween(read(), read())).toEqual([]);
   });
 
-  it("commits and saves when the saves count goes up, and pushes when nothing is left to push", () => {
+  it("tells a test run passing or failing once, when its result comes back", () => {
+    const test = (id: string, failed: boolean | null, command = "npx vitest run tests/hub") => busy({ ran: { id, command, failed } });
+    expect(testEventOf(test("a", null), test("a", false))).toBe("test-pass");
+    expect(testEventOf(test("a", null), test("a", true))).toBe("test-fail");
+    expect(testEventOf(test("a", true), test("a", true))).toBeNull();
+    expect(testEventOf(test("a", true), test("b", true))).toBe("test-fail");
+    expect(testEventOf(busy(), test("a", null))).toBeNull();
+    expect(testEventOf(busy(), test("a", true, "git status"))).toBeNull();
+    expect(eventsBetween(test("a", null), test("a", false))).toEqual(["test-pass"]);
+  });
+
+  it("knows a test command when it sees one", () => {
+    for (const command of ["npx vitest run", "npm test", "npm run test -- --watch=false", "pnpm test", "pytest -q", "npx playwright test e2e", "jest src", "cargo test"]) expect(isTestCommand(command)).toBe(true);
+    for (const command of ["git commit -m 'test'", "ls tests", "npm run build", "cat latest.txt"]) expect(isTestCommand(command)).toBe(false);
+  });
+
+  it("commits once when the saves count goes up, and pushes when nothing is left to push", () => {
     const before = read({ status: "Step 5 · 1 to push · 9 saves total" });
-    expect(eventsBetween(before, read({ status: "Step 5 · 2 to push · 10 saves total" }))).toEqual(["commit", "save"]);
+    expect(eventsBetween(before, read({ status: "Step 5 · 2 to push · 10 saves total" }))).toEqual(["commit"]);
     expect(eventsBetween(before, read({ status: "Step 5 · pushed · 9 saves total" }))).toEqual(["push"]);
     expect(eventsBetween(before, read({ status: "parallel · 3 working" }))).toEqual([]);
     expect(eventsBetween(read({ status: "parallel · 3 working" }), read({ status: "Step 5 · pushed · 12 saves total" }))).toEqual([]);
+  });
+});
+
+describe("each house's personality", () => {
+  const NAMES = ["agent-hub", "approval-desk", "bakery", "rocket", "kite-shop", "garden", "library", "boxcutter", "data-operations", "a", "b", "c"];
+
+  it("is the same every time for the same house", () => {
+    for (const name of NAMES) expect(personalityOf(name)).toEqual(personalityOf(name));
+  });
+
+  it("picks a real den, persona and word, with the dead and flickering letters apart", () => {
+    for (const name of NAMES) {
+      const own = personalityOf(name);
+      expect(DENS).toContain(own.den);
+      expect(PERSONAS).toContain(own.persona);
+      expect(SIGN_WORDS).toContain(own.sign);
+      expect(own.dead).toBeLessThan(own.sign.length);
+      expect(own.flicker).toBeLessThan(own.sign.length);
+      expect(own.flicker).not.toBe(own.dead);
+    }
+  });
+
+  it("spreads houses over several dens and personas", () => {
+    expect(new Set(NAMES.map((name) => personalityOf(name).den)).size).toBeGreaterThanOrEqual(3);
+    expect(new Set(NAMES.map((name) => personalityOf(name).persona)).size).toBeGreaterThanOrEqual(3);
   });
 });
