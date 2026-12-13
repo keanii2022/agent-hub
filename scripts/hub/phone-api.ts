@@ -34,6 +34,7 @@ import { phoneReadOf } from "./phone-reads";
 import { unpinLink } from "./pinned-link";
 import { phoneMailCall } from "./phone-mail";
 import { phoneLockOf, type PhoneLock } from "./phone-lock";
+import { HEAR_BYTES_AT_MOST, VoiceNotReady, voiceOf, type HearRound, type Voice } from "./voice";
 import type { Previews } from "./phone-preview";
 import { approvalNudger, pushKeeperOf, subscriptionFrom, type PushKeeper, type WaitingApproval } from "./push";
 
@@ -421,6 +422,8 @@ export type PhoneServerOptions = {
   lock?: PhoneLock;
   /** The community hall (step 77): the hub's folder and ids by default, and Terminal for its full view. */
   hall?: HallOptions & { openTerminal?: FullViewOpener };
+  /** Voice in the hall (step 78): the Kokoro/Whisper models on this Mac. */
+  voice?: Voice;
 };
 
 /** The page's files by their path: the phone page, the widget's shared chat helpers, and the built village package. */
@@ -457,6 +460,22 @@ function isDecodable(path: string): boolean {
   }
 }
 
+/** A body as bytes (the phone's recorded speech), with its own cap. */
+function readBytes(request: IncomingMessage, atMost: number): Promise<Buffer> {
+  return new Promise((done, fail) => {
+    const parts: Buffer[] = [];
+    let size = 0;
+    request.on("data", (part: Buffer) => {
+      if (size > atMost) return;
+      size += part.length;
+      if (size > atMost) fail(new BodyTooBig());
+      else parts.push(part);
+    });
+    request.on("end", () => done(Buffer.concat(parts)));
+    request.on("error", () => done(Buffer.alloc(0)));
+  });
+}
+
 function readBody(request: IncomingMessage): Promise<Record<string, unknown> | null> {
   return new Promise((done, fail) => {
     const parts: Buffer[] = [];
@@ -481,7 +500,7 @@ function readBody(request: IncomingMessage): Promise<Record<string, unknown> | n
 
 const NOT_UNDERSTOOD = { sent: false, reason: "The phone sent something the hub didn't understand." };
 
-export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions, previews, lock, hall = {} }: PhoneServerOptions): Server {
+export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions, previews, lock, hall = {}, voice = voiceOf(hall) }: PhoneServerOptions): Server {
   const allowedHosts = allowedHostsOf(host, port);
   const phoneLock = servedName === null ? null : (lock ?? phoneLockOf({ servedName, tokenFile }));
   // Apple's push service turns down a subject it can't read as a real https URL or mailto.
@@ -615,6 +634,42 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     return [404, NOT_UNDERSTOOD];
   }
 
+  const HEAR_ROUNDS: HearRound[] = ["talk", "watch", "enroll"];
+  const VOICE_NOT_READY = { reason: "Voice isn't set up on the Mac yet." };
+
+  /** /api/hall/voice/<what>[/<round>]: answers JSON, except say, which answers a WAV. */
+  async function voiceCall(method: string, what: string | undefined, round: string | undefined, request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const desk = deskNow();
+    try {
+      if (method === "GET" && what === undefined) return send(response, 200, voice.status(desk));
+      if (method !== "POST" || what === undefined) return send(response, 404, NOT_UNDERSTOOD);
+      if (what === "hear") {
+        if (!HEAR_ROUNDS.includes(round as HearRound)) return send(response, 404, NOT_UNDERSTOOD);
+        const pcm = await readBytes(request, HEAR_BYTES_AT_MOST);
+        return send(response, 200, await voice.hear(desk, round as HearRound, pcm));
+      }
+      if (round !== undefined) return send(response, 404, NOT_UNDERSTOOD);
+      const body = await readBody(request);
+      if (body === null) return send(response, 400, NOT_UNDERSTOOD);
+      if (what === "pick") {
+        const picked = typeof body.agent === "string" && typeof body.voice === "string" ? voice.pick(desk, body.agent, body.voice) : null;
+        return picked === null ? send(response, 400, NOT_UNDERSTOOD) : send(response, 200, picked);
+      }
+      if (what === "say") {
+        if (typeof body.agent !== "string" || typeof body.text !== "string") return send(response, 400, NOT_UNDERSTOOD);
+        const wav = await voice.say(body.agent, body.text);
+        response.writeHead(200, { ...SECURITY_HEADERS, "content-type": "audio/wav", "cache-control": "no-store", "content-length": String(wav.length) });
+        response.end(wav);
+        return;
+      }
+      if (what === "forget") return send(response, 200, voice.forget());
+      return send(response, 404, NOT_UNDERSTOOD);
+    } catch (problem) {
+      if (problem instanceof VoiceNotReady) return send(response, 503, VOICE_NOT_READY);
+      throw problem;
+    }
+  }
+
   async function streetCall(method: string, what: string | undefined, request: IncomingMessage): Promise<[number, unknown]> {
     const desk = deskNow();
     if (method === "GET" && what === "candidates") return [200, { candidates: streetCandidatesOf(desk) }];
@@ -675,6 +730,14 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       return;
     }
     const [, , houses, project, what, extra, ...more] = path.split("/");
+    if (houses === "hall" && project === "voice" && extra === undefined) {
+      await voiceCall(method, what, undefined, request, response);
+      return;
+    }
+    if (houses === "hall" && project === "voice" && what === "hear" && more.length === 0) {
+      await voiceCall(method, what, extra, request, response);
+      return;
+    }
     if (houses === "hall" && what === undefined) {
       const [status, body] = await hallCall(method, project, request);
       send(response, status, body);

@@ -1,0 +1,461 @@
+// Voice chat in the community hall (step 78), all on the Mac and free:
+// Kokoro gives each crew member a voice, Whisper turns the owner's speech
+// into text, and a voiceprint tells the owner's voice from anyone else's.
+// The models live in data/voice-models (gitignored); the choices and the
+// voiceprint live in data/voice.json, and never leave the Mac.
+
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import type { ChatDesk } from "./talk-to-house";
+import { hallRosterOf, sendToHall, type HallOptions } from "./hall";
+
+export const HEAR_SAMPLE_RATE = 16_000;
+export const HEAR_SECONDS_AT_MOST = 30;
+export const HEAR_BYTES_AT_MOST = HEAR_SAMPLE_RATE * 2 * HEAR_SECONDS_AT_MOST;
+export const PRINTS_NEEDED = 3;
+const PRINTS_KEPT_AT_MOST = 6;
+/** Real-mic clips of the same person score ~0.5-0.8 on this model; other people sit near 0. */
+export const OWNER_SCORE_AT_LEAST = 0.45;
+const SPEECH_SECONDS_AT_LEAST = 0.4;
+const ENROLL_SECONDS_AT_LEAST = 1.5;
+const SAY_LETTERS_AT_MOST = 700;
+/** The models take ~600 MB; the hub lets them go after a quiet spell. */
+const IDLE_UNLOAD_MS = 10 * 60 * 1000;
+
+export const ENROLL_PHRASES = [
+  "Yo crew, it's me. Let's get to work on something good today.",
+  "I've got an idea for the store, tell me what you think about it.",
+  "What did we land on last time, and what's the next move?",
+];
+
+type VoiceChoice = { id: string; sid: number; label: string };
+
+// Kokoro v1.0's English speakers, by the id the model was built with.
+const CHOICES: VoiceChoice[] = [
+  ["af_heart", 3, "Heart: warm, US"], ["af_bella", 2, "Bella: bright, US"], ["af_nicole", 6, "Nicole: soft, US"],
+  ["af_aoede", 1, "Aoede: easy, US"], ["af_kore", 5, "Kore: clear, US"], ["af_sarah", 9, "Sarah: calm, US"],
+  ["af_nova", 7, "Nova: crisp, US"], ["af_sky", 10, "Sky: light, US"], ["af_jessica", 4, "Jessica: chatty, US"],
+  ["af_river", 8, "River: steady, US"], ["af_alloy", 0, "Alloy: even, US"],
+  ["bf_emma", 21, "Emma: polished, UK"], ["bf_isabella", 22, "Isabella: smooth, UK"], ["bf_alice", 20, "Alice: dry, UK"], ["bf_lily", 23, "Lily: soft, UK"],
+  ["am_fenrir", 14, "Fenrir: deep, US"], ["am_onyx", 17, "Onyx: low, US"], ["am_puck", 18, "Puck: playful, US"],
+  ["am_michael", 16, "Michael: easy, US"], ["am_liam", 15, "Liam: young, US"], ["am_echo", 12, "Echo: plain, US"],
+  ["am_eric", 13, "Eric: firm, US"], ["am_adam", 11, "Adam: rough, US"],
+  ["bm_george", 26, "George: wise, UK"], ["bm_fable", 25, "Fable: storyteller, UK"], ["bm_daniel", 24, "Daniel: calm, UK"], ["bm_lewis", 27, "Lewis: gravel, UK"],
+].map(([id, sid, label]) => ({ id: id as string, sid: sid as number, label: label as string }));
+
+const STARTING_VOICES: Record<string, string> = {
+  maya: "af_heart",
+  carmina: "af_bella",
+  mars: "bf_emma",
+  hexx: "am_fenrir",
+  jig: "am_puck",
+  mello: "am_michael",
+  neo: "bm_george",
+  sora: "am_liam",
+  "big-bro": "am_onyx",
+  benjamin: "bm_fable",
+  claude: "am_echo",
+};
+
+const SPEEDS: Record<string, number> = { jig: 1.08, "big-bro": 0.95, neo: 0.95, mars: 1.05 };
+
+// A stranger gets one round: two or three of these, then a closer. All original lines.
+const ROASTS: Record<string, string[]> = {
+  maya: ["Ummm, who are you?", "I looked it up. You're not on the list.", "Source? Because you are not Yani."],
+  hexx: ["Nope. Not building anything for you.", "Access denied, buddy.", "Who let this one in?"],
+  carmina: ["I tested that voice. It failed.", "Yeah, that's not a match. Not even close.", "Ran it twice. Still a stranger."],
+  mello: ["Review says: blocked.", "Hard pass on this one.", "Block. Next."],
+  jig: ["Get a load of this guy.", "Bold of you to walk in here.", "I've got questions, and none of them are for you."],
+  mars: ["Ayooo, who's mans?", "Who invited the opening act?", "Not on the guest list, sweetie."],
+  sora: ["That voice does not match the vibe in here.", "Wrong room, my guy.", "Bad energy. Door's that way."],
+  neo: ["Lesson one: this isn't your hall.", "You've got the wrong teacher.", "Class is closed for you."],
+  "big-bro": ["Where Yani at? Get Yani back in here.", "Yeah, no. I'm calling the boss.", "We don't know you like that."],
+  benjamin: ["You're not in the budget.", "This one costs us. Shutting it down.", "Not spending a second on you, sorry."],
+};
+const CLOSERS = ["We not talking to you. We shutting down.", "Aight, we going quiet. Bye.", "Nah. Lights out."];
+
+export type VoiceStatus = {
+  ready: boolean;
+  missing: string | null;
+  voices: Record<string, string>;
+  choices: { id: string; label: string }[];
+  enrolled: number;
+  needed: number;
+  phrases: string[];
+};
+
+export type RoastLine = { agent: string; name: string; line: string };
+export type HearRound = "talk" | "watch" | "enroll";
+export type HearAnswer =
+  | { heard: string; nothing: true }
+  | { heard: string; owner: true; sent: boolean; reason?: string }
+  | { heard: string; owner: false; roast: RoastLine[] }
+  | { heard: string; owner: false; lock: true }
+  | { enrolled: number; needed: number }
+  | { reason: string };
+
+export type Spoken = { samples: Float32Array; sampleRate: number };
+
+/** What voice needs from the models: swapped for a fake in tests. */
+export type VoiceEngine = {
+  speak(text: string, sid: number, speed: number): Promise<Spoken>;
+  /** 16 kHz mono samples in, words out. */
+  transcribe(samples: Float32Array): Promise<string>;
+  /** 16 kHz mono samples in, a voiceprint out. */
+  voiceprint(samples: Float32Array): Float32Array;
+  /** Whether the voice's dictionary has the word: one it doesn't have is skipped, not spoken. */
+  knows(word: string): boolean;
+};
+
+type VoiceFile = { voices: Record<string, string>; prints: number[][]; ownerScoreAtLeast?: number };
+
+export type VoiceOptions = HallOptions & {
+  /** The hub's own folder: models in data/voice-models, choices in data/voice.json. */
+  voiceFolder?: string;
+  loadEngine?: (modelsFolder: string) => VoiceEngine;
+  random?: () => number;
+};
+
+export type Voice = {
+  status(desk: ChatDesk): VoiceStatus;
+  pick(desk: ChatDesk, agent: string, voice: string): VoiceStatus | null;
+  say(agent: string, text: string): Promise<Buffer>;
+  hear(desk: ChatDesk, round: HearRound, pcm: Buffer): Promise<HearAnswer>;
+  forget(): { enrolled: number };
+};
+
+export class VoiceNotReady extends Error {}
+
+const MODEL_FILES = [
+  "kokoro-multi-lang-v1_0/model.onnx",
+  "kokoro-multi-lang-v1_0/voices.bin",
+  "sherpa-onnx-whisper-base.en/base.en-encoder.int8.onnx",
+  "sherpa-onnx-whisper-base.en/base.en-decoder.int8.onnx",
+  "speaker.onnx",
+];
+
+export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngineOf, random = Math.random, ...hall }: VoiceOptions = {}): Voice {
+  const modelsFolder = join(voiceFolder, "data", "voice-models");
+  const settingsFile = join(voiceFolder, "data", "voice.json");
+  let engine: VoiceEngine | null = null;
+  let idleTimer: NodeJS.Timeout | undefined;
+  let lastRoast: string[] = [];
+
+  function missing(): string | null {
+    return MODEL_FILES.every((file) => existsSync(join(modelsFolder, file))) ? null : "The voice models aren't on the Mac yet.";
+  }
+
+  function engineNow(): VoiceEngine {
+    if (missing() !== null) throw new VoiceNotReady();
+    engine ??= loadEngine(modelsFolder);
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      engine = null;
+    }, IDLE_UNLOAD_MS);
+    idleTimer.unref();
+    return engine;
+  }
+
+  function saved(): VoiceFile {
+    try {
+      const file = JSON.parse(readFileSync(settingsFile, "utf8")) as Partial<VoiceFile>;
+      return { voices: file.voices ?? {}, prints: Array.isArray(file.prints) ? file.prints : [], ownerScoreAtLeast: file.ownerScoreAtLeast };
+    } catch {
+      return { voices: {}, prints: [] };
+    }
+  }
+
+  function save(file: VoiceFile): void {
+    mkdirSync(dirname(settingsFile), { recursive: true });
+    const next = `${settingsFile}.next`;
+    writeFileSync(next, JSON.stringify(file), { mode: 0o600 });
+    renameSync(next, settingsFile);
+  }
+
+  function voicesFor(desk: ChatDesk, file: VoiceFile): Record<string, string> {
+    const voices: Record<string, string> = {};
+    hallRosterOf(desk.claudeHome).forEach((member, at) => {
+      const picked = file.voices[member.agent];
+      voices[member.agent] = CHOICES.some((choice) => choice.id === picked) ? picked : startingVoiceOf(member.agent, at);
+    });
+    return voices;
+  }
+
+  function voiceFor(agent: string): VoiceChoice {
+    const picked = saved().voices[agent] ?? STARTING_VOICES[agent];
+    return CHOICES.find((choice) => choice.id === picked) ?? CHOICES[0];
+  }
+
+  function status(desk: ChatDesk): VoiceStatus {
+    const file = saved();
+    return {
+      ready: missing() === null,
+      missing: missing(),
+      voices: voicesFor(desk, file),
+      choices: CHOICES.map(({ id, label }) => ({ id, label })),
+      enrolled: Math.min(file.prints.length, PRINTS_NEEDED),
+      needed: PRINTS_NEEDED,
+      phrases: ENROLL_PHRASES,
+    };
+  }
+
+  function roastRound(desk: ChatDesk): RoastLine[] {
+    const roster = hallRosterOf(desk.claudeHome);
+    const named = (agent: string) => roster.find((member) => member.agent === agent)?.name ?? agent;
+    const pool = shuffled(roster.map((member) => member.agent).filter((agent) => ROASTS[agent] !== undefined), random);
+    const lines: RoastLine[] = [];
+    for (const agent of pool.slice(0, random() < 0.5 ? 2 : 3)) {
+      const fresh = ROASTS[agent].filter((line) => !lastRoast.includes(line));
+      const choices = fresh.length > 0 ? fresh : ROASTS[agent];
+      lines.push({ agent, name: named(agent), line: choices[Math.floor(random() * choices.length)] });
+    }
+    const closer = pool.find((agent) => !lines.some((line) => line.agent === agent)) ?? pool[0] ?? "big-bro";
+    lines.push({ agent: closer, name: named(closer), line: CLOSERS[Math.floor(random() * CLOSERS.length)] });
+    lastRoast = lines.map((line) => line.line);
+    return lines;
+  }
+
+  return {
+    status,
+
+    pick(desk, agent, voice) {
+      if (!hallRosterOf(desk.claudeHome).some((member) => member.agent === agent)) return null;
+      if (!CHOICES.some((choice) => choice.id === voice)) return null;
+      const file = saved();
+      save({ ...file, voices: { ...file.voices, [agent]: voice } });
+      return status(desk);
+    },
+
+    async say(agent, text) {
+      const voiceEngine = engineNow();
+      const words = sayableOf(spokenTextOf(text), (word) => voiceEngine.knows(word));
+      const voice = voiceFor(agent);
+      const spoken = await voiceEngine.speak(words === "" ? "..." : words, voice.sid, SPEEDS[agent] ?? 1);
+      return wavOf(spoken);
+    },
+
+    async hear(desk, round, pcm) {
+      const samples = samplesOfPcm(pcm);
+      const seconds = samples.length / HEAR_SAMPLE_RATE;
+      const voiceEngine = engineNow();
+      const file = saved();
+      if (round === "enroll") {
+        if (seconds < ENROLL_SECONDS_AT_LEAST) return { reason: "That was too short. Read the whole line." };
+        const prints = [...file.prints, Array.from(voiceEngine.voiceprint(samples))].slice(-PRINTS_KEPT_AT_MOST);
+        save({ ...file, prints });
+        return { enrolled: Math.min(prints.length, PRINTS_NEEDED), needed: PRINTS_NEEDED };
+      }
+      if (seconds < SPEECH_SECONDS_AT_LEAST) return { heard: "", nothing: true };
+      const heard = cleanHeard(await voiceEngine.transcribe(samples));
+      if (heard === "") return { heard: "", nothing: true };
+      if (!isOwner(voiceEngine.voiceprint(samples), file)) {
+        return round === "watch" ? { heard, owner: false, lock: true } : { heard, owner: false, roast: roastRound(desk) };
+      }
+      const outcome = sendToHall(desk, heard, hall);
+      return outcome.sent ? { heard, owner: true, sent: true } : { heard, owner: true, sent: false, reason: outcome.reason };
+    },
+
+    forget() {
+      save({ ...saved(), prints: [] });
+      return { enrolled: 0 };
+    },
+  };
+}
+
+/** No voiceprint yet means no filter: anyone's words go through, as typing does. */
+function isOwner(print: Float32Array, file: VoiceFile): boolean {
+  if (file.prints.length === 0) return true;
+  return cosine(print, meanOf(file.prints)) >= (file.ownerScoreAtLeast ?? ownerScoreFor(file.prints));
+}
+
+/**
+ * How alike a clip must be to count as the owner. A mic, a room or a voice can
+ * make the owner's own clips agree less, so the bar sits a little under how
+ * much the enrolled clips agree with each other, within sane bounds.
+ */
+export function ownerScoreFor(prints: number[][]): number {
+  if (prints.length < 2) return OWNER_SCORE_AT_LEAST;
+  const mean = meanOf(prints);
+  const leastAlike = Math.min(...prints.map((print) => cosine(print, mean)));
+  return Math.min(OWNER_SCORE_AT_LEAST + 0.05, Math.max(0.3, leastAlike - 0.2));
+}
+
+// Words the voice's dictionary doesn't have, said in words it does: crew names, slang, brands.
+const SAY_AS: Record<string, string> = {
+  hexx: "hex",
+  mello: "mellow",
+  neo: "nee oh",
+  carmina: "car mee nah",
+  keani: "kay ah nee",
+  yani: "yah knee",
+  fr: "for real",
+  lowkey: "low key",
+  highkey: "high key",
+  ngl: "not gonna lie",
+  tbh: "to be honest",
+  idk: "I don't know",
+  imo: "in my opinion",
+  lol: "L O L",
+  shopify: "shop if eye",
+  etsy: "et see",
+  "that's": "that is",
+  "what's": "what is",
+  "here's": "here is",
+  "how's": "how is",
+  "where's": "where is",
+  "when's": "when is",
+  "why's": "why is",
+};
+
+/** Respells words the voice would skip: known respellings, then stretched letters, then two known halves, then letters for short caps. */
+export function sayableOf(text: string, knows: (word: string) => boolean): string {
+  return text.replace(/[A-Za-z][A-Za-z']*/g, (word) => {
+    const lower = word.toLowerCase();
+    if (SAY_AS[lower] !== undefined) return SAY_AS[lower];
+    if (knows(lower)) return word;
+    if (/^ay+o+$/.test(lower) || /^ay+$/.test(lower)) return "eye oh";
+    const unstretched = lower.replace(/(.)\1{2,}/g, "$1");
+    if (unstretched !== lower) return knows(unstretched) ? unstretched : sayableOf(unstretched, knows);
+    if (lower.endsWith("'s")) {
+      const base = word.slice(0, -2);
+      return knows(base.toLowerCase()) || SAY_AS[base.toLowerCase()] !== undefined ? sayableOf(base, knows) : word;
+    }
+    for (let at = lower.length - 2; at >= 2; at--) if (knows(lower.slice(0, at)) && knows(lower.slice(at))) return `${lower.slice(0, at)} ${lower.slice(at)}`;
+    if (/^[A-Z]{2,5}s?$/.test(word)) return word.replace(/s$/, "").split("").join(" ");
+    return word;
+  });
+}
+
+function startingVoiceOf(agent: string, at: number): string {
+  return STARTING_VOICES[agent] ?? CHOICES[at % CHOICES.length].id;
+}
+
+export function cosine(a: ArrayLike<number>, b: ArrayLike<number>): number {
+  let dot = 0;
+  let aa = 0;
+  let bb = 0;
+  for (let at = 0; at < Math.min(a.length, b.length); at++) {
+    dot += a[at] * b[at];
+    aa += a[at] * a[at];
+    bb += b[at] * b[at];
+  }
+  return aa === 0 || bb === 0 ? 0 : dot / Math.sqrt(aa * bb);
+}
+
+export function meanOf(prints: number[][]): number[] {
+  const mean = new Array<number>(prints[0]?.length ?? 0).fill(0);
+  for (const print of prints) print.forEach((value, at) => (mean[at] += value / prints.length));
+  return mean;
+}
+
+function shuffled<T>(items: T[], random: () => number): T[] {
+  const out = [...items];
+  for (let at = out.length - 1; at > 0; at--) {
+    const other = Math.floor(random() * (at + 1));
+    [out[at], out[other]] = [out[other], out[at]];
+  }
+  return out;
+}
+
+/** 16-bit little-endian PCM from the phone into the -1..1 floats the models take. */
+export function samplesOfPcm(pcm: Buffer): Float32Array {
+  const count = Math.floor(pcm.length / 2);
+  const samples = new Float32Array(count);
+  for (let at = 0; at < count; at++) samples[at] = pcm.readInt16LE(at * 2) / 32768;
+  return samples;
+}
+
+/** Whisper writes sounds it hears in brackets ("[BLANK_AUDIO]", "(music)"); those aren't words. */
+export function cleanHeard(text: string): string {
+  return text.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** What a reply sounds like: the words, without markdown, links, code or emoji, cut at a sentence. */
+export function spokenTextOf(text: string): string {
+  const plain = text
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/^\s*[-*>#]+\s*/gm, "")
+    .replace(/[*_~#|]/g, "")
+    .replace(/\p{Extended_Pictographic}/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (plain.length <= SAY_LETTERS_AT_MOST) return plain;
+  const cut = plain.slice(0, SAY_LETTERS_AT_MOST);
+  const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+  return end > SAY_LETTERS_AT_MOST / 2 ? cut.slice(0, end + 1) : cut;
+}
+
+/** A plain 16-bit mono WAV, which every browser plays. */
+export function wavOf({ samples, sampleRate }: Spoken): Buffer {
+  const wav = Buffer.alloc(44 + samples.length * 2);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + samples.length * 2, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(samples.length * 2, 40);
+  samples.forEach((sample, at) => wav.writeInt16LE(Math.round(Math.max(-1, Math.min(1, sample)) * 32767), 44 + at * 2));
+  return wav;
+}
+
+type SherpaWave = { samples: Float32Array; sampleRate: number };
+type SherpaStream = { acceptWaveform(wave: SherpaWave): void; inputFinished?(): void };
+
+/** The real engine: sherpa-onnx's Node binding, loaded only when voice is first used. */
+function sherpaEngineOf(modelsFolder: string): VoiceEngine {
+  const sherpa = createRequire(import.meta.url)("sherpa-onnx-node");
+  const kokoro = join(modelsFolder, "kokoro-multi-lang-v1_0");
+  const whisper = join(modelsFolder, "sherpa-onnx-whisper-base.en");
+  const tts = new sherpa.OfflineTts({
+    model: {
+      kokoro: { model: join(kokoro, "model.onnx"), voices: join(kokoro, "voices.bin"), tokens: join(kokoro, "tokens.txt"), dataDir: join(kokoro, "espeak-ng-data"), lexicon: join(kokoro, "lexicon-us-en.txt") },
+      numThreads: 2,
+      provider: "cpu",
+      debug: false,
+    },
+    maxNumSentences: 1,
+  });
+  const recognizer = new sherpa.OfflineRecognizer({
+    featConfig: { sampleRate: HEAR_SAMPLE_RATE, featureDim: 80 },
+    modelConfig: {
+      whisper: { encoder: join(whisper, "base.en-encoder.int8.onnx"), decoder: join(whisper, "base.en-decoder.int8.onnx") },
+      tokens: join(whisper, "base.en-tokens.txt"),
+      numThreads: 2,
+      provider: "cpu",
+      debug: false,
+    },
+  });
+  const dictionary = new Set(readFileSync(join(kokoro, "lexicon-us-en.txt"), "utf8").split("\n").map((line) => line.slice(0, line.indexOf(" ")).toLowerCase()));
+  const extractor = new sherpa.SpeakerEmbeddingExtractor({ model: join(modelsFolder, "speaker.onnx"), numThreads: 1, debug: false });
+  return {
+    async speak(text, sid, speed) {
+      const audio = (await tts.generateAsync({ text, sid, speed })) as SherpaWave;
+      return { samples: audio.samples, sampleRate: audio.sampleRate };
+    },
+    async transcribe(samples) {
+      const stream = recognizer.createStream() as SherpaStream;
+      stream.acceptWaveform({ samples, sampleRate: HEAR_SAMPLE_RATE });
+      await recognizer.decodeAsync(stream);
+      return String(recognizer.getResult(stream).text ?? "");
+    },
+    voiceprint(samples) {
+      const stream = extractor.createStream() as SherpaStream;
+      stream.acceptWaveform({ samples, sampleRate: HEAR_SAMPLE_RATE });
+      stream.inputFinished?.();
+      return extractor.compute(stream) as Float32Array;
+    },
+    knows(word) {
+      return dictionary.has(word);
+    },
+  };
+}

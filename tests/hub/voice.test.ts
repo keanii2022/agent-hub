@@ -1,0 +1,292 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request as httpRequest, type Server } from "node:http";
+import { createServer as createNetServer } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { houseListOf } from "../../lib/hub/street-file";
+import { createPhoneServer, tokenOrNew } from "../../scripts/hub/phone-api";
+import type { ChatDesk, ChatToLaunch } from "../../scripts/hub/talk-to-house";
+import { cleanHeard, cosine, ENROLL_PHRASES, ownerScoreFor, sayableOf, spokenTextOf, VoiceNotReady, voiceOf, wavOf, type VoiceEngine } from "../../scripts/hub/voice";
+import { writeInventedCrew } from "./crew-fixture";
+import { PHONE_PROJECT, writeFakeHub } from "./phone-fixture";
+
+const AT = "2026-12-13T10:00:00.000Z";
+const MODEL_FILES = [
+  "kokoro-multi-lang-v1_0/model.onnx",
+  "kokoro-multi-lang-v1_0/voices.bin",
+  "sherpa-onnx-whisper-base.en/base.en-encoder.int8.onnx",
+  "sherpa-onnx-whisper-base.en/base.en-decoder.int8.onnx",
+  "speaker.onnx",
+];
+const temporaryFolders: string[] = [];
+const servers: Server[] = [];
+
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
+  for (const folder of temporaryFolders.splice(0)) rmSync(folder, { recursive: true, force: true });
+});
+
+function temporaryFolder(): string {
+  const folder = mkdtempSync(join(tmpdir(), "agent-hub-voice-"));
+  temporaryFolders.push(folder);
+  return folder;
+}
+
+/** PCM the phone would send: `seconds` of 16 kHz 16-bit audio whose first sample says which fake voice is speaking. */
+function speech(seconds: number, speaker: number): Buffer {
+  const pcm = Buffer.alloc(Math.round(seconds * 16_000) * 2);
+  pcm.writeInt16LE(speaker * 1000, 0);
+  return pcm;
+}
+
+/** A fake engine: the first sample picks the voiceprint (speaker 1 and 2 point different ways), the words are set per test. */
+function fakeEngine(words: { next: string }, spoke: { text: string; sid: number; speed: number }[]): VoiceEngine {
+  return {
+    async speak(text, sid, speed) {
+      spoke.push({ text, sid, speed });
+      return { samples: new Float32Array([0, 0.5, -0.5]), sampleRate: 24_000 };
+    },
+    async transcribe() {
+      return words.next;
+    },
+    knows: (word) => !["hexx", "dropshipping", "github", "api", "ayooo"].includes(word),
+    voiceprint(samples) {
+      const speaker = Math.round(samples[0] * 32.768);
+      return speaker === 1 ? new Float32Array([1, 0, 0]) : new Float32Array([0, 1, 0]);
+    },
+  };
+}
+
+function inventedRoom({ withModels = true } = {}) {
+  const root = temporaryFolder();
+  const claudeHome = join(root, "claude-home");
+  const hubFolder = join(root, "agent-hub");
+  mkdirSync(hubFolder, { recursive: true });
+  writeInventedCrew(claudeHome);
+  if (withModels) for (const file of MODEL_FILES) (mkdirSync(dirname(join(hubFolder, "data", "voice-models", file)), { recursive: true }), writeFileSync(join(hubFolder, "data", "voice-models", file), ""));
+  const launched: ChatToLaunch[] = [];
+  let made = 0;
+  const desk: ChatDesk = {
+    street: [],
+    houses: [],
+    chatsFolder: join(root, "data", "chats"),
+    claudeHome,
+    environment: { HOME: root, HUB_PROJECTS_FOLDERS: join(root, "Projects") },
+    launch: (chat) => (launched.push(chat), process.pid),
+    now: new Date(AT),
+    notifier: null,
+  };
+  const words = { next: "let's build the store" };
+  const spoke: { text: string; sid: number; speed: number }[] = [];
+  let loads = 0;
+  const voice = voiceOf({
+    voiceFolder: hubFolder,
+    hubFolder,
+    makeId: () => `00000000-0000-4000-8000-${String((made += 1)).padStart(12, "0")}`,
+    loadEngine: () => ((loads += 1), fakeEngine(words, spoke)),
+    random: () => 0.3,
+  });
+  return { desk, hubFolder, launched, voice, words, spoke, loads: () => loads };
+}
+
+describe("voice in the hall", () => {
+  it("says what's missing until the models are on the Mac", async () => {
+    const room = inventedRoom({ withModels: false });
+    expect(room.voice.status(room.desk)).toMatchObject({ ready: false, missing: "The voice models aren't on the Mac yet.", enrolled: 0, needed: 3, phrases: ENROLL_PHRASES });
+    await expect(room.voice.say("maya", "hi")).rejects.toBeInstanceOf(VoiceNotReady);
+    expect(room.loads()).toBe(0);
+  });
+
+  it("gives every crew member a starting voice, and keeps a pick", () => {
+    const room = inventedRoom();
+    const status = room.voice.status(room.desk);
+    expect(status.ready).toBe(true);
+    expect(status.voices).toMatchObject({ maya: "af_heart", mars: "bf_emma", "big-bro": "am_onyx", neo: "bm_george" });
+    expect(Object.keys(status.voices)).toHaveLength(10);
+    expect(new Set(Object.values(status.voices)).size).toBe(10);
+    expect(room.voice.pick(room.desk, "maya", "af_nicole")?.voices.maya).toBe("af_nicole");
+    expect(room.voice.status(room.desk).voices.maya).toBe("af_nicole");
+    expect(room.voice.pick(room.desk, "nobody", "af_nicole")).toBeNull();
+    expect(room.voice.pick(room.desk, "maya", "not-a-voice")).toBeNull();
+  });
+
+  it("speaks a reply in the agent's voice as a WAV, without the markdown, and loads the models once", async () => {
+    const room = inventedRoom();
+    room.voice.pick(room.desk, "jig", "bm_lewis");
+    const wav = await room.voice.say("jig", "**Bold** move. See [the plan](https://x.y/z) 🚀");
+    await room.voice.say("maya", "Second line.");
+    expect(wav.subarray(0, 4).toString()).toBe("RIFF");
+    expect(wav.subarray(8, 12).toString()).toBe("WAVE");
+    expect(room.spoke[0]).toEqual({ text: "Bold move. See the plan", sid: 27, speed: 1.08 });
+    expect(room.spoke[1]).toMatchObject({ sid: 3, speed: 1 });
+    expect(room.loads()).toBe(1);
+  });
+
+  it("sends the owner's words to the hall when there's no voiceprint yet", async () => {
+    const room = inventedRoom();
+    expect(await room.voice.hear(room.desk, "talk", speech(2, 2))).toEqual({ heard: "let's build the store", owner: true, sent: true });
+    expect(room.launched).toHaveLength(1);
+  });
+
+  it("hears nothing in silence, too-short clips and Whisper's sound tags", async () => {
+    const room = inventedRoom();
+    expect(await room.voice.hear(room.desk, "talk", speech(0.2, 1))).toEqual({ heard: "", nothing: true });
+    room.words.next = " [BLANK_AUDIO] ";
+    expect(await room.voice.hear(room.desk, "talk", speech(2, 1))).toEqual({ heard: "", nothing: true });
+    expect(room.launched).toHaveLength(0);
+  });
+
+  it("learns the owner's voice from three clips, and forgets it on ask", async () => {
+    const room = inventedRoom();
+    expect(await room.voice.hear(room.desk, "enroll", speech(1, 1))).toEqual({ reason: "That was too short. Read the whole line." });
+    for (const n of [1, 2, 3]) expect(await room.voice.hear(room.desk, "enroll", speech(3, 1))).toEqual({ enrolled: n, needed: 3 });
+    expect(room.voice.status(room.desk).enrolled).toBe(3);
+    const saved = JSON.parse(readFileSync(join(room.hubFolder, "data", "voice.json"), "utf8"));
+    expect(saved.prints).toHaveLength(3);
+    expect(room.voice.forget()).toEqual({ enrolled: 0 });
+    expect(room.voice.status(room.desk).enrolled).toBe(0);
+  });
+
+  it("roasts a stranger once with a few lines from different crew, sends nothing, and the watch round locks", async () => {
+    const room = inventedRoom();
+    for (let n = 0; n < 3; n++) await room.voice.hear(room.desk, "enroll", speech(3, 1));
+    const answer = await room.voice.hear(room.desk, "talk", speech(2, 2));
+    expect(answer).toMatchObject({ heard: "let's build the store", owner: false });
+    const roast = "roast" in answer ? answer.roast : [];
+    expect(roast.length).toBeGreaterThanOrEqual(3);
+    expect(roast.length).toBeLessThanOrEqual(4);
+    expect(new Set(roast.map((line) => line.agent)).size).toBe(roast.length);
+    expect(roast.every((line) => line.name !== "" && line.line !== "")).toBe(true);
+    expect(room.launched).toHaveLength(0);
+    expect(await room.voice.hear(room.desk, "watch", speech(2, 2))).toEqual({ heard: "let's build the store", owner: false, lock: true });
+    expect(await room.voice.hear(room.desk, "watch", speech(2, 1))).toEqual({ heard: "let's build the store", owner: true, sent: true });
+    expect(room.launched).toHaveLength(1);
+  });
+
+  it("doesn't repeat the last roast's lines when it can help it", async () => {
+    const room = inventedRoom();
+    for (let n = 0; n < 3; n++) await room.voice.hear(room.desk, "enroll", speech(3, 1));
+    const first = await room.voice.hear(room.desk, "talk", speech(2, 2));
+    const second = await room.voice.hear(room.desk, "talk", speech(2, 2));
+    const lines = (answer: typeof first) => ("roast" in answer ? answer.roast.slice(0, -1).map((line) => line.line) : []);
+    expect(lines(second).some((line) => lines(first).includes(line))).toBe(false);
+  });
+});
+
+describe("voice helpers", () => {
+  it("cleans Whisper's tags and markdown for speaking", () => {
+    expect(cleanHeard("(music) hey crew [BLANK_AUDIO]")).toBe("hey crew");
+    expect(spokenTextOf("# Plan\n- one `thing`\n```\ncode\n```\nhttps://a.b ok")).toBe("Plan one thing ok");
+    expect(spokenTextOf("a. ".repeat(400)).length).toBeLessThanOrEqual(700);
+  });
+
+  it("respells words the voice would skip", () => {
+    const knows = (word: string) => ["drop", "shipping", "git", "hub", "maya", "the"].includes(word);
+    expect(sayableOf("Ayooo Hexx, what's the API for dropshipping on GitHub? Maya's fr", knows)).toBe("eye oh hex, what is the A P I for drop shipping on git hub? Maya for real");
+  });
+
+  it("sets the owner bar a little under how much the owner's own clips agree", () => {
+    expect(ownerScoreFor([[1, 0]])).toBe(0.45);
+    expect(ownerScoreFor([[1, 0], [1, 0], [1, 0]])).toBe(0.5);
+    expect(ownerScoreFor([[1, 0], [-0.276, 0.961]])).toBeCloseTo(0.4, 2);
+    expect(ownerScoreFor([[1, 0.2], [0.2, 1], [-1, 1]])).toBe(0.3);
+  });
+
+  it("measures how alike two voiceprints are", () => {
+    expect(cosine([1, 0], [1, 0])).toBe(1);
+    expect(cosine([1, 0], [0, 1])).toBe(0);
+    expect(cosine([0, 0], [1, 0])).toBe(0);
+  });
+
+  it("writes a 16-bit mono WAV header", () => {
+    const wav = wavOf({ samples: new Float32Array(10), sampleRate: 24_000 });
+    expect(wav.length).toBe(64);
+    expect(wav.readUInt32LE(24)).toBe(24_000);
+  });
+});
+
+describe("the voice routes on the phone hub", () => {
+  it("serves status, picks, speech as WAV, hearing raw PCM, and says when voice isn't set up", async () => {
+    const hub = writeFakeHub(temporaryFolder(), join(import.meta.dirname, "fake-claude.mjs"));
+    const hubFolder = join(hub.root, "agent-hub");
+    mkdirSync(hubFolder);
+    for (const file of MODEL_FILES) (mkdirSync(dirname(join(hubFolder, "data", "voice-models", file)), { recursive: true }), writeFileSync(join(hubFolder, "data", "voice-models", file), ""));
+    const launched: ChatToLaunch[] = [];
+    const deskNow = (): ChatDesk => {
+      const street = [{ project: PHONE_PROJECT, folder: hub.projectFolder }];
+      return { street, houses: houseListOf(street), chatsFolder: join(hub.root, "data", "chats"), claudeHome: hub.environment.CLAUDE_CONFIG_DIR, environment: hub.environment, launch: (chat) => (launched.push(chat), process.pid), now: new Date(AT), notifier: null };
+    };
+    const spoke: { text: string; sid: number; speed: number }[] = [];
+    const voice = voiceOf({ voiceFolder: hubFolder, hubFolder, loadEngine: () => fakeEngine({ next: "hey crew" }, spoke) });
+    const port = await freePort();
+    const tokenFile = join(hub.root, "data", "phone-token");
+    const token = tokenOrNew(tokenFile);
+    const server = createPhoneServer({ host: "127.0.0.1", port, tokenFile, deskNow, files: { phone: hub.root, widget: hub.root, village: hub.root }, hall: { hubFolder }, voice });
+    servers.push(server);
+    await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
+    let cookie = "";
+    const call = (method: string, path: string, body?: unknown, raw?: Buffer) =>
+      new Promise<{ status: number; type: string; bytes: Buffer; cookie: string }>((done, fail) => {
+        const sent = raw ?? (body === undefined ? undefined : Buffer.from(JSON.stringify(body)));
+        const asked = httpRequest(
+          { host: "127.0.0.1", port, method, path, headers: { host: `127.0.0.1:${port}`, ...(method === "POST" && { origin: `http://127.0.0.1:${port}` }), ...(cookie && { cookie }), "content-type": raw ? "application/octet-stream" : "application/json" } },
+          (response) => {
+            const parts: Buffer[] = [];
+            response.on("data", (part: Buffer) => parts.push(part));
+            response.on("end", () => done({ status: response.statusCode ?? 0, type: String(response.headers["content-type"]), bytes: Buffer.concat(parts), cookie: String(response.headers["set-cookie"]?.[0] ?? "").split(";")[0] }));
+          },
+        );
+        asked.on("error", fail);
+        asked.end(sent);
+      });
+    const json = (reply: { bytes: Buffer }) => JSON.parse(reply.bytes.toString("utf8"));
+
+    expect((await call("GET", "/api/hall/voice")).status).toBe(401);
+    cookie = (await call("POST", "/api/pair", { token })).cookie;
+
+    const status = await call("GET", "/api/hall/voice");
+    expect(status.status).toBe(200);
+    expect(json(status)).toMatchObject({ ready: true, needed: 3 });
+    expect(json(await call("POST", "/api/hall/voice/pick", { agent: "maya", voice: "af_sky" })).voices.maya).toBe("af_sky");
+    expect((await call("POST", "/api/hall/voice/pick", { agent: "maya", voice: "nope" })).status).toBe(400);
+
+    const said = await call("POST", "/api/hall/voice/say", { agent: "maya", text: "hello" });
+    expect(said.status).toBe(200);
+    expect(said.type).toBe("audio/wav");
+    expect(said.bytes.subarray(0, 4).toString()).toBe("RIFF");
+    expect(spoke[0]).toMatchObject({ text: "hello", sid: 10 });
+
+    const heard = await call("POST", "/api/hall/voice/hear/talk", undefined, speech(2, 1));
+    expect(json(heard)).toEqual({ heard: "hey crew", owner: true, sent: true });
+    expect(launched).toHaveLength(1);
+    expect((await call("POST", "/api/hall/voice/hear/sing", undefined, speech(2, 1))).status).toBe(404);
+    expect((await call("POST", "/api/hall/voice/hear/talk", undefined, Buffer.alloc(16_000 * 2 * 31))).status).toBe(413);
+    expect(json(await call("POST", "/api/hall/voice/forget", {}))).toEqual({ enrolled: 0 });
+
+    for (const file of MODEL_FILES) rmSync(join(hubFolder, "data", "voice-models", file));
+    const notReady = await call("POST", "/api/hall/voice/say", { agent: "maya", text: "hello" });
+    expect(notReady.status).toBe(503);
+    expect(json(notReady)).toEqual({ reason: "Voice isn't set up on the Mac yet." });
+  });
+});
+
+const REAL_MODELS = resolve(import.meta.dirname, "../../data/voice-models");
+
+describe.skipIf(!existsSync(join(REAL_MODELS, "speaker.onnx")))("the real models on this Mac", () => {
+  it("speaks a line with the real models", async () => {
+    const room = inventedRoom();
+    const voice = voiceOf({ voiceFolder: resolve(import.meta.dirname, "../.."), hubFolder: room.hubFolder });
+    const wav = await voice.say("maya", "Let's build the store this week.");
+    expect(wav.length).toBeGreaterThan(24_000);
+  }, 60_000);
+});
+
+function freePort(): Promise<number> {
+  return new Promise((done) => {
+    const probe = createNetServer().listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      probe.close(() => done(typeof address === "object" && address !== null ? address.port : 0));
+    });
+  });
+}
