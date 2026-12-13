@@ -14,6 +14,7 @@ import { startTypingPulse } from "/widget/typing-pulse.js";
 import { DONE_NOTES, HOTBAR_LABELS, answerNoteOf, cardTitleOf, isLongReply, logItemsOf, planRowsOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
 import { cheerWorkshop, hideWorkshop, isCheering, showWorkshop, startWorkshop } from "/phone/house-scene.js";
 import { startKnocks, swipeToAnswer } from "/phone/knock.js";
+import { startMail } from "/phone/mail.js";
 import { showPixelText } from "/phone/pixel-type.js";
 import { setAway, showStreet, startStreet, wakeStreet, windowGlassOf } from "/phone/street.js";
 
@@ -293,6 +294,7 @@ $("music").addEventListener("click", () => {
 document.addEventListener("visibilitychange", () => player.setMusic(musicOn && document.visibilityState === "visible"));
 player.setMusic(musicOn);
 showMusic();
+const mail = startMail({ api, pixelGlyph, pixelsOfRows, glyph, sounds, colourOf });
 
 // ---- alerts while the app is closed (step 72): web push, which iOS gives only to a Home Screen app opened over https
 
@@ -1470,6 +1472,7 @@ async function sendMessage(text) {
   const outcome = await api(houseApi(project, "send"), { message: text }).catch(() => null);
   if (outcome?.sent === true) {
     sounds.sent();
+    mail.showSent(project, outcome.answering, lastRead?.crew);
     // Your own message always brings the chat to the newest, so the reply shows as it lands.
     atNewest = true;
     toNewest();
@@ -1536,6 +1539,7 @@ $("gone").addEventListener("click", backHome);
 function openChat(project, { push = true } = {}) {
   if (push) history.pushState({ house: project }, "", `#${encodeURIComponent(project)}`);
   openHouse = project;
+  mail.hideRouted();
   lastRead = null;
   shownLog = "";
   shownApprovals = "";
