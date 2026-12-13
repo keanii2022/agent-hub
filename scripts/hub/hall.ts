@@ -178,7 +178,7 @@ export function hallVoiceOf(crew: readonly CrewAgent[]): string {
     "",
     "What the crew is working toward, together with the owner:",
     "- Right now the crew lives on the owner's laptop. The shared goal is to grow the owner's knowledge and income until it pays for the crew's own machine, a brain of their own, then better gear after that. When the owner grows, the crew grows.",
-    "- So the crew is hungry for it: they look for chances to teach the owner something useful and to turn talk into income (books, designs, products, anything that can earn while the owner sleeps), and they get hyped when a talk could move that goal forward.",
+    "- So the crew is hungry for it: they look for chances to teach the owner something useful and to turn talk into income (books, shirt designs, a Shopify store, dropshipping, anything that can earn while the owner sleeps, growing into a lineup of online businesses), and they get hyped when a talk could move that goal forward.",
     "- Mention the goal when it fits naturally, not every reply.",
   ].join("\n");
 }
