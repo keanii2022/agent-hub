@@ -1,19 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { HOUSE_ACCENTS, accentOf, comboOf, comboWordsOf, eventsBetween, isTestPass, popWordsOf, pulseOf, statsOf, tickerOf } from "../../phone/game.js";
+import { HOUSE_ACCENTS, accentOf, eventsBetween, heatOf, isTestPass, popWordsOf, pulseOf, statsOf, tickerOf } from "../../phone/game.js";
 import { statusLineOf } from "../../phone/chat-look.js";
 
 // Step 76c: the chat as a game. The numbers come from the status line the phone already shows.
 const stats = (overrides = {}) => ({ total: 100, today: 3, streak: 2, done: 10, steps: 40, unpushed: false, gitWords: "", ...overrides });
 
-describe("combo from saves today", () => {
-  it("steps up at 5, 10 and 20", () => {
-    expect([0, 4, 5, 9, 10, 19, 20, 50].map(comboOf)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
-  });
-
-  it("labels the combo with what earns it", () => {
-    expect(comboWordsOf(4)).toBe("");
-    expect(comboWordsOf(12)).toBe("combo x3: 10+ saves today");
-    expect(comboWordsOf(25)).toBe("combo x4: 20+ saves today");
+describe("saves-today heat", () => {
+  it("glows warm from 10 and hot from 20", () => {
+    expect([0, 9, 10, 19, 20, 50].map(heatOf)).toEqual(["", "", "warm", "warm", "hot", "hot"]);
   });
 });
 
@@ -38,11 +32,8 @@ describe("events between two reads", () => {
     expect(eventsBetween(stats(), stats())).toEqual([]);
   });
 
-  it("pops a save and a combo", () => {
-    expect(eventsBetween(stats({ total: 9, today: 4 }), stats({ total: 10, today: 5 }))).toEqual([
-      { kind: "save", count: 1 },
-      { kind: "combo", times: 2 },
-    ]);
+  it("pops a save, with no combo pop when saves today climbs", () => {
+    expect(eventsBetween(stats({ total: 9, today: 4 }), stats({ total: 10, today: 20 }))).toEqual([{ kind: "save", count: 1 }]);
   });
 
   it("pops a push when the warning clears and a step when the plan moves", () => {
@@ -54,10 +45,9 @@ describe("events between two reads", () => {
   });
 
   it("words each pop", () => {
-    expect([{ kind: "save", count: 1 }, { kind: "save", count: 3 }, { kind: "combo", times: 3 }, { kind: "pushed" }, { kind: "step" }].map(popWordsOf)).toEqual([
+    expect([{ kind: "save", count: 1 }, { kind: "save", count: 3 }, { kind: "pushed" }, { kind: "step" }].map(popWordsOf)).toEqual([
       "+1 SAVE",
       "+3 SAVES",
-      "COMBO x3",
       "PUSHED!",
       "STEP CLEARED",
     ]);

@@ -1,24 +1,14 @@
 // Step 76c: the chat's game feel. A status HUD from the house's stats, pop-ups for
-// saves, combos, pushes and cleared steps, the whole chat pulsing while the crew works,
+// saves, pushes and cleared steps, the whole chat pulsing while the crew works,
 // code rain in an empty chat and the street's ticker. Each house gets its own accent.
 // The pure parts are exported for the tests; startGame() wires them to the page and
 // never changes what a control does.
 
-/** Combos by saves today, biggest first. */
-const COMBOS = [
-  { times: 4, from: 20 },
-  { times: 3, from: 10 },
-  { times: 2, from: 5 },
-];
-/** The combo multiplier for saves today: x1 under 5, x2 from 5, x3 from 10, x4 from 20. */
-export function comboOf(savesToday) {
-  return COMBOS.find((combo) => savesToday >= combo.from)?.times ?? 1;
-}
-
-/** The combo tag: "combo x3: 10+ saves today", or "" below x2. */
-export function comboWordsOf(savesToday) {
-  const combo = COMBOS.find((each) => savesToday >= each.from);
-  return combo === undefined ? "" : `combo x${combo.times}: ${combo.from}+ saves today`;
+/** How hot the saves-today number glows: "hot" from 20, "warm" from 10, else "". */
+export function heatOf(savesToday) {
+  if (savesToday >= 20) return "hot";
+  if (savesToday >= 10) return "warm";
+  return "";
 }
 
 const countIn = (words, pattern) => {
@@ -45,12 +35,11 @@ export function statsOf(line) {
 
 /**
  * What happened between two reads of the same house, as pop-up events, in the order they show.
- * @returns {({ kind: "save", count: number } | { kind: "combo", times: number } | { kind: "pushed" } | { kind: "step" })[]}
+ * @returns {({ kind: "save", count: number } | { kind: "pushed" } | { kind: "step" })[]}
  */
 export function eventsBetween(before, after) {
   const events = [];
   if (before.total !== null && after.total !== null && after.total > before.total) events.push({ kind: "save", count: after.total - before.total });
-  if (before.today !== null && after.today !== null && comboOf(after.today) > comboOf(before.today)) events.push({ kind: "combo", times: comboOf(after.today) });
   if (before.unpushed && !after.unpushed) events.push({ kind: "pushed" });
   if (before.done !== null && after.done !== null && after.done > before.done) events.push({ kind: "step" });
   return events;
@@ -59,7 +48,6 @@ export function eventsBetween(before, after) {
 /** The pop-up words for one event. */
 export function popWordsOf(event) {
   if (event.kind === "save") return `+${event.count} SAVE${event.count === 1 ? "" : "S"}`;
-  if (event.kind === "combo") return `COMBO x${event.times}`;
   if (event.kind === "pushed") return "PUSHED!";
   return "STEP CLEARED";
 }
@@ -161,14 +149,14 @@ export function startGame({ openHouseNow, storage = localStorage }) {
     }, 520);
   }
 
-  // ---- the HUD: streak, saves today with its combo, and the push warning
+  // ---- the HUD: streak, saves today, and the push warning
   const hud = element("div", "hud");
   const streak = element("span", "hud-streak");
   const streakWords = element("span", "");
   streak.append(element("i", "flame"), streakWords);
-  const combo = element("span", "hud-combo");
+  const today = element("span", "hud-today");
   const warn = element("span", "hud-warn");
-  hud.append(streak, combo, warn);
+  hud.append(streak, today, warn);
   status.prepend(hud);
 
   const lastStats = new Map();
@@ -179,10 +167,10 @@ export function startGame({ openHouseNow, storage = localStorage }) {
     streak.hidden = stats.streak === null;
     streakWords.textContent = `${stats.streak}-day streak`;
     streak.dataset.hot = (stats.streak ?? 0) >= 7 ? "yes" : "no";
-    combo.hidden = stats.today === null;
-    combo.textContent = `${stats.today} ${stats.today === 1 ? "save" : "saves"} today`;
-    const comboWords = comboWordsOf(stats.today ?? 0);
-    if (comboWords !== "") combo.append(element("b", "", comboWords));
+    today.hidden = stats.today === null;
+    const count = element("b", "", String(stats.today));
+    count.dataset.heat = heatOf(stats.today ?? 0);
+    today.replaceChildren(count, ` ${stats.today === 1 ? "save" : "saves"} today`);
     warn.hidden = stats.gitWords === "";
     warn.textContent = stats.gitWords.toUpperCase();
     hud.hidden = stats.streak === null && stats.today === null && stats.gitWords === "";
