@@ -1055,7 +1055,7 @@ test.describe("talking to a house's crew in the widget", () => {
     await field.press("Enter");
     const request = chat.getByRole("group", { name: "Jig wants to read PLAN.md" });
     await expect(request).toBeVisible();
-    await expect.poll(() => sounds.map((command) => command.match(/\/(\w+)\.wav'/)?.[1])).toEqual(["send", "approval"]);
+    await expect.poll(() => sounds.map((command) => command.match(/\/(\w+)\.wav'/)?.[1])).toEqual(["open", "send", "approval"]);
     await expect(request).toContainText("Jig wants to read PLAN.md");
     // Step 65: exactly what Allow approves in a chip, filled green for a read-only ask, and the "!" in a full clock.
     await expect(request.locator("code")).toHaveText("PLAN.md");

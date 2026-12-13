@@ -299,7 +299,7 @@ export function mailboxesOf(news) {
  * inside `stage`. `onChange()` runs when a letter is opened, so the picture
  * redraws its flag. `opened()` is the record the picture reads its flags from.
  */
-export function startMailboxes(lens, stage, village, { storage, onChange }) {
+export function startMailboxes(lens, stage, village, { storage, onChange, onOpen = () => {} }) {
   const page = stage.ownerDocument;
   if (!page.getElementById(LOOK_ID)) {
     const look = page.createElement("style");
@@ -494,6 +494,7 @@ export function startMailboxes(lens, stage, village, { storage, onChange }) {
   }
 
   function open(project) {
+    onOpen();
     view?.clearTimeout(closing);
     view?.clearTimeout(opening);
     reading = project;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_VOLUME, OLD_MUTE_KEY, VOLUME_KEY, afplayCommand, afplayPlayer, loadVolume, newSounds, startSounds, startStepChime, volumeGain } from "../../widget/sounds.js";
+import { DEFAULT_VOLUME, OLD_MUTE_KEY, VOLUME_KEY, afplayCommand, afplayPlayer, loadVolume, newSounds, startSounds, startStepChime, volumeGain, mailArrived, startAmbient, ambientStartCommand, startVillageSounds, AMBIENT_KEY } from "../../widget/sounds.js";
 
 function memoryStorage() {
   const items = new Map<string, string>();
@@ -209,5 +209,50 @@ describe("playing a sound with afplay", () => {
     player.setGain(0);
     player.play("reply");
     expect(commands).toEqual([`/usr/bin/afplay -v 1 '${folder}/approval.wav' >/dev/null 2>&1 &`]);
+  });
+});
+
+describe("the village's own sounds", () => {
+  it("plays at the chat's volume and stays quiet at zero", () => {
+    const played: string[] = [];
+    const player = { setGain() {}, unlock() {}, play: (name: string) => played.push(name) };
+    startVillageSounds({ storage: memoryStorage(), player }).play("open");
+    const muted = memoryStorage();
+    muted.setItem(VOLUME_KEY, "0");
+    startVillageSounds({ storage: muted, player }).play("open");
+    expect(played).toEqual(["open"]);
+  });
+
+  it("rings for new mail only after the first look", () => {
+    const first = mailArrived(null, [{ project: "a", letter: { writtenAt: "1" } }]);
+    expect(first.arrived).toBe(false);
+    expect(mailArrived(first.seen, [{ project: "a", letter: { writtenAt: "1" } }]).arrived).toBe(false);
+    expect(mailArrived(first.seen, [{ project: "a", letter: { writtenAt: "2" } }]).arrived).toBe(true);
+  });
+});
+
+describe("the background music", () => {
+  it("loops quietly under the other sounds, named for its level", () => {
+    const command = ambientStartCommand("/s", 1)!;
+    expect(command).toContain("-v 0.3 ");
+    expect(command).toContain("/s/ambient.m4a");
+    expect(command).toContain("agent-hub-ambient-loop-30");
+    expect(ambientStartCommand("/s", 0)).toBeNull();
+  });
+
+  it("starts once, restarts when the volume moves, and remembers off", () => {
+    const ran: string[] = [];
+    const storage = memoryStorage();
+    const door = { soundsFolder: "/s", run: (command: string) => ran.push(command) };
+    const music = startAmbient({ storage });
+    music.start(door);
+    music.start(door);
+    expect(ran).toHaveLength(1);
+    storage.setItem(VOLUME_KEY, "80");
+    music.start(door);
+    expect(ran).toHaveLength(2);
+    expect(music.toggle()).toBe(false);
+    expect(ran.at(-1)).toContain("pkill");
+    expect(storage.getItem(AMBIENT_KEY)).toBe("off");
   });
 });

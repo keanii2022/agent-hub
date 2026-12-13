@@ -178,6 +178,30 @@ export const NOTES = {
     { type: "sine", from, at, attack: 0.004, length: 0.32, peak: 0.9 },
     { type: "triangle", from: from * 2, at, attack: 0.003, length: 0.12, peak: 0.1 },
   ]),
+  // Opening a house: a woody "pop-bloop" up a fifth, like a little door swinging open.
+  open: [
+    { type: "sine", from: 523, to: 540, at: 0, attack: 0.003, length: 0.09, peak: 0.8 },
+    { type: "triangle", from: 1046, at: 0, attack: 0.002, length: 0.04, peak: 0.2 },
+    { type: "sine", from: 700, to: 784, at: 0.07, attack: 0.004, length: 0.16, peak: 0.9 },
+    { type: "triangle", from: 1568, at: 0.07, attack: 0.002, length: 0.05, peak: 0.12 },
+  ],
+  // Closing it: the same pop, falling, softer.
+  close: [
+    { type: "sine", from: 784, to: 700, at: 0, attack: 0.003, length: 0.08, peak: 0.6 },
+    { type: "sine", from: 540, to: 470, at: 0.06, attack: 0.004, length: 0.14, peak: 0.7 },
+  ],
+  // Opening a letter: a quick paper rustle, then a tiny music-box note.
+  letter: [
+    { type: "noise", from: 0, at: 0, attack: 0.004, length: 0.05, peak: 0.35, cutoff: 5000 },
+    { type: "noise", from: 0, at: 0.06, attack: 0.004, length: 0.07, peak: 0.3, cutoff: 3500 },
+    { type: "sine", from: 1397, at: 0.1, attack: 0.002, length: 0.35, peak: 0.7 },
+    { type: "sine", from: 2794, at: 0.1, attack: 0.002, length: 0.12, peak: 0.15 },
+  ],
+  // New mail: a little three-note music box, up the chord, like a postie's bicycle bell.
+  mail: [[1319, 0], [1568, 0.09], [2093, 0.18]].flatMap(([from, at]) => [
+    { type: "sine", from, at, attack: 0.002, length: 0.3, peak: 0.75 },
+    { type: "sine", from: from * 2.01, at, attack: 0.002, length: 0.1, peak: 0.18 },
+  ]),
   // A cute buzz, twice: a wobbling saw over a round square, low and short.
   approval: [0, 0.17].flatMap((at) => [
     { type: "sawtooth", from: 170, to: 150, at, attack: 0.006, length: 0.12, peak: 0.42, wobble: { rate: 32, depth: 22 } },
@@ -223,4 +247,112 @@ export function afplayPlayer(doorNow) {
       if (command !== null) Promise.resolve(door.run(command)).catch(() => {});
     },
   };
+}
+
+/**
+ * The village's own little sounds ("open", "close", "letter", "mail"), at the
+ * chat's volume, read from storage each time since the chat's slider sets it.
+ */
+export function startVillageSounds({ storage, player }) {
+  return {
+    play(name) {
+      const volume = loadVolume(storage);
+      if (volume === 0) return;
+      player.setGain(volumeGain(volume));
+      player.play(name);
+    },
+  };
+}
+
+/** Whether the background music plays, "on" or "off"; on until the owner turns it off. */
+export const AMBIENT_KEY = "agent-hub-ambient";
+/** The music sits well under the chat's sounds: this share of their gain. */
+export const AMBIENT_SHARE = 0.3;
+const AMBIENT_TAG = "agent-hub-ambient-loop";
+
+export function loadAmbient(storage) {
+  try {
+    return storage.getItem(AMBIENT_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function saveAmbient(storage, on) {
+  try {
+    storage.setItem(AMBIENT_KEY, on ? "on" : "off");
+  } catch {
+    // Without storage the music just starts on again next load.
+  }
+}
+
+/** Stops the music loop and the afplay it is playing. */
+// The patterns are bracketed ("[a]gent…") so they never match the shell running this
+// very command, whose own text holds them: plain words made pkill kill that shell
+// first, so the playing afplay lived on, and pgrep always thought the music was up.
+export function ambientStopCommand() {
+  return `/usr/bin/pkill -f '[a]${AMBIENT_TAG.slice(1)}' >/dev/null 2>&1; /usr/bin/pkill -f '[/]sounds/ambient.m4a' >/dev/null 2>&1; true`;
+}
+
+/**
+ * Starts the music: afplay on ambient.m4a again and again, for as long as
+ * Übersicht runs, so quitting it ends the music too. The loop is named after
+ * its gain, so a reload at the same volume leaves the music playing on
+ * without a cut; at another volume (or when none runs) it starts afresh.
+ * Null when the gain is 0.
+ */
+export function ambientStartCommand(soundsFolder, gain) {
+  const level = Number((gain * AMBIENT_SHARE).toFixed(2));
+  if (level <= 0) return null;
+  const tag = `${AMBIENT_TAG}-${Math.round(level * 100)}`;
+  const file = shellQuoted(`${soundsFolder}/ambient.m4a`);
+  const loop = `while /usr/bin/pgrep -qf bersicht.app/Contents/MacOS/; do ${AFPLAY} -v ${level} ${file}; done`;
+  return `/usr/bin/pgrep -qf '[a]${tag.slice(1)}$' || { ${ambientStopCommand()}; /usr/bin/nohup /bin/sh -c ${shellQuoted(loop)} ${tag} >/dev/null 2>&1 & }`;
+}
+
+/**
+ * The background music, switched by `toggle()` and kept on or off in storage.
+ * `start(door)` begins it once a door is there to run commands; it is quiet at volume 0.
+ */
+export function startAmbient({ storage }) {
+  let door = null;
+  let on = loadAmbient(storage);
+  let playedVolume = null;
+  const run = (command) => {
+    if (door !== null && command !== null) Promise.resolve(door.run(command)).catch(() => {});
+  };
+  const play = () => {
+    if (door === null || !door.soundsFolder) return;
+    const volume = loadVolume(storage);
+    playedVolume = volume;
+    run(on && volume > 0 ? ambientStartCommand(door.soundsFolder, volumeGain(volume)) : ambientStopCommand());
+  };
+  return {
+    get on() {
+      return on;
+    },
+    /** Takes the newest door; starts the music the first time there is one, and again when the chat's volume moved. */
+    start(nextDoor) {
+      door = nextDoor ?? door;
+      if (door !== null && (playedVolume === null || playedVolume !== loadVolume(storage))) play();
+    },
+    refresh: () => play(),
+    toggle() {
+      on = !on;
+      saveAmbient(storage, on);
+      play();
+      return on;
+    },
+  };
+}
+
+/**
+ * Whether a new letter landed in any mailbox since `seen` (null on the first
+ * news, which only sets the baseline). Returns the new `seen`: each house's letter time.
+ */
+export function mailArrived(seen, boxes) {
+  const times = new Map(boxes.filter((box) => typeof box.letter?.writtenAt === "string").map((box) => [box.project, box.letter.writtenAt]));
+  if (seen === null) return { seen: times, arrived: false };
+  const arrived = [...times].some(([project, at]) => seen.get(project) !== at);
+  return { seen: times, arrived };
 }

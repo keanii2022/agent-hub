@@ -25,7 +25,8 @@ import { startLedger } from "./ledger.js";
 import { startMailboxes } from "./mailbox.js";
 import { ISLAND_EASE_MS, startPlacement } from "./place.js";
 import { startRunButtons } from "./run.js";
-import { afplayPlayer, startStepChime } from "./sounds.js";
+import { afplayPlayer, mailArrived, startAmbient, startStepChime, startVillageSounds } from "./sounds.js";
+import { mailboxesOf } from "./mailbox.js";
 import { startStreet } from "./street.js";
 
 export const FLOAT_PIXEL_SCALE = 2;
@@ -89,6 +90,8 @@ const lookOf = (palette) => `
 /* Styled as a corner handle (place.js), opposite the close look's ×, so it never covers the village. */
 .agent-hub-restart { right: 4px; top: 4px; z-index: 3; }
 .agent-hub-restart:disabled { cursor: progress; opacity: 1; }
+.agent-hub-music { right: 34px; top: 4px; z-index: 3; }
+.agent-hub-music[data-on="no"] { text-decoration: line-through; }
 .agent-hub-island canvas {
   display: block;
   border-radius: 6px;
@@ -206,13 +209,27 @@ function startIsland(host, village) {
   island.append(stage);
   const ledger = startLedger(island, village);
   float.append(island);
-  place.append(float, restartButton);
+  const musicButton = page.createElement("button");
+  musicButton.type = "button";
+  musicButton.className = "agent-hub-handle agent-hub-tip-left agent-hub-music";
+  musicButton.textContent = "♪";
+  musicButton.setAttribute("aria-label", "Background music on or off");
+  musicButton.dataset.tip = "Music: on or off";
+  place.append(float, restartButton, musicButton);
   host.replaceChildren(place);
 
   const shown = { host, canvas, island, float, lens, computerSpot, paperworkSpot, houseSpots: [], chatting: null, chat: null, news: "loading", lastOutput: undefined, screen: null, asks: null, answered: new Set(), placement: null, runButtons: startRunButtons(lens, village), approvalPopup: startApprovalPopup(host, village), askerSpots: [], ledger, pointer: null, houses: village.houses.villageHouses, door: null, street: null, stepChime: null, camera: null, arriving: null };
-  shown.stepChime = startStepChime({ storage: host.ownerDocument.defaultView.localStorage, player: afplayPlayer(() => shown.door) });
+  const storage = host.ownerDocument.defaultView.localStorage;
+  shown.stepChime = startStepChime({ storage, player: afplayPlayer(() => shown.door) });
+  shown.sounds = startVillageSounds({ storage, player: afplayPlayer(() => shown.door) });
+  shown.ambient = startAmbient({ storage });
+  shown.mailSeen = null;
+  musicButton.dataset.on = shown.ambient.on ? "yes" : "no";
+  musicButton.addEventListener("click", () => {
+    musicButton.dataset.on = shown.ambient.toggle() ? "yes" : "no";
+  });
   restartButton.addEventListener("click", () => restartWidget(shown, restartButton));
-  shown.mailboxes = startMailboxes(lens, stage, village, { storage: host.ownerDocument.defaultView.localStorage, onChange: () => wake(shown) });
+  shown.mailboxes = startMailboxes(lens, stage, village, { storage, onChange: () => wake(shown), onOpen: () => shown.sounds.play("letter") });
   shown.street = startStreet(lens, village, {
     canvas,
     onVillage: (output) => showFloatingVillage(host, village, { output }, shown.door),
@@ -220,6 +237,7 @@ function startIsland(host, village) {
   // The chat panel lives beside the island, outside its scale and masks, so place.js can dock it.
   shown.chat = startChat(host, village, {
     dock: (panel, house) => {
+      shown.sounds.play("open");
       panel.dataset.arriving = "yes";
       shown.arriving = panel;
       // The island eases aside on the camera's clock, so the house doesn't drift on the way in.
@@ -237,6 +255,7 @@ function startIsland(host, village) {
       wake(shown);
     },
     onClose: (house) => {
+      shown.sounds.play("close");
       const door = shown.houseSpots.find((spot) => spot.house.project === house.project);
       if (door !== undefined) shown.camera.focusInPlace(door.spot);
       wake(shown);
@@ -469,4 +488,10 @@ export function showFloatingVillage(host, village, commandResult, door) {
   shown.mailboxes.show(news, door, shown.houses);
   shown.ledger.show(news, FLOAT_PIXEL_SCALE);
   if (typeof news !== "string") shown.stepChime.hear(village.ledger.ledgerRowsFrom(news));
+  if (typeof news !== "string") {
+    const mail = mailArrived(shown.mailSeen, mailboxesOf(news));
+    shown.mailSeen = mail.seen;
+    if (mail.arrived) shown.sounds.play("mail");
+  }
+  shown.ambient.start(shown.door);
 }
