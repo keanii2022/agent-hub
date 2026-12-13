@@ -23,6 +23,7 @@ import { showPixelText } from "/phone/pixel-type.js";
 import { MODE_NAMES, startPicker, startSoundtrack } from "/phone/soundtrack.js";
 import { setAway, showStreet, startStreet, wakeStreet, windowGlassOf } from "/phone/street.js";
 import { startActions } from "/phone/asks.js";
+import { startThemePicker } from "/phone/theme.js";
 
 const CHAT_EVERY_MS = 2000;
 const HOME_EVERY_MS = 6000;
@@ -262,7 +263,7 @@ function startMoreMenu() {
   more.addEventListener("click", () => setOpen(menu.hidden));
   menu.addEventListener("click", (event) => {
     const chosen = event.target.closest("button");
-    if (chosen !== null && chosen.id !== "volume" && chosen.id !== "alerts") setOpen(false);
+    if (chosen !== null && chosen.id !== "volume" && chosen.id !== "alerts" && !chosen.classList.contains("theme-swatch")) setOpen(false);
   });
   document.addEventListener("pointerdown", (event) => {
     if (!menu.hidden && !event.target.closest(".more")) setOpen(false);
@@ -275,6 +276,7 @@ function startMoreMenu() {
   });
 }
 startMoreMenu();
+startThemePicker($("more-menu"));
 
 function showMusic() {
   const words = `Music: ${MODE_NAMES[soundtrack.mode]}`;
