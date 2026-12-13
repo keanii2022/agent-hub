@@ -597,8 +597,8 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Goal:** the status line's server link opens the house's dev server on the phone through a hub pass-through (paired cookie, only that house's own port, localhost only), since dev servers listen on localhost and the bare Tailscale address fails. The hub restarts itself if it dies (a launchd agent, Tailscale-only bind kept) and the owner knows the Mac must stay awake. /pair lands on / so pairing doesn't stack Safari tabs.
   - **Depends on:** 61. The launchd agent lives outside the repo, so it needs the owner's yes.
 
-- [ ] **Step 75: Face ID lock on the phone app**
-  - **Status:** not-started
+- [x] **Step 75: Face ID lock on the phone app**
+  - **Status:** done (passkey lock enforced by the hub; asks on every open and after 15s away; padlock on the street bar; checked on the iPhone)
   - **Goal:** opening WORKFLOW asks for Face ID, with the phone passcode as fallback, through a passkey (WebAuthn) registered once while paired. The hub enforces it: every API call and the preview pass-through refuse until a fresh passkey check, so it is a real lock, not a screen cover. It asks again after the app has been closed for about 5 minutes. Pairing a new device needs the pair code plus registering its own passkey; losing the passkey falls back to re-pairing from the Mac.
   - **Depends on:** 74.
 
