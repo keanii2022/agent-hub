@@ -609,6 +609,7 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Branch:** fun-hub (worktree .claude/worktrees/fun-hub), kept apart from the working hub until Keani tries it.
   - **76a Soundtrack:** a sound picker from Off / Chill / Focus / Ultra Build. Original music made in the browser (no copied game music), louder and faster the busier the crew is, with hits for edits, tests, commits and asks.
   - **76b Living robots:** the room's crew member acts out what the crew is really doing (reading, typing, running commands, waiting on you, done, asleep), plus moods and little extras.
+  - **Look (Keani 2026-12-13):** hacker / matrix / dystopian / broken-future: CRT scanlines, glitch flickers, neon green and hot magenta on near-black, cracked signs. While the crew is typing, a pulse lights up the whole chat, not one dot.
   - **76c Game feel:** the stats box turns into a HUD (level, XP bar, streak flame), pop-ups for saves and pushes, unlockable badges, chunky buttons that press in. Calmer when the phone asks for reduced motion.
 
 ## Calls to review
