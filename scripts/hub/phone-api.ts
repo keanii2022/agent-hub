@@ -634,7 +634,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     return [404, NOT_UNDERSTOOD];
   }
 
-  const HEAR_ROUNDS: HearRound[] = ["talk", "watch", "enroll"];
+  const HEAR_ROUNDS: HearRound[] = ["talk", "call", "watch", "enroll"];
   const VOICE_NOT_READY = { reason: "Voice isn't set up on the Mac yet." };
 
   /** /api/hall/voice/<what>[/<round>]: answers JSON, except say, which answers a WAV. */

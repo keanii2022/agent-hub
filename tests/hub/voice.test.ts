@@ -129,6 +129,15 @@ describe("voice in the hall", () => {
     expect(room.launched).toHaveLength(1);
   });
 
+  it("on a call, tells the crew they're being heard out loud, so they talk short", async () => {
+    const room = inventedRoom();
+    expect(await room.voice.hear(room.desk, "call", speech(2, 2))).toEqual({ heard: "let's build the store", owner: true, sent: true });
+    expect(room.launched[0].command.join(" ")).toContain("live voice call");
+    const talk = inventedRoom();
+    await talk.voice.hear(talk.desk, "talk", speech(2, 2));
+    expect(talk.launched[0].command.join(" ")).not.toContain("live voice call");
+  });
+
   it("hears nothing in silence, too-short clips and Whisper's sound tags", async () => {
     const room = inventedRoom();
     expect(await room.voice.hear(room.desk, "talk", speech(0.2, 1))).toEqual({ heard: "", nothing: true });

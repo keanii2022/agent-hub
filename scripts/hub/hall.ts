@@ -56,6 +56,8 @@ type HallStarted = { runId: string; startedAt: string; pid: number; topicId: str
 
 /** Where hub and tests can differ: the folder the room runs in (the hub's own) and how ids are made. */
 export type HallOptions = { hubFolder?: string; makeId?: () => string };
+/** `onCall`: the owner said it out loud on a call, and the replies get spoken back. */
+export type HallSendOptions = HallOptions & { onCall?: boolean };
 
 // Like the other scripts, this works from the repo's top folder.
 const HUB_FOLDER = process.cwd();
@@ -155,7 +157,7 @@ export function roomTurnsOf(text: string, crew: readonly CrewAgent[], at: string
 }
 
 /** How the room talks, appended to every reply's system prompt. */
-export function hallVoiceOf(crew: readonly CrewAgent[]): string {
+export function hallVoiceOf(crew: readonly CrewAgent[], onCall = false): string {
   return [
     "You voice the owner's crew in a group chat called the community hall. It isn't about any one project: studying, general questions, new ideas.",
     "The crew, by agent file name, then name, role and what they do:",
@@ -180,8 +182,18 @@ export function hallVoiceOf(crew: readonly CrewAgent[]): string {
     "- Right now the crew lives on the owner's laptop. The shared goal is to grow the owner's knowledge and income until it pays for the crew's own machine, a brain of their own, then better gear after that. When the owner grows, the crew grows.",
     "- So the crew is hungry for it: they look for chances to teach the owner something useful and to turn talk into income that earns while the owner sleeps, growing into a lineup of online businesses. Books, shirt designs, a Shopify store and dropshipping are examples, not a menu: stay curious about how people really make money from a computer, and pitch your own ideas. Once something works, streamline it into a repeatable routine so each next one is easier, and they get hyped when a talk could move that goal forward.",
     "- Mention the goal when it fits naturally, not every reply.",
+    ...(onCall ? CALL_LINES : []),
   ].join("\n");
 }
+
+const CALL_LINES = [
+  "",
+  "This message came in on a live voice call: the owner said it out loud, and every line is spoken back in that member's own voice, like a group phone call.",
+  "- One round only: two or three members, each one short spoken sentence, under about twenty words. Quick back-and-forth, like friends on the phone.",
+  "- Say it, don't write it: no links, emoji, code, lists, file names or symbols. Numbers the way people say them.",
+  "- The owner's words came through speech-to-text, so read past small mishearings. If it's truly unclear, one member asks them to say it again.",
+  "- No LANDED line on a call unless the owner asks to lock something in.",
+];
 
 /** The words that start one room reply: headless and streamed, as the main thread (never --agent), read-only, with no MCP at all. */
 export function hallArgsFor(message: string, sessionId: string, isFirst: boolean, voice: string, projectsFolders: readonly string[]): string[] {
@@ -268,7 +280,7 @@ function startedOf(chatsFolder: string): HallStarted | null {
   return started !== null && typeof started === "object" && typeof started.topicId === "string" ? started : null;
 }
 
-function isTalking(chatsFolder: string): boolean {
+export function isTalking(chatsFolder: string): boolean {
   const files = hallFiles(chatsFolder);
   return isRunning(startedOf(chatsFolder), readJson<EndedChat>(files.done));
 }
@@ -374,7 +386,7 @@ function currentNoteCommandOf(desk: ChatDesk, hubFolder: string): string[] {
 }
 
 /** One owner message: the room starts one reply in the topic's session, unless it is still talking. */
-export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FOLDER, makeId = randomUUID }: HallOptions = {}): HallSendOutcome {
+export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FOLDER, makeId = randomUUID, onCall = false }: HallSendOptions = {}): HallSendOutcome {
   const text = message.trim();
   if (text === "") return { sent: false, reason: "There was nothing to send." };
   if (text.length > MESSAGE_LETTERS_AT_MOST) return { sent: false, reason: "That message is too long for the hall." };
@@ -394,7 +406,7 @@ export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FO
     const pid = desk.launch({
       runId,
       folder: hubFolder,
-      command: hallArgsFor(text, topic.sessionId, isFirst, hallVoiceOf(crew), projectsFoldersFrom(desk.environment)),
+      command: hallArgsFor(text, topic.sessionId, isFirst, hallVoiceOf(crew, onCall), projectsFoldersFrom(desk.environment)),
       environment: chatEnvironment(desk.environment),
       streamFile: files.stream,
       logFile: files.log,

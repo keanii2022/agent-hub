@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import type { ChatDesk } from "./talk-to-house";
-import { hallRosterOf, sendToHall, type HallOptions } from "./hall";
+import { hallRosterOf, isTalking, sendToHall, stopHall, type HallOptions } from "./hall";
 
 export const HEAR_SAMPLE_RATE = 16_000;
 export const HEAR_SECONDS_AT_MOST = 30;
@@ -86,7 +86,8 @@ export type VoiceStatus = {
 };
 
 export type RoastLine = { agent: string; name: string; line: string };
-export type HearRound = "talk" | "watch" | "enroll";
+/** talk: one message. call: a turn on a live call, where cutting in stops the crew. watch: is it still the owner. enroll: a voiceprint clip. */
+export type HearRound = "talk" | "call" | "watch" | "enroll";
 export type HearAnswer =
   | { heard: string; nothing: true }
   | { heard: string; owner: true; sent: boolean; reason?: string }
@@ -252,7 +253,8 @@ export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngine
       if (!isOwner(voiceEngine.voiceprint(samples), file)) {
         return round === "watch" ? { heard, owner: false, lock: true } : { heard, owner: false, roast: roastRound(desk) };
       }
-      const outcome = sendToHall(desk, heard, hall);
+      if (round === "call") await cutIn(desk);
+      const outcome = sendToHall(desk, heard, { ...hall, onCall: round === "call" });
       return outcome.sent ? { heard, owner: true, sent: true } : { heard, owner: true, sent: false, reason: outcome.reason };
     },
 
@@ -261,6 +263,16 @@ export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngine
       return { enrolled: 0 };
     },
   };
+}
+
+// On a call, talking over the crew is how you cut in: stop the reply still coming, then send.
+const CUT_IN_WAIT_MS = 3000;
+
+async function cutIn(desk: ChatDesk): Promise<void> {
+  if (!isTalking(desk.chatsFolder)) return;
+  stopHall(desk);
+  const until = Date.now() + CUT_IN_WAIT_MS;
+  while (isTalking(desk.chatsFolder) && Date.now() < until) await new Promise((wake) => setTimeout(wake, 100));
 }
 
 /** No voiceprint yet means no filter: anyone's words go through, as typing does. */
