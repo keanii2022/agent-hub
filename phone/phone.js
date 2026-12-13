@@ -6,9 +6,9 @@
 // so the phone and the desktop panel stay one look.
 
 import { chat as village, engine, houses, plaza } from "/village/index.js";
-import { GLYPH_SIZE, agentColourOf, glyphPixelsOf, replyLinesOf, speakerPixelsAt, statusChipsOf, sticksToNewest, turnLooksOf } from "/widget/chat.js";
+import { GLYPH_SIZE, agentColourOf, endCardOf, glyphPixelsOf, replyLinesOf, speakerPixelsAt, statusChipsOf, sticksToNewest, turnLooksOf } from "/widget/chat.js";
 import { HUB_MESSAGE_LETTERS_AT_MOST } from "/widget/hub-limits.js";
-import { NOTES, startSounds } from "/widget/sounds.js";
+import { AMBIENT_LEVEL, NOTES, loadAmbient, saveAmbient, startSounds } from "/widget/sounds.js";
 import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
 import { startTypingPulse } from "/widget/typing-pulse.js";
 import { DONE_NOTES, HOTBAR_LABELS, answerNoteOf, cardTitleOf, logItemsOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
@@ -133,13 +133,68 @@ const signedName = (label) => label.split(" · ")[0];
 
 const RECIPES = { ...NOTES, done: DONE_NOTES };
 
+// The background music: the widget's own loop, quiet, on its own switch apart from the sounds' volume.
+const AMBIENT_FILE = "/widget/sounds/ambient.m4a";
+const AMBIENT_FADE_IN_S = 2.5;
+const AMBIENT_FADE_OUT_S = 0.6;
+const NOTE_ROWS = ["...###.", "...#..#", "...#...", "...#...", ".###...", "####...", ".##...."];
+
+function pixelsOfRows(rows) {
+  return rows.flatMap((row, y) => [...row].flatMap((mark, x) => (mark === "#" ? [[x, y]] : [])));
+}
+
 function webAudioPlayer() {
   let audio = null;
   let bus = null;
   let gain = 0;
+  let music = null;
+  let musicLoop = null;
+  let musicWanted = false;
+  let loading = null;
+  const musicTrack = () => {
+    loading ??= fetch(AMBIENT_FILE)
+      .then((response) => response.arrayBuffer())
+      .then((bytes) => audio.decodeAudioData(bytes))
+      .catch(() => {
+        loading = null;
+        return null;
+      });
+    return loading;
+  };
+  const startMusic = async () => {
+    if (audio === null || musicLoop !== null) return;
+    const track = await musicTrack();
+    if (track === null || !musicWanted || musicLoop !== null) return;
+    music ??= audio.createGain();
+    music.connect(audio.destination);
+    const now = audio.currentTime;
+    music.gain.cancelScheduledValues(now);
+    music.gain.setValueAtTime(0, now);
+    music.gain.linearRampToValueAtTime(AMBIENT_LEVEL, now + AMBIENT_FADE_IN_S);
+    musicLoop = audio.createBufferSource();
+    musicLoop.buffer = track;
+    musicLoop.loop = true;
+    musicLoop.connect(music);
+    musicLoop.start();
+  };
+  const stopMusic = () => {
+    if (audio === null || musicLoop === null) return;
+    const now = audio.currentTime;
+    music.gain.cancelScheduledValues(now);
+    music.gain.setValueAtTime(music.gain.value, now);
+    music.gain.linearRampToValueAtTime(0, now + AMBIENT_FADE_OUT_S);
+    musicLoop.stop(now + AMBIENT_FADE_OUT_S + 0.05);
+    musicLoop = null;
+  };
   return {
     setGain(next) {
       gain = next;
+    },
+    /** Turns the music on or off; it waits for the first tap, since Safari plays nothing before one. */
+    setMusic(on) {
+      musicWanted = on;
+      if (on) startMusic();
+      else stopMusic();
     },
     unlock() {
       if (audio === null) {
@@ -156,6 +211,7 @@ function webAudioPlayer() {
         bus.connect(squeeze).connect(audio.destination);
       }
       if (audio.state === "suspended") audio.resume();
+      if (musicWanted) startMusic();
     },
     play(name) {
       if (audio === null || gain <= 0) return;
@@ -209,6 +265,23 @@ $("volume").addEventListener("click", () => {
   showVolume();
 });
 showVolume();
+
+let musicOn = loadAmbient(localStorage);
+function showMusic() {
+  const words = musicOn ? "Music on" : "Music off";
+  iconButton($("music"), pixelGlyph(pixelsOfRows(NOTE_ROWS)), words);
+  $("music").dataset.on = musicOn ? "yes" : "no";
+}
+$("music").addEventListener("click", () => {
+  musicOn = !musicOn;
+  saveAmbient(localStorage, musicOn);
+  player.setMusic(musicOn);
+  showMusic();
+});
+// Hidden (another app, the phone locked), the music fades out, and back in on return.
+document.addEventListener("visibilitychange", () => player.setMusic(musicOn && document.visibilityState === "visible"));
+player.setMusic(musicOn);
+showMusic();
 
 // ---- the knock (step 61f): a waiting house's crew member at the glass
 
@@ -450,11 +523,12 @@ function showStatus(read) {
   shownStatus = written;
   const line = statusLineOf(read.plan ?? null, read.status ?? null);
   const box = $("status");
-  box.hidden = line.progress === null && line.gitWords === "" && line.server === null && line.liveWords === "";
+  box.hidden = line.progress === null && line.gitWords === "" && line.server === null && line.liveWords === "" && line.funWords === "";
   box.querySelector(".progress").hidden = line.progress === null;
   box.querySelector(".progress i").style.width = line.progress === null || line.progress.total === 0 ? "0" : `${(100 * line.progress.done) / line.progress.total}%`;
   box.querySelector(".words").textContent = line.liveWords || line.planWords;
   box.querySelector(".git").textContent = line.gitWords;
+  box.querySelector(".fun").textContent = line.funWords;
   const spoken = [line.liveWords || line.planWords, line.gitWords].filter((words) => words !== "").join(", ");
   $("status-line").setAttribute("aria-label", spoken === "" ? "The plan" : `${spoken}. The plan`);
   const server = $("server");
@@ -480,9 +554,14 @@ $("status-line").addEventListener("click", () => {
   $("status-line").setAttribute("aria-expanded", String(!plan.hidden));
 });
 
+let shownPin = null;
 function showPinned(link) {
   const pinned = $("pinned");
   pinned.hidden = link === null || link === undefined;
+  const appeared = !pinned.hidden && link !== shownPin;
+  shownPin = pinned.hidden ? null : link;
+  // A newly pinned link pulls the chat to the newest, as the widget does, so it's seen.
+  if (appeared) $("log").scrollTop = $("log").scrollHeight;
   if (pinned.hidden) return;
   const anchor = pinned.querySelector("a");
   anchor.href = link;
@@ -901,8 +980,25 @@ const quickButtons = village.QUICK_ASKS.map((ask) => {
 });
 const resumeButton = hotbarButton("resume", "Resume");
 resumeButton.addEventListener("click", () => {
-  if (lastRead?.lastAgent) sendMessage(village.resumeMessageFor(lastRead.lastAgent.display));
+  if (resumeButton.dataset.parallel === "yes") askFirst(village.parallelConfirmWords(openHouse), "Run it", runParallel);
+  else if (lastRead?.lastAgent) sendMessage(village.resumeMessageFor(lastRead.lastAgent.display));
 });
+
+/** The widget's end card: how a reply stopped, timed out or errored, and its last step; a Parallel run's Resume runs Parallel again. */
+function showEnded(read) {
+  const card = endCardOf(read.ended ?? null, read.running);
+  const box = $("ended");
+  box.hidden = card === null || (!card.parallel && !read.lastAgent);
+  const parallel = !box.hidden && card.parallel;
+  resumeButton.dataset.parallel = parallel ? "yes" : "no";
+  const label = document.createElement("span");
+  label.textContent = parallel ? "Parallel again" : "Resume";
+  resumeButton.replaceChildren(glyph(parallel ? "parallel" : "resume"), label);
+  if (box.hidden) return;
+  box.querySelector(".how").textContent = card.words;
+  box.querySelector(".last").textContent = card.lastDone ?? "";
+  box.setAttribute("aria-label", card.lastDone === null ? card.words : `${card.words}: ${card.lastDone}`);
+}
 const parallelButton = hotbarButton("parallel", village.PARALLEL_LABEL);
 parallelButton.classList.add("parallel");
 parallelButton.addEventListener("click", () => askFirst(village.parallelConfirmWords(openHouse), "Run it", runParallel));
@@ -966,7 +1062,8 @@ $("elsewhere").addEventListener("click", () => {
 function showRunning(read) {
   const running = read.running;
   for (const button of [...quickButtons, parallelButton, $("send")]) button.disabled = running;
-  resumeButton.hidden = running || !read.resumable;
+  showEnded(read);
+  resumeButton.hidden = running || (!read.resumable && resumeButton.dataset.parallel !== "yes");
   nextButton.hidden = !resumeButton.hidden;
   if (!running) allowedThisReply = false;
   // Stop takes Send's place while a reply runs.

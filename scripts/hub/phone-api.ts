@@ -313,6 +313,7 @@ const STATIC_TYPES: Record<string, string> = {
   ".webmanifest": "application/manifest+json",
   ".png": "image/png",
   ".wav": "audio/wav",
+  ".m4a": "audio/mp4",
 };
 
 const SECURITY_HEADERS = {

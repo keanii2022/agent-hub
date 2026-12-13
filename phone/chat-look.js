@@ -30,10 +30,11 @@ const stepWords = (step) => `${step.number}. ${step.name}`;
 /**
  * The chat's one status line, from the read's plan and its "Step 61 · 2 to push · server :3000 up" line.
  * Git shows only what isn't zero; "no git", "pushed" and "no server" say nothing.
- * @returns {{ progress: { done: number, total: number } | null, planWords: string, gitWords: string, server: string | null, liveWords: string }}
+ * The widget's fun stats ("3 saves today · 5-day streak") ride along in funWords.
+ * @returns {{ progress: { done: number, total: number } | null, planWords: string, gitWords: string, server: string | null, liveWords: string, funWords: string }}
  */
 export function statusLineOf(plan, status) {
-  const line = { progress: null, planWords: "", gitWords: "", server: null, liveWords: "" };
+  const line = { progress: null, planWords: "", gitWords: "", server: null, liveWords: "", funWords: "" };
   if (plan) {
     line.progress = { done: plan.done, total: plan.total };
     const next = plan.current ?? plan.next[0] ?? null;
@@ -46,14 +47,17 @@ export function statusLineOf(plan, status) {
     return line;
   }
   const git = [];
+  const fun = [];
   for (const words of (status ?? "").split(" · ")) {
     const server = /^server (:\d+) up$/.exec(words);
     if (server) line.server = server[1];
     else if (/^\d+ to push$/.test(words) && !words.startsWith("0 ")) git.push(words);
     else if (/^\d+ changed$/.test(words) && !words.startsWith("0 ")) git.push(words);
     else if (words === "not pushed yet") git.push(words);
+    else if (/^(\d+ saves? today|\d+-day streak|day \d+|[\d,]+ saves? total)$/.test(words)) fun.push(words);
   }
   line.gitWords = git.join(" · ");
+  line.funWords = fun.join(" · ");
   return line;
 }
 

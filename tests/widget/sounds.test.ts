@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_VOLUME, OLD_MUTE_KEY, VOLUME_KEY, afplayCommand, afplayPlayer, loadVolume, newSounds, startSounds, startStepChime, volumeGain, mailArrived, startAmbient, ambientStartCommand, startVillageSounds, AMBIENT_KEY } from "../../widget/sounds.js";
+import { DEFAULT_VOLUME, OLD_MUTE_KEY, VOLUME_KEY, afplayCommand, afplayPlayer, loadVolume, newSounds, startSounds, startStepChime, volumeGain, mailArrived, startAmbient, ambientStartCommand, startVillageSounds, AMBIENT_KEY, AMBIENT_LEVEL } from "../../widget/sounds.js";
 
 function memoryStorage() {
   const items = new Map<string, string>();
@@ -233,14 +233,14 @@ describe("the village's own sounds", () => {
 
 describe("the background music", () => {
   it("loops quietly under the other sounds, named for its level", () => {
-    const command = ambientStartCommand("/s", 1)!;
-    expect(command).toContain("-v 0.3 ");
+    const command = ambientStartCommand("/s")!;
+    expect(command).toContain(`-v ${AMBIENT_LEVEL} `);
     expect(command).toContain("/s/ambient.m4a");
-    expect(command).toContain("agent-hub-ambient-loop-30");
+    expect(command).toContain(`agent-hub-ambient-loop-${Math.round(AMBIENT_LEVEL * 100)}`);
     expect(ambientStartCommand("/s", 0)).toBeNull();
   });
 
-  it("starts once, restarts when the volume moves, and remembers off", () => {
+  it("starts once, keeps playing whatever the sounds' volume, and remembers off", () => {
     const ran: string[] = [];
     const storage = memoryStorage();
     const door = { soundsFolder: "/s", run: (command: string) => ran.push(command) };
@@ -248,9 +248,9 @@ describe("the background music", () => {
     music.start(door);
     music.start(door);
     expect(ran).toHaveLength(1);
-    storage.setItem(VOLUME_KEY, "80");
+    storage.setItem(VOLUME_KEY, "0");
     music.start(door);
-    expect(ran).toHaveLength(2);
+    expect(ran).toHaveLength(1);
     expect(music.toggle()).toBe(false);
     expect(ran.at(-1)).toContain("pkill");
     expect(storage.getItem(AMBIENT_KEY)).toBe("off");

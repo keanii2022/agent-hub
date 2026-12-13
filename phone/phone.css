@@ -104,6 +104,8 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 .pixel-words.pixel-fallback { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: normal; overflow-wrap: anywhere; }
 :is(.bar, #pair) h1 .pixel-letters { filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.55)); }
 .icon { padding: 0; border-color: var(--slate); }
+/* Music off: the same note, faded, so the two header switches read apart at a glance. */
+#music[data-on="no"] .glyph { opacity: 0.35; }
 
 .glyph { position: relative; flex: none; display: inline-block; }
 .glyph i { position: absolute; top: 0; left: 0; display: block; }
@@ -289,7 +291,14 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 #status-line .progress { grid-row: 1 / span 2; flex: none; width: 40px; height: 8px; padding: 1px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1px var(--slate); }
 #status-line .progress[hidden] { display: none; }
 #status-line .progress i { display: block; height: 100%; border-radius: 1px; background: linear-gradient(180deg, color-mix(in srgb, var(--lamp) 60%, var(--cream)), var(--lamp) 60%, var(--sunset)); box-shadow: 0 0 6px rgba(255, 209, 102, 0.5); }
-#status-line .words, #status-line .git { min-width: 0; grid-column: 2; overflow: hidden; }
+#status-line .words, #status-line .git, #status-line .fun { min-width: 0; grid-column: 2; overflow: hidden; }
+#status-line .fun { font-size: 12px; color: var(--mist); white-space: normal; }
+#status-line .fun:empty, #status-line .git:empty { display: none; }
+/* How a reply that didn't end well ended, and the last step it got to, above the Resume button. */
+.ended { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; padding: 0 var(--space-1); font-size: var(--text-sm); color: var(--mist); }
+.ended[hidden] { display: none; }
+.ended .how { flex: none; color: var(--peach); font-weight: 600; }
+.ended .last { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Step 62: nothing here is ever cut; the words wrap and git wraps between its parts, so the strip just grows a line. */
 #status-line .words { overflow-wrap: anywhere; color: var(--cloud); }
 #status-line .git { font-size: 12px; color: var(--peach); white-space: normal; }

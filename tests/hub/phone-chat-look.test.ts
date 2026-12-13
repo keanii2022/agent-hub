@@ -23,9 +23,11 @@ describe("the status line", () => {
       gitWords: "11 to push · 1 changed",
       server: ":3000",
       liveWords: "",
+      funWords: "",
     });
     expect(statusLineOf(plan, "pushed · no server")).toMatchObject({ gitWords: "", server: null });
-    expect(statusLineOf(null, "no git · no server")).toEqual({ progress: null, planWords: "", gitWords: "", server: null, liveWords: "" });
+    expect(statusLineOf(null, "no git · no server")).toEqual({ progress: null, planWords: "", gitWords: "", server: null, liveWords: "", funWords: "" });
+    expect(statusLineOf(null, "pushed · 3 saves today · 5-day streak · 1,204 saves total").funWords).toBe("3 saves today · 5-day streak · 1,204 saves total");
   });
 
   it("prefers the current step, says when all is done, and shows a Parallel run", () => {

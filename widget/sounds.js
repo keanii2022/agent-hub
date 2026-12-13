@@ -266,8 +266,13 @@ export function startVillageSounds({ storage, player }) {
 
 /** Whether the background music plays, "on" or "off"; on until the owner turns it off. */
 export const AMBIENT_KEY = "agent-hub-ambient";
-/** The music sits well under the chat's sounds: this share of their gain. */
+/** The music sits well under the chat's sounds: this share of their gain at the default volume. */
 export const AMBIENT_SHARE = 0.3;
+/**
+ * The music's own fixed, quiet level. It has its own switch and doesn't follow
+ * the sounds' volume, so muting the blips and chimes leaves the music on, and back.
+ */
+export const AMBIENT_LEVEL = Number((volumeGain(DEFAULT_VOLUME) * AMBIENT_SHARE).toFixed(2));
 const AMBIENT_TAG = "agent-hub-ambient-loop";
 
 export function loadAmbient(storage) {
@@ -301,8 +306,7 @@ export function ambientStopCommand() {
  * without a cut; at another volume (or when none runs) it starts afresh.
  * Null when the gain is 0.
  */
-export function ambientStartCommand(soundsFolder, gain) {
-  const level = Number((gain * AMBIENT_SHARE).toFixed(2));
+export function ambientStartCommand(soundsFolder, level = AMBIENT_LEVEL) {
   if (level <= 0) return null;
   const tag = `${AMBIENT_TAG}-${Math.round(level * 100)}`;
   const file = shellQuoted(`${soundsFolder}/ambient.m4a`);
@@ -311,30 +315,29 @@ export function ambientStartCommand(soundsFolder, gain) {
 }
 
 /**
- * The background music, switched by `toggle()` and kept on or off in storage.
- * `start(door)` begins it once a door is there to run commands; it is quiet at volume 0.
+ * The background music, switched by `toggle()` and kept on or off in storage,
+ * apart from the sounds' volume. `start(door)` begins it once a door is there to run commands.
  */
 export function startAmbient({ storage }) {
   let door = null;
   let on = loadAmbient(storage);
-  let playedVolume = null;
+  let played = false;
   const run = (command) => {
     if (door !== null && command !== null) Promise.resolve(door.run(command)).catch(() => {});
   };
   const play = () => {
     if (door === null || !door.soundsFolder) return;
-    const volume = loadVolume(storage);
-    playedVolume = volume;
-    run(on && volume > 0 ? ambientStartCommand(door.soundsFolder, volumeGain(volume)) : ambientStopCommand());
+    played = true;
+    run(on ? ambientStartCommand(door.soundsFolder) : ambientStopCommand());
   };
   return {
     get on() {
       return on;
     },
-    /** Takes the newest door; starts the music the first time there is one, and again when the chat's volume moved. */
+    /** Takes the newest door; starts the music the first time there is one. */
     start(nextDoor) {
       door = nextDoor ?? door;
-      if (door !== null && (playedVolume === null || playedVolume !== loadVolume(storage))) play();
+      if (door !== null && !played) play();
     },
     refresh: () => play(),
     toggle() {
