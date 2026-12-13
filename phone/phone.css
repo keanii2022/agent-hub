@@ -323,6 +323,8 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
    The band is clipped, not resized, so the canvas isn't redrawn at each fold. */
 #chat[data-compact="yes"] #status-line :is(.git, .fun) { display: none; }
 #chat[data-compact="yes"] #status-line .words { white-space: nowrap; text-overflow: ellipsis; }
+/* A house with no plan has no words, so the folded line keeps its fun fact instead of going blank. */
+#chat[data-compact="yes"] #status-line .words:empty ~ .fun { display: revert; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #chat[data-compact="yes"] #status-line .progress { grid-row: auto; }
 #chat[data-compact="yes"] #server { min-height: 0; }
 #chat[data-compact="yes"] .workshop { margin: -45px 0 -35px; clip-path: inset(45px 0 35px 0 round var(--radius-panel)); }
