@@ -193,7 +193,7 @@ type StartedChat = {
   /** A hash of the carrier's command line as it was launched: a pid is only signalled while it still matches. */
   carrier?: string;
 };
-type EndedChat = { runId: string; exitCode: number | null; stopped?: "timeout" | "owner" };
+export type EndedChat = { runId: string; exitCode: number | null; stopped?: "timeout" | "owner" };
 
 /** The hub's chat notes for the hub whose record is at `databasePath`. */
 export function chatsFolderOf(databasePath: string): string {
@@ -461,7 +461,7 @@ function sessionsFileOf(chatsFolder: string): string {
   return join(chatsFolder, "sessions.json");
 }
 
-function readJson<T>(path: string): T | null {
+export function readJson<T>(path: string): T | null {
   try {
     return JSON.parse(readFileSync(path, "utf8")) as T;
   } catch {
@@ -469,7 +469,7 @@ function readJson<T>(path: string): T | null {
   }
 }
 
-function readText(path: string): string {
+export function readText(path: string): string {
   try {
     return readFileSync(path, "utf8");
   } catch {
@@ -477,7 +477,7 @@ function readText(path: string): string {
   }
 }
 
-function writeWhole(path: string, body: unknown): void {
+export function writeWhole(path: string, body: unknown): void {
   const draft = `${path}.${process.pid}.draft`;
   writeFileSync(draft, JSON.stringify(body));
   renameSync(draft, path);
@@ -510,7 +510,7 @@ export function carrierTokenOf(pid: number): string | null {
 }
 
 /** Whether the started reply's carrier still runs: its pid alive and still the process the hub launched, not one that reused the pid. */
-function isRunning(started: StartedChat | null, ended: EndedChat | null): boolean {
+export function isRunning(started: Pick<StartedChat, "runId" | "pid" | "carrier"> | null, ended: EndedChat | null): boolean {
   if (started === null || ended?.runId === started.runId) return false;
   if (typeof started.carrier !== "string" || !isAlive(started.pid)) return false;
   return carrierTokenOf(started.pid) === started.carrier;
@@ -520,7 +520,7 @@ function isRunning(started: StartedChat | null, ended: EndedChat | null): boolea
 const STARTING_STALE_MS = 2 * 60 * 1000;
 
 /** Takes the house's ".starting" lock, clearing a stale one first; false while another send holds it. */
-function tookStartingLock(path: string): boolean {
+export function tookStartingLock(path: string): boolean {
   try {
     // Making a folder either works or fails as one step, so two sends at once can't both get past here.
     mkdirSync(path);
@@ -596,7 +596,7 @@ export function sessionIdOf(chatsFolder: string, project: string, agent: string,
   return made;
 }
 
-function linesOf(text: string): string[] {
+export function linesOf(text: string): string[] {
   return text.split("\n").filter((line) => line.trim() !== "");
 }
 

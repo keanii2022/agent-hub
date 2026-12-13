@@ -1,0 +1,491 @@
+import { randomUUID } from "node:crypto";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { projectsFoldersFrom } from "../../lib/hub/street-file";
+import { DEFAULT_AGENT, crewOf, type CrewAgent } from "./crew";
+import {
+  MESSAGE_LETTERS_AT_MOST,
+  carrierTokenOf,
+  chatEnvironment,
+  fullViewScript,
+  isRunning,
+  linesOf,
+  liveReplyOf,
+  readJson,
+  readText,
+  sessionFileOf,
+  tookStartingLock,
+  turnsOfSession,
+  writeWhole,
+  type ChatDesk,
+  type EndedChat,
+  type FullViewOpener,
+} from "./talk-to-house";
+
+// The community hall (step 77): one group chat with the whole crew, tied to no
+// project. Each owner message starts one headless `claude -p` reply that plays
+// the room: it speaks as several crew members, one `@name: words` line each,
+// and the hub splits those lines into the crew's own bubbles. A topic is one
+// Claude Code session, so the context stays small; "New topic" starts another.
+// The room may only read (across the owner's projects) and search the web.
+// Everything the hall keeps sits in the hub's data folder, under hall/.
+
+export type HallTurn = { who: "you"; text: string; at: string } | { who: "agent"; agent: string; name: string; text: string; at: string } | { who: "landed"; text: string; at: string };
+
+/** A crew member as the hall shows them: `agent` is the agent file's name, `name` what the bubble says. */
+export type HallMember = { agent: string; name: string; role: string };
+
+export type HallTopicCard = { id: string; title: string; startedAt: string; kept: boolean };
+
+export type HallNow = {
+  topic: { id: string; title: string; startedAt: string };
+  turns: HallTurn[];
+  answering: boolean;
+  roster: HallMember[];
+  topics: HallTopicCard[];
+};
+
+export type HallSendOutcome = { sent: true } | { sent: false; reason: string };
+export type HallKeepOutcome = { kept: true; file: string } | { kept: false; reason: string };
+export type HallIdeaOutcome = { added: true } | { added: false; reason: string };
+export type HallSwitchOutcome = { switched: true; now: HallNow } | { switched: false; reason: string };
+
+type HallTopic = HallTopicCard & { sessionId: string; keptFile?: string };
+type HallState = { current: string | null; topics: HallTopic[] };
+type HallStarted = { runId: string; startedAt: string; pid: number; topicId: string; message: string; linesBefore: number; carrier?: string };
+
+/** Where hub and tests can differ: the folder the room runs in (the hub's own) and how ids are made. */
+export type HallOptions = { hubFolder?: string; makeId?: () => string };
+
+// Like the other scripts, this works from the repo's top folder.
+const HUB_FOLDER = process.cwd();
+
+export const HALL_TIMEOUT_MS = 5 * 60 * 1000;
+export const HALL_ALLOWED_TOOLS = ["Read", "Grep", "Glob", "WebSearch", "WebFetch"] as const;
+export const HALL_DISALLOWED_TOOLS = ["Bash", "Edit", "Write", "NotebookEdit"] as const;
+export const TITLE_LETTERS_AT_MOST = 40;
+export const NEW_TOPIC_TITLE = "New topic";
+const IDEA_LETTERS_AT_MOST = 500;
+const ABOUT_LETTERS_AT_MOST = 220;
+const STILL_TALKING = "The room is still talking. Wait for it, or press Stop.";
+
+const DISPLAY_NAMES: Record<string, string> = { carmina: "C", "big-bro": "Big Bro" };
+
+function cut(text: string, letters: number): string {
+  return text.length <= letters ? text : `${text.slice(0, letters - 1).trimEnd()}…`;
+}
+
+/** "maya" is "Maya", "big-bro" is "Big Bro", "carmina" is "C". */
+export function hallNameOf(agent: string): string {
+  return DISPLAY_NAMES[agent] ?? agent.split("-").filter(Boolean).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
+}
+
+/** The description's first sentence, without the name it opens with: "Hexx, the Builder. Writes..." is "Builder". */
+export function hallRoleOf(description: string): string {
+  const sentence = (/^\s*(.+?[.!?])(?:\s|$)/.exec(description)?.[1] ?? description).trim();
+  const withoutName = sentence.replace(/^[^,]+,\s*(?:the\s+)?/i, "").replace(/[.!?]+$/, "").trim();
+  return withoutName === "" ? sentence.replace(/[.!?]+$/, "") : withoutName.charAt(0).toUpperCase() + withoutName.slice(1);
+}
+
+function memberOf(agent: CrewAgent): HallMember {
+  return { agent: agent.name, name: hallNameOf(agent.name), role: hallRoleOf(agent.description) };
+}
+
+/** Every crew member in Claude Code's agents folder, in file order. */
+export function hallRosterOf(claudeHome: string): HallMember[] {
+  return crewOf(claudeHome).map(memberOf);
+}
+
+function plainName(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/** The member a speaker line names, by file name, hall name or the nickname in their description. */
+function memberCalled(crew: readonly CrewAgent[], called: string): HallMember | null {
+  const wanted = plainName(called);
+  if (wanted === "") return null;
+  const found = crew.find((agent) => [agent.name, hallNameOf(agent.name), ...agent.callNames].some((call) => plainName(call) === wanted));
+  return found === undefined ? null : memberOf(found);
+}
+
+const SPEAKER_LINE = /^[*_]*(@)?([^:*_@\n]{1,40}?)[*_]*\s*:[*_]*\s*(.*)$/;
+const LIST_MARK = /^(?:[-•]|\*(?=\s))\s+/;
+
+/**
+ * The room's reply as the crew's bubbles. A line `@maya: words` starts Maya's
+ * turn; any other line belongs to the turn before it (or the first speaker's,
+ * when it comes before anyone). `LANDED: ...` is what the room agreed on. A
+ * name the crew doesn't have is never shown: its words go to the nearest
+ * real speaker. A reply with no speaker at all is the builder's.
+ */
+export function roomTurnsOf(text: string, crew: readonly CrewAgent[], at: string): HallTurn[] {
+  const turns: HallTurn[] = [];
+  let before: string[] = [];
+  const addTo = (words: string) => {
+    if (words === "") return;
+    const last = turns.at(-1);
+    if (last === undefined) before.push(words);
+    else last.text = last.text === "" ? words : `${last.text}\n${words}`;
+  };
+  for (const raw of text.split("\n")) {
+    const line = raw.trim().replace(LIST_MARK, "");
+    if (line === "") continue;
+    const speaker = SPEAKER_LINE.exec(line);
+    if (speaker === null) {
+      addTo(line);
+      continue;
+    }
+    const [, mention, called, words] = speaker;
+    if (/^landed(on)?$/.test(plainName(called))) {
+      turns.push({ who: "landed", text: words.trim(), at });
+      continue;
+    }
+    const member = memberCalled(crew, called);
+    if (member !== null) {
+      const opening = [...before, words.trim()].filter((part) => part !== "").join("\n");
+      before = [];
+      turns.push({ who: "agent", agent: member.agent, name: member.name, text: opening, at });
+    } else addTo(mention === undefined ? line : words.trim());
+  }
+  if (before.length > 0) {
+    const fallback = crew.find((agent) => agent.name === DEFAULT_AGENT) ?? crew[0];
+    if (fallback !== undefined) turns.unshift({ who: "agent", agent: fallback.name, name: hallNameOf(fallback.name), text: before.join("\n"), at });
+  }
+  return turns.filter((turn) => turn.text !== "");
+}
+
+/** How the room talks, appended to every reply's system prompt. */
+export function hallVoiceOf(crew: readonly CrewAgent[]): string {
+  return [
+    "You voice the owner's crew in a group chat called the community hall. It isn't about any one project: studying, general questions, new ideas.",
+    "The crew, by agent file name, then name, role and what they do:",
+    ...crew.map((agent) => `@${agent.name}: ${hallNameOf(agent.name)}, ${hallRoleOf(agent.description)}. ${cut(agent.description, ABOUT_LETTERS_AT_MOST)}`),
+    "",
+    "How the room replies:",
+    "- Reply ONLY in lines of the form `@<agent file name>: <words>`, one or two casual sentences each. Nothing else: no headers, no lists, no text outside those lines.",
+    "- Two to four members speak per round, only the ones with something real to add for their role. Anyone the owner @names, by name or file name, must speak.",
+    "- They may react to each other, by name.",
+    "- At most two rounds (about 8 lines). Then, if the owner asked something that needs deciding, end with one line `LANDED: <one sentence they agreed on>`. Casual chat needs no landing.",
+    "- This is talk. Never claim to have done work, built, sent or changed anything.",
+    "- Plain words, like texting friends.",
+  ].join("\n");
+}
+
+/** The words that start one room reply: headless and streamed, as the main thread (never --agent), read-only, with no MCP at all. */
+export function hallArgsFor(message: string, sessionId: string, isFirst: boolean, voice: string, projectsFolders: readonly string[]): string[] {
+  return [
+    "claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    // "manual" with no permission prompt tool: anything outside the allowed list is simply denied.
+    "--permission-mode",
+    "manual",
+    "--strict-mcp-config",
+    // The roster can change between messages; a recorded system prompt would keep the first one forever.
+    "--system-prompt-snapshot",
+    "off",
+    "--append-system-prompt",
+    voice,
+    ...(projectsFolders.length === 0 ? [] : ["--add-dir", ...projectsFolders]),
+    isFirst ? "--session-id" : "--resume",
+    sessionId,
+    "--allowedTools",
+    ...HALL_ALLOWED_TOOLS,
+    "--disallowedTools",
+    ...HALL_DISALLOWED_TOOLS,
+    // After "--" the message is only a message, even one that starts with "-".
+    "--",
+    message,
+  ];
+}
+
+/** The hall's own folder, next to the house chats in the hub's data folder. */
+export function hallFolderOf(chatsFolder: string): string {
+  return join(dirname(chatsFolder), "hall");
+}
+
+function hallFiles(chatsFolder: string) {
+  const folder = hallFolderOf(chatsFolder);
+  return {
+    folder,
+    state: join(folder, "state.json"),
+    current: join(folder, "current.md"),
+    ideas: join(folder, "ideas.md"),
+    kept: join(folder, "kept"),
+    started: join(folder, "reply.started.json"),
+    done: join(folder, "reply.done.json"),
+    stream: join(folder, "reply.stream.jsonl"),
+    log: join(folder, "reply.log"),
+    starting: join(folder, "reply.starting"),
+    fullView: join(folder, "full-view.command"),
+  };
+}
+
+function stateOf(chatsFolder: string): HallState {
+  const state = readJson<HallState>(hallFiles(chatsFolder).state);
+  if (state === null || typeof state !== "object" || !Array.isArray(state.topics)) return { current: null, topics: [] };
+  return { current: typeof state.current === "string" ? state.current : null, topics: state.topics.filter((topic) => typeof topic?.id === "string" && typeof topic.sessionId === "string") };
+}
+
+function saveState(chatsFolder: string, state: HallState): void {
+  mkdirSync(hallFolderOf(chatsFolder), { recursive: true });
+  writeWhole(hallFiles(chatsFolder).state, state);
+}
+
+function newTopic(now: Date, makeId: () => string): HallTopic {
+  const id = makeId();
+  return { id, sessionId: id, title: "", startedAt: now.toISOString(), kept: false };
+}
+
+/** The topic the hall is on, started (and saved) when there is none yet. */
+function currentTopic(desk: ChatDesk, makeId: () => string): { state: HallState; topic: HallTopic } {
+  const state = stateOf(desk.chatsFolder);
+  const found = state.topics.find((topic) => topic.id === state.current);
+  if (found !== undefined) return { state, topic: found };
+  const topic = newTopic(desk.now, makeId);
+  const started = { current: topic.id, topics: [...state.topics, topic] };
+  saveState(desk.chatsFolder, started);
+  return { state: started, topic };
+}
+
+function startedOf(chatsFolder: string): HallStarted | null {
+  const started = readJson<HallStarted>(hallFiles(chatsFolder).started);
+  return started !== null && typeof started === "object" && typeof started.topicId === "string" ? started : null;
+}
+
+function isTalking(chatsFolder: string): boolean {
+  const files = hallFiles(chatsFolder);
+  return isRunning(startedOf(chatsFolder), readJson<EndedChat>(files.done));
+}
+
+function sessionLinesOf(desk: ChatDesk, hubFolder: string, topic: HallTopic): string[] {
+  return linesOf(readText(sessionFileOf(desk.claudeHome, hubFolder, topic.sessionId)));
+}
+
+function turnsOfLines(lines: readonly string[], crew: readonly CrewAgent[]): HallTurn[] {
+  return turnsOfSession(lines).flatMap((turn): HallTurn[] => (turn.who === "you" ? [{ who: "you", text: turn.text, at: turn.at }] : roomTurnsOf(turn.text, crew, turn.at)));
+}
+
+/** Only whole lines while the reply streams: a half-written one could still turn out to be a new speaker's. */
+function finishedLinesOf(text: string, finished: boolean): string {
+  if (finished) return text;
+  const end = text.lastIndexOf("\n");
+  return end < 0 ? "" : text.slice(0, end);
+}
+
+/**
+ * The topic's conversation. While a reply comes (or when one ended without the
+ * session saving it), the session as it was before the message, then the
+ * message, then the speaker lines finished so far, each its own bubble.
+ */
+function topicTurnsOf(desk: ChatDesk, hubFolder: string, topic: HallTopic, crew: readonly CrewAgent[]): { turns: HallTurn[]; answering: boolean } {
+  const lines = sessionLinesOf(desk, hubFolder, topic);
+  const started = startedOf(desk.chatsFolder);
+  if (started === null || started.topicId !== topic.id) return { turns: turnsOfLines(lines, crew), answering: false };
+  const answering = isTalking(desk.chatsFolder);
+  if (!answering && lines.length > started.linesBefore) return { turns: turnsOfLines(lines, crew), answering };
+  const live = liveReplyOf(linesOf(readText(hallFiles(desk.chatsFolder).stream)));
+  const said = finishedLinesOf(live.text, live.finished || !answering);
+  return {
+    turns: [...turnsOfLines(lines.slice(0, started.linesBefore), crew), { who: "you", text: started.message, at: started.startedAt }, ...roomTurnsOf(said, crew, started.startedAt)],
+    answering,
+  };
+}
+
+function shownTitle(topic: HallTopic): string {
+  return topic.title === "" ? NEW_TOPIC_TITLE : topic.title;
+}
+
+function speakerOf(turn: HallTurn, roster: readonly HallMember[]): string {
+  if (turn.who === "you") return "You";
+  if (turn.who === "landed") return "Landed on";
+  const role = roster.find((member) => member.agent === turn.agent)?.role;
+  return role === undefined ? turn.name : `${turn.name} (${role})`;
+}
+
+/** A topic as a note anyone can read: who said what, and what the room landed on. */
+export function topicMarkdownOf(title: string, startedAt: string, turns: readonly HallTurn[], roster: readonly HallMember[]): string {
+  const said = turns.map((turn) => `**${speakerOf(turn, roster)}:** ${turn.text.replaceAll("\n", "  \n")}`);
+  return [`# ${title}`, "", `A community hall topic, started ${startedAt.slice(0, 10)}.`, "", ...(said.length === 0 ? ["Nobody has said anything yet."] : said.flatMap((line) => [line, ""]))].join("\n").trimEnd() + "\n";
+}
+
+function writeIfChanged(path: string, text: string): void {
+  if (readText(path) === text) return;
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
+
+/** Rewrites hall/current.md, the topic the desktop's /hall picks up. */
+export function writeCurrentNote(desk: ChatDesk, { hubFolder = HUB_FOLDER, makeId = randomUUID }: HallOptions = {}): void {
+  const crew = crewOf(desk.claudeHome);
+  const { topic } = currentTopic(desk, makeId);
+  const { turns } = topicTurnsOf(desk, hubFolder, topic, crew);
+  writeIfChanged(hallFiles(desk.chatsFolder).current, topicMarkdownOf(shownTitle(topic), topic.startedAt, turns, crew.map(memberOf)));
+}
+
+function cardOf(topic: HallTopic): HallTopicCard {
+  return { id: topic.id, title: shownTitle(topic), startedAt: topic.startedAt, kept: topic.kept };
+}
+
+/** What the phone shows: the topic, its turns so far, whether the room is talking, who's in it, and every topic, newest first. */
+export function hallNowOf(desk: ChatDesk, { hubFolder = HUB_FOLDER, makeId = randomUUID }: HallOptions = {}): HallNow {
+  const crew = crewOf(desk.claudeHome);
+  const { state, topic } = currentTopic(desk, makeId);
+  const { turns, answering } = topicTurnsOf(desk, hubFolder, topic, crew);
+  const roster = crew.map(memberOf);
+  if (!answering) writeIfChanged(hallFiles(desk.chatsFolder).current, topicMarkdownOf(shownTitle(topic), topic.startedAt, turns, roster));
+  return {
+    topic: { id: topic.id, title: shownTitle(topic), startedAt: topic.startedAt },
+    turns,
+    answering,
+    roster,
+    topics: state.topics.filter((each) => each.title !== "" || each.id === topic.id).map(cardOf).reverse(),
+  };
+}
+
+/** The command the carrier runs when a reply ends: it rewrites current.md, so the desktop sees the reply without the phone open. */
+function currentNoteCommandOf(desk: ChatDesk, hubFolder: string): string[] {
+  return [
+    process.execPath,
+    "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
+    "--disable-warning=ExperimentalWarning",
+    "--import",
+    join(hubFolder, "scripts", "hub", "find-typescript.ts"),
+    join(hubFolder, "scripts", "hub", "hall-current.ts"),
+    desk.chatsFolder,
+    desk.claudeHome,
+    hubFolder,
+  ];
+}
+
+/** One owner message: the room starts one reply in the topic's session, unless it is still talking. */
+export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FOLDER, makeId = randomUUID }: HallOptions = {}): HallSendOutcome {
+  const text = message.trim();
+  if (text === "") return { sent: false, reason: "There was nothing to send." };
+  if (text.length > MESSAGE_LETTERS_AT_MOST) return { sent: false, reason: "That message is too long for the hall." };
+  const crew = crewOf(desk.claudeHome);
+  if (crew.length === 0) return { sent: false, reason: "There's nobody in the hall: no agent files in Claude Code's agents folder." };
+  const files = hallFiles(desk.chatsFolder);
+  mkdirSync(files.folder, { recursive: true });
+  if (!tookStartingLock(files.starting)) return { sent: false, reason: STILL_TALKING };
+  try {
+    if (isTalking(desk.chatsFolder)) return { sent: false, reason: STILL_TALKING };
+    const { state, topic } = currentTopic(desk, makeId);
+    if (topic.title === "") saveState(desk.chatsFolder, { ...state, topics: state.topics.map((each) => (each.id === topic.id ? { ...each, title: cut(text.replace(/\s+/g, " "), TITLE_LETTERS_AT_MOST) } : each)) });
+    const sessionFile = sessionFileOf(desk.claudeHome, hubFolder, topic.sessionId);
+    const isFirst = !existsSync(sessionFile);
+    const linesBefore = linesOf(readText(sessionFile)).length;
+    const runId = makeId();
+    const pid = desk.launch({
+      runId,
+      folder: hubFolder,
+      command: hallArgsFor(text, topic.sessionId, isFirst, hallVoiceOf(crew), projectsFoldersFrom(desk.environment)),
+      environment: chatEnvironment(desk.environment),
+      streamFile: files.stream,
+      logFile: files.log,
+      doneFile: files.done,
+      timeoutMs: HALL_TIMEOUT_MS,
+      notice: currentNoteCommandOf(desk, hubFolder),
+    });
+    const carrier = carrierTokenOf(pid);
+    writeWhole(files.started, { runId, startedAt: desk.now.toISOString(), pid, topicId: topic.id, message: text, linesBefore, ...(carrier !== null && { carrier }) } satisfies HallStarted);
+    return { sent: true };
+  } finally {
+    rmSync(files.starting, { recursive: true, force: true });
+  }
+}
+
+/** Stop: the reply still coming ends; the carrier stops everything it started. */
+export function stopHall(desk: Pick<ChatDesk, "chatsFolder">): { stopped: boolean } {
+  const files = hallFiles(desk.chatsFolder);
+  const started = startedOf(desk.chatsFolder);
+  const ended = readJson<EndedChat>(files.done);
+  if (started === null || !isRunning(started, ended)) {
+    // Nothing the hub can vouch for runs: a crashed send's lock goes, and a reply whose carrier is gone is marked ended.
+    rmSync(files.starting, { recursive: true, force: true });
+    if (started !== null && ended?.runId !== started.runId) writeWhole(files.done, { runId: started.runId, exitCode: null } satisfies EndedChat);
+    return { stopped: false };
+  }
+  try {
+    process.kill(started.pid, "SIGTERM");
+    return { stopped: true };
+  } catch {
+    return { stopped: false };
+  }
+}
+
+function switchTo(desk: ChatDesk, options: HallOptions, pick: (state: HallState) => HallState | string): HallSwitchOutcome {
+  if (isTalking(desk.chatsFolder)) return { switched: false, reason: STILL_TALKING };
+  const picked = pick(stateOf(desk.chatsFolder));
+  if (typeof picked === "string") return { switched: false, reason: picked };
+  saveState(desk.chatsFolder, picked);
+  return { switched: true, now: hallNowOf(desk, options) };
+}
+
+/** New topic: a fresh session. The topic it leaves stays in the list; one nobody has spoken in is reused, not piled up. */
+export function newHallTopic(desk: ChatDesk, options: HallOptions = {}): HallSwitchOutcome {
+  const makeId = options.makeId ?? randomUUID;
+  return switchTo(desk, options, (state) => {
+    const unspoken = state.topics.find((topic) => topic.id === state.current && topic.title === "");
+    if (unspoken !== undefined) return state;
+    const topic = newTopic(desk.now, makeId);
+    return { current: topic.id, topics: [...state.topics, topic] };
+  });
+}
+
+/** Reopens a past topic, so the next message resumes its session. */
+export function openHallTopic(desk: ChatDesk, id: string, options: HallOptions = {}): HallSwitchOutcome {
+  return switchTo(desk, options, (state) => (state.topics.some((topic) => topic.id === id && topic.title !== "") ? { ...state, current: id } : "That topic isn't in the hall."));
+}
+
+function slugOf(title: string): string {
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, TITLE_LETTERS_AT_MOST).replace(/-+$/, "");
+  return slug === "" ? "topic" : slug;
+}
+
+/** "Keep this": the topic as a note in hall/kept/<date>-<slug>.md, rewritten in place when it's kept again. `file` is relative to the hub's folder. */
+export function keepHallTopic(desk: ChatDesk, { hubFolder = HUB_FOLDER, makeId = randomUUID }: HallOptions = {}): HallKeepOutcome {
+  const crew = crewOf(desk.claudeHome);
+  const { state, topic } = currentTopic(desk, makeId);
+  const { turns } = topicTurnsOf(desk, hubFolder, topic, crew);
+  if (turns.length === 0) return { kept: false, reason: "There's nothing in this topic to keep yet." };
+  const files = hallFiles(desk.chatsFolder);
+  let file = topic.keptFile === undefined ? null : join(files.folder, topic.keptFile);
+  if (file === null) {
+    const stem = `${desk.now.toISOString().slice(0, 10)}-${slugOf(shownTitle(topic))}`;
+    file = join(files.kept, `${stem}.md`);
+    for (let again = 2; existsSync(file); again += 1) file = join(files.kept, `${stem}-${again}.md`);
+  }
+  mkdirSync(files.kept, { recursive: true });
+  writeFileSync(file, topicMarkdownOf(shownTitle(topic), topic.startedAt, turns, crew.map(memberOf)));
+  const keptFile = relative(files.folder, file);
+  saveState(desk.chatsFolder, { ...state, topics: state.topics.map((each) => (each.id === topic.id ? { ...each, kept: true, keptFile } : each)) });
+  return { kept: true, file: relative(hubFolder, file) };
+}
+
+/** "That's a project": one dated line on hall/ideas.md. */
+export function addHallIdea(desk: Pick<ChatDesk, "chatsFolder" | "now">, text: string): HallIdeaOutcome {
+  const idea = text.replace(/\s+/g, " ").trim();
+  if (idea === "") return { added: false, reason: "There was no idea to add." };
+  if (idea.length > IDEA_LETTERS_AT_MOST) return { added: false, reason: `An idea fits in ${IDEA_LETTERS_AT_MOST} letters.` };
+  const { ideas, folder } = hallFiles(desk.chatsFolder);
+  mkdirSync(folder, { recursive: true });
+  if (!existsSync(ideas)) writeFileSync(ideas, "# Ideas from the hall\n\n");
+  appendFileSync(ideas, `- ${desk.now.toISOString().slice(0, 10)}: ${idea}\n`);
+  return { added: true };
+}
+
+/** "Open the full view": a terminal resuming the topic's own session in the hub's folder. */
+export function openHallFullView(desk: ChatDesk, openTerminal: FullViewOpener, { hubFolder = HUB_FOLDER, makeId = randomUUID }: HallOptions = {}): HallSendOutcome {
+  if (isTalking(desk.chatsFolder)) return { sent: false, reason: STILL_TALKING };
+  const { topic } = currentTopic(desk, makeId);
+  if (!existsSync(sessionFileOf(desk.claudeHome, hubFolder, topic.sessionId))) return { sent: false, reason: "Say something in the hall first." };
+  const { fullView } = hallFiles(desk.chatsFolder);
+  writeFileSync(fullView, fullViewScript(hubFolder, null, topic.sessionId, false));
+  chmodSync(fullView, 0o700);
+  openTerminal(fullView);
+  return { sent: true };
+}

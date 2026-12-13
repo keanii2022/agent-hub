@@ -19,10 +19,13 @@ import {
   runParallel,
   sendToHouse,
   stopHouseChat,
+  terminalOpener,
   type Answering,
   type ChatDesk,
+  type FullViewOpener,
   type PendingApproval,
 } from "./talk-to-house";
+import { addHallIdea, hallNowOf, keepHallTopic, newHallTopic, openHallFullView, openHallTopic, sendToHall, stopHall, type HallOptions, type HallSwitchOutcome } from "./hall";
 import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
 import { hubActionDoors, phoneActions, type PhoneActionDoors } from "./phone-actions";
 import { APPROVAL_TIMEOUT_MS, approvalsOf } from "./chat-approvals";
@@ -416,6 +419,8 @@ export type PhoneServerOptions = {
   previews?: Previews;
   /** The Face ID lock (step 75), shared with the preview; only with the served name, and made from the token's folder when missing. */
   lock?: PhoneLock;
+  /** The community hall (step 77): the hub's folder and ids by default, and Terminal for its full view. */
+  hall?: HallOptions & { openTerminal?: FullViewOpener };
 };
 
 /** The page's files by their path: the phone page, the widget's shared chat helpers, and the built village package. */
@@ -476,7 +481,7 @@ function readBody(request: IncomingMessage): Promise<Record<string, unknown> | n
 
 const NOT_UNDERSTOOD = { sent: false, reason: "The phone sent something the hub didn't understand." };
 
-export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions, previews, lock }: PhoneServerOptions): Server {
+export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions, previews, lock, hall = {} }: PhoneServerOptions): Server {
   const allowedHosts = allowedHostsOf(host, port);
   const phoneLock = servedName === null ? null : (lock ?? phoneLockOf({ servedName, tokenFile }));
   // Apple's push service turns down a subject it can't read as a real https URL or mailto.
@@ -590,6 +595,26 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     return [404, NOT_UNDERSTOOD];
   }
 
+  function switched(outcome: HallSwitchOutcome): [number, unknown] {
+    return outcome.switched ? [200, outcome.now] : [409, { reason: outcome.reason }];
+  }
+
+  async function hallCall(method: string, what: string | undefined, request: IncomingMessage): Promise<[number, unknown]> {
+    const desk = deskNow();
+    if (method === "GET" && what === undefined) return [200, hallNowOf(desk, hall)];
+    if (method !== "POST" || what === undefined) return [404, NOT_UNDERSTOOD];
+    const body = await readBody(request);
+    if (body === null) return [400, NOT_UNDERSTOOD];
+    if (what === "send") return typeof body.text === "string" ? [200, sendToHall(desk, body.text, hall)] : [400, NOT_UNDERSTOOD];
+    if (what === "stop") return [200, stopHall(desk)];
+    if (what === "new") return switched(newHallTopic(desk, hall));
+    if (what === "open") return typeof body.id === "string" ? switched(openHallTopic(desk, body.id, hall)) : [400, NOT_UNDERSTOOD];
+    if (what === "keep") return [200, keepHallTopic(desk, hall)];
+    if (what === "idea") return typeof body.text === "string" ? [200, addHallIdea(desk, body.text)] : [400, NOT_UNDERSTOOD];
+    if (what === "full-view") return [200, openHallFullView(desk, hall.openTerminal ?? terminalOpener, hall)];
+    return [404, NOT_UNDERSTOOD];
+  }
+
   async function streetCall(method: string, what: string | undefined, request: IncomingMessage): Promise<[number, unknown]> {
     const desk = deskNow();
     if (method === "GET" && what === "candidates") return [200, { candidates: streetCandidatesOf(desk) }];
@@ -650,6 +675,11 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       return;
     }
     const [, , houses, project, what, extra, ...more] = path.split("/");
+    if (houses === "hall" && what === undefined) {
+      const [status, body] = await hallCall(method, project, request);
+      send(response, status, body);
+      return;
+    }
     if (houses === "street" && what === undefined) {
       const [status, body] = await streetCall(method, project, request);
       send(response, status, body);
