@@ -15,6 +15,7 @@ import { DONE_NOTES, HOTBAR_LABELS, answerNoteOf, cardTitleOf, isLongReply, logI
 import { cheerWorkshop, hideWorkshop, isCheering, showWorkshop, startWorkshop } from "/phone/house-scene.js";
 import { startKnocks, swipeToAnswer } from "/phone/knock.js";
 import { startLedger } from "/phone/ledger.js";
+import { startLock } from "/phone/lock.js";
 import { startMail } from "/phone/mail.js";
 import { showPixelText } from "/phone/pixel-type.js";
 import { setAway, showStreet, startStreet, wakeStreet, windowGlassOf } from "/phone/street.js";
@@ -51,7 +52,7 @@ const SILENT = 0.0001;
 const MASTER_GAIN = 1.8;
 
 const $ = (id) => document.getElementById(id);
-const screens = { pair: $("pair"), home: $("home"), chat: $("chat") };
+const screens = { pair: $("pair"), home: $("home"), chat: $("chat"), lock: $("lock") };
 const palette = engine.palette;
 
 for (const [name, colour] of Object.entries(palette)) document.documentElement.style.setProperty(`--${name}`, colour);
@@ -59,15 +60,18 @@ for (const [name, colour] of Object.entries(palette)) document.documentElement.s
 // ---- talking to the phone server
 
 class NotPaired extends Error {}
+class Locked extends Error {}
 
 async function api(path, body) {
   const signal = AbortSignal.timeout(API_WAIT_MS);
+  // A poll from the background doesn't count as use, so the lock still closes while the app sits unseen.
+  const seen = document.hidden ? { "x-hub-hidden": "yes" } : {};
   let response;
   try {
-    response = await fetch(`/api/${path}`, body === undefined ? { credentials: "same-origin", signal } : {
+    response = await fetch(`/api/${path}`, body === undefined ? { credentials: "same-origin", headers: seen, signal } : {
       method: "POST",
       credentials: "same-origin",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...seen },
       body: JSON.stringify(body),
       signal,
     });
@@ -76,7 +80,12 @@ async function api(path, body) {
     throw problem;
   }
   macAnswered();
-  if (response.status === 401) throw new NotPaired();
+  if (response.status === 401) {
+    const refusal = await response.json().catch(() => null);
+    if (refusal?.locked !== true) throw new NotPaired();
+    lock.showLocked();
+    throw new Locked();
+  }
   return response.json();
 }
 
@@ -436,6 +445,7 @@ function pollAgain(step, everyMs) {
 }
 
 function lost(problem, said) {
+  if (problem instanceof Locked) return true;
   if (problem instanceof NotPaired) {
     showPair();
     return true;
@@ -1628,8 +1638,9 @@ window.addEventListener("hashchange", () => {
   history.replaceState({ house }, "", location.hash);
   openChat(house, { push: false });
 });
-document.addEventListener("visibilitychange", () => {
+document.addEventListener("visibilitychange", async () => {
   if (document.hidden) return;
+  if (await lock.lockedOnReturn()) return;
   if (openHouse === null) homeStep();
   else chatStep();
 });
@@ -1675,7 +1686,28 @@ $("pair-code").addEventListener("submit", async (event) => {
     return;
   }
   $("code-field").value = "";
-  showHome();
+  if (outcome.lock?.canSetUp === true) lock.offerSetup(outcome.lock.on);
+  else showHome();
+});
+
+// ---- the Face ID lock (step 75): only through the served name, once a passkey is set up
+
+const lock = startLock({
+  api,
+  enter() {
+    clearTimeout(timer);
+    knocks.show([]);
+    show("lock");
+  },
+  leave() {
+    if (openHouse === null) showHome();
+    else {
+      show("chat");
+      chatStep();
+    }
+  },
+  house: () => houseCanvas(houses.buildNames[0], false),
+  showTitle,
 });
 
 // ---- start: pair once from the link's #token, then the houses
@@ -1692,6 +1724,10 @@ async function start() {
     const outcome = await api("pair", { token }).catch(() => null);
     if (outcome?.paired !== true) {
       showPair(outcome?.reason ?? CANT_REACH_WORDS);
+      return;
+    }
+    if (outcome.lock?.canSetUp === true) {
+      lock.offerSetup(outcome.lock.on);
       return;
     }
   }

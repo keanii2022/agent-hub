@@ -145,6 +145,8 @@ commands on the Mac.
 
 The Mac must stay awake (Settings → Battery → prevent sleep when plugged in), and `npm run hub:install -- <mac>.<tailnet>.ts.net` keeps the hub up.
 
+Face ID lock: right after pairing on the `.ts.net` name, the app offers to set up Face ID (a passkey); from then on the hub and the preview refuse everything until a Face ID check, and ask again after 5 idle minutes. Lost the passkey? Pair again from the Mac (`npm run hub:phone -- pair`) and set up a new one.
+
 ## What the hub promises
 
 - **It never decides by itself.** A decision exists only when I click it.

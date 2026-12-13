@@ -12,6 +12,7 @@ import { cookieValueOf, createPhoneServer, tokenOrNew } from "../../scripts/hub/
 import { SETUP_MINUTES, UNLOCK_IDLE_MINUTES, passkeysFileOf, phoneLockOf } from "../../scripts/hub/phone-lock";
 import { PREVIEW_PUBLIC_PORT, createPreviewServer, previewsOf } from "../../scripts/hub/phone-preview";
 import { PHONE_PROJECT, writeFakeHub } from "./phone-fixture";
+import { assertionJsonOf, creationOptionsOf, registrationJsonOf, requestOptionsOf } from "../../phone/lock.js";
 
 const SERVED = "keanis-macbook-air.taild279d5.ts.net";
 const ORIGIN = `https://${SERVED}`;
@@ -257,5 +258,35 @@ describe("the Face ID lock (step 75)", () => {
   it("needs the pair cookie for its own routes too", async () => {
     const hub = await lockSetup();
     expect((await hub.served("POST", "/api/lock/unlock-options", "", {})).status).toBe(401);
+  });
+});
+
+describe("the page's passkey shapes (step 75)", () => {
+  const bufferOf = (base64url: string) => new Uint8Array(Buffer.from(base64url, "base64url")).buffer;
+  /** What Safari hands the page: the fake authenticator's answer as ArrayBuffers. */
+  const credentialOf = (json: any) => ({
+    id: json.id,
+    rawId: bufferOf(json.rawId),
+    type: json.type,
+    authenticatorAttachment: "platform",
+    getClientExtensionResults: () => ({}),
+    response: { ...Object.fromEntries(Object.entries(json.response).map(([name, value]) => [name, typeof value === "string" ? bufferOf(value) : value])), getTransports: () => ["internal"] },
+  });
+
+  it("turns the hub's options into bytes and the phone's passkey back into what the hub checks", async () => {
+    const hub = await lockSetup();
+    const setup = `${hub.paired}; hub_passkey_setup=${await hub.pair()}`;
+    const options = (await hub.served("POST", "/api/lock/setup-options", setup, {})).json;
+    const creation = creationOptionsOf(options);
+    expect(Buffer.from(creation.challenge).toString("base64url")).toBe(options.challenge);
+    expect(creation.user.id).toBeInstanceOf(Uint8Array);
+    const authenticator = fakeAuthenticator();
+    const registered = await hub.served("POST", "/api/lock/setup", setup, { response: registrationJsonOf(credentialOf(authenticator.register(options.challenge))) });
+    expect(registered.json).toEqual({ unlocked: true });
+
+    const unlockOptions = (await hub.served("POST", "/api/lock/unlock-options", hub.paired, {})).json;
+    expect(requestOptionsOf(unlockOptions).allowCredentials[0].id).toBeInstanceOf(Uint8Array);
+    const unlocked = await hub.served("POST", "/api/lock/unlock", hub.paired, { response: assertionJsonOf(credentialOf(authenticator.assert(unlockOptions.challenge))) });
+    expect(unlocked.json).toEqual({ unlocked: true });
   });
 });

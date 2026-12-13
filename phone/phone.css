@@ -106,7 +106,7 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 .pixel-letters { display: block; }
 /* A name the pixel font can't draw shows in the heading's own text, size and colour. */
 .pixel-words.pixel-fallback { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: normal; overflow-wrap: anywhere; }
-:is(.bar, #pair) h1 .pixel-letters { filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.55)); }
+:is(.bar, #pair, #lock) h1 .pixel-letters { filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.55)); }
 .icon { padding: 0; border-color: var(--slate); }
 /* Music off: the same note, faded, so the two header switches read apart at a glance. */
 #music[data-on="no"] .glyph, #alerts[data-on="no"] .glyph { opacity: 0.35; }
@@ -122,8 +122,8 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 
 /* ---- pairing */
 
-#pair { justify-content: center; align-items: center; text-align: center; gap: var(--space-4); overflow-y: auto; }
-#pair h1 { align-self: stretch; display: flex; justify-content: center; margin: 0; font: 800 var(--text-xl)/1.2 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--lamp); }
+#pair, #lock { justify-content: center; align-items: center; text-align: center; gap: var(--space-4); overflow-y: auto; }
+:is(#pair, #lock) h1 { align-self: stretch; display: flex; justify-content: center; margin: 0; font: 800 var(--text-xl)/1.2 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--lamp); }
 .pair-house canvas { display: block; width: 122px; height: auto; image-rendering: pixelated; }
 #pair-words { margin: 0; color: var(--cloud); }
 .steps { margin: 0; padding-left: 1.6em; max-width: 340px; display: flex; flex-direction: column; gap: var(--space-3); text-align: left; color: var(--cloud); }
@@ -136,6 +136,13 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 #pair-code button { border-color: color-mix(in srgb, var(--lamp) 60%, var(--ink)); background-color: var(--lamp); color: var(--ink); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 #pair[data-app="yes"] .in-safari, #pair:not([data-app="yes"]) .in-app { display: none; }
 .order { margin: 0; max-width: 340px; font-size: var(--text-sm); color: var(--mist); }
+
+/* ---- the Face ID lock (step 75): the pair screen's look, with one big lamp-lit button */
+
+#lock-words { margin: 0; max-width: 300px; color: var(--cloud); }
+#lock-go { width: min(280px, 100%); min-height: 56px; border-color: color-mix(in srgb, var(--lamp) 60%, var(--ink)); background-color: var(--lamp); color: var(--ink); font: 800 var(--text-lg)/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; }
+#lock-go:disabled { opacity: 0.6; }
+#lock-later { border-color: transparent; background: none; box-shadow: none; color: var(--mist); font-size: var(--text-sm); }
 
 /* ---- home: the street (phone/street.js draws it; each house is a see-through button over its picture) */
 
