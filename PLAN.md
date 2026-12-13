@@ -564,6 +564,11 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Goal:** owner (2026-12-11, voice call): the hub must never use all of the owner's usage. It gets a fixed share of each 5-hour window (start at about 60%, tweak once it's lived with), uses as much of that share as it can, then pauses and picks back up when the window resets. The rest (about 40%) stays free for the owner's own Claude use: context building, planning and everything else. The crew is not running nonstop past its share. Show the share used on the wall (e.g. a small meter by the ledger).
   - **Depends on:** 60.
 
+- [x] **Step 69: Mailboxes**
+  - **Status:** done
+  - **Goal:** owner: each house has a mailbox; once a day, or on the send button, the crew (a cheap Haiku run on the owner's plan, no API credits) drops a short letter: what the project is, what you can do with it, what it can't do yet, "Your turn" (steps waiting on the owner), and progress. The letter pops out of the mailbox as an airmail card.
+  - **Done when:** letters arrive daily and on the button, a failed crew run keeps the last good letter, frozen projects never get a crew run, and the owner has lived with it for a few days.
+
 - **Run rules (owner, 2026-12-11):** keep agents running until the 5-hour limit, shared with the BOX REVAMP chat under the 3-at-once cap (agent-hub takes 2 slots, boxcutter 1); when the limit resets, resume and finish what's open, then go to step 65.
 
 ## Calls to review
