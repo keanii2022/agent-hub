@@ -604,6 +604,13 @@ Decided when each starts. The rules in `RULES.md` stay the same.
 
 - **Run rules (owner, 2026-12-11):** keep agents running until the 5-hour limit, shared with the BOX REVAMP chat under the 3-at-once cap (agent-hub takes 2 slots, boxcutter 1); when the limit resets, resume and finish what's open, then go to step 65.
 
+- [ ] **Step 76: Fun hub (game feel, living robots, build soundtrack)**
+  - **Status:** current
+  - **Branch:** fun-hub (worktree .claude/worktrees/fun-hub), kept apart from the working hub until Keani tries it.
+  - **76a Soundtrack:** a sound picker from Off / Chill / Focus / Ultra Build. Original music made in the browser (no copied game music), louder and faster the busier the crew is, with hits for edits, tests, commits and asks.
+  - **76b Living robots:** the room's crew member acts out what the crew is really doing (reading, typing, running commands, waiting on you, done, asleep), plus moods and little extras.
+  - **76c Game feel:** the stats box turns into a HUD (level, XP bar, streak flame), pop-ups for saves and pushes, unlockable badges, chunky buttons that press in. Calmer when the phone asks for reduced motion.
+
 ## Calls to review
 
 Choices made for the owner during the parallel run. Each is a best guess that can be changed.
