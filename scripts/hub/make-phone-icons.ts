@@ -78,11 +78,17 @@ function iconSurface(): Surface {
   const agentX = SIDE - AGENT_WIDTH - 1;
   const agentY = ground - AGENT_HEIGHT + 2;
   drawSprite(surface, agent, agentX, agentY);
-  for (let dx = 11; dx <= 14; dx += 1) setPixel(surface, agentX + dx, agentY + 8, "cream");
-  setPixel(surface, agentX + 15, agentY + 8, "ember");
-  setPixel(surface, agentX + 15, agentY + 7, "lamp");
-  // Its own thin wisp of smoke.
-  for (const [dx, dy] of [[16, 6], [16, 5], [15, 4], [15, 3], [16, 2], [17, 1], [17, 0], [16, -1], [16, -2], [17, -3]]) setPixel(surface, agentX + dx, agentY + dy, "cloud");
+  // The cigarette pokes out past the head's outline (x 13) so it reads as one: filter at the
+  // mouth, white paper, a red-hot tip, all edged in ink so it doesn't melt into the sky.
+  const cig: [number, number, ColourName][] = [
+    [11, 8, "sunset"], [12, 8, "sunset"],
+    [13, 8, "cream"], [14, 8, "cream"], [15, 8, "cream"], [16, 8, "cream"],
+    [17, 8, "ember"], [17, 7, "lamp"],
+    [14, 7, "ink"], [15, 7, "ink"], [16, 7, "ink"], [14, 9, "ink"], [15, 9, "ink"], [16, 9, "ink"], [17, 9, "ink"], [18, 8, "ink"],
+  ];
+  for (const [dx, dy, colour] of cig) setPixel(surface, agentX + dx, agentY + dy, colour);
+  // Its own curl of smoke off the tip.
+  for (const [dx, dy] of [[18, 6], [18, 5], [17, 4], [17, 3], [18, 2], [19, 1], [19, 0], [18, -1], [17, -2], [17, -3], [18, -4]]) setPixel(surface, agentX + dx, agentY + dy, "cloud");
   // The fire's glow on the ground.
   for (let x = houseX - 2; x < houseX + BODY_WIDTH + 6; x += 1) if ((x + ground) % 3 !== 0) setPixel(surface, x, ground + 1, "clay");
   return surface;
