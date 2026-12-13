@@ -2,7 +2,7 @@
 // line and the log's answer lines say. No page, no fetch, so vitest can load it.
 
 /** The five hotbar slots' words, by quick ask id; Parallel and Resume are named by the page. */
-export const HOTBAR_LABELS = { next: "Next", left: "To do", commit: "Push", phone: "Link" };
+export const HOTBAR_LABELS = { next: "Next", left: "To do", commit: "Commit + push", phone: "Link" };
 
 /**
  * What a request asks for, without the crew's name: "Jig wants to read PLAN.md"
@@ -59,6 +59,33 @@ export function statusLineOf(plan, status) {
   line.gitWords = git.join(" · ");
   line.funWords = fun.join(" · ");
   return line;
+}
+
+/**
+ * The opened plan's rows (step 70): how far along, the last step done, the one
+ * being worked on and the next two. `plan.lastDone` comes from the phone's read.
+ * @returns {{ kind: "progress" | "done" | "now" | "next", words: string }[]}
+ */
+export function planRowsOf(plan) {
+  if (!plan) return [];
+  const rows = [{ kind: "progress", words: `${plan.done} of ${plan.total} done` }];
+  if (plan.lastDone) rows.push({ kind: "done", words: `Done: ${stepWords(plan.lastDone)}` });
+  if (plan.done === plan.total) return rows;
+  if (plan.current) rows.push({ kind: "now", words: `Now: ${stepWords(plan.current)}` });
+  for (const step of plan.next.slice(0, 2)) rows.push({ kind: "next", words: `Next: ${stepWords(step)}` });
+  return rows;
+}
+
+/** Lines a reply folds past when it isn't the newest (step 70). */
+export const FOLD_LINES = 8;
+
+/**
+ * Whether a reply runs past FOLD_LINES on a small phone, guessed from its
+ * letters so the log folds it without measuring the page; a blank line counts as one.
+ */
+export function isLongReply(text, lettersPerLine = 36) {
+  const lines = text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / lettersPerLine)), 0);
+  return lines > FOLD_LINES;
 }
 
 /**

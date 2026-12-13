@@ -11,6 +11,7 @@ import { BlockList, isIP } from "node:net";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { PLAN_FILE, projectPlanOf } from "../../lib/hub/plans-on-disk";
 import { foldersToMoveIn, liveStreet, moveIn, moveOut, type Moving } from "../../lib/hub/street-file";
+import type { StepName } from "../../lib/village/clipboard";
 import { isForSale, type BuildName } from "../../lib/village/houses";
 import {
   answerHouseApproval,
@@ -295,6 +296,20 @@ export function planStepsOf(project: string, folder: string): PlanSteps {
   return steps;
 }
 
+const lastDoneSteps = new Map<string, { stamp: string; step: StepName | null }>();
+
+/** The plan's last done step, for the phone's opened plan rows (step 70); parsed again only once PLAN.md changes. */
+export function lastDoneStepOf(project: string, folder: string): StepName | null {
+  const stamp = planStampOf(folder);
+  const known = lastDoneSteps.get(folder);
+  if (known?.stamp === stamp) return known.step;
+  const { plan } = projectPlanOf(project, folder);
+  const done = typeof plan === "string" ? undefined : plan.steps.filter((each) => each.state === "done").at(-1);
+  const step = done === undefined ? null : { number: done.number, name: done.name };
+  lastDoneSteps.set(folder, { stamp, step });
+  return step;
+}
+
 /** Every house on the street with a project, and how it stands right now. */
 export function housesOf(desk: ChatDesk): HouseCard[] {
   return desk.houses.flatMap((entry): HouseCard[] => {
@@ -455,7 +470,8 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files }: Pho
         const raw = asked.get(request.id);
         return phoneApprovalOf(request, raw === undefined ? UNKNOWN_LOOK : riskLookOf(raw.tool, raw.input, folder));
       });
-      return [200, { ...read, approvals, othersNeedYou: othersNeedingYou(housesOf(desk), project) }];
+      const plan = read.plan === null ? null : { ...read.plan, lastDone: lastDoneStepOf(project, folder) };
+      return [200, { ...read, plan, approvals, othersNeedYou: othersNeedingYou(housesOf(desk), project) }];
     }
     if (method === "GET" && what === "approvals" && extra !== undefined) {
       if (shown.get(project)?.get(extra) === undefined) return [404, { reason: "That request isn't the one on your screen." }];

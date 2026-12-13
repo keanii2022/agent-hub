@@ -86,6 +86,10 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 }
 .screen[hidden] { display: none; }
 #chat:not([hidden]) { animation: settle-in 200ms var(--glide) backwards; }
+/* Step 70: the chat follows the visual viewport (set by phone.js), so the box rides on the keyboard. */
+#chat { height: var(--view-height, 100dvh); translate: 0 var(--view-top, 0); }
+#chat[data-keyboard="yes"] { padding-bottom: var(--space-2); }
+#chat[data-keyboard="yes"] :is(#quick, #workshop) { display: none; }
 
 .bar { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; }
 .bar h1 {
@@ -292,7 +296,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 #status-line .progress[hidden] { display: none; }
 #status-line .progress i { display: block; height: 100%; border-radius: 1px; background: linear-gradient(180deg, color-mix(in srgb, var(--lamp) 60%, var(--cream)), var(--lamp) 60%, var(--sunset)); box-shadow: 0 0 6px rgba(255, 209, 102, 0.5); }
 #status-line .words, #status-line .git, #status-line .fun { min-width: 0; grid-column: 2; overflow: hidden; }
-#status-line .fun { font-size: 12px; color: var(--mist); white-space: normal; }
+#status-line .fun { font-size: 12px; color: color-mix(in srgb, var(--cream) 70%, transparent); white-space: normal; }
 #status-line .fun:empty, #status-line .git:empty { display: none; }
 /* How a reply that didn't end well ended, and the last step it got to, above the Resume button. */
 .ended { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; padding: 0 var(--space-1); font-size: var(--text-sm); color: var(--mist); }
@@ -307,10 +311,24 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 #server::before { content: ""; width: 6px; height: 6px; background: var(--grass); box-shadow: 0 0 6px var(--grass); }
 #server[hidden] { display: none; }
 
-.plan { padding: 0 var(--space-3); font-size: var(--text-sm); line-height: 1.4; color: var(--mist); }
+/* Step 70: while reading or typing, the status keeps one line and the room picture a 24px band through the crew member.
+   The band is clipped, not resized, so the canvas isn't redrawn at each fold. */
+#chat[data-compact="yes"] #status-line :is(.git, .fun) { display: none; }
+#chat[data-compact="yes"] #status-line .words { white-space: nowrap; text-overflow: ellipsis; }
+#chat[data-compact="yes"] #status-line .progress { grid-row: auto; }
+#chat[data-compact="yes"] #server { min-height: 0; }
+#chat[data-compact="yes"] .workshop { margin: -40px 0 -32px; clip-path: inset(40px 0 32px 0 round var(--radius-panel)); }
+
+/* Step 70: the opened plan is a pixel list: done in grass, now in lamp, next in cream, each wrapping rather than cut. */
+.plan { display: flex; flex-direction: column; gap: 2px; padding: 0 var(--space-3); font-size: var(--text-sm); line-height: 1.4; color: color-mix(in srgb, var(--cream) 70%, transparent); }
 .plan[hidden] { display: none; }
-.plan p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.plan p:first-child { color: var(--lamp); font-weight: 600; }
+.plan p { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; overflow-wrap: anywhere; }
+.plan p::before { content: ""; flex: none; width: 6px; height: 6px; translate: 0 -1px; background: currentColor; box-shadow: 0 0 0 1px var(--ink); }
+.plan p[data-kind="progress"] { color: var(--lamp); font-weight: 600; }
+.plan p[data-kind="progress"]::before { display: none; }
+.plan p[data-kind="done"]::before { background: var(--grass); }
+.plan p[data-kind="now"] { color: var(--cream); font-weight: 600; }
+.plan p[data-kind="now"]::before { background: var(--lamp); box-shadow: 0 0 0 1px var(--ink), 0 0 6px var(--lamp); }
 
 .pinned { flex: none; margin: 0; display: flex; align-items: center; gap: 6px; padding-left: var(--space-3); border: 1px solid color-mix(in srgb, var(--teal) 70%, transparent); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--teal) 10%, var(--night)); box-shadow: var(--shine); font-size: var(--text-sm); }
 .pinned[hidden] { display: none; }
@@ -349,9 +367,18 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .turn code { padding: 1px 4px; border-radius: 3px; background: rgba(13, 11, 26, 0.55); box-shadow: inset 0 0 0 1px rgba(248, 194, 125, 0.14); color: var(--peach); font: 500 14px/1 var(--font-code); }
 .signed { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font: 800 var(--text-xs)/1.6 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; color: color-mix(in srgb, var(--agent-colour, var(--mist)) 75%, var(--cream)); }
 .signed::before { content: ""; flex: none; width: 6px; height: 6px; background: var(--agent-colour, var(--mist)); box-shadow: 0 0 0 1px var(--ink); }
-.chips-row { display: flex; flex-wrap: wrap; column-gap: var(--space-1); margin: var(--space-1) 0 -6px -8px; }
-.chips-row button { min-height: 44px; padding: 0 var(--space-2); border: 0; background: none; box-shadow: none; font: 600 var(--text-sm)/1 var(--font-ui); letter-spacing: 0.02em; color: var(--mist); }
-.chips-row button:active { color: var(--cream); background: rgba(255, 255, 255, 0.06); transform: none; }
+/* Step 70: chips in the crew member's colour, outlined so they read as tappable. */
+.chips-row { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--space-2) 0 0; }
+.chips-row button { min-height: 36px; padding: 0 var(--space-3); border: 1px solid color-mix(in srgb, var(--agent-colour, var(--cream)) 55%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--agent-colour, var(--cream)) 12%, var(--night)); box-shadow: var(--shine), 0 1px 0 var(--ink); font: 600 var(--text-sm)/1 var(--font-ui); letter-spacing: 0.02em; color: color-mix(in srgb, var(--agent-colour, var(--cream)) 45%, var(--cream)); }
+.chips-row button:active { background: color-mix(in srgb, var(--agent-colour, var(--cream)) 24%, var(--night)); transform: none; box-shadow: none; }
+/* Older long replies fold to about eight lines with a "more" (step 70). */
+.reply[data-folded="yes"] { max-height: calc(8 * 1.45em); overflow: hidden; mask-image: linear-gradient(180deg, #000 70%, transparent); }
+.turn .more { min-height: 32px; margin: 2px 0 -6px; padding: 0 var(--space-2) 0 0; border: 0; background: none; box-shadow: none; font: 600 var(--text-sm)/1 var(--font-ui); color: color-mix(in srgb, var(--agent-colour, var(--cream)) 45%, var(--cream)); }
+.turn .more:active { transform: none; }
+/* The "new reply" pill floats over the log's foot; its dock takes no height, so the log never jumps. */
+.newer-dock { position: relative; flex: none; height: 0; margin-top: calc(-1 * var(--space-2)); }
+.newer { position: absolute; bottom: var(--space-2); left: 50%; translate: -50% 0; min-height: 32px; padding: 0 var(--space-3); border-color: color-mix(in srgb, var(--lamp) 55%, var(--ink)); border-radius: 999px; background-color: var(--lamp); color: var(--ink); font: 700 var(--text-sm)/1 var(--font-ui); animation: rise-in 200ms var(--glide) backwards; }
+.newer[hidden] { display: none; }
 /* Make space: a blank screen under the talk so far; scrolling up still finds it. */
 .log .space { flex: none; align-self: stretch; height: 100%; display: flex; justify-content: center; border-top: 1px dashed var(--edge); }
 .log .space span { margin-top: 4px; font-size: var(--text-xs); color: var(--mist); opacity: 0.7; }
@@ -414,10 +441,14 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .quick button { min-width: 0; min-height: 56px; flex-direction: column; gap: 6px; padding: 0 2px; background-color: var(--night); font: 600 var(--text-xs)/1 var(--font-ui); letter-spacing: 0.03em; color: var(--cloud); }
 .quick button span:not(.glyph) { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: clip; }
 .quick .glyph { color: var(--lamp); filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.6)); }
-/* Step 62: Push and Parallel sit in their own row under a gap and a rule, in an ember outline with no fill, so neither reads as the default. */
+/* Step 62: Push and Parallel wear an ember outline with no fill, so neither reads as the default.
+   Step 70: they and Link sit in the More tray, above the everyday row under a rule. */
 .quick-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
-.risky-row { position: relative; }
-.risky-row::before { content: ""; position: absolute; left: 0; right: 0; top: calc(var(--space-3) / -2 - 1px); height: 0; border-top: 2px dashed color-mix(in srgb, var(--slate) 60%, transparent); }
+.quick-tray { position: relative; }
+.quick-tray[hidden] { display: none; }
+.quick-tray::after { content: ""; position: absolute; left: 0; right: 0; bottom: calc(var(--space-3) / -2 - 1px); height: 0; border-top: 2px dashed color-mix(in srgb, var(--slate) 60%, transparent); }
+.quick-tray button { min-height: 44px; flex-direction: row; gap: var(--space-2); }
+.quick button[aria-expanded="true"] { border-color: color-mix(in srgb, var(--lamp) 55%, var(--ink)); }
 .quick .risky { min-height: 44px; flex-direction: row; gap: var(--space-2); border-color: color-mix(in srgb, var(--ember) 70%, var(--ink)); background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ember) 25%, transparent); color: color-mix(in srgb, var(--ember) 45%, var(--cream)); }
 .quick .risky .glyph { color: color-mix(in srgb, var(--ember) 75%, var(--cream)); }
 .quick button[hidden] { display: none; }
