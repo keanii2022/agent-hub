@@ -44,8 +44,8 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  min-height: 52px;
-  padding: 10px 14px;
+  min-height: 46px;
+  padding: 8px 14px;
   font: inherit;
   text-align: left;
   color: var(--tune-mode, var(--tune-green));
@@ -65,8 +65,11 @@
 .tune-line { font-size: 12px; opacity: 0.75; }
 
 .tune-off { --tune-mode: #6b7a74; }
+.tune-village { --tune-mode: var(--tune-amber); }
 .tune-chill { --tune-mode: var(--tune-cyan); }
+.tune-rain { --tune-mode: #8fb8ff; }
 .tune-focus { --tune-mode: var(--tune-green); }
+.tune-noir { --tune-mode: #b07cff; }
 .tune-ultra {
   --tune-mode: var(--tune-magenta);
   box-shadow: 0 4px 0 currentColor, 0 0 18px rgb(255 43 214 / 0.55);

@@ -221,8 +221,8 @@ function webAudioPlayer() {
 
 const player = webAudioPlayer();
 const sounds = startSounds({ storage: localStorage, player });
-// Step 76a: the soundtrack replaced the ambient loop; whoever had that loop on starts in Chill.
-const soundtrack = startSoundtrack({ storage: localStorage, fallback: loadAmbient(localStorage) ? "chill" : "off" });
+// Step 76a: the old ambient loop lives on as the soundtrack's Village mode, the default unless it was switched off.
+const soundtrack = startSoundtrack({ storage: localStorage, fallback: loadAmbient(localStorage) ? "village" : "off" });
 soundtrack.setGain(volumeGain(sounds.volume));
 const unlockAudio = () => {
   sounds.unlock();
