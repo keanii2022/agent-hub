@@ -1286,12 +1286,6 @@ $("elsewhere").addEventListener("click", () => {
 
 // ---- the switcher: a tiny house per project under the chat's header, so another house is one tap away
 
-function initialsOf(project) {
-  const words = project.split(/[^\p{L}\p{N}]+/u).filter((word) => word !== "");
-  const letters = words.length > 1 ? words[0][0] + words[1][0] : [...(words[0] ?? project)].slice(0, 2).join("");
-  return letters.toUpperCase();
-}
-
 function showSwitcher(needYou) {
   const strip = $("switcher");
   strip.hidden = streetHouses.length < 2;
@@ -1301,17 +1295,23 @@ function showSwitcher(needYou) {
   const buttons = streetHouses.map((house) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = initialsOf(house.project);
+    button.textContent = house.project;
     button.dataset.project = house.project;
     const here = house.project === openHouse;
     const needs = needYou.includes(house.project);
     if (here) button.setAttribute("aria-current", "page");
     if (needs) button.dataset.needs = "yes";
     button.setAttribute("aria-label", `${house.project}${needs ? ": needs you" : ""}`);
-    button.title = house.project;
     return button;
   });
   strip.replaceChildren(...buttons);
+  // After a frame: the strip is often still hidden while the chat screen opens, so it has no width yet.
+  requestAnimationFrame(() => {
+    const here = strip.querySelector('[aria-current="page"]');
+    if (here === null) return;
+    const gap = here.getBoundingClientRect().left - strip.getBoundingClientRect().left;
+    strip.scrollLeft += gap - (strip.clientWidth - here.offsetWidth) / 2;
+  });
 }
 $("switcher").addEventListener("click", (event) => {
   const project = event.target.closest("button")?.dataset.project;

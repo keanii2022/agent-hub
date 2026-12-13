@@ -599,10 +599,10 @@ body[data-offline="yes"] .for-sale { filter: grayscale(1); opacity: 0.6; }
 .street-panel .lots[hidden] { display: none; }
 .street-panel .lots button { width: 100%; min-height: 44px; justify-content: flex-start; padding: 0 var(--space-3); font: 700 var(--text-md)/1.2 var(--font-ui); }
 .street-panel .yes[hidden] { display: none; }
-/* The chat's switcher: one tiny house sign per project, the open one lit, a lamp dot on any that needs you. */
+/* The chat's switcher: one sign per project by its full name (scrolls sideways), the open one lit, a lamp dot on any that needs you. */
 .switcher { flex: none; display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; }
 .switcher[hidden] { display: none; }
 .switcher::-webkit-scrollbar { display: none; }
-.switcher button { position: relative; flex: none; min-width: 36px; min-height: 30px; padding: 0 6px; border-color: var(--bark); background: var(--wood); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 var(--ink); color: var(--cream); font: 800 var(--text-xs)/1 var(--font-display); letter-spacing: 0.08em; }
+.switcher button { position: relative; flex: none; min-width: 36px; min-height: 30px; padding: 0 6px; border-color: var(--bark); background: var(--wood); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 var(--ink); color: var(--cream); font: 700 var(--text-sm)/1 var(--font-ui); letter-spacing: 0.02em; white-space: nowrap; }
 .switcher button[aria-current="page"] { border-color: color-mix(in srgb, var(--lamp) 70%, var(--ink)); background: var(--lamp); color: var(--ink); }
 .switcher button[data-needs="yes"]::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; background: var(--lamp); box-shadow: 0 0 0 1px var(--ink), 0 0 8px rgba(255, 209, 102, 0.7); }
