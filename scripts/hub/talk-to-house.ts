@@ -126,6 +126,8 @@ export type ChatNow = {
   running: boolean;
   /** What the answering agent is doing between words, such as "Using Read"; null while it writes or rests. */
   working: string | null;
+  /** The running reply's last shell command and whether it failed, for the phone's test beats; null while it rests. */
+  ran: RanCommand | null;
   /** A line under the conversation when the last reply was refused or cut short; null otherwise. */
   note: string | null;
   /** Who is answering while a reply runs; null otherwise. */
@@ -607,7 +609,7 @@ function parsed(line: string): Record<string, unknown> | null {
   }
 }
 
-type Block = { type?: unknown; text?: unknown; name?: unknown; input?: unknown };
+type Block = { type?: unknown; text?: unknown; name?: unknown; input?: unknown; id?: unknown; tool_use_id?: unknown; is_error?: unknown };
 
 function blocksOf(message: unknown): Block[] | string | null {
   const content = (message as { content?: unknown } | null)?.content;
@@ -680,8 +682,14 @@ export function houseTurnsOf(crew: readonly CrewAgent[], histories: readonly Age
     .map(({ agent, turn }) => shownTurn(crew, agent, turn));
 }
 
-/** `lastDone` is the reply's last step: its last tool with what it worked on ("Edit src/app.ts"), or its last line, whichever came later. */
-export type LiveReply = { text: string; working: string | null; finished: boolean; denied: boolean; failed: boolean; lastDone: string | null };
+/** The reply's last shell command and how it ended: `failed` is null until its result comes back. `id` tells two runs of one command apart. */
+export type RanCommand = { id: string; command: string; failed: boolean | null };
+
+/**
+ * `lastDone` is the reply's last step: its last tool with what it worked on ("Edit src/app.ts"), or its last line, whichever came later.
+ * `ran` is its last Bash command, so the phone can tell a test run passing from one failing (step 76b).
+ */
+export type LiveReply = { text: string; working: string | null; finished: boolean; denied: boolean; failed: boolean; lastDone: string | null; ran: RanCommand | null };
 
 const LAST_DONE_LETTERS_AT_MOST = 120;
 
@@ -696,6 +704,13 @@ function toolDoneOf(block: Block): string {
   return cut(on === null ? String(block.name) : `${String(block.name)} ${on}`, LAST_DONE_LETTERS_AT_MOST);
 }
 
+/** The command with its result filled in, when these blocks carry it. */
+function ranWithResult(ran: RanCommand | null, blocks: Block[] | string | null): RanCommand | null {
+  if (ran === null || blocks === null || typeof blocks === "string") return ran;
+  const result = blocks.find((block) => block.type === "tool_result" && block.tool_use_id === ran.id);
+  return result === undefined ? ran : { ...ran, failed: result.is_error === true };
+}
+
 /** The reply so far, from the stream-json lines `claude -p` has printed. */
 export function liveReplyOf(lines: readonly string[]): LiveReply {
   const said: string[] = [];
@@ -705,6 +720,7 @@ export function liveReplyOf(lines: readonly string[]): LiveReply {
   let denied = false;
   let failed = false;
   let lastDone: string | null = null;
+  let ran: RanCommand | null = null;
   for (const line of lines) {
     const entry = parsed(line);
     if (entry === null) continue;
@@ -724,11 +740,14 @@ export function liveReplyOf(lines: readonly string[]): LiveReply {
       for (const block of blocks) {
         if (block.type === "text" && typeof block.text === "string") lastDone = lastLineOf(block.text) ?? lastDone;
         if (block.type === "tool_use" && typeof block.name === "string") lastDone = toolDoneOf(block);
+        const command = block.type === "tool_use" && block.name === "Bash" && typeof block.input === "object" && block.input !== null ? stringIn(block.input as Record<string, unknown>, "command") : null;
+        if (command !== null && typeof block.id === "string") ran = { id: block.id, command: cut(command, LAST_DONE_LETTERS_AT_MOST), failed: null };
       }
       const tool = blocks.find((block) => block.type === "tool_use" && typeof block.name === "string");
       if (tool !== undefined) working = `Using ${tool.name as string}`;
     } else if (entry.type === "user") {
       working = "Thinking";
+      ran = ranWithResult(ran, blocksOf(entry.message));
     } else if (entry.type === "result") {
       finished = true;
       working = null;
@@ -736,7 +755,7 @@ export function liveReplyOf(lines: readonly string[]): LiveReply {
       failed = entry.is_error === true;
     }
   }
-  return { text: [...said, partial.trim()].filter((part) => part !== "").join("\n\n"), working, finished, denied, failed, lastDone: lastLineOf(partial) ?? lastDone };
+  return { text: [...said, partial.trim()].filter((part) => part !== "").join("\n\n"), working, finished, denied, failed, lastDone: lastLineOf(partial) ?? lastDone, ran };
 }
 
 export function replyEndOf(live: LiveReply, ended: EndedChat | null, parallel: boolean): ReplyEnd | null {
@@ -926,12 +945,12 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
  */
 export function chatOfHouse(desk: ChatDesk, project: string): ChatNow {
   const house = chatHouseOf(desk, project);
-  if (typeof house === "string") return { turns: [], running: false, working: null, note: house, answering: null, approvals: [], resumable: false, lastAgent: null, ended: null };
+  if (typeof house === "string") return { turns: [], running: false, working: null, ran: null, note: house, answering: null, approvals: [], resumable: false, lastAgent: null, ended: null };
   const crew = crewOf(desk.claudeHome);
   const files = chatFiles(desk.chatsFolder, project);
   const histories = historiesOf(desk, house);
   const started = startedOf(files);
-  const resting = { running: false, working: null, answering: null, approvals: [] };
+  const resting = { running: false, working: null, ran: null, answering: null, approvals: [] };
   if (started === null) return { turns: houseTurnsOf(crew, histories), note: null, ...resting, resumable: false, lastAgent: null, ended: null };
 
   const ended = readJson<EndedChat>(files.done);
@@ -952,6 +971,7 @@ export function chatOfHouse(desk: ChatDesk, project: string): ChatNow {
     turns: live.text === "" ? pending : [...pending, shownTurn(crew, started.agent, { who: "agent", text: live.text })],
     running,
     working: running ? (live.working ?? (live.text === "" ? "Thinking" : null)) : null,
+    ran: running ? live.ran : null,
     note,
     answering: running ? who : null,
     approvals: running ? pendingApprovalsOf(desk, house, started.runId, who.display) : [],

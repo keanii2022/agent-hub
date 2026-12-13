@@ -6,9 +6,9 @@
 //   kind:  "idle" | "reading" | "typing" | "running" | "waiting" | "done"
 //   event: "edit" | "read" | "run" | "test-pass" | "test-fail" | "commit" | "push" | "ask" | "reply" | "save"
 //
-// One goes out whenever the kind changes, and one per event. A new save is both
-// "commit" and "save", in that order. The reads don't say how a command ended,
-// so "test-pass" and "test-fail" are part of the contract but not sent yet.
+// One goes out whenever the kind changes, and one per event. A new save sends
+// "commit" alone; "save" stays in the contract but isn't sent, so a save is one hit.
+// "test-pass" and "test-fail" come from the read's `ran` command once its result is back.
 
 import { turnFinished } from "./chat-look.js";
 
@@ -41,6 +41,20 @@ export function kindOf(read, doneShowing = false) {
   return read.working === "Thinking" ? "reading" : "typing";
 }
 
+const TEST_COMMAND = /\b(vitest|jest|pytest|playwright test|(npm|pnpm|yarn|bun)( run)? test|go test|cargo test)\b/;
+
+/** Whether a shell command looks like a test run. */
+export const isTestCommand = (command) => TEST_COMMAND.test(command ?? "");
+
+/** "test-pass" or "test-fail" when this read settles a test run the last one hadn't; null otherwise. */
+export function testEventOf(before, after) {
+  const ran = after.ran ?? null;
+  if (ran === null || ran.failed === null || !isTestCommand(ran.command)) return null;
+  const was = before.ran ?? null;
+  if (was !== null && was.id === ran.id && was.failed === ran.failed) return null;
+  return ran.failed ? "test-fail" : "test-pass";
+}
+
 /** "1,234 saves total" in the status line, as a number; null when the line doesn't say. */
 export function savesIn(status) {
   const saves = /([\d,]+) saves? total/.exec(status ?? "");
@@ -64,10 +78,12 @@ export function eventsBetween(before, after) {
   if (after.running && after.approvals.some((request) => !asked.has(request.id))) events.push("ask");
   const tool = toolOf(after.working);
   if (tool !== null && after.working !== before.working) events.push(EVENT_OF_KIND[kindOfTool(tool)]);
+  const tested = testEventOf(before, after);
+  if (tested !== null) events.push(tested);
   if (turnFinished(before, after)) events.push("reply");
   const saves = savesIn(after.status);
   const savesBefore = savesIn(before.status);
-  if (saves !== null && savesBefore !== null && saves > savesBefore) events.push("commit", "save");
+  if (saves !== null && savesBefore !== null && saves > savesBefore) events.push("commit");
   const ahead = aheadIn(after.status);
   const aheadBefore = aheadIn(before.status);
   if (ahead === 0 && aheadBefore !== null && aheadBefore > 0) events.push("push");
@@ -104,4 +120,30 @@ export function hearHouse(house, read) {
       tell(house, "idle", false);
     }, heard.doneUntil - now);
   }
+}
+
+// ---- each house's own den and robot (step 76b round 2)
+
+export const DENS = ["den", "rooftop", "basement", "noodle-bar", "garage"];
+export const PERSONAS = ["smoker", "drinker", "yeller", "sleeper", "pacer"];
+export const SIGN_WORDS = ["OPEN", "24/7", "VOID", "NOPE", "LOST", "EXIT", "BYTE"];
+
+/** A steady number from a house's name, so the same house always gets the same den. */
+export function nameHashOf(name) {
+  let hash = 2166136261;
+  for (const letter of name ?? "") hash = Math.imul(hash ^ letter.charCodeAt(0), 16777619);
+  return hash >>> 0;
+}
+
+/**
+ * The house's personality: its den, its robot's temper, its neon word, which
+ * letter of it is dead and which one flickers. Each comes from its own part of
+ * the name's hash, so a den doesn't decide its robot.
+ */
+export function personalityOf(house) {
+  const hash = nameHashOf(house);
+  const sign = SIGN_WORDS[(hash >>> 24) % SIGN_WORDS.length];
+  const dead = (hash >>> 16) % sign.length;
+  const flicker = (dead + 1 + ((hash >>> 20) % (sign.length - 1))) % sign.length;
+  return { den: DENS[hash % DENS.length], persona: PERSONAS[(hash >>> 4) % PERSONAS.length], sign, dead, flicker };
 }

@@ -196,7 +196,7 @@ describe("the rule the crew runs under in a house", () => {
 describe("talking to a house's crew, with a fake claude", () => {
   it("streams a reply, keeps one session, and shows the history when asked again", async () => {
     const { desk, calls, projectFolder } = placeWithFakeClaude();
-    expect(chatOfHouse(desk, PROJECT)).toEqual({ turns: [], running: false, working: null, note: null, answering: null, approvals: [], resumable: false, lastAgent: null, ended: null });
+    expect(chatOfHouse(desk, PROJECT)).toEqual({ turns: [], running: false, working: null, ran: null, note: null, answering: null, approvals: [], resumable: false, lastAgent: null, ended: null });
 
     expect(sendToHouse(desk, PROJECT, "hello there")).toMatchObject({ sent: true });
     expect(await untilAnswered(desk)).toEqual({
@@ -206,6 +206,7 @@ describe("talking to a house's crew, with a fake claude", () => {
       ],
       running: false,
       working: null,
+      ran: null,
       note: null,
       answering: null,
       approvals: [],
@@ -443,6 +444,17 @@ describe("reading a conversation", () => {
     expect(liveReplyOf(streamed)).toMatchObject({ text: "Hello", finished: false });
     const withTool = [...streamed, JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "Hello" }, { type: "tool_use", name: "Grep" }] } })];
     expect(liveReplyOf(withTool)).toMatchObject({ text: "Hello", working: "Using Grep" });
+  });
+
+  it("keeps the last shell command, and whether it failed once its result is back (step 76b)", () => {
+    const run = (id: string, command: string) => JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name: "Bash", input: { command } }] } });
+    const result = (id: string, isError: boolean) => JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: isError, content: "..." }] } });
+    expect(liveReplyOf([]).ran).toBeNull();
+    expect(liveReplyOf([run("a", "npx vitest run")]).ran).toEqual({ id: "a", command: "npx vitest run", failed: null });
+    expect(liveReplyOf([run("a", "npx vitest run"), result("a", true)]).ran).toEqual({ id: "a", command: "npx vitest run", failed: true });
+    expect(liveReplyOf([run("a", "npx vitest run"), result("a", true), run("b", "npx vitest run"), result("b", false)]).ran).toEqual({ id: "b", command: "npx vitest run", failed: false });
+    // Another tool's result never settles the command.
+    expect(liveReplyOf([run("a", "npm test"), result("z", true)]).ran?.failed).toBeNull();
   });
 
   it("finds a session where Claude Code saves it", () => {

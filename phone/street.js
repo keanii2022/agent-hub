@@ -8,6 +8,7 @@
 import { agent, crew, engine, houses, plaza, stridePartAt } from "/village/index.js";
 import { fitPixelText, lineWidthOf } from "/phone/pixel-look.js";
 import { showPixelText } from "/phone/pixel-type.js";
+import { kindOf } from "/phone/crew-activity.js";
 import { HOUSE_TOP, OUTER_ROOM, SCAFFOLD_MOST, SKY_HEIGHT, crewTaskOf, lifeAt, planStageOf, roadXAt, scaffoldOf, scatter, streetFitOf, streetLayout, streetMoves, timeOfDay, tirednessAt } from "/phone/street-look.js";
 
 const palette = engine.palette;
@@ -605,6 +606,22 @@ function drawCrew(pen, lots, now, reduced) {
       msIntoTask: reduced ? 0 : Math.round(now - member.since),
     };
     drawFigure(pen, figure, place.at, !isWalking && member.post.onRoof ? member.ladder : null);
+    if (lot.house.light === "working" && !isWalking) drawKindIcon(pen, kindOf({ running: true, approvals: [], working: lot.house.working ?? null }), place.at, now, reduced);
+  }
+}
+
+/** A tiny sign over a working crew member's head: a lens while it reads, a cursor while it types, a filling bar while a command runs (step 76b). */
+function drawKindIcon(pen, kind, feet, now, reduced) {
+  const x = Math.round(feet.x) - 1;
+  const y = Math.round(feet.y) - 28;
+  if (kind === "reading") {
+    fill(pen, "cyan", x, y, 3, 3);
+    fill(pen, "ink", x + 1, y + 1, 1, 1);
+  } else if (kind === "typing") {
+    if (reduced || Math.floor(now / 400) % 2 === 0) fill(pen, "lime", x, y + 2, 3, 1);
+  } else if (kind === "running") {
+    fill(pen, "ink", x - 1, y + 1, 5, 3);
+    fill(pen, "lamp", x, y + 2, reduced ? 2 : 1 + (Math.floor(now / 300) % 3), 1);
   }
 }
 
