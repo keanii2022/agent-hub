@@ -1539,6 +1539,7 @@ function openChat(project, { push = true } = {}) {
   openHouse = project;
   mail.hideRouted();
   actions.openedHouse(project);
+  game.openedHouse(project);
   lastRead = null;
   shownLog = "";
   shownApprovals = "";

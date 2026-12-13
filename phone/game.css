@@ -1,48 +1,44 @@
-/* Step 76c: the game layer drawn by phone/game.js. Colours are phone.css's neon names. */
+/* Step 76c: the game layer drawn by phone/game.js. Colours are phone.css's neon names, --accent (the house's own) and --rainbow. */
 
 /* The effects layer is placed over the log by its offsets, so the chat is its offset parent. */
 #chat { position: relative; }
 
-/* ---- the HUD: streak, saves today and combo, a push warning and the badges opener above the plan line */
+/* ---- the HUD: streak, saves today with its combo, and a push warning above the plan line */
 
 .hud { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) 10px; padding: var(--space-1) 0; border-bottom: 1px dashed var(--edge); font: 700 11px/1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: 0.05em; color: var(--cloud); }
 .hud[hidden], .hud [hidden] { display: none; }
 .status[data-hud="yes"] #status-line :is(.git, .fun) { display: none; }
 #chat[data-compact="yes"] .hud { display: none; }
 
-/* The badge shelf's opener: a pixel trophy and its count, so it reads as badges at a glance. */
-.hud-badges { flex: none; min-height: 44px; margin-left: auto; gap: 6px; padding: 0 var(--space-2); border: 1px solid var(--neon-magenta); border-radius: 2px; background: color-mix(in srgb, var(--neon-magenta) 12%, var(--void)); background-image: none; box-shadow: 3px 3px 0 #000, 0 0 12px -2px rgba(255, 43, 214, 0.6); color: var(--cream); font: 700 10px/1 var(--mono); letter-spacing: 0.08em; }
-.hud-badges .trophy { width: 12px; height: 12px; background: var(--neon-magenta); clip-path: polygon(0 0, 100% 0, 100% 30%, 75% 55%, 58% 60%, 58% 78%, 80% 78%, 80% 100%, 20% 100%, 20% 78%, 42% 78%, 42% 60%, 25% 55%, 0 30%); filter: drop-shadow(0 0 3px var(--neon-magenta)); }
-.hud-badges:active { translate: 3px 3px; transform: none; box-shadow: 0 0 0 #000, 0 0 16px rgba(255, 43, 214, 0.8); }
-.hud-badges[aria-expanded="true"] { background-color: color-mix(in srgb, var(--neon-magenta) 28%, var(--void)); }
-
 .hud-streak, .hud-combo { flex: none; display: inline-flex; align-items: center; gap: 4px; }
 .hud-streak { font-size: 12px; color: var(--neon-amber); text-shadow: 0 0 6px rgba(255, 176, 32, 0.6); }
 .hud-streak .flame { width: 11px; height: 14px; background: linear-gradient(0deg, var(--neon-magenta), var(--neon-amber) 55%, #fff3c4); clip-path: polygon(50% 0, 64% 28%, 86% 18%, 100% 60%, 82% 100%, 18% 100%, 0 60%, 20% 34%, 36% 44%); transform-origin: bottom; animation: flicker 0.5s steps(3, end) infinite alternate; }
 .hud-streak[data-hot="yes"] .flame { width: 13px; height: 17px; filter: drop-shadow(0 0 4px var(--neon-amber)); }
-.hud-combo { font-size: 12px; color: var(--neon-green); text-shadow: 0 0 6px rgba(57, 255, 136, 0.6); }
-.hud-combo b { padding: 1px 4px; border: 1px solid var(--neon-amber); color: var(--neon-amber); font-size: 10px; text-shadow: 0 0 6px rgba(255, 176, 32, 0.6); }
+.hud-combo { gap: 6px; font-size: 12px; color: var(--cloud); }
+.hud-combo b { padding: 1px 4px; border: 1px solid var(--neon-magenta); color: var(--neon-magenta); font-size: 10px; text-shadow: 0 0 6px rgba(255, 43, 214, 0.6); }
 .hud-warn { flex: none; padding: 3px 6px; border: 1px solid var(--neon-amber); background: color-mix(in srgb, var(--neon-amber) 14%, var(--void)); color: var(--neon-amber); font-size: 10px; animation: warn-blink 1.1s steps(2, jump-none) infinite; }
-
-.badge-shelf { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: var(--space-2); border: 1px solid color-mix(in srgb, var(--neon-magenta) 45%, transparent); border-radius: 2px; background: var(--void); box-shadow: 0 0 14px -4px rgba(255, 43, 214, 0.5); }
-.badge-shelf[hidden] { display: none; }
-.badge-shelf .shelf-title { grid-column: 1 / -1; margin: 0; font: 800 10px/1 var(--mono); letter-spacing: 0.2em; color: var(--neon-magenta); }
-.badge-shelf .badge { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 6px; border: 1px dashed var(--slate); font: 700 11px/1.2 var(--mono); text-transform: uppercase; color: var(--stone); }
-.badge-shelf .badge small { font-size: 9px; font-weight: 500; text-transform: none; color: var(--stone); }
-.badge-shelf .badge[data-got="yes"] { border: 1px solid var(--neon-magenta); background: color-mix(in srgb, var(--neon-magenta) 10%, var(--void)); color: var(--cream); box-shadow: 0 0 10px -3px var(--neon-magenta); }
-.badge-shelf .badge[data-got="yes"] small { color: var(--cloud); }
 
 /* ---- the chat pulse: the whole log glows and a light sweeps through it while the crew works */
 
-.log-fx { position: absolute; z-index: 2; overflow: hidden; pointer-events: none; border: 1px solid transparent; border-radius: 2px; --pulse: var(--neon-green); transition: border-color 300ms var(--glide), box-shadow 300ms var(--glide); }
+.log-fx { position: absolute; z-index: 2; overflow: hidden; pointer-events: none; border: 1px solid transparent; border-radius: 2px; --pulse: var(--accent); transition: border-color 300ms var(--glide), box-shadow 300ms var(--glide); }
 .log-fx canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 600ms var(--glide); }
 .log-fx[data-rain="yes"] canvas { opacity: 0.2; }
 .log-fx::before { content: ""; position: absolute; left: 0; right: 0; top: -45%; height: 45%; opacity: 0; mix-blend-mode: screen; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--pulse) 16%, transparent) 70%, color-mix(in srgb, var(--pulse) 30%, transparent) 96%, transparent); }
 
 #chat[data-pulse="running"] .log-fx { --pulse: var(--neon-cyan); }
 #chat[data-pulse="waiting"] .log-fx { --pulse: var(--neon-magenta); }
+/* The rainbow runs round the log's edge while the crew works, over a glow in the house's colour; waiting drops it for the magenta alarm. */
+.log-fx::after {
+  content: ""; position: absolute; inset: 0; padding: 2px; border-radius: inherit; opacity: 0; transition: opacity 300ms var(--glide);
+  background: var(--rainbow); background-size: 200% 100%; background-position: var(--rainbow-x) 0;
+  animation: rainbow-slide var(--rainbow-speed) linear infinite;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+#chat:is([data-pulse="typing"], [data-pulse="reading"], [data-pulse="running"]) .log-fx::after { opacity: 1; }
+#chat:is([data-pulse="typing"], [data-pulse="running"]) .log-fx::after { filter: brightness(1.25) saturate(1.3); }
+#chat[data-pulse="waiting"] .log-fx { border-color: var(--pulse); }
 #chat:is([data-pulse="typing"], [data-pulse="reading"], [data-pulse="running"], [data-pulse="waiting"]) .log-fx {
-  border-color: color-mix(in srgb, var(--pulse) 70%, transparent);
   box-shadow: inset 0 0 26px -8px var(--pulse), 0 0 18px -6px var(--pulse);
   animation: breathe 1.8s ease-in-out infinite;
 }
@@ -56,18 +52,18 @@
 /* Each crew-activity event is a beat: the glow kicks up for a moment. */
 #chat:not([data-pulse="off"]) .log-fx[data-beat="yes"] { box-shadow: inset 0 0 34px -6px var(--pulse), 0 0 26px -4px var(--pulse); }
 
-@keyframes breathe { 50% { box-shadow: inset 0 0 40px -6px var(--pulse), 0 0 26px -4px var(--pulse); border-color: var(--pulse); } }
+@keyframes breathe { 50% { box-shadow: inset 0 0 40px -6px var(--pulse), 0 0 26px -4px var(--pulse); } }
 @keyframes sweep { to { transform: translateY(330%); } }
 @keyframes alarm-pulse { 50% { border-color: transparent; box-shadow: inset 0 0 12px -8px var(--pulse); } }
-@keyframes done-flash { from { border-color: var(--neon-green); box-shadow: inset 0 0 60px -10px var(--neon-green), 0 0 30px -4px var(--neon-green); } }
+@keyframes done-flash { from { border-color: var(--win); box-shadow: inset 0 0 60px -10px var(--win), 0 0 30px -4px var(--win); } }
 
 /* ---- pop-ups, flash and shake */
 
 .game-pops { position: fixed; top: calc(env(safe-area-inset-top) + 120px); left: 0; right: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); pointer-events: none; }
-.game-pop { --tone: var(--neon-green); margin: 0; padding: 4px 10px; border: 1px solid var(--tone); background: rgba(5, 7, 10, 0.85); box-shadow: 4px 4px 0 #000, 0 0 18px -4px var(--tone); color: var(--tone); font: 900 20px/1 var(--mono); letter-spacing: 0.08em; text-shadow: 2px 0 rgba(255, 43, 214, 0.7), -2px 0 rgba(45, 226, 230, 0.7); animation: pop-up 1.55s ease-out forwards; }
-.game-pop[data-tone="pushed"] { --tone: var(--neon-cyan); }
-.game-pop[data-tone="step"], .game-pop[data-tone="combo"] { --tone: var(--neon-amber); }
-.game-pop[data-tone="badge"] { --tone: var(--neon-magenta); }
+.game-pop { --tone: var(--win); margin: 0; padding: 4px 10px; border: 1px solid var(--tone); background: rgba(5, 7, 10, 0.85); box-shadow: 4px 4px 0 #000, 0 0 18px -4px var(--tone); color: var(--tone); font: 900 20px/1 var(--mono); letter-spacing: 0.08em; text-shadow: 2px 0 rgba(255, 43, 214, 0.7), -2px 0 rgba(45, 226, 230, 0.7); animation: pop-up 1.55s ease-out forwards; }
+.game-pop[data-tone="combo"] { --tone: var(--neon-magenta); }
+/* The push is the payoff: a rainbow frame and a glow in the house's colour. */
+.game-pop[data-tone="pushed"] { --tone: var(--cream); border-color: transparent; background: linear-gradient(rgba(5, 7, 10, 0.9), rgba(5, 7, 10, 0.9)) padding-box, var(--rainbow) border-box; border-width: 2px; box-shadow: 4px 4px 0 #000, 0 0 24px -2px var(--accent); }
 @keyframes pop-up {
   0% { opacity: 0; transform: scale(0.5); }
   12% { opacity: 1; transform: scale(1.18); }
@@ -76,7 +72,7 @@
   100% { opacity: 0; transform: translateY(-28px); }
 }
 
-.game-flash { position: fixed; inset: 0; z-index: 65; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 40%, rgba(57, 255, 136, 0.35), rgba(255, 43, 214, 0.12) 60%, transparent 80%); }
+.game-flash { position: fixed; inset: 0; z-index: 65; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--accent) 35%, transparent), rgba(155, 92, 255, 0.14) 60%, transparent 80%); }
 .game-flash[data-on="yes"] { animation: flash 480ms ease-out; }
 @keyframes flash { 0% { opacity: 1; } 100% { opacity: 0; } }
 
@@ -96,7 +92,7 @@ body[data-fx="shake"] .bar h1 .pixel-letters { animation: glitch 0.42s steps(1, 
 .quick [data-ask="commit"][data-charging="yes"] { animation: charge 700ms ease-in forwards; }
 @keyframes charge { to { background-size: 100% 100%; box-shadow: 3px 3px 0 #000, 0 0 18px var(--ember); color: var(--cream); } }
 
-.send .spark { position: absolute; left: calc(50% - 2px); top: calc(50% - 2px); width: 4px; height: 4px; background: var(--neon-green); box-shadow: 0 0 6px var(--neon-green); pointer-events: none; transform: rotate(var(--angle)) translateY(0); animation: spark 450ms ease-out forwards; }
+.send .spark { position: absolute; left: calc(50% - 2px); top: calc(50% - 2px); width: 4px; height: 4px; background: var(--accent); box-shadow: 0 0 6px var(--accent); pointer-events: none; transform: rotate(var(--angle)) translateY(0); animation: spark 450ms ease-out forwards; }
 @keyframes spark { to { transform: rotate(var(--angle)) translateY(-30px); opacity: 0; } }
 
 /* ---- the street's ticker along the foot of the road bar */
@@ -104,7 +100,7 @@ body[data-fx="shake"] .bar h1 .pixel-letters { animation: glitch 0.42s steps(1, 
 .road { padding-bottom: 18px; }
 .road::after {
   content: attr(data-ticker); position: absolute; left: 0; bottom: 0; height: 14px; padding-left: 100%;
-  white-space: nowrap; font: 500 10px/14px var(--mono); letter-spacing: 0.08em; color: color-mix(in srgb, var(--neon-green) 65%, transparent); text-shadow: none;
+  white-space: nowrap; font: 500 10px/14px var(--mono); letter-spacing: 0.08em; color: color-mix(in srgb, var(--accent) 65%, transparent); text-shadow: none;
   animation: ticker 32s linear infinite;
 }
 .road[data-tone="needs-you"]::after { color: rgba(5, 7, 10, 0.75); }

@@ -27,15 +27,17 @@
   --neon-cyan: #2de2e6;
   --neon-amber: #ffb020;
   --void: #05070a;
+  /* Cyan for info, amber for warnings, magenta for "needs you", green for wins; each house's chat swaps --accent for its own colour. */
   --alarm: var(--neon-magenta);
+  --win: var(--neon-green);
+  /* The Tesla rainbow: one loop that ends where it starts, slid along by --rainbow-x; it speeds up while the crew works. */
+  --rainbow: linear-gradient(90deg, #ff2bd6, #9b5cff, #3d7bff, #2de2e6, #39ff88, #ffe14d, #ff2bd6);
+  --rainbow-speed: 10s;
   --mono: var(--font-code);
 
-  /* Surfaces: neon edges on near-black. */
-  --edge: rgba(57, 255, 136, 0.2);
-  --edge-strong: rgba(57, 255, 136, 0.36);
   --panel: linear-gradient(180deg, color-mix(in srgb, var(--dusk) 70%, var(--night)) 0%, var(--night) 100%);
   --well: color-mix(in srgb, var(--ink) 70%, var(--night));
-  --shine: inset 0 1px 0 rgba(57, 255, 136, 0.08);
+  --shine: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --drop: 0 1px 0 var(--ink), 0 10px 24px -12px rgba(0, 0, 0, 0.8);
 
   /* Game buttons: a light top edge, a dark lip below, a hard shadow; pressed sinks 1px. */
@@ -70,24 +72,33 @@ body {
   --rose: var(--neon-magenta);
   --sunset: var(--neon-amber);
   --peach: var(--neon-amber);
-  --cream: #e3fff0;
-  --cloud: #b9e0cb;
-  --mist: #7fa894;
-  --slate: #1d3a2c;
-  --stone: #3a6150;
+  --cream: #eaf3ff;
+  --cloud: #bccbdc;
+  --mist: #8495ab;
+  --slate: #1f2b3d;
+  --stone: #3d4d66;
   --teal: #1fa3a6;
   --cyan: var(--neon-cyan);
   --grass: var(--neon-green);
-  --lamp: var(--neon-green);
+  --lamp: var(--neon-cyan);
   --ember: #ff3b5c;
   --pink: var(--neon-magenta);
   --violet: var(--neon-magenta);
-  --wood: #0d1a14;
-  --bark: rgba(57, 255, 136, 0.45);
-  --clay: #12261c;
-  --sand: #1f4a35;
-  background: radial-gradient(120% 50% at 50% -12%, rgba(57, 255, 136, 0.1), transparent 70%) no-repeat, var(--void);
+  --wood: #0c1420;
+  --bark: rgba(45, 226, 230, 0.45);
+  --clay: #121d2c;
+  --sand: #24405a;
+  background: radial-gradient(120% 50% at 50% -12%, rgba(155, 92, 255, 0.14), transparent 70%) no-repeat, var(--void);
 }
+body, #chat {
+  --edge: color-mix(in srgb, var(--accent) 22%, transparent);
+  --edge-strong: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+body { --accent: var(--neon-cyan); }
+/* house-scene.js reads --house-accent off #chat for the robot's glow. */
+#chat { --accent: var(--house-accent, var(--neon-cyan)); }
+#chat:is([data-pulse="typing"], [data-pulse="running"]) { --rainbow-speed: 2.2s; }
+
 /* The CRT: scanlines over everything but the big yes/no, and a vignette darkening the corners. */
 body::before, body::after { content: ""; position: fixed; inset: 0; z-index: 60; pointer-events: none; }
 body::before { background: repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px); }
@@ -149,14 +160,14 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 .pixel-letters { display: block; }
 /* A name the pixel font can't draw shows in the heading's own text, size and colour. */
 .pixel-words.pixel-fallback { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: normal; overflow-wrap: anywhere; }
-:is(.bar, #pair, #lock) h1 .pixel-letters { filter: drop-shadow(0 0 6px rgba(57, 255, 136, 0.55)); animation: glitch 7s steps(1, end) infinite; }
+:is(.bar, #pair, #lock) h1 .pixel-letters { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent)); animation: glitch 7s steps(1, end) infinite; }
 /* An RGB split and a torn slice for a few frames now and then. */
 @keyframes glitch {
-  0%, 91%, 100% { filter: drop-shadow(0 0 6px rgba(57, 255, 136, 0.55)); translate: 0 0; clip-path: none; }
+  0%, 91%, 100% { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent)); translate: 0 0; clip-path: none; }
   92% { filter: drop-shadow(2px 0 0 var(--neon-magenta)) drop-shadow(-2px 0 0 var(--neon-cyan)); translate: 1px 0; }
   93% { clip-path: inset(30% 0 45% 0); translate: -3px 0; filter: drop-shadow(3px 0 0 var(--neon-magenta)); }
   94% { clip-path: none; translate: 2px 0; filter: drop-shadow(-2px 0 0 var(--neon-cyan)) drop-shadow(2px 0 0 var(--neon-magenta)); }
-  95% { translate: 0 0; filter: drop-shadow(0 0 6px rgba(57, 255, 136, 0.55)); }
+  95% { translate: 0 0; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent)); }
 }
 /* Broken future: one stretch of the house's sign is a dead tube that buzzes on and off. */
 .bar #house-name .pixel-letters { animation: glitch 7s steps(1, end) infinite, dead-tube 4.3s steps(1, end) infinite; }
@@ -167,8 +178,8 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
   44% { -webkit-mask-image: none; mask-image: none; }
   47% { -webkit-mask-image: linear-gradient(90deg, #000 18%, transparent 18% 27%, #000 27%); mask-image: linear-gradient(90deg, #000 18%, transparent 18% 27%, #000 27%); }
 }
-.icon { padding: 0; border-color: color-mix(in srgb, var(--neon-green) 35%, transparent); background-color: var(--void); box-shadow: 2px 2px 0 #000, inset 0 0 8px rgba(57, 255, 136, 0.12); color: var(--neon-green); }
-.icon:active { box-shadow: 0 0 0 #000, inset 0 0 12px rgba(57, 255, 136, 0.3); translate: 2px 2px; transform: none; }
+.icon { padding: 0; border-color: color-mix(in srgb, var(--accent) 35%, transparent); background-color: var(--void); box-shadow: 2px 2px 0 #000, inset 0 0 8px color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.icon:active { box-shadow: 0 0 0 #000, inset 0 0 12px color-mix(in srgb, var(--accent) 30%, transparent); translate: 2px 2px; transform: none; }
 /* Music off: the same note, faded, so the two header switches read apart at a glance. */
 #music[data-on="no"] .glyph, #alerts[data-on="no"] .glyph { opacity: 0.35; }
 
@@ -177,9 +188,9 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 #back .glyph { transform: scaleX(-1); }
 
 .said { margin: 0; min-height: 1.4em; color: var(--mist); font: 500 12.5px/1.4 var(--mono); display: flex; gap: var(--space-2); align-items: center; padding: 0 var(--space-1); }
-.said:not(:empty)::before { content: ">"; flex: none; color: var(--neon-green); }
-.said[data-busy="yes"] { color: var(--neon-green); text-shadow: 0 0 6px rgba(57, 255, 136, 0.45); }
-.said[data-busy="yes"]::after { content: ""; flex: none; width: 7px; height: 13px; background: var(--neon-green); box-shadow: 0 0 6px var(--neon-green); animation: blink 1s steps(2, jump-none) infinite; }
+.said:not(:empty)::before { content: ">"; flex: none; color: var(--accent); }
+.said[data-busy="yes"] { color: var(--accent); text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 45%, transparent); }
+.said[data-busy="yes"]::after { content: ""; flex: none; width: 7px; height: 13px; background: var(--accent); box-shadow: 0 0 6px var(--accent); animation: blink 1s steps(2, jump-none) infinite; }
 /* An empty line on the street takes no room, so the road meets the grass. */
 #home-said:empty { min-height: 0; height: 0; margin-bottom: calc(-1 * var(--space-2)); }
 
@@ -239,7 +250,7 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
   background: transparent;
   box-shadow: none;
 }
-.house:active { background: rgba(57, 255, 136, 0.12); transform: none; box-shadow: none; }
+.house:active { background: color-mix(in srgb, var(--accent) 12%, transparent); transform: none; box-shadow: none; }
 /* The name on a little wooden sign hung from the house's foundation: a lit top edge, a dark bottom, a hard shadow on the grass. Taps go through it. */
 .house .sign {
   position: relative;
@@ -306,16 +317,16 @@ body[data-offline="yes"] .house * { animation: none; }
   overflow: hidden;
   background-color: var(--void);
   background-image: none;
-  box-shadow: 0 -1px 12px rgba(57, 255, 136, 0.18), 0 -6px 16px -6px rgba(0, 0, 0, 0.6);
-  color: var(--neon-green);
+  box-shadow: 0 -1px 12px color-mix(in srgb, var(--accent) 18%, transparent), 0 -6px 16px -6px rgba(0, 0, 0, 0.6);
+  color: var(--accent);
   font: 600 var(--text-sm)/1.3 var(--mono);
   letter-spacing: 0.04em;
-  text-shadow: 0 0 6px rgba(57, 255, 136, 0.5);
+  text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 50%, transparent);
 }
 .road::before { content: "> "; white-space: pre; }
 .road[hidden] { display: none; }
 /* The ticker along its foot is game.js's (phone/game.css). */
-.road:disabled { opacity: 1; color: var(--neon-green); background-color: var(--void); }
+.road:disabled { opacity: 1; color: var(--accent); background-color: var(--void); }
 .road[data-tone="needs-you"] {
   border-top-color: var(--alarm);
   background-color: var(--alarm);
@@ -353,7 +364,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 
 /* The one status line (step 61e): a pixel progress bar, the plan in mist, git in peach, the dev server in grass. Tapping it opens the plan lines.
    Step 61g: the plan words get the whole width and wrap to a second line before they're cut; git sits under them. */
-.status { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); flex: none; min-width: 0; padding: 2px var(--space-3); border: 1px solid var(--edge-strong); border-radius: 2px; background: var(--void); box-shadow: 0 0 12px -4px rgba(57, 255, 136, 0.4), inset 0 0 18px rgba(57, 255, 136, 0.05); }
+.status { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); flex: none; min-width: 0; padding: 2px var(--space-3); border: 1px solid var(--edge-strong); border-radius: 2px; background: var(--void); box-shadow: 0 0 12px -4px color-mix(in srgb, var(--accent) 40%, transparent), inset 0 0 18px color-mix(in srgb, var(--accent) 5%, transparent); }
 .status[hidden] { display: none; }
 #status-line {
   flex: 1; min-width: 0;
@@ -367,7 +378,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 #status-line .progress { grid-row: 1 / span 2; flex: none; width: 64px; height: 10px; padding: 1px; border-radius: 0; background: var(--ink); box-shadow: 0 0 0 1px var(--edge-strong); }
 #status-line .progress[hidden] { display: none; }
 /* Segmented, like a game's charge bar: the fill is cut into 5px cells. */
-#status-line .progress i { display: block; height: 100%; background: var(--neon-green); box-shadow: 0 0 6px rgba(57, 255, 136, 0.6); -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 5px); mask-image: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 5px); }
+#status-line .progress i { display: block; height: 100%; background: var(--accent); box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 60%, transparent); -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 5px); mask-image: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 5px); }
 #status-line .words, #status-line .git, #status-line .fun { min-width: 0; grid-column: 2; overflow: hidden; }
 #status-line .fun { font-size: 12px; color: color-mix(in srgb, var(--cream) 70%, transparent); white-space: normal; }
 #status-line .fun:empty, #status-line .git:empty { display: none; }
@@ -415,11 +426,11 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .turn {
   max-width: 94%;
   padding: var(--space-2) var(--space-3) 10px;
-  border: 1px solid color-mix(in srgb, var(--neon-green) 30%, transparent);
-  border-left: 3px solid var(--agent-colour, var(--neon-green));
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-left: 3px solid var(--agent-colour, var(--accent));
   border-radius: 2px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--agent-colour, var(--neon-green)) 10%, var(--void)) 0%, rgba(5, 7, 10, 0.92) 60%);
-  box-shadow: 0 0 14px -6px var(--agent-colour, var(--neon-green)), inset 0 0 20px rgba(57, 255, 136, 0.04);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--agent-colour, var(--accent)) 10%, var(--void)) 0%, rgba(5, 7, 10, 0.92) 60%);
+  box-shadow: 0 0 14px -6px var(--agent-colour, var(--accent)), inset 0 0 20px color-mix(in srgb, var(--accent) 4%, transparent);
   word-wrap: break-word;
   font: 400 var(--text-chat)/1.42 var(--font-ui);
   color: var(--cream);
@@ -461,8 +472,8 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .log .space span { margin-top: 4px; font-size: var(--text-xs); color: var(--mist); opacity: 0.7; }
 /* System lines read as a terminal: "> ALLOWED read PLAN.md" (game.js splits the note; its text is unchanged). */
 .log .note { align-self: flex-start; padding: 0 var(--space-1); font: 500 12.5px/1.4 var(--mono); color: var(--mist); overflow-wrap: anywhere; }
-.log .note::before { content: "> "; color: var(--neon-green); }
-.log .note .verb { text-transform: uppercase; font-weight: 700; letter-spacing: 0.06em; color: var(--neon-green); text-shadow: 0 0 6px rgba(57, 255, 136, 0.5); }
+.log .note::before { content: "> "; color: var(--accent); }
+.log .note .verb { text-transform: uppercase; font-weight: 700; letter-spacing: 0.06em; color: var(--win); text-shadow: 0 0 6px rgba(57, 255, 136, 0.5); }
 .log .note .verb[data-verb="denied"] { color: var(--ember); text-shadow: 0 0 6px rgba(255, 59, 92, 0.5); }
 .log .note .colon { font-size: 0; }
 .log .note .colon::after { content: " "; font-size: 12.5px; }
@@ -522,12 +533,12 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 #chat[data-asking="yes"] #log { opacity: 0.5; }
 
 /* The hotbar (step 61e): five equal slots, a glyph over its word; Resume takes Next's slot after a stopped reply. Step 61g: slots sit in a dark tray. */
-.quick { display: flex; flex-direction: column; gap: var(--space-3); flex: none; padding: var(--space-1) 5px 7px var(--space-1); border: 1px solid var(--edge); border-radius: 2px; background: var(--void); box-shadow: inset 0 0 14px rgba(57, 255, 136, 0.06); }
-.quick button { min-width: 0; min-height: 56px; flex-direction: column; gap: 6px; padding: 0 2px; border-color: color-mix(in srgb, var(--neon-green) 40%, transparent); background-color: var(--night); background-image: none; box-shadow: 3px 3px 0 #000, inset 0 0 10px rgba(57, 255, 136, 0.08); font: 700 var(--text-xs)/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--cloud); }
+.quick { display: flex; flex-direction: column; gap: var(--space-3); flex: none; padding: var(--space-1) 5px 7px var(--space-1); border: 1px solid var(--edge); border-radius: 2px; background: var(--void); box-shadow: inset 0 0 14px color-mix(in srgb, var(--accent) 6%, transparent); }
+.quick button { min-width: 0; min-height: 56px; flex-direction: column; gap: 6px; padding: 0 2px; border-color: color-mix(in srgb, var(--accent) 40%, transparent); background-color: var(--night); background-image: none; box-shadow: 3px 3px 0 #000, inset 0 0 10px color-mix(in srgb, var(--accent) 8%, transparent); font: 700 var(--text-xs)/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--cloud); }
 /* Pressed, a button drops onto its own pixel shadow. */
-.quick button:active:not(:disabled) { translate: 3px 3px; transform: none; box-shadow: 0 0 0 #000, inset 0 0 16px rgba(57, 255, 136, 0.3); background-color: color-mix(in srgb, var(--neon-green) 12%, var(--night)); }
+.quick button:active:not(:disabled) { translate: 3px 3px; transform: none; box-shadow: 0 0 0 #000, inset 0 0 16px color-mix(in srgb, var(--accent) 30%, transparent); background-color: color-mix(in srgb, var(--accent) 12%, var(--night)); }
 .quick button span:not(.glyph) { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: clip; }
-.quick .glyph { color: var(--neon-green); filter: drop-shadow(0 0 4px rgba(57, 255, 136, 0.6)); }
+.quick .glyph { color: var(--accent); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 60%, transparent)); }
 /* Step 62: Push and Parallel wear an ember outline with no fill, so neither reads as the default.
    Step 70: they and Link sit in the More tray, above the everyday row under a rule. */
 .quick-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
@@ -545,11 +556,11 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 #chat button:disabled .glyph { color: var(--stone); filter: none; }
 
 .composer { display: flex; gap: var(--space-2); align-items: flex-end; flex: none; }
-.composer textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 120px; padding: 11px var(--space-3); resize: none; border: 1px solid color-mix(in srgb, var(--neon-green) 35%, transparent); border-radius: 2px; background: var(--void); box-shadow: inset 0 0 12px rgba(57, 255, 136, 0.07); caret-color: var(--neon-green); font-family: var(--font-ui); font-size: 16px; line-height: 20px; transition: border-color 140ms var(--glide); }
+.composer textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 120px; padding: 11px var(--space-3); resize: none; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 2px; background: var(--void); box-shadow: inset 0 0 12px color-mix(in srgb, var(--accent) 7%, transparent); caret-color: var(--accent); font-family: var(--font-ui); font-size: 16px; line-height: 20px; transition: border-color 140ms var(--glide); }
 .composer textarea::placeholder { color: var(--mist); opacity: 1; }
 .composer textarea:focus { border-color: color-mix(in srgb, var(--lamp) 55%, var(--slate)); }
-.composer .send { position: relative; border-color: var(--neon-green); background-color: var(--neon-green); background-image: none; color: var(--ink); box-shadow: 3px 3px 0 #000, 0 0 14px rgba(57, 255, 136, 0.45); }
-.composer .send:active { background-color: color-mix(in srgb, var(--neon-green) 85%, var(--ink)); translate: 3px 3px; transform: none; box-shadow: 0 0 0 #000, 0 0 20px rgba(57, 255, 136, 0.7); }
+.composer .send { position: relative; border-color: var(--accent); background-color: var(--accent); background-image: none; color: var(--ink); box-shadow: 3px 3px 0 #000, 0 0 14px color-mix(in srgb, var(--accent) 45%, transparent); }
+.composer .send:active { background-color: color-mix(in srgb, var(--accent) 85%, var(--ink)); translate: 3px 3px; transform: none; box-shadow: 0 0 0 #000, 0 0 20px color-mix(in srgb, var(--accent) 70%, transparent); }
 .composer button[hidden] { display: none; }
 /* The typing pulse (widget/typing-pulse.js): each key a soft beat in the village band, a send one sweep round, the band spinning past 75 wpm. */
 @property --pulse-hue { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
@@ -661,7 +672,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
   position: absolute; min-width: 44px; min-height: 44px; flex-direction: column; justify-content: flex-start;
   padding: var(--sign-top, 0) 0 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
 }
-.for-sale:active { background: rgba(57, 255, 136, 0.12); transform: none; box-shadow: none; }
+.for-sale:active { background: color-mix(in srgb, var(--accent) 12%, transparent); transform: none; box-shadow: none; }
 .for-sale::after {
   content: ""; position: absolute; left: 12%; right: 12%; top: 18%; height: calc(var(--sign-top, 80%) - 22%);
   border: 2px dashed color-mix(in srgb, var(--sand) 70%, transparent); background: rgba(13, 11, 26, 0.12); pointer-events: none;
@@ -694,3 +705,31 @@ body[data-offline="yes"] .for-sale { filter: grayscale(1); opacity: 0.6; }
 .switcher button { position: relative; flex: none; min-width: 36px; min-height: 30px; padding: 0 6px; border-color: var(--bark); background: var(--wood); box-shadow: 2px 2px 0 #000; color: var(--cream); font: 700 12.5px/1 var(--mono); letter-spacing: 0.02em; white-space: nowrap; }
 .switcher button[aria-current="page"] { border-color: color-mix(in srgb, var(--lamp) 70%, var(--ink)); background: var(--lamp); color: var(--ink); }
 .switcher button[data-needs="yes"]::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; background: var(--alarm); box-shadow: 0 0 0 1px var(--ink), 0 0 8px rgba(255, 43, 214, 0.8); }
+
+/* ---- Step 76c: the Tesla rainbow. Last in the file, so it wins over each part's own fill. Text stays solid; the rainbow is on edges, bars, the send button, the open tab and the house title. */
+
+@property --rainbow-x { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+/* The gradient is drawn twice the box wide, so sliding 200% is one whole loop. Without @property the slide doesn't tween and it simply sits still. */
+@keyframes rainbow-slide { to { --rainbow-x: 200%; } }
+:is(#status-line .progress i, .composer .send, .switcher button[aria-current="page"]) {
+  background-color: transparent; background-image: var(--rainbow); background-size: 200% 100%; background-position: var(--rainbow-x) 0;
+  animation: rainbow-slide var(--rainbow-speed) linear infinite;
+}
+.composer .send, .switcher button[aria-current="page"] { border-color: transparent; color: var(--ink); }
+.composer .send { box-shadow: 3px 3px 0 #000, 0 0 16px -2px var(--accent); }
+/* A rainbow edge round a dark panel: the panel's own fill on the padding, the rainbow under the border. */
+:is(.status, .composer:not([data-typing="yes"], [data-rainbow="yes"], [data-sweep="yes"]) textarea:focus) {
+  border-color: transparent;
+  background: linear-gradient(var(--void), var(--void)) padding-box, var(--rainbow) border-box;
+  background-size: 100% 100%, 200% 100%; background-position: 0 0, var(--rainbow-x) 0;
+  animation: rainbow-slide var(--rainbow-speed) linear infinite;
+}
+.status { box-shadow: 0 0 14px -4px var(--accent); }
+/* Busy is the pedal down: faster (via --rainbow-speed) and brighter. */
+#chat:is([data-pulse="typing"], [data-pulse="running"]) :is(#status-line .progress i, .composer .send) { filter: brightness(1.2) saturate(1.3); }
+/* The house title in a sliding rainbow (the gradients live in index.html), glowing in the house's own colour. */
+#chat .bar h1 .pixel-letters { fill: url(#rainbow-text) var(--accent); }
+#chat:is([data-pulse="typing"], [data-pulse="running"]) .bar h1 .pixel-letters { fill: url(#rainbow-text-fast) var(--accent); }
+@media (prefers-reduced-motion: reduce) {
+  #chat .bar h1 .pixel-letters, #chat:is([data-pulse="typing"], [data-pulse="running"]) .bar h1 .pixel-letters { fill: url(#rainbow-text-still) var(--accent); }
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { badgesEarned, comboOf, eventsBetween, isTestPass, popWordsOf, pulseOf, statsOf, tickerOf } from "../../phone/game.js";
+import { HOUSE_ACCENTS, accentOf, comboOf, comboWordsOf, eventsBetween, isTestPass, popWordsOf, pulseOf, statsOf, tickerOf } from "../../phone/game.js";
 import { statusLineOf } from "../../phone/chat-look.js";
 
 // Step 76c: the chat as a game. The numbers come from the status line the phone already shows.
@@ -8,6 +8,12 @@ const stats = (overrides = {}) => ({ total: 100, today: 3, streak: 2, done: 10, 
 describe("combo from saves today", () => {
   it("steps up at 5, 10 and 20", () => {
     expect([0, 4, 5, 9, 10, 19, 20, 50].map(comboOf)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+  });
+
+  it("labels the combo with what earns it", () => {
+    expect(comboWordsOf(4)).toBe("");
+    expect(comboWordsOf(12)).toBe("combo x3: 10+ saves today");
+    expect(comboWordsOf(25)).toBe("combo x4: 20+ saves today");
   });
 });
 
@@ -58,23 +64,12 @@ describe("events between two reads", () => {
   });
 });
 
-describe("badges", () => {
-  it("unlocks from stats", () => {
-    expect(badgesEarned(stats({ today: 10, streak: 30, done: 20, steps: 40 }), [], {})).toEqual(["ten-saves", "streak-7", "streak-30", "plan-half"]);
-    expect(badgesEarned(stats({ done: 40, steps: 40 }), [], {})).toEqual(["plan-half", "plan-done"]);
-  });
-
-  it("unlocks the push badge only on a push", () => {
-    expect(badgesEarned(stats(), [], {})).toEqual([]);
-    expect(badgesEarned(stats(), [{ kind: "pushed" }], {})).toEqual(["first-push"]);
-  });
-
-  it("never unlocks one twice", () => {
-    expect(badgesEarned(stats({ streak: 8 }), [{ kind: "pushed" }], { "first-push": "2026-12-01", "streak-7": "2026-12-02" })).toEqual([]);
-  });
-
-  it("ignores a plan with no steps", () => {
-    expect(badgesEarned(stats({ done: 0, steps: 0 }), [], {})).toEqual([]);
+describe("house accents", () => {
+  it("gives each house its own colour from the street's brights, the same every time", () => {
+    expect(HOUSE_ACCENTS).toContain(accentOf("agent-hub"));
+    expect(accentOf("agent-hub")).toBe(accentOf("agent-hub"));
+    const houses = ["agent-hub", "approval-desk", "boxcutter", "data-operations", "portfolio"];
+    expect(new Set(houses.map(accentOf)).size).toBeGreaterThan(1);
   });
 });
 
