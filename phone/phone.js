@@ -12,6 +12,7 @@ import { NOTES, loadAmbient, startSounds, volumeGain } from "/widget/sounds.js";
 import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
 import { startTypingPulse } from "/widget/typing-pulse.js";
 import { DONE_NOTES, HOTBAR_LABELS, answerNoteOf, cardTitleOf, isLongReply, logItemsOf, pairLinkIn, planRowsOf, serverLinkOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
+import { startGame, terminalNoteNodes } from "/phone/game.js";
 import { cheerWorkshop, hideWorkshop, isCheering, showWorkshop, startWorkshop } from "/phone/house-scene.js";
 import { startKnocks, swipeToAnswer } from "/phone/knock.js";
 import { startLedger } from "/phone/ledger.js";
@@ -702,6 +703,7 @@ function showStatus(read) {
   box.querySelector(".words").textContent = line.liveWords || line.planWords;
   box.querySelector(".git").textContent = line.gitWords;
   box.querySelector(".fun").textContent = line.funWords;
+  game.showStats(line);
   const spoken = [line.liveWords || line.planWords, line.gitWords].filter((words) => words !== "").join(", ");
   $("status-line").setAttribute("aria-label", spoken === "" ? "The plan" : `${spoken}. The plan`);
   const server = $("server");
@@ -725,6 +727,7 @@ $("status-line").addEventListener("click", () => {
   $("status-line").setAttribute("aria-expanded", String(!plan.hidden));
 });
 startLedger({ api, pixelGlyph, openHouseNow: () => openHouse });
+const game = startGame({ openHouseNow: () => openHouse });
 
 let shownPin = null;
 function showPinned(link) {
@@ -832,7 +835,7 @@ function showLog(read) {
       const item = document.createElement("li");
       if ("note" in entry) {
         item.className = "note";
-        item.textContent = entry.note;
+        item.append(...terminalNoteNodes(entry.note));
         return item;
       }
       const at = entry.turnAt;

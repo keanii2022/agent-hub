@@ -4,9 +4,9 @@
 .ask-mark {
   display: inline-flex; align-items: center; gap: 3px;
   padding: 1px 5px; border-radius: 2px;
-  background: var(--lamp); color: var(--ink);
+  background: var(--alarm, var(--lamp)); color: var(--ink);
   font: 800 10px/1.2 var(--font-ui); letter-spacing: 0.04em;
-  box-shadow: 0 0 0 1px var(--ink), 0 0 10px rgba(255, 209, 102, 0.5);
+  box-shadow: 0 0 0 1px var(--ink), 0 0 10px color-mix(in srgb, var(--alarm, var(--lamp)) 60%, transparent);
 }
 .ask-mark b { font: 900 12px/1 var(--font-display); }
 .ask-mark[data-urgent="yes"] { background: var(--ember); color: var(--cream); }
@@ -14,9 +14,9 @@
 /* The same tag in the chat header, as a button: one tap opens the ask. */
 .ask-open {
   flex: none; gap: var(--space-1); padding: 0 var(--space-2);
-  border-color: color-mix(in srgb, var(--lamp) 55%, var(--ink)); background-color: var(--lamp); color: var(--ink);
+  border-color: var(--alarm, var(--lamp)); background-color: var(--alarm, var(--lamp)); background-image: none; color: var(--ink);
   font: 800 var(--text-sm)/1 var(--font-ui);
-  box-shadow: var(--button-up), 0 0 14px rgba(255, 209, 102, 0.45);
+  box-shadow: 2px 2px 0 #000, 0 0 14px color-mix(in srgb, var(--alarm, var(--lamp)) 55%, transparent);
 }
 .ask-open b { font: 900 var(--text-xl)/1 var(--font-display); }
 .ask-open[data-urgent="yes"] { border-color: var(--ink); background-color: var(--ember); color: var(--cream); }

@@ -1,4 +1,5 @@
-/* The hub on the phone (step 61). Colours are the village palette, set as --name by phone.js; step 61g's look rules live in docs/reviews/step-61g.md. */
+/* The hub on the phone (step 61). Colours are the village palette, set as --name by phone.js; step 61g's look rules live in docs/reviews/step-61g.md.
+   Step 76c: the hacker look re-points those names on body (below), so the street's canvas keeps the village colours while the page goes neon. */
 
 :root {
   /* Type: one display face for headings (heavy caps), one UI face for everything else, mono only inside code. */
@@ -20,12 +21,21 @@
   --space-4: 16px;
   --space-5: 24px;
 
-  /* Surfaces: lit from above, as the lamps light the street. */
-  --edge: rgba(151, 160, 191, 0.2);
-  --edge-strong: rgba(151, 160, 191, 0.34);
+  /* Step 76c: the hacker palette. */
+  --neon-green: #39ff88;
+  --neon-magenta: #ff2bd6;
+  --neon-cyan: #2de2e6;
+  --neon-amber: #ffb020;
+  --void: #05070a;
+  --alarm: var(--neon-magenta);
+  --mono: var(--font-code);
+
+  /* Surfaces: neon edges on near-black. */
+  --edge: rgba(57, 255, 136, 0.2);
+  --edge-strong: rgba(57, 255, 136, 0.36);
   --panel: linear-gradient(180deg, color-mix(in srgb, var(--dusk) 70%, var(--night)) 0%, var(--night) 100%);
   --well: color-mix(in srgb, var(--ink) 70%, var(--night));
-  --shine: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --shine: inset 0 1px 0 rgba(57, 255, 136, 0.08);
   --drop: 0 1px 0 var(--ink), 0 10px 24px -12px rgba(0, 0, 0, 0.8);
 
   /* Game buttons: a light top edge, a dark lip below, a hard shadow; pressed sinks 1px. */
@@ -49,8 +59,39 @@ html, body {
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
 }
-/* A faint plum sky glow at the top of every screen. */
-body { background: radial-gradient(120% 50% at 50% -12%, rgba(75, 46, 110, 0.38), transparent 70%) no-repeat, var(--ink, #0d0b1a); }
+html { background: var(--void); }
+/* The village names, re-pointed for the page only (custom properties set here beat the ones phone.js sets on html). */
+body {
+  --ink: var(--void);
+  --night: #0a1014;
+  --dusk: #10191e;
+  --plum: #2b0d2c;
+  --mauve: #6b2a66;
+  --rose: var(--neon-magenta);
+  --sunset: var(--neon-amber);
+  --peach: var(--neon-amber);
+  --cream: #e3fff0;
+  --cloud: #b9e0cb;
+  --mist: #7fa894;
+  --slate: #1d3a2c;
+  --stone: #3a6150;
+  --teal: #1fa3a6;
+  --cyan: var(--neon-cyan);
+  --grass: var(--neon-green);
+  --lamp: var(--neon-green);
+  --ember: #ff3b5c;
+  --pink: var(--neon-magenta);
+  --violet: var(--neon-magenta);
+  --wood: #0d1a14;
+  --bark: rgba(57, 255, 136, 0.45);
+  --clay: #12261c;
+  --sand: #1f4a35;
+  background: radial-gradient(120% 50% at 50% -12%, rgba(57, 255, 136, 0.1), transparent 70%) no-repeat, var(--void);
+}
+/* The CRT: scanlines over everything but the big yes/no, and a vignette darkening the corners. */
+body::before, body::after { content: ""; position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+body::before { background: repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px); }
+body::after { background: radial-gradient(130% 90% at 50% 45%, transparent 60%, rgba(0, 0, 0, 0.55) 100%); }
 
 button, textarea { font: inherit; color: inherit; border-radius: 0; }
 
@@ -108,8 +149,26 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 .pixel-letters { display: block; }
 /* A name the pixel font can't draw shows in the heading's own text, size and colour. */
 .pixel-words.pixel-fallback { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: normal; overflow-wrap: anywhere; }
-:is(.bar, #pair, #lock) h1 .pixel-letters { filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.55)); }
-.icon { padding: 0; border-color: var(--slate); }
+:is(.bar, #pair, #lock) h1 .pixel-letters { filter: drop-shadow(0 0 6px rgba(57, 255, 136, 0.55)); animation: glitch 7s steps(1, end) infinite; }
+/* An RGB split and a torn slice for a few frames now and then. */
+@keyframes glitch {
+  0%, 91%, 100% { filter: drop-shadow(0 0 6px rgba(57, 255, 136, 0.55)); translate: 0 0; clip-path: none; }
+  92% { filter: drop-shadow(2px 0 0 var(--neon-magenta)) drop-shadow(-2px 0 0 var(--neon-cyan)); translate: 1px 0; }
+  93% { clip-path: inset(30% 0 45% 0); translate: -3px 0; filter: drop-shadow(3px 0 0 var(--neon-magenta)); }
+  94% { clip-path: none; translate: 2px 0; filter: drop-shadow(-2px 0 0 var(--neon-cyan)) drop-shadow(2px 0 0 var(--neon-magenta)); }
+  95% { translate: 0 0; filter: drop-shadow(0 0 6px rgba(57, 255, 136, 0.55)); }
+}
+/* Broken future: one stretch of the house's sign is a dead tube that buzzes on and off. */
+.bar #house-name .pixel-letters { animation: glitch 7s steps(1, end) infinite, dead-tube 4.3s steps(1, end) infinite; }
+@keyframes dead-tube {
+  0%, 100% { -webkit-mask-image: linear-gradient(90deg, #000 18%, rgba(0, 0, 0, 0.18) 18% 27%, #000 27%); mask-image: linear-gradient(90deg, #000 18%, rgba(0, 0, 0, 0.18) 18% 27%, #000 27%); }
+  40% { -webkit-mask-image: none; mask-image: none; }
+  42% { -webkit-mask-image: linear-gradient(90deg, #000 18%, rgba(0, 0, 0, 0.18) 18% 27%, #000 27%); mask-image: linear-gradient(90deg, #000 18%, rgba(0, 0, 0, 0.18) 18% 27%, #000 27%); }
+  44% { -webkit-mask-image: none; mask-image: none; }
+  47% { -webkit-mask-image: linear-gradient(90deg, #000 18%, transparent 18% 27%, #000 27%); mask-image: linear-gradient(90deg, #000 18%, transparent 18% 27%, #000 27%); }
+}
+.icon { padding: 0; border-color: color-mix(in srgb, var(--neon-green) 35%, transparent); background-color: var(--void); box-shadow: 2px 2px 0 #000, inset 0 0 8px rgba(57, 255, 136, 0.12); color: var(--neon-green); }
+.icon:active { box-shadow: 0 0 0 #000, inset 0 0 12px rgba(57, 255, 136, 0.3); translate: 2px 2px; transform: none; }
 /* Music off: the same note, faded, so the two header switches read apart at a glance. */
 #music[data-on="no"] .glyph, #alerts[data-on="no"] .glyph { opacity: 0.35; }
 
@@ -117,8 +176,10 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 .glyph i { position: absolute; top: 0; left: 0; display: block; }
 #back .glyph { transform: scaleX(-1); }
 
-.said { margin: 0; min-height: 1.4em; color: var(--mist); font-size: var(--text-sm); display: flex; gap: var(--space-2); align-items: center; padding: 0 var(--space-1); }
-.said[data-busy="yes"]::before { content: ""; flex: none; width: 6px; height: 6px; background: var(--lamp); box-shadow: 0 0 6px var(--lamp); animation: blink 1s steps(2, jump-none) infinite; }
+.said { margin: 0; min-height: 1.4em; color: var(--mist); font: 500 12.5px/1.4 var(--mono); display: flex; gap: var(--space-2); align-items: center; padding: 0 var(--space-1); }
+.said:not(:empty)::before { content: ">"; flex: none; color: var(--neon-green); }
+.said[data-busy="yes"] { color: var(--neon-green); text-shadow: 0 0 6px rgba(57, 255, 136, 0.45); }
+.said[data-busy="yes"]::after { content: ""; flex: none; width: 7px; height: 13px; background: var(--neon-green); box-shadow: 0 0 6px var(--neon-green); animation: blink 1s steps(2, jump-none) infinite; }
 /* An empty line on the street takes no room, so the road meets the grass. */
 #home-said:empty { min-height: 0; height: 0; margin-bottom: calc(-1 * var(--space-2)); }
 
@@ -178,7 +239,7 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
   background: transparent;
   box-shadow: none;
 }
-.house:active { background: rgba(255, 209, 102, 0.12); transform: none; box-shadow: none; }
+.house:active { background: rgba(57, 255, 136, 0.12); transform: none; box-shadow: none; }
 /* The name on a little wooden sign hung from the house's foundation: a lit top edge, a dark bottom, a hard shadow on the grass. Taps go through it. */
 .house .sign {
   position: relative;
@@ -207,13 +268,13 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
    It floats over the middle of its own building's top (street.js sets --badge-x/y), so it never reads as a lamp post's. */
 .house .badge { position: absolute; left: calc(var(--badge-x, 100%) - 14px); top: calc(var(--badge-y, 0px) - 28px); }
 .house .badge:empty { display: none; }
-.house[data-light="needs-you"] .crew { color: var(--lamp); }
+.house[data-light="needs-you"] .crew { color: var(--alarm); }
 .house[data-light="needs-you"] .badge {
   width: 28px; height: 28px; display: grid; place-items: center;
   border-radius: 3px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--lamp) 70%, var(--cream)), var(--lamp) 55%, color-mix(in srgb, var(--lamp) 80%, var(--sunset)));
+  background: var(--alarm);
   color: var(--ink); font: 900 18px/1 var(--font-display);
-  box-shadow: 0 0 0 1px var(--ink), inset 0 -2px 0 rgba(0, 0, 0, 0.18), 2px 2px 0 1px var(--ink), 0 0 14px rgba(255, 209, 102, 0.55);
+  box-shadow: 0 0 0 1px var(--ink), inset 0 -2px 0 rgba(0, 0, 0, 0.18), 2px 2px 0 1px var(--ink), 0 0 14px rgba(255, 43, 214, 0.7);
   animation: hop 0.9s steps(2, jump-none) infinite;
 }
 .house[data-light="dark"] .sign { filter: brightness(0.7); }
@@ -242,28 +303,30 @@ body[data-offline="yes"] .house * { animation: none; }
   border: 0;
   border-top: 1px solid var(--edge-strong);
   border-radius: 0;
-  background-color: var(--night);
-  background-image: linear-gradient(180deg, color-mix(in srgb, var(--dusk) 60%, var(--night)), var(--night));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 -6px 16px -6px rgba(0, 0, 0, 0.6);
-  color: var(--cloud);
-  font: 600 var(--text-md)/1.3 var(--font-ui);
-  letter-spacing: 0.01em;
+  overflow: hidden;
+  background-color: var(--void);
+  background-image: none;
+  box-shadow: 0 -1px 12px rgba(57, 255, 136, 0.18), 0 -6px 16px -6px rgba(0, 0, 0, 0.6);
+  color: var(--neon-green);
+  font: 600 var(--text-sm)/1.3 var(--mono);
+  letter-spacing: 0.04em;
+  text-shadow: 0 0 6px rgba(57, 255, 136, 0.5);
 }
+.road::before { content: "> "; white-space: pre; }
 .road[hidden] { display: none; }
-.road::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 8px;
-  background: repeating-linear-gradient(90deg, var(--sand) 0 10px, var(--clay) 10px 12px, var(--sand) 12px 22px, var(--wood) 22px 24px);
-  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.3);
-}
-.road:disabled { opacity: 1; color: var(--mist); background-color: var(--night); }
+/* The ticker along its foot is game.js's (phone/game.css). */
+.road:disabled { opacity: 1; color: var(--neon-green); background-color: var(--void); }
 .road[data-tone="needs-you"] {
-  border-top-color: color-mix(in srgb, var(--lamp) 70%, var(--cream));
-  background-color: var(--lamp);
-  background-image: linear-gradient(180deg, color-mix(in srgb, var(--lamp) 82%, var(--cream)), var(--lamp) 50%, color-mix(in srgb, var(--lamp) 88%, var(--sunset)));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 -8px 24px -8px rgba(255, 209, 102, 0.45);
+  border-top-color: var(--alarm);
+  background-color: var(--alarm);
+  background-image: repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.14) 0 8px, transparent 8px 16px);
+  box-shadow: 0 -8px 24px -8px rgba(255, 43, 214, 0.7);
   color: var(--ink);
+  text-shadow: none;
   font-weight: 800;
+  animation: alarm 1.2s steps(2, jump-none) infinite;
 }
+@keyframes alarm { 50% { box-shadow: 0 -8px 30px -4px rgba(255, 43, 214, 0.95); } }
 .road:active { transform: none; }
 body[data-offline="yes"] .road { filter: grayscale(1); }
 
@@ -290,20 +353,21 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 
 /* The one status line (step 61e): a pixel progress bar, the plan in mist, git in peach, the dev server in grass. Tapping it opens the plan lines.
    Step 61g: the plan words get the whole width and wrap to a second line before they're cut; git sits under them. */
-.status { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); flex: none; min-width: 0; padding: 2px var(--space-3); border: 1px solid var(--edge); border-radius: var(--radius-panel); background: var(--well); box-shadow: var(--shine); }
+.status { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); flex: none; min-width: 0; padding: 2px var(--space-3); border: 1px solid var(--edge-strong); border-radius: 2px; background: var(--void); box-shadow: 0 0 12px -4px rgba(57, 255, 136, 0.4), inset 0 0 18px rgba(57, 255, 136, 0.05); }
 .status[hidden] { display: none; }
 #status-line {
   flex: 1; min-width: 0;
   display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-content: stretch;
   column-gap: var(--space-3); row-gap: 0;
   padding: var(--space-1) 0; border: 0; border-radius: 0; background: none; box-shadow: none;
-  font: 500 var(--text-sm)/1.35 var(--font-ui); font-variant-numeric: tabular-nums; letter-spacing: 0.01em; color: var(--mist); text-align: left;
+  font: 500 12.5px/1.35 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: 0.01em; color: var(--mist); text-align: left;
 }
 #status-line:has(.progress[hidden]) { grid-template-columns: 0 minmax(0, 1fr); column-gap: 0; }
 #status-line:active { transform: none; box-shadow: none; }
-#status-line .progress { grid-row: 1 / span 2; flex: none; width: 40px; height: 8px; padding: 1px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1px var(--slate); }
+#status-line .progress { grid-row: 1 / span 2; flex: none; width: 64px; height: 10px; padding: 1px; border-radius: 0; background: var(--ink); box-shadow: 0 0 0 1px var(--edge-strong); }
 #status-line .progress[hidden] { display: none; }
-#status-line .progress i { display: block; height: 100%; border-radius: 1px; background: linear-gradient(180deg, color-mix(in srgb, var(--lamp) 60%, var(--cream)), var(--lamp) 60%, var(--sunset)); box-shadow: 0 0 6px rgba(255, 209, 102, 0.5); }
+/* Segmented, like a game's charge bar: the fill is cut into 5px cells. */
+#status-line .progress i { display: block; height: 100%; background: var(--neon-green); box-shadow: 0 0 6px rgba(57, 255, 136, 0.6); -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 5px); mask-image: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 5px); }
 #status-line .words, #status-line .git, #status-line .fun { min-width: 0; grid-column: 2; overflow: hidden; }
 #status-line .fun { font-size: 12px; color: color-mix(in srgb, var(--cream) 70%, transparent); white-space: normal; }
 #status-line .fun:empty, #status-line .git:empty { display: none; }
@@ -347,14 +411,15 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 
 /* Bubbles: the crew's lean left on their own colour tab, tinted by it; yours sit right in warm dusk. */
 .log { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: var(--space-1) 0; display: flex; flex-direction: column; gap: var(--space-2); overscroll-behavior: contain; }
+/* Step 76c: bubbles are terminal panes: the crew's in green with their own colour on the edge and glow, yours in magenta. */
 .turn {
   max-width: 94%;
   padding: var(--space-2) var(--space-3) 10px;
-  border: 1px solid var(--edge);
-  border-left: 3px solid var(--agent-colour, var(--stone));
-  border-radius: 2px 10px 10px 10px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--agent-colour, var(--stone)) 12%, var(--night)) 0%, var(--night) 70%);
-  box-shadow: var(--shine), var(--drop);
+  border: 1px solid color-mix(in srgb, var(--neon-green) 30%, transparent);
+  border-left: 3px solid var(--agent-colour, var(--neon-green));
+  border-radius: 2px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--agent-colour, var(--neon-green)) 10%, var(--void)) 0%, rgba(5, 7, 10, 0.92) 60%);
+  box-shadow: 0 0 14px -6px var(--agent-colour, var(--neon-green)), inset 0 0 20px rgba(57, 255, 136, 0.04);
   word-wrap: break-word;
   font: 400 var(--text-chat)/1.42 var(--font-ui);
   color: var(--cream);
@@ -362,9 +427,11 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .turn.you {
   align-self: flex-end;
   max-width: 82%;
-  border: 1px solid rgba(255, 209, 102, 0.18);
-  border-radius: 10px 10px 2px 10px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--plum) 55%, var(--dusk)) 0%, var(--dusk) 100%);
+  border: 1px solid color-mix(in srgb, var(--neon-magenta) 55%, transparent);
+  border-right: 3px solid var(--neon-magenta);
+  border-radius: 2px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--neon-magenta) 14%, var(--void)) 0%, rgba(5, 7, 10, 0.92) 100%);
+  box-shadow: 0 0 14px -6px var(--neon-magenta);
 }
 .turn[data-age="older"] { opacity: 0.78; }
 .turn[data-live="yes"] { border-left-style: dashed; }
@@ -375,7 +442,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .turn li::marker { color: var(--agent-colour, var(--mist)); }
 .turn strong { color: var(--cream); font-weight: 700; }
 .turn code { padding: 1px 4px; border-radius: 3px; background: rgba(13, 11, 26, 0.55); box-shadow: inset 0 0 0 1px rgba(248, 194, 125, 0.14); color: var(--peach); font: 500 12.5px/1 var(--font-code); }
-.signed { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font: 800 var(--text-xs)/1.6 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; color: color-mix(in srgb, var(--agent-colour, var(--mist)) 75%, var(--cream)); }
+.signed { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font: 700 var(--text-xs)/1.6 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: color-mix(in srgb, var(--agent-colour, var(--mist)) 75%, var(--cream)); }
 .signed::before { content: ""; flex: none; width: 6px; height: 6px; background: var(--agent-colour, var(--mist)); box-shadow: 0 0 0 1px var(--ink); }
 /* Step 70: chips in the crew member's colour, outlined so they read as tappable. */
 .chips-row { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--space-2) 0 0; }
@@ -392,7 +459,13 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 /* Make space: a blank screen under the talk so far; scrolling up still finds it. */
 .log .space { flex: none; align-self: stretch; height: 100%; display: flex; justify-content: center; border-top: 1px dashed var(--edge); }
 .log .space span { margin-top: 4px; font-size: var(--text-xs); color: var(--mist); opacity: 0.7; }
-.log .note { align-self: center; padding: 2px var(--space-3); border-radius: 999px; background: rgba(151, 160, 191, 0.08); font-size: var(--text-sm); color: var(--mist); }
+/* System lines read as a terminal: "> ALLOWED read PLAN.md" (game.js splits the note; its text is unchanged). */
+.log .note { align-self: flex-start; padding: 0 var(--space-1); font: 500 12.5px/1.4 var(--mono); color: var(--mist); overflow-wrap: anywhere; }
+.log .note::before { content: "> "; color: var(--neon-green); }
+.log .note .verb { text-transform: uppercase; font-weight: 700; letter-spacing: 0.06em; color: var(--neon-green); text-shadow: 0 0 6px rgba(57, 255, 136, 0.5); }
+.log .note .verb[data-verb="denied"] { color: var(--ember); text-shadow: 0 0 6px rgba(255, 59, 92, 0.5); }
+.log .note .colon { font-size: 0; }
+.log .note .colon::after { content: " "; font-size: 12.5px; }
 
 /* On short screens the request gives up height after the log, its words and whole text shrinking (and scrolling) so Allow and Deny stay on screen. */
 /* An ask is never squeezed below its own size; the chat log gives up the room instead. */
@@ -449,10 +522,12 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 #chat[data-asking="yes"] #log { opacity: 0.5; }
 
 /* The hotbar (step 61e): five equal slots, a glyph over its word; Resume takes Next's slot after a stopped reply. Step 61g: slots sit in a dark tray. */
-.quick { display: flex; flex-direction: column; gap: var(--space-3); flex: none; padding: var(--space-1); border: 1px solid var(--edge); border-radius: 8px; background: var(--well); box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45); }
-.quick button { min-width: 0; min-height: 56px; flex-direction: column; gap: 6px; padding: 0 2px; background-color: var(--night); font: 600 var(--text-xs)/1 var(--font-ui); letter-spacing: 0.03em; color: var(--cloud); }
+.quick { display: flex; flex-direction: column; gap: var(--space-3); flex: none; padding: var(--space-1) 5px 7px var(--space-1); border: 1px solid var(--edge); border-radius: 2px; background: var(--void); box-shadow: inset 0 0 14px rgba(57, 255, 136, 0.06); }
+.quick button { min-width: 0; min-height: 56px; flex-direction: column; gap: 6px; padding: 0 2px; border-color: color-mix(in srgb, var(--neon-green) 40%, transparent); background-color: var(--night); background-image: none; box-shadow: 3px 3px 0 #000, inset 0 0 10px rgba(57, 255, 136, 0.08); font: 700 var(--text-xs)/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--cloud); }
+/* Pressed, a button drops onto its own pixel shadow. */
+.quick button:active:not(:disabled) { translate: 3px 3px; transform: none; box-shadow: 0 0 0 #000, inset 0 0 16px rgba(57, 255, 136, 0.3); background-color: color-mix(in srgb, var(--neon-green) 12%, var(--night)); }
 .quick button span:not(.glyph) { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: clip; }
-.quick .glyph { color: var(--lamp); filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.6)); }
+.quick .glyph { color: var(--neon-green); filter: drop-shadow(0 0 4px rgba(57, 255, 136, 0.6)); }
 /* Step 62: Push and Parallel wear an ember outline with no fill, so neither reads as the default.
    Step 70: they and Link sit in the More tray, above the everyday row under a rule. */
 .quick-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
@@ -461,7 +536,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .quick-tray::after { content: ""; position: absolute; left: 0; right: 0; bottom: calc(var(--space-3) / -2 - 1px); height: 0; border-top: 2px dashed color-mix(in srgb, var(--slate) 60%, transparent); }
 .quick .quick-tray button { min-height: 44px; flex-direction: column; gap: 4px; }
 .quick button[aria-expanded="true"] { border-color: color-mix(in srgb, var(--lamp) 55%, var(--ink)); }
-.quick .risky { min-height: 44px; flex-direction: row; gap: var(--space-2); border-color: color-mix(in srgb, var(--ember) 70%, var(--ink)); background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ember) 25%, transparent); color: color-mix(in srgb, var(--ember) 45%, var(--cream)); }
+.quick .risky { min-height: 44px; flex-direction: row; gap: var(--space-2); border-color: color-mix(in srgb, var(--ember) 70%, var(--ink)); background: transparent; box-shadow: 3px 3px 0 #000, inset 0 0 0 1px color-mix(in srgb, var(--ember) 25%, transparent); color: color-mix(in srgb, var(--ember) 45%, var(--cream)); }
 .quick .risky .glyph { color: color-mix(in srgb, var(--ember) 75%, var(--cream)); }
 .quick button[hidden] { display: none; }
 
@@ -470,11 +545,11 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 #chat button:disabled .glyph { color: var(--stone); filter: none; }
 
 .composer { display: flex; gap: var(--space-2); align-items: flex-end; flex: none; }
-.composer textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 120px; padding: 11px var(--space-3); resize: none; border: 1px solid var(--slate); border-radius: var(--radius-panel); background: var(--well); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45); font-family: var(--font-ui); font-size: 16px; line-height: 20px; transition: border-color 140ms var(--glide); }
+.composer textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 120px; padding: 11px var(--space-3); resize: none; border: 1px solid color-mix(in srgb, var(--neon-green) 35%, transparent); border-radius: 2px; background: var(--void); box-shadow: inset 0 0 12px rgba(57, 255, 136, 0.07); caret-color: var(--neon-green); font-family: var(--font-ui); font-size: 16px; line-height: 20px; transition: border-color 140ms var(--glide); }
 .composer textarea::placeholder { color: var(--mist); opacity: 1; }
 .composer textarea:focus { border-color: color-mix(in srgb, var(--lamp) 55%, var(--slate)); }
-.composer .send { border-color: color-mix(in srgb, var(--lamp) 55%, var(--ink)); background-color: var(--lamp); color: var(--ink); }
-.composer .send:active { background-color: color-mix(in srgb, var(--lamp) 85%, var(--ink)); }
+.composer .send { position: relative; border-color: var(--neon-green); background-color: var(--neon-green); background-image: none; color: var(--ink); box-shadow: 3px 3px 0 #000, 0 0 14px rgba(57, 255, 136, 0.45); }
+.composer .send:active { background-color: color-mix(in srgb, var(--neon-green) 85%, var(--ink)); translate: 3px 3px; transform: none; box-shadow: 0 0 0 #000, 0 0 20px rgba(57, 255, 136, 0.7); }
 .composer button[hidden] { display: none; }
 /* The typing pulse (widget/typing-pulse.js): each key a soft beat in the village band, a send one sweep round, the band spinning past 75 wpm. */
 @property --pulse-hue { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
@@ -489,7 +564,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 #stop[data-big="yes"] .words { display: inline; }
 
 /* Another house needs you: a lamp badge right by Back. */
-.elsewhere { margin-left: calc(-1 * var(--space-2)); padding: 0; border-color: color-mix(in srgb, var(--lamp) 55%, var(--ink)); background-color: var(--lamp); color: var(--ink); font: 900 var(--text-xl)/1 var(--font-display); box-shadow: var(--button-up), 0 0 14px rgba(255, 209, 102, 0.45); }
+.elsewhere { margin-left: calc(-1 * var(--space-2)); padding: 0; border-color: var(--alarm); background-color: var(--alarm); background-image: none; color: var(--ink); font: 900 var(--text-xl)/1 var(--font-display); box-shadow: 2px 2px 0 #000, 0 0 14px rgba(255, 43, 214, 0.6); }
 .elsewhere[hidden] { display: none; }
 
 #gone { align-self: flex-start; flex: none; }
@@ -543,6 +618,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
   #answering[data-state="working"] .name::after { content: "..."; }
   button, .composer textarea { transition: none; }
   button:active { transform: none; }
+  .icon:active, .quick button:active:not(:disabled), .composer .send:active { translate: none; }
 }
 
 /* The big yes/no over everything, for a house whose chat isn't the one open. */
@@ -585,7 +661,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
   position: absolute; min-width: 44px; min-height: 44px; flex-direction: column; justify-content: flex-start;
   padding: var(--sign-top, 0) 0 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
 }
-.for-sale:active { background: rgba(255, 209, 102, 0.12); transform: none; box-shadow: none; }
+.for-sale:active { background: rgba(57, 255, 136, 0.12); transform: none; box-shadow: none; }
 .for-sale::after {
   content: ""; position: absolute; left: 12%; right: 12%; top: 18%; height: calc(var(--sign-top, 80%) - 22%);
   border: 2px dashed color-mix(in srgb, var(--sand) 70%, transparent); background: rgba(13, 11, 26, 0.12); pointer-events: none;
@@ -615,6 +691,6 @@ body[data-offline="yes"] .for-sale { filter: grayscale(1); opacity: 0.6; }
 .switcher { flex: none; display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; }
 .switcher[hidden] { display: none; }
 .switcher::-webkit-scrollbar { display: none; }
-.switcher button { position: relative; flex: none; min-width: 36px; min-height: 30px; padding: 0 6px; border-color: var(--bark); background: var(--wood); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 var(--ink); color: var(--cream); font: 700 var(--text-sm)/1 var(--font-ui); letter-spacing: 0.02em; white-space: nowrap; }
+.switcher button { position: relative; flex: none; min-width: 36px; min-height: 30px; padding: 0 6px; border-color: var(--bark); background: var(--wood); box-shadow: 2px 2px 0 #000; color: var(--cream); font: 700 12.5px/1 var(--mono); letter-spacing: 0.02em; white-space: nowrap; }
 .switcher button[aria-current="page"] { border-color: color-mix(in srgb, var(--lamp) 70%, var(--ink)); background: var(--lamp); color: var(--ink); }
-.switcher button[data-needs="yes"]::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; background: var(--lamp); box-shadow: 0 0 0 1px var(--ink), 0 0 8px rgba(255, 209, 102, 0.7); }
+.switcher button[data-needs="yes"]::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; background: var(--alarm); box-shadow: 0 0 0 1px var(--ink), 0 0 8px rgba(255, 43, 214, 0.8); }
