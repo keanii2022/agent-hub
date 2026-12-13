@@ -220,9 +220,9 @@ describe("the stray dog's rounds", () => {
   const route = dogRouteOf(stops, () => 50);
 
   it("walks between the trash piles and stops at each to sniff", () => {
-    expect(route.periodMs).toBeGreaterThan(0);
+    expect(route!.periodMs).toBeGreaterThan(0);
     const poses = new Set<string>();
-    for (let ms = 0; ms < route.periodMs; ms += 250) {
+    for (let ms = 0; ms < route!.periodMs; ms += 250) {
       const dog = dogAt(ms, route, false);
       poses.add(dog.pose);
       expect(dog.x).toBeGreaterThanOrEqual(40);
@@ -235,7 +235,7 @@ describe("the stray dog's rounds", () => {
   });
 
   it("goes round the same way every lap", () => {
-    expect(dogAt(1234, route, false)).toEqual(dogAt(1234 + route.periodMs, route, false));
+    expect(dogAt(1234, route, false)).toEqual(dogAt(1234 + route!.periodMs, route, false));
   });
 
   it("lies down at its first pile under reduced motion", () => {

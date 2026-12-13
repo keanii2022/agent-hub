@@ -625,6 +625,14 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **77a Engine:** the hall's API, the room reply, topics, keeps and ideas. **77b Phone:** the hall house, the walk-in, the room screen. **77c Widget and desktop:** the hall in the widget, plus `/hall`.
   - **Depends on:** 76's look (fun-hub).
 
+- [ ] **Step 78: Voice chat in the hall**
+  - **Status:** next, after 77 is checked on the simulator.
+  - **Goal (Keani 2026-12-13):** every crew member gets their own voice, and Keani can voice chat with the hall: talk instead of typing, and hear the crew answer one by one in their own voices.
+  - **Engine (Keani 2026-12-13):** free and local on the Mac. Kokoro makes the crew's voices: each one human-sounding and clearly different, and Keani can audition and swap them in voice setup. Whisper turns Keani's speech into text.
+  - **Only Keani's voice:** voice setup records a few short phrases into a voiceprint, kept on the Mac. Speech that doesn't match is ignored (the TV, other people). It's a filter, not a lock: Face ID stays the real lock.
+  - **Strangers (Keani 2026-12-13):** when a voice doesn't match, the crew doesn't answer what was said. Two or three of them roast the stranger one after another, in their own voices and in character ("ummm who are you?", "get a load of this guy", "ayooo who's mans", "where Yani at? get Yani back in here", "we not talking to u, we shuttin down"). The lines rotate, so it isn't the same bit every time. Then the room goes quiet until Keani's voice comes back.
+  - **Depends on:** 77.
+
 ## Calls to review
 
 Choices made for the owner during the parallel run. Each is a best guess that can be changed.
