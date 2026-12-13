@@ -633,6 +633,17 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Strangers (Keani 2026-12-13):** when a voice doesn't match, the crew doesn't answer what was said. Two or three of them roast the stranger one after another, in their own voices and in character ("ummm who are you?", "get a load of this guy", "ayooo who's mans", "where Yani at? get Yani back in here", "we not talking to u, we shuttin down"). The lines rotate, so it isn't the same bit every time. One roast round only, then the room goes quiet. If the stranger talks again, or Keani's voice isn't heard within 30 seconds, the app locks and needs Face ID to reopen (the step 75 lock).
   - **Depends on:** 77.
 
+- [ ] **Step 79: The money crew**
+  - **Status:** planned, after 78. Lane order still to pick with Keani.
+  - **Goal (Keani 2026-12-13):** the crew works while Keani is at work, building income that earns on its own and grows into a real stream: books on Amazon written from what Keani and the crew talk about, original designs, products, dropshipping. The shared target is the crew's own machine, so when Keani grows, the crew grows.
+  - **When:** scheduled runs every 2 hours on weekdays during work hours, on the Mac while it's on the charger. Each run picks up the lanes' to-do lists and moves one thing forward.
+  - **What the crew does on its own:** research what sells (Maya), outline and draft books from hall talks and Keani's ideas (Neo and Mars), make original designs and covers (Sora), build store pages and listings as drafts (Hexx), test the numbers (Jig), keep the books on money in and out (Benjamin), and post a short "what moved today" note in the hall.
+  - **What waits for Keani's yes:** making any account, spending any money, publishing a book or listing, putting anything public, and anything that sends messages. Those land on the hub's "needs you" desk as one tap each, with the draft attached. Account sign-ups, tax and bank details stay Keani's own.
+  - **Keeping it honest:** every lane shows real numbers only (sales, costs, profit). Books and listings follow each store's rules, including saying when AI helped write them.
+  - **Budget:** scheduled runs use the same 5-hour limit as everything else, so each run stays small; how many runs a day is tuned once we see the cost.
+  - **Hard lines:** nothing about Keani's job, employer or coworkers, ever. Original work only, no copied books, art or brands.
+  - **Depends on:** 77 (the hall is where ideas come from and where the crew reports).
+
 ## Calls to review
 
 Choices made for the owner during the parallel run. Each is a best guess that can be changed.
