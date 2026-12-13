@@ -457,7 +457,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .signed::before { content: ""; flex: none; width: 6px; height: 6px; background: var(--agent-colour, var(--mist)); box-shadow: 0 0 0 1px var(--ink); }
 /* Step 70: chips in the crew member's colour, outlined so they read as tappable. */
 .chips-row { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--space-2) 0 0; }
-.chips-row button { min-height: 36px; padding: 0 var(--space-3); border: 1px solid color-mix(in srgb, var(--agent-colour, var(--cream)) 55%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--agent-colour, var(--cream)) 12%, var(--night)); box-shadow: var(--shine), 0 1px 0 var(--ink); font: 600 var(--text-sm)/1 var(--font-ui); letter-spacing: 0.02em; color: color-mix(in srgb, var(--agent-colour, var(--cream)) 45%, var(--cream)); }
+.chips-row button { min-height: 44px; padding: 0 var(--space-3); border: 1px solid color-mix(in srgb, var(--agent-colour, var(--cream)) 55%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--agent-colour, var(--cream)) 12%, var(--night)); box-shadow: var(--shine), 0 1px 0 var(--ink); font: 600 var(--text-sm)/1 var(--font-ui); letter-spacing: 0.02em; color: color-mix(in srgb, var(--agent-colour, var(--cream)) 45%, var(--cream)); }
 .chips-row button:active { background: color-mix(in srgb, var(--agent-colour, var(--cream)) 24%, var(--night)); transform: none; box-shadow: none; }
 /* Older long replies fold to about eight lines with a "more" (step 70). */
 .reply[data-folded="yes"] { max-height: calc(8 * 1.45em); overflow: hidden; mask-image: linear-gradient(180deg, #000 70%, transparent); }
