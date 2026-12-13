@@ -329,7 +329,7 @@ describe("alerts to the phone (step 72)", () => {
   it("pushes the waiting house's name and nothing of the request", async () => {
     const pushes = fakePushes();
     pushes.kept.push(subscription);
-    const hub = await phoneHub({ push: pushes, pushCheckEveryMs: 20 });
+    const hub = await phoneHub({ push: pushes, pushCheckEveryMs: 20, servedName: "hub-test.example.ts.net" });
     await hub.pair();
     await hub.call("POST", `/api/houses/${PHONE_PROJECT}/send`, { message: "read the plan" });
     await hub.readUntil((read) => read.approvals.length > 0);

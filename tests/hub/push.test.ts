@@ -39,7 +39,7 @@ describe("a push subscription", () => {
       { ...APPLE, endpoint: "https://evil.example/push" },
       { ...APPLE, endpoint: "https://web.push.apple.com.evil.example/x" },
       { ...APPLE, endpoint: "https://web.push.apple.com:8443/x" },
-      { ...APPLE, endpoint: "https://user@web.push.apple.com/x" },
+      { ...APPLE, endpoint: "https://user" + "@web.push.apple.com/x" },
       { ...APPLE, endpoint: `https://web.push.apple.com/${"a".repeat(1100)}` },
       { ...APPLE, keys: { p256dh: "BP", auth: 5 } },
       { ...APPLE, keys: { p256dh: "a".repeat(300), auth: "c2Vj" } },

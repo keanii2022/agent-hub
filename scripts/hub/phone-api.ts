@@ -636,6 +636,8 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
   });
   let pushTimer: NodeJS.Timeout | undefined;
   server.on("listening", () => {
+    // Only the hub behind the https name sends, so a second hub on the same Mac never doubles a buzz.
+    if (servedName === null) return;
     pushTimer = setInterval(() => {
       try {
         checkForPushes();
