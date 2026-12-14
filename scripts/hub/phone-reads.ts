@@ -11,6 +11,7 @@ import { plansFolderFrom, type PlanStep } from "../../lib/village/clipboard";
 import { isForSale } from "../../lib/village/houses";
 import { readLedger } from "./ledger";
 import { phoneShelfReadOf } from "./phone-shelf";
+import { phonePulseReadOf } from "./pulse";
 import type { ChatDesk } from "./talk-to-house";
 import { crewWindowOf } from "./window-budget";
 
@@ -112,6 +113,7 @@ export function phoneReadOf(method: string, path: string, desk: () => ChatDesk):
     return [200, { projects: phoneLedgerOf(now), crewWindow: crewWindowOf(now.chatsFolder, now.now) }];
   }
   if (path === "/api/shelf") return phoneShelfReadOf(desk().environment);
+  if (path === "/api/pulse") return phonePulseReadOf(desk().chatsFolder);
   const [, , houses, project, what, ...more] = path.split("/");
   if (houses !== "houses" || what !== "plan" || more.length > 0 || project === undefined || project === "") return null;
   const name = decodeURIComponent(project);
