@@ -2,16 +2,20 @@
 // longest with a crew to-do and has that to-do's crew member move it forward
 // with `claude -p`. The crew member only reads the web: the runner hands it the
 // crew's rules, the lane and the lane's drafts, and writes back what it returns,
-// only into that lane's drafts folder and lane file. So a run can't touch any
+// only into that lane's drafts folder, its lane file and the crew's shelf. So a run can't touch any
 // other file, run anything, buy, post or send. launchd starts it on a schedule
 // (scripts/money/agent.ts); by hand, --any-power skips the charger check.
+// With no lane to-do, the run is school (step 95): one crew member learns
+// something for the team onto the shelf (lib/money/shelf.ts), and every run
+// ends by trimming the shelf under its cap.
 
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { LANE_STATUSES, MONEY_CREW, lanesIn, markMoved, moneyFolderFrom, pickLane, type Lane, type MoneyMember, type Move, type ToDo } from "../../lib/money/lanes";
+import { LANE_STATUSES, MONEY_CREW, lanesIn, markMoved, moneyFolderFrom, pickLane, recentMoves, type Lane, type MoneyMember, type Move, type ToDo } from "../../lib/money/lanes";
+import { SHELF_PATH, shelfCapFrom, shelfFolderOf, trimShelf, type Trash } from "../../lib/money/shelf";
 import { ASK_KINDS, withLinesUnder } from "./desk.mjs";
 
 export const RUN_TIMEOUT_MS = 10 * 60 * 1000;
@@ -23,6 +27,9 @@ const FILES_PER_RUN_AT_MOST = 5;
 const FILE_LETTERS_AT_MOST = 40_000;
 const DRAFT_LETTERS_SHOWN_AT_MOST = 24_000;
 const DRAFT_NAME = /^[a-z0-9][a-z0-9._-]{0,60}\.(md|txt|csv|svg)$/;
+const LEARNED_LISTED_AT_MOST = 40;
+const DIRECTION_LETTERS_AT_MOST = 4_000;
+export const SCHOOL_LANE = "shelf";
 
 export const MEMBER_JOBS: Record<MoneyMember, string> = {
   maya: "Maya, the researcher. You dig on the web and bring a source link for every claim.",
@@ -90,7 +97,52 @@ export function runPromptOf(folder: string, lane: Lane, toDo: ToDo): string {
     `STATUS: <${LANE_STATUSES.join("|")}>   only if the lane moved stage`,
     "NUMBERS: sales=<dollars> costs=<dollars> source=<link or receipt>   only Benjamin, only with a real source",
     `ASK: <kind>|<title>|<why, one line>|<draft file name or blank>   only if Keani must do something: kind is one of ${ASK_KINDS.join(", ")}`,
+    SHELF_LINE,
     "MOVED: <one short line, in plain words, for Keani: what you did and what it means>   (always, last)",
+  ].join("\n");
+}
+
+const SHELF_LINE =
+  "SHELF: <research/<topic>/<name> | learned/<topic>.md | made/<name>>   then the file's whole text, then a line END FILE   (saved on the crew's shelf; .md .txt .csv .svg or .py; at most 5)";
+
+/** The shelf's summaries by name, newest first, so a school run doesn't learn the same thing twice. */
+function learnedNamesIn(folder: string): string[] {
+  const learned = join(shelfFolderOf(folder), "learned");
+  if (!existsSync(learned)) return [];
+  return readdirSync(learned)
+    .filter((name) => !name.startsWith("."))
+    .sort((a, b) => statSync(join(learned, b)).mtimeMs - statSync(join(learned, a)).mtimeMs)
+    .slice(0, LEARNED_LISTED_AT_MOST);
+}
+
+/** Whose turn it is at school: the crew takes turns, one school run each. */
+export function schoolMemberOf(folder: string): MoneyMember {
+  const schoolRuns = recentMoves(folder, Number.MAX_SAFE_INTEGER).filter((move) => move.lane === SCHOOL_LANE).length;
+  return MONEY_CREW[schoolRuns % MONEY_CREW.length];
+}
+
+export function schoolPromptOf(folder: string): string {
+  const learned = learnedNamesIn(folder);
+  return [
+    "The crew's rules (CLAUDE.md):",
+    readOr(join(folder, "CLAUDE.md"), "(missing)"),
+    "",
+    "Where Keani wants the crew's learning to go (shelf/direction.md):",
+    readOr(join(shelfFolderOf(folder), "direction.md"), "(nothing yet: your pick)").slice(0, DIRECTION_LETTERS_AT_MOST),
+    "",
+    "The lanes right now:",
+    ...lanesIn(folder).map((lane) => `- ${lane.name} (${lane.status})`),
+    "",
+    "Already learned (shelf/learned/):",
+    learned.length === 0 ? "(nothing yet)" : learned.join(", "),
+    "",
+    "No lane has a to-do for the crew, so this run is school. Pick one thing worth learning that helps the team earn: art, writing, cold calling, or your own pick. Follow Keani's direction first, and don't repeat what's already learned unless you go deeper.",
+    "Save the sources you read to research/<topic>/, write a short summary of what you learned to learned/<topic>.md (same topic word, so the raw research can be dropped later), and put any work you make (a design, a book draft, a Blender scene as a Blender Python script) in made/.",
+    "You can't open files: everything you need is above, and the web is yours to search. Keep it small.",
+    "Hand your work back in your reply; the runner saves it. Use these, each on its own line:",
+    SHELF_LINE,
+    `ASK: <kind>|<title>|<why, one line>|   only if Keani must do something: kind is one of ${ASK_KINDS.join(", ")}`,
+    "MOVED: <one short line, in plain words, for Keani: what you learned or made>   (always, last)",
   ].join("\n");
 }
 
@@ -110,7 +162,7 @@ export function runArgsOf(member: MoneyMember, prompt: string): string[] {
     "--permission-mode",
     "manual",
     "--append-system-prompt",
-    `You are ${MEMBER_JOBS[member]} You're one of a small crew building honest side income for the owner, Keani. Keep the run small.`,
+    `You are ${MEMBER_JOBS[member]} You're one of a small crew building honest side income for the owner, Keani. Keep the run small. You never make an account or type a password: when a sign-up is needed, prep it and leave an account ASK so Keani does the last click.`,
     "--allowedTools",
     ...RUN_ALLOWED_TOOLS,
     "--disallowedTools",
@@ -123,22 +175,23 @@ export function runArgsOf(member: MoneyMember, prompt: string): string[] {
 export type RunAsk = { kind: string; title: string; what: string; draft: string | null };
 export type RunFile = { name: string; text: string };
 export type RunNumbers = { sales: number; costs: number; source: string };
-export type RunReport = { moved: string | null; asks: RunAsk[]; files: RunFile[]; toDos: { who: string; what: string }[]; status: string | null; numbers: RunNumbers | null };
+export type RunReport = { moved: string | null; asks: RunAsk[]; files: RunFile[]; shelf: RunFile[]; toDos: { who: string; what: string }[]; status: string | null; numbers: RunNumbers | null };
 
 const bare = (line: string) => line.trim().replace(/^[*_`]+|[*_`]+$/g, "").trim();
 
 export function runReportOf(said: string): RunReport {
-  const report: RunReport = { moved: null, asks: [], files: [], toDos: [], status: null, numbers: null };
+  const report: RunReport = { moved: null, asks: [], files: [], shelf: [], toDos: [], status: null, numbers: null };
   const lines = said.split("\n");
   for (let at = 0; at < lines.length; at += 1) {
     const line = bare(lines[at]);
-    const file = /^FILE:\s*(\S+)$/.exec(line);
+    const file = /^(FILE|SHELF):\s*(\S+)$/.exec(line);
     if (file !== null) {
       const body: string[] = [];
       at += 1;
       while (at < lines.length && bare(lines[at]) !== "END FILE") body.push(lines[at++]);
-      const name = file[1].toLowerCase();
-      if (DRAFT_NAME.test(name) && report.files.length < FILES_PER_RUN_AT_MOST) report.files.push({ name, text: `${body.join("\n").slice(0, FILE_LETTERS_AT_MOST).trim()}\n` });
+      const name = file[2].toLowerCase();
+      const [fits, saved] = file[1] === "FILE" ? [DRAFT_NAME, report.files] : [SHELF_PATH, report.shelf];
+      if (fits.test(name) && saved.length < FILES_PER_RUN_AT_MOST) saved.push({ name, text: `${body.join("\n").slice(0, FILE_LETTERS_AT_MOST).trim()}\n` });
       continue;
     }
     const moved = /^MOVED:\s*(.+)$/.exec(line);
@@ -191,7 +244,7 @@ export type PowerCheck = () => boolean;
 
 export const onCharger: PowerCheck = () => /AC Power/.test(spawnSync("pmset", ["-g", "batt"], { encoding: "utf8" }).stdout ?? "");
 
-export type RunDoors = { folder: string; claude: ClaudeRun; powered: PowerCheck; now: () => Date; anyPower?: boolean };
+export type RunDoors = { folder: string; claude: ClaudeRun; powered: PowerCheck; now: () => Date; anyPower?: boolean; shelfCapBytes?: number; trash?: Trash };
 export type RunOutcome = { ran: boolean; said: string; move?: Move };
 
 function takeLock(folder: string, now: Date): boolean {
@@ -201,35 +254,68 @@ function takeLock(folder: string, now: Date): boolean {
   return true;
 }
 
-export function runOnce({ folder, claude, powered, now, anyPower = false }: RunDoors): RunOutcome {
+function saveAsks(folder: string, asks: readonly RunAsk[], lane: string, from: string, at: string): void {
+  mkdirSync(join(folder, "asks"), { recursive: true });
+  for (const ask of asks) {
+    const id = `${at.slice(0, 10)}-${randomUUID().slice(0, 8)}`;
+    const draft = ask.draft === null || lane === SCHOOL_LANE ? null : `drafts/${lane}/${ask.draft}`;
+    writeFileSync(join(folder, "asks", `${id}.json`), `${JSON.stringify({ id, lane, from, status: "waiting", madeAt: at, ...ask, draft }, null, 2)}\n`);
+  }
+}
+
+function saveOnShelf(folder: string, files: readonly RunFile[]): void {
+  for (const file of files) {
+    const path = join(shelfFolderOf(folder), file.name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, file.text);
+  }
+}
+
+function laneRun(folder: string, claude: ClaudeRun, now: () => Date, { lane, toDo }: { lane: Lane; toDo: ToDo & { who: MoneyMember } }): RunOutcome {
+  const ran = claude(folder, runArgsOf(toDo.who, runPromptOf(folder, lane, toDo)));
+  const report = runReportOf(ran.said);
+  const at = now().toISOString();
+  const finished = ran.ok && report.moved !== null;
+  const moved = finished ? (report.moved as string) : `${toDo.who} couldn't finish "${toDo.text}" this time.`;
+  if (finished) {
+    const drafts = join(folder, "drafts", lane.file);
+    mkdirSync(drafts, { recursive: true });
+    for (const file of report.files) writeFileSync(join(drafts, file.name), file.text);
+    saveOnShelf(folder, report.shelf);
+    const lanePath = join(folder, "lanes", `${lane.file}.md`);
+    writeFileSync(lanePath, laneAfterRun(readFileSync(lanePath, "utf8"), toDo, report, at));
+    saveAsks(folder, report.asks, lane.file, toDo.who, at);
+  }
+  const move: Move = { at, lane: lane.file, laneName: lane.name, who: toDo.who, toDo: toDo.text, moved, ok: finished, costUsd: ran.costUsd };
+  appendFileSync(join(folder, "moves.jsonl"), `${JSON.stringify(move)}\n`);
+  return { ran: true, said: moved, move };
+}
+
+function schoolRun(folder: string, claude: ClaudeRun, now: () => Date): RunOutcome {
+  const who = schoolMemberOf(folder);
+  const ran = claude(folder, runArgsOf(who, schoolPromptOf(folder)));
+  const report = runReportOf(ran.said);
+  const at = now().toISOString();
+  const finished = ran.ok && report.moved !== null;
+  const moved = finished ? (report.moved as string) : `${who} couldn't finish a school run this time.`;
+  if (finished) {
+    saveOnShelf(folder, report.shelf);
+    saveAsks(folder, report.asks, SCHOOL_LANE, who, at);
+  }
+  const move: Move = { at, lane: SCHOOL_LANE, laneName: "Shelf", who, toDo: "school", moved, ok: finished, costUsd: ran.costUsd };
+  appendFileSync(join(folder, "moves.jsonl"), `${JSON.stringify(move)}\n`);
+  return { ran: true, said: moved, move };
+}
+
+export function runOnce({ folder, claude, powered, now, anyPower = false, shelfCapBytes = shelfCapFrom(), trash }: RunDoors): RunOutcome {
   if (!existsSync(join(folder, "lanes"))) return { ran: false, said: `No money crew at ${folder}. Run npm run money:setup first.` };
   if (!anyPower && !powered()) return { ran: false, said: "The Mac is on battery, so the crew sits this one out." };
-  const picked = pickLane(lanesIn(folder));
-  if (picked === null) return { ran: false, said: "No lane has a crew to-do. The crew waits for the owner." };
   if (!takeLock(folder, now())) return { ran: false, said: "Another run is still going." };
   try {
-    const { lane, toDo } = picked;
-    const ran = claude(folder, runArgsOf(toDo.who, runPromptOf(folder, lane, toDo)));
-    const report = runReportOf(ran.said);
-    const at = now().toISOString();
-    const finished = ran.ok && report.moved !== null;
-    const moved = finished ? (report.moved as string) : `${toDo.who} couldn't finish "${toDo.text}" this time.`;
-    if (finished) {
-      const drafts = join(folder, "drafts", lane.file);
-      mkdirSync(drafts, { recursive: true });
-      for (const file of report.files) writeFileSync(join(drafts, file.name), file.text);
-      const lanePath = join(folder, "lanes", `${lane.file}.md`);
-      writeFileSync(lanePath, laneAfterRun(readFileSync(lanePath, "utf8"), toDo, report, at));
-      mkdirSync(join(folder, "asks"), { recursive: true });
-      for (const ask of report.asks) {
-        const id = `${at.slice(0, 10)}-${randomUUID().slice(0, 8)}`;
-        const draft = ask.draft === null ? null : `drafts/${lane.file}/${ask.draft}`;
-        writeFileSync(join(folder, "asks", `${id}.json`), `${JSON.stringify({ id, lane: lane.file, from: toDo.who, status: "waiting", madeAt: at, ...ask, draft }, null, 2)}\n`);
-      }
-    }
-    const move: Move = { at, lane: lane.file, laneName: lane.name, who: toDo.who, toDo: toDo.text, moved, ok: finished, costUsd: ran.costUsd };
-    appendFileSync(join(folder, "moves.jsonl"), `${JSON.stringify(move)}\n`);
-    return { ran: true, said: moved, move };
+    const picked = pickLane(lanesIn(folder));
+    const outcome = picked === null ? schoolRun(folder, claude, now) : laneRun(folder, claude, now, picked);
+    trimShelf(shelfFolderOf(folder), shelfCapBytes, trash);
+    return outcome;
   } finally {
     rmSync(join(folder, ".run.lock"), { force: true });
   }
