@@ -555,8 +555,10 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Depends on:** 61.
 
 - [ ] **Step 67: Always improving, across every project**
-  - **Status:** not-started
+  - **Status:** current
   - **Goal:** owner (2026-12-11, voice call): the owner's plan gets a locked definition of done; once it's on the wall, new ideas go into the next plan, not this one. When the crew finishes the owner's definition of done on a project, they keep going on their own in a separate worktree branch per project (e.g. `meta/<project>-next`), never touching main or anything deployed: build, try to break it, fix the breaks, polish, think, suggest, build again. They look at the whole finished thing, not tiny one-off features, and make their own better version. The crew moves between projects: they go into one project together, do a full round there, then move on to another project and see what's going on over there, across every project the hub knows, not just the hub itself. There is no fixed order (the owner's example of starting with one project was only an example); the crew picks where a round would help most. No mini approvals and no schedule or meetings (owner has an ADHD mind; routines don't work for him): each improvement branch keeps a running log, a few plain lines per round on what changed and why, so whenever the owner walks up to the wall or asks "what's going on, what are you working on", the answer is right there. The owner's approved version is always main; he merges, cherry-picks or tosses an improvement branch when he wants. Commit locally only; never merge or push without the owner. The point: the owner stops spending his time on improvements so he can study and start other projects. The vision is clockwork (owner: "I'm paying $100 a month, so I need these things to be constantly working when I'm not working on it"): within the step 68 budget the crew is always working. A project is only picked up once its definition of done is hit and it isn't waiting on the owner. Clockwork needs: the Mac kept awake; something that restarts the crew automatically when each 5-hour window resets (not a scheduled task tied to an open session, which is why last night's hourly resume never fired); and side work set up so it never waits on an approval (an unanswered approval expiring after 15 minutes is what stopped last night's run).
+  - **Scope:** new `scripts/hub/improve-round.ts` (which project gets a round, the `meta/<project>-next` worktree, the round's prompt, the running log), `scripts/hub/crew-clock.ts` (build falls back to a round when no house has a ready step), `tests/hub/improve-round.test.ts`, `tests/hub/crew-clock.test.ts`.
+  - **Out of scope:** merging or pushing an improvement branch (the owner's call); the phone view of the logs.
   - **Depends on:** 92 (the clock starts the rounds and restarts them each window).
 
 - [x] **Step 68: A token budget for the crew**
@@ -646,8 +648,8 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Hard lines:** nothing about Keani's job, employer or coworkers, ever. Original work only, no copied books, art or brands.
   - **Depends on:** 77 (the hall is where ideas come from and where the crew reports).
 
-- [ ] **Step 92: The crew clock**
-  - **Status:** current
+- [x] **Step 92: The crew clock**
+  - **Status:** done (clock built; turning it on waits on the owner's yes)
   - **Goal (Keani 2026-12-14):** one clock runs the crew's whole day inside the step 68 share, in this order: (1) build: finish remaining plan steps, then step 67 rounds (build in parallel, break, fix, research and suggest what to add and what to cut that over-saturates); (2) outreach (steps 93–94) at its set times; (3) money crew (step 95) for the rest of the window. It restarts by itself when each 5-hour window resets, never waits on an approval (an unanswered one is skipped, not blocking), and replaces the money crew's own 2-hour schedule (that stays off).
   - **Needs the owner:** a yes for the launchd agent (it lives outside the repo, like step 76's).
   - **Turn it on:** `npm run crew:clock:install -- --write` to read the plist first, then `npm run crew:clock:install` (loads it and turns off `money:schedule`); `-- --off` stops it.
@@ -675,7 +677,7 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Depends on:** 79 (the clock in 92 starts `money:run`; the shelf doesn't need the clock).
 
 - [ ] **Step 96: The pulse, every 2 hours**
-  - **Status:** current
+  - **Status:** not started
   - **Goal (Keani 2026-12-14):** a light check every 2 hours: RAM, heat, disk, failed logins and unknown network connections, plus what the crew moved since the last pulse. It lands as one card on the phone hub (newest on top, old ones folded away), not new folders or emails. Something wrong is flagged at the top.
   - **Scope:** new `scripts/hub/pulse.ts` (the checks, read-only system commands, no sudo), new `phone/pulse.js` + `phone/pulse.css`, a one-line route hook in `scripts/hub/phone-reads.ts` and one import in `phone/phone.js`, `package.json` script `crew:pulse`, `tests/hub/pulse.test.ts`.
   - **Out of scope:** scheduling it (92's clock runs `crew:pulse`); anything that changes system settings.
