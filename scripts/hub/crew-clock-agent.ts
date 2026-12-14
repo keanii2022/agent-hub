@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { hubDatabasePath } from "../../lib/hub";
 import { unscheduleMoneyAgent } from "../money/agent";
 import { clockStateFileOf } from "./crew-clock";
+import { FROZEN_PROJECTS_VARIABLE } from "./improve-round";
 import { agentPathOf, commandRun, launchAgentsFolderOf, type CommandRun } from "./hub-agent";
 import { chatsFolderOf } from "./talk-to-house";
 
@@ -37,9 +38,11 @@ function xml(words: string): string {
 }
 
 /** `stateFolder` holds the clock's state and its log: the chats folder's parent. */
-export type ClockAgentPlace = { repo: string; nodePath: string; stateFolder: string; path?: string };
+/** `frozen` is HUB_FROZEN_PROJECTS from the shell that turned the clock on, carried into launchd, which starts with no environment. */
+export type ClockAgentPlace = { repo: string; nodePath: string; stateFolder: string; path?: string; frozen?: string };
 
-export function clockAgentPlistOf({ repo, nodePath, stateFolder, path }: ClockAgentPlace): string {
+export function clockAgentPlistOf({ repo, nodePath, stateFolder, path, frozen }: ClockAgentPlace): string {
+  const frozenEntry = frozen === undefined || frozen.trim() === "" ? "" : `\n\t\t<key>${FROZEN_PROJECTS_VARIABLE}</key>\n\t\t<string>${xml(frozen)}</string>`;
   const strings = clockAgentArgsOf(repo, nodePath).map((each) => `\t\t<string>${xml(each)}</string>`).join("\n");
   const log = join(stateFolder, "crew-clock.log");
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -57,7 +60,7 @@ ${strings}
 \t<key>EnvironmentVariables</key>
 \t<dict>
 \t\t<key>PATH</key>
-\t\t<string>${xml(agentPathOf(nodePath, path))}</string>
+\t\t<string>${xml(agentPathOf(nodePath, path))}</string>${frozenEntry}
 \t</dict>
 \t<key>StartInterval</key>
 \t<integer>${CLOCK_TICK_SECONDS}</integer>
@@ -122,7 +125,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   } else {
     const doors = { folder, uid: process.getuid(), run: commandRun };
     const stateFolder = dirname(clockStateFileOf(resolve(chatsFolderOf(hubDatabasePath()))));
-    const place = { repo: process.cwd(), nodePath: process.execPath, stateFolder, path: process.env.PATH };
+    const place = { repo: process.cwd(), nodePath: process.execPath, stateFolder, path: process.env.PATH, frozen: process.env[FROZEN_PROJECTS_VARIABLE] };
     if (args.includes("--off")) {
       const outcome = uninstallClockAgent(doors);
       for (const line of outcome.said) console.log(line);

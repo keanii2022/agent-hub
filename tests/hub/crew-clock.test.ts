@@ -23,6 +23,7 @@ import {
   type ClockRunning,
   type ClockState,
   type ClockWorld,
+  clockStreetOf,
 } from "../../scripts/hub/crew-clock";
 import type { CommandRun } from "../../scripts/hub/hub-agent";
 
@@ -169,7 +170,9 @@ describe("tickClock", () => {
   it("reports a build the house refused and keeps nothing running", () => {
     const fake = fakeDoors(at(8), pulsedAt(at(8)), { startBuild: () => ({ started: false, reason: "A reply is still coming." }) });
     expect(tickClock(fake.doors)).toEqual({ outcome: "not_started", words: "A reply is still coming." });
-    expect(fake.saved).toEqual([]);
+    expect(fake.saved).toHaveLength(1);
+    expect(fake.saved[0].running).toBeNull();
+    expect(Object.values(fake.saved[0].lastBuildAt ?? {})).toEqual([at(8).toISOString()]);
   });
 
   it("starts a round and stamps when the project last had one", () => {
@@ -275,5 +278,39 @@ describe("the clock's launchd agent", () => {
     writeFileSync(clockAgentFileOf(folder), "<plist/>");
     expect(uninstallClockAgent({ folder, uid: 501, run }).done).toBe(true);
     expect(calls).toEqual(["launchctl bootout", "launchctl bootout", "osascript -e"]);
+  });
+});
+
+describe("clockStreetOf", () => {
+  it("looks after the street's houses first, then every other project, never a frozen one", () => {
+    const street = [{ project: "boxcutter", folder: "/p/boxcutter" }, { project: "demo-day", folder: "/p/demo-day" }];
+    const others = [{ project: "boxcutter", folder: "/p/boxcutter" }, { project: "life-plan", folder: "/p/life-plan" }, { project: "frozen-one", folder: "/p/frozen-one" }];
+    expect(clockStreetOf(street, others, new Set(["frozen-one"])).map((house) => house.project)).toEqual(["boxcutter", "demo-day", "life-plan"]);
+  });
+});
+
+describe("clockAgentPlistOf frozen list", () => {
+  it("carries the frozen projects into launchd only when some are set", () => {
+    const place = { repo: REPO, nodePath: "/n/node", stateFolder: "/s", path: "/bin" };
+    expect(clockAgentPlistOf({ ...place, frozen: "one,two" })).toContain("<key>HUB_FROZEN_PROJECTS</key>\n\t\t<string>one,two</string>");
+    expect(clockAgentPlistOf(place)).not.toContain("HUB_FROZEN_PROJECTS");
+  });
+});
+
+describe("projects take turns building", () => {
+  it("sends /parallel to the project sent longest ago, and not again to one sent in the last six hours", () => {
+    const now = at(11);
+    const state = { ...pulsedAt(now), slotsRan: { "crew:outreach@9": "2026-12-14", "crew:email@9": "2026-12-14" }, lastBuildAt: { boxcutter: at(10).toISOString(), "demo-day": at(2).toISOString() } };
+    expect(nextJob(state, now, world(["boxcutter", "demo-day", "life-plan"]))).toEqual({ kind: "build", project: "life-plan" });
+    expect(nextJob(state, now, world(["boxcutter", "demo-day"]))).toEqual({ kind: "build", project: "demo-day" });
+    expect(nextJob(state, now, world(["boxcutter"]))).not.toEqual({ kind: "build", project: "boxcutter" });
+  });
+
+  it("stamps a project whose run couldn't start, so the next tick moves on", () => {
+    const now = at(11);
+    const state = { ...pulsedAt(now), slotsRan: { "crew:outreach@9": "2026-12-14", "crew:email@9": "2026-12-14" } };
+    const clock = fakeDoors(now, state, { world: () => world(["boxcutter", "demo-day"]), startBuild: () => ({ started: false, reason: "messy folder" }) });
+    tickClock(clock.doors);
+    expect(clock.saved.at(-1)?.lastBuildAt?.boxcutter).toBe(now.toISOString());
   });
 });

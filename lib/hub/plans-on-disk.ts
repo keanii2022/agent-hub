@@ -56,7 +56,7 @@ export type ProjectPlan = {
   plan: { path: string; text: string; steps: PlanStep[] } | "missing" | "unreadable";
 };
 
-const PLAN_PLACES = [PLAN_FILE, join("docs", PLAN_FILE)];
+const PLAN_PLACES = [PLAN_FILE, join("docs", PLAN_FILE), join("notes", PLAN_FILE)];
 
 // Like build-board, a "Later" or "Parked" list is future ideas, not steps, so nothing counts or ticks it.
 const LATER = /^## (?:Later|Parked)\b/m;

@@ -688,6 +688,15 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Goal (Keani 2026-12-14):** the crew cut Keani off at every pause, took long to answer, sounded choppy, and spoke in run-on sentences; the crew's memory summary also showed up in the chat as if Keani had said it.
   - **What changed:** a pause has to last 2 seconds before Keani's turn ends (was under 1); half a thought gets a "Go on." instead of an answer; usually one member answers, a second only to add something new; short sentences, each spoken on its own with a breath after it, and a clear beat between speakers; the CLI's compaction summary is never shown as a message (house chats too).
 
+- [x] **Step 98: The clock looks after every project**
+  - **Status:** done
+  - **Goal (Keani 2026-12-14):** every project has loose ends; the crew's first job on the clock is to go through all of them, tick what's really built, and /parallel the rest.
+  - **What changed:** the clock builds in every project folder with a plan, not just the street's houses (the street still shows the same houses); frozen ones never (HUB_FROZEN_PROJECTS is carried into launchd); a project with any step still to build counts, even when the step before it waits on the owner; projects take turns, and one isn't resent for 6 hours; plans in notes/ are read too. /parallel now checks each plan against the code first and ticks what's built, and never runs anything that costs money.
+
+- [ ] **Step 99: The hall can hand off a job**
+  - **Status:** not started
+  - **Goal (Keani 2026-12-14):** on a hall call, asking for work sends it to the right project's chat, and it only starts after the owner taps yes on the phone. Today the hall only reads and talks.
+
 ## Calls to review
 
 Choices made for the owner during the parallel run. Each is a best guess that can be changed.

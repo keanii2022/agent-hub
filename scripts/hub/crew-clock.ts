@@ -13,7 +13,9 @@ import { fileURLToPath } from "node:url";
 import { hubDatabasePath, hubFrozenAt } from "../../lib/hub";
 import { projectPlanOf } from "../../lib/hub/plans-on-disk";
 import { deskNow } from "./chat-read";
-import { isRoundRunning, roundableHouses, startRound } from "./improve-round";
+import { frozenProjects, isRoundRunning, roundableHouses, startRound } from "./improve-round";
+import { projectFoldersUnder, projectsFoldersFrom } from "../../lib/hub/street-file";
+import type { StreetHouse } from "../../lib/village/houses/street";
 import { chatOfHouse, chatsFolderOf, isParallelRunning, runParallel, type ChatDesk } from "./talk-to-house";
 import { crewPausedWords } from "./window-budget";
 
@@ -42,7 +44,12 @@ export type ClockState = {
   lastRoundAt: Record<string, string>;
   /** When the money crew last started: rounds and money take turns once nothing is left to build. */
   lastMoneyAt: string | null;
+  /** When each project's last /parallel was sent, so projects take turns and one that stops right away (a messy folder) isn't resent every tick. */
+  lastBuildAt?: Record<string, string>;
 };
+
+/** A run that ends early gets another go only after this, while the other projects have theirs. */
+export const BUILD_AGAIN_AFTER_MS = 6 * 60 * 60 * 1000;
 
 /** What the clock can see right now: the houses /parallel could build, the houses done enough for a round, and package.json's script names. */
 export type ClockWorld = { buildable: readonly string[]; roundable: readonly string[]; scripts: ReadonlySet<string> };
@@ -68,6 +75,15 @@ function roundProjectOf(state: ClockState, roundable: readonly string[]): string
   return [...roundable].sort((one, other) => startedAt(one) - startedAt(other))[0];
 }
 
+/** The buildable project sent /parallel longest ago (never first, street order breaking ties), skipping any sent too recently. */
+function buildProjectOf(state: ClockState, now: Date, buildable: readonly string[]): string | undefined {
+  const sentAt = (project: string) => {
+    const at = state.lastBuildAt?.[project];
+    return at === undefined ? -Infinity : Date.parse(at);
+  };
+  return [...buildable].filter((project) => now.getTime() - sentAt(project) >= BUILD_AGAIN_AFTER_MS).sort((one, other) => sentAt(one) - sentAt(other))[0];
+}
+
 function lastAnyRoundAt(state: ClockState): number | null {
   const times = Object.values(state.lastRoundAt).map((at) => Date.parse(at));
   return times.length === 0 ? null : Math.max(...times);
@@ -84,7 +100,8 @@ export function nextJob(state: ClockState, now: Date, world: ClockWorld): ClockJ
   }
   const slot = dueSlots(state, now, world.scripts)[0];
   if (slot !== undefined) return { kind: "script", script: slot.script };
-  if (world.buildable.length > 0) return { kind: "build", project: world.buildable[0] };
+  const build = buildProjectOf(state, now, world.buildable);
+  if (build !== undefined) return { kind: "build", project: build };
   const round = roundProjectOf(state, world.roundable);
   const money = world.scripts.has(MONEY_SCRIPT);
   if (round === undefined) return money ? { kind: "script", script: MONEY_SCRIPT } : null;
@@ -155,10 +172,13 @@ export function tickClock(doors: ClockDoors): ClockOutcome {
   let pid: number | null = null;
   if (job.kind === "build") {
     const sent = doors.startBuild(job.project);
+    const stamped = { ...state, lastBuildAt: { ...state.lastBuildAt, [job.project]: now.toISOString() } };
     if (!sent.started) {
-      forgetFinished();
+      doors.save(stamped);
       return { outcome: "not_started", words: sent.reason };
     }
+    doors.save(startedState(stamped, job, now, pid, world.scripts));
+    return { outcome: "started", job, words: `Started ${jobWords(job)}.` };
   } else if (job.kind === "round") {
     const sent = doors.startRound(job.project);
     if (!sent.started) {
@@ -186,14 +206,22 @@ export function readClockState(file: string): ClockState {
   }
 }
 
-/** A house /parallel can build now: its next step not done is ready (not waiting on the owner), and its chat is quiet. */
+/**
+ * Every project the clock looks after: the street's houses first, then each
+ * other project folder (the street only holds a few), never a frozen one.
+ */
+export function clockStreetOf(street: readonly StreetHouse[], others: readonly StreetHouse[], frozen: ReadonlySet<string>): StreetHouse[] {
+  const named = new Set(street.map((house) => house.project));
+  return [...street, ...others.filter((house) => !named.has(house.project))].filter((house) => !frozen.has(house.project));
+}
+
+/** A house /parallel can build now: some step is still to build (one built and waiting for the owner to try doesn't hold up the rest), and its chat is quiet. */
 export function buildableHouses(desk: ChatDesk): string[] {
   return desk.street.flatMap((house) => {
     if (house.folder === undefined) return [];
     const { plan } = projectPlanOf(house.project, house.folder);
     if (typeof plan === "string") return [];
-    const next = plan.steps.find((step) => step.state !== "done");
-    if (next === undefined || next.state === "waiting") return [];
+    if (!plan.steps.some((step) => step.state === "current" || step.state === "not yet")) return [];
     const chat = chatOfHouse(desk, house.project);
     return chat.running || chat.approvals.length > 0 ? [] : [house.project];
   });
@@ -217,7 +245,8 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   const chatsFolder = chatsFolderOf(hubDatabasePath());
   const stateFile = clockStateFileOf(chatsFolder);
   const repo = process.cwd();
-  const desk = { ...deskNow(), now };
+  const live = deskNow();
+  const desk = { ...live, now, street: clockStreetOf(live.street, projectFoldersUnder(projectsFoldersFrom()), frozenProjects()) };
   try {
     const outcome = tickClock({
       now,
