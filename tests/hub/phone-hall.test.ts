@@ -85,7 +85,7 @@ describe("hall mentions", () => {
   });
 
   it("leaves emails, unknown names and half names plain", () => {
-    expect(mentionPartsOf("mail me@hexx.dev", ROSTER)).toEqual([{ text: "mail me@hexx.dev" }]);
+    expect(mentionPartsOf("mail me@example.com", ROSTER)).toEqual([{ text: "mail me@example.com" }]);
     expect(mentionPartsOf("@nobody @Hexxy", ROSTER)).toEqual([{ text: "@nobody @Hexxy" }]);
     expect(mentionPartsOf("", ROSTER)).toEqual([]);
   });
