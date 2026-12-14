@@ -1180,6 +1180,26 @@ function showApprovals(read) {
       return card;
     }),
   );
+  const everyday = read.approvals.filter((request) => (request.risk ?? "risky") !== "risky" && request.truncated !== true);
+  if (everyday.length > 1) {
+    const allowAll = glyphButton("allow", `Allow all ${everyday.length}`, "yes");
+    allowAll.classList.add("allow-all");
+    allowAll.title = "Allows every everyday ask here. Risky ones still need their own hold.";
+    allowAll.addEventListener("click", async () => {
+      allowAll.disabled = true;
+      const outcome = await api(houseApi(openHouse, "answer-all"), { ids: everyday.map((request) => request.id) }).catch(() => null);
+      if (typeof outcome?.allowed === "number" && outcome.allowed > 0) {
+        allowedThisReply = true;
+        player.play("send");
+        keepSaying(`Allowed ${outcome.allowed}.${outcome.left > 0 ? ` ${outcome.left} risky ${outcome.left === 1 ? "one waits" : "ones wait"} for you.` : ""}`);
+      } else {
+        allowAll.disabled = false;
+        keepSaying(outcome?.reason ?? TRY_AGAIN_WORDS);
+      }
+      chatStep();
+    });
+    $("approvals").prepend(allowAll);
+  }
   // Never onto the next card's buttons, where a second Enter would answer a request not yet read.
   if (hadFocus) $("log").focus({ preventScroll: true });
 }

@@ -17,7 +17,10 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LANE_STATUSES, MONEY_CREW, lanesIn, markMoved, moneyFolderFrom, pickLane, recentMoves, type Lane, type MoneyMember, type Move, type ToDo } from "../../lib/money/lanes";
 import { SHELF_PATH, shelfCapFrom, shelfFolderOf, trimShelf, type Trash } from "../../lib/money/shelf";
+import { folderGateSettingsOf } from "../hub/folder-gate-settings";
 import { ASK_KINDS, withLinesUnder } from "./desk.mjs";
+
+const HUB_FOLDER = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 export const RUN_TIMEOUT_MS = 10 * 60 * 1000;
 /** Each run stays small: the crew shares the owner's 5-hour limit. */
@@ -151,7 +154,7 @@ export function schoolPromptOf(folder: string): string {
   ].join("\n");
 }
 
-export function runArgsOf(member: MoneyMember, prompt: string): string[] {
+export function runArgsOf(member: MoneyMember, prompt: string, folder?: string): string[] {
   return [
     "-p",
     "--output-format",
@@ -166,6 +169,7 @@ export function runArgsOf(member: MoneyMember, prompt: string): string[] {
     "--no-session-persistence",
     "--permission-mode",
     "manual",
+    ...(folder === undefined ? [] : ["--settings", folderGateSettingsOf(HUB_FOLDER, [folder])]),
     "--append-system-prompt",
     `You are ${MEMBER_JOBS[member]} You're one of a small crew building honest side income for the owner, Keani. Keep the run small. You never make an account or type a password: when a sign-up is needed, prep it and leave an account ASK so Keani does the last click.`,
     "--allowedTools",
@@ -277,7 +281,7 @@ function saveOnShelf(folder: string, files: readonly RunFile[]): void {
 }
 
 function laneRun(folder: string, claude: ClaudeRun, now: () => Date, { lane, toDo }: { lane: Lane; toDo: ToDo & { who: MoneyMember } }): RunOutcome {
-  const ran = claude(folder, runArgsOf(toDo.who, runPromptOf(folder, lane, toDo)));
+  const ran = claude(folder, runArgsOf(toDo.who, runPromptOf(folder, lane, toDo), folder));
   const report = runReportOf(ran.said);
   const at = now().toISOString();
   const finished = ran.ok && report.moved !== null;
@@ -298,7 +302,7 @@ function laneRun(folder: string, claude: ClaudeRun, now: () => Date, { lane, toD
 
 function schoolRun(folder: string, claude: ClaudeRun, now: () => Date): RunOutcome {
   const who = schoolMemberOf(folder);
-  const ran = claude(folder, runArgsOf(who, schoolPromptOf(folder)));
+  const ran = claude(folder, runArgsOf(who, schoolPromptOf(folder), folder));
   const report = runReportOf(ran.said);
   const at = now().toISOString();
   const finished = ran.ok && report.moved !== null;

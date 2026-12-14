@@ -2,6 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync
 import { join } from "node:path";
 import { postNotice, remindersDueAt } from "./notices";
 import { houseNotePath } from "./house-notes";
+import { logHubEvent } from "./hub-events";
 
 // Approvals in the chat panel (step 55). When a reply needs something its
 // house's rule doesn't already allow, or one of Claude Code's own safety checks
@@ -11,7 +12,8 @@ import { houseNotePath } from "./house-notes";
 // denied after a while. Nothing here ever answers by itself.
 
 /** How long a request waits for the owner before it is denied. */
-export const APPROVAL_TIMEOUT_MS = 15 * 60 * 1000;
+// An hour: the owner is often at work and answers from the phone between things.
+export const APPROVAL_TIMEOUT_MS = 60 * 60 * 1000;
 export const APPROVAL_CHECK_EVERY_MS = 250;
 
 /** The setting the chat hands its MCP server: which house, reply and agent a request belongs to, and where the notes are. */
@@ -20,7 +22,7 @@ export const CHAT_APPROVALS_VARIABLE = "HUB_CHAT_APPROVALS";
 export type ApprovalChoice = "allow" | "deny";
 
 /** Where one reply's requests go, and the notice posted when one starts waiting (step 60), if any. */
-export type ChatApprovalsPlace = { chatsFolder: string; project: string; runId: string; agent: string; notice?: string[] };
+export type ChatApprovalsPlace = { chatsFolder: string; project: string; runId: string; agent: string; notice?: string[]; unattended?: boolean };
 
 /** One request as the hub keeps it. `answer` is the owner's click, and only that. */
 export type ApprovalRequest = {
@@ -55,10 +57,10 @@ export function chatApprovalsPlaceFrom(setting: string | undefined): ChatApprova
   try {
     const place: unknown = JSON.parse(setting);
     if (!isRecord(place)) return null;
-    const { chatsFolder, project, runId, agent, notice } = place;
+    const { chatsFolder, project, runId, agent, notice, unattended } = place;
     if (typeof chatsFolder !== "string" || typeof project !== "string" || typeof runId !== "string" || typeof agent !== "string") return null;
     const isCommand = Array.isArray(notice) && notice.length > 0 && notice.every((word) => typeof word === "string");
-    return { chatsFolder, project, runId, agent, ...(isCommand && { notice: notice as string[] }) };
+    return { chatsFolder, project, runId, agent, ...(isCommand && { notice: notice as string[] }), ...(unattended === true && { unattended: true }) };
   } catch {
     return null;
   }
@@ -112,6 +114,13 @@ export function answerApproval(chatsFolder: string, project: string, id: string,
   return { answered: true };
 }
 
+/** What an ask was, in a few words for the diary and the pulse. */
+export function askWordsOf(tool: string, input: Record<string, unknown>): string {
+  const detail = [input.command, input.file_path, input.path, input.url, input.pattern].find((value) => typeof value === "string") as string | undefined;
+  const short = detail === undefined ? "" : ` ${detail.length > 120 ? `${detail.slice(0, 117)}...` : detail}`;
+  return `${tool}${short}`;
+}
+
 /** `remindAfterMs` overrides when an unanswered request knocks again (the tests use milliseconds). */
 export type AskingClock = { timeoutMs: number; checkEveryMs: number; makeId: () => string; now: () => Date; remindAfterMs?: readonly number[] };
 
@@ -125,13 +134,17 @@ export async function askOwner(place: ChatApprovalsPlace, tool: string, input: R
   mkdirSync(approvalsFolderOf(place.chatsFolder, place.project), { recursive: true });
   writeWhole(file, { id, runId: place.runId, agent: place.agent, tool, input, askedAt: clock.now().toISOString() } satisfies ApprovalRequest);
   if (place.notice) postNotice(place.notice);
+  logHubEvent(place.chatsFolder, { kind: "asked", project: place.project, words: askWordsOf(tool, input), runId: place.runId });
   const askedAt = Date.now();
   const giveUpAt = askedAt + clock.timeoutMs;
   let reminded = 0;
   try {
     while (Date.now() < giveUpAt) {
       const answer = readRequest(file)?.answer;
-      if (answer === "allow" || answer === "deny") return answer;
+      if (answer === "allow" || answer === "deny") {
+        logHubEvent(place.chatsFolder, { kind: "answered", project: place.project, words: `${answer}: ${askWordsOf(tool, input)}`, waitedMs: Date.now() - askedAt });
+        return answer;
+      }
       // One knock per check at most, so a laptop waking late doesn't post a pile of them.
       const due = remindersDueAt(Date.now() - askedAt, clock.remindAfterMs);
       if (due > reminded) {
@@ -140,7 +153,9 @@ export async function askOwner(place: ChatApprovalsPlace, tool: string, input: R
       }
       await new Promise((resolve) => setTimeout(resolve, Math.min(clock.checkEveryMs, Math.max(0, giveUpAt - Date.now()))));
     }
-    return readRequest(file)?.answer ?? "timeout";
+    const late = readRequest(file)?.answer ?? "timeout";
+    if (late === "timeout") logHubEvent(place.chatsFolder, { kind: "timed_out", project: place.project, words: askWordsOf(tool, input) });
+    return late;
   } finally {
     rmSync(file, { force: true });
   }

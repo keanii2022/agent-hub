@@ -4,6 +4,8 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpat
 import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { CREW_MISSION } from "../../config/crew-mission";
+import { folderGateSettingsOf } from "./folder-gate-settings";
+import { logHubEvent } from "./hub-events";
 import { defaultChatRule, type HouseChatRule, type LookedHouseEntry } from "../../config/houses";
 import { isForSale } from "../../lib/village/houses/list";
 import { PARALLEL_MESSAGE } from "../../lib/village/chat";
@@ -245,11 +247,13 @@ export function chatEnvironment(environment: Environment = process.env): NodeJS.
   }
   const home = environment.HOME ?? homedir();
   kept.PATH = [environment.PATH ?? "", join(home, ".local", "bin"), dirname(process.execPath)].filter(Boolean).join(delimiter);
+  // A headless run exits when its turn ends, taking any background agent with it: /parallel's builders died that way with nothing committed.
+  kept.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS = "1";
   return kept;
 }
 
 /** What a reply runs with besides the message: the hub's MCP server for approvals, and the house's context (plan basics and shared thread). */
-export type ReplyContext = { mcpConfig: string; houseThread: string };
+export type ReplyContext = { mcpConfig: string; houseThread: string; gateSettings?: string };
 
 // Not plain "agent-hub": the owner may have the hub's server registered under
 // that name already, without the setting that turns on the permission tool.
@@ -280,6 +284,7 @@ export function claudeArgsFor(message: string, agent: string | null, sessionId: 
     context.mcpConfig,
     "--permission-prompt-tool",
     PERMISSION_PROMPT_TOOL,
+    ...(context.gateSettings === undefined ? [] : ["--settings", context.gateSettings]),
     // The shared thread changes every message; a recorded system prompt would keep the first one forever.
     "--system-prompt-snapshot",
     "off",
@@ -867,7 +872,11 @@ export function approvalWordsOf(display: string, tool: string, input: Record<str
   return `${withBidiShown(display)} wants to ${verb} ${chip}`;
 }
 
-export type SendOptions = { screenshot?: string; makeId?: () => string; parallel?: boolean };
+/** `unattended`: started by the crew clock, so nobody is watching and asks are skipped instead of waited on. */
+export type SendOptions = { screenshot?: string; makeId?: () => string; parallel?: boolean; unattended?: boolean };
+
+/** A plain message this soon after a Parallel run (one that names no agent and asks no job) goes on in that run's session ("why did you stop?"), not a crew agent's. */
+export const PARALLEL_FOLLOW_UP_MS = 6 * 60 * 60 * 1000;
 
 /** /parallel needs the builder in the crew: it runs his copies as its workers. */
 function parallelRouteOf(crew: readonly CrewAgent[]): { agent: CrewAgent } | null {
@@ -876,8 +885,8 @@ function parallelRouteOf(crew: readonly CrewAgent[]): { agent: CrewAgent } | nul
 }
 
 /** The Parallel button: /parallel as the main thread, under the run's own rule and clock. */
-export function runParallel(desk: ChatDesk, project: string, { makeId }: Pick<SendOptions, "makeId"> = {}): ChatOutcome {
-  return sendToHouse(desk, project, PARALLEL_MESSAGE, { makeId, parallel: true });
+export function runParallel(desk: ChatDesk, project: string, { makeId, unattended }: Pick<SendOptions, "makeId" | "unattended"> = {}): ChatOutcome {
+  return sendToHouse(desk, project, PARALLEL_MESSAGE, { makeId, parallel: true, unattended });
 }
 
 /** Whether the reply running in the house now is a Parallel run. */
@@ -892,7 +901,8 @@ export function isParallelRunning(chatsFolder: string, project: string): boolean
  * sent (by its id): the crew agent it is for starts one reply in its session
  * for the house, unless one is still coming.
  */
-export function sendToHouse(desk: ChatDesk, project: string, message: string, { screenshot, makeId = randomUUID, parallel = false }: SendOptions = {}): ChatOutcome {
+export function sendToHouse(desk: ChatDesk, project: string, message: string, { screenshot, makeId = randomUUID, parallel: asked = false, unattended = false }: SendOptions = {}): ChatOutcome {
+  let parallel = asked;
   const text = message.trim();
   // A typed /parallel is the Parallel button's run: same rule, clock and session, never a crew agent's.
   if (!parallel && /^\/parallel(?![\w-])/i.test(text)) return sendToHouse(desk, project, message, { screenshot, makeId, parallel: true });
@@ -912,6 +922,8 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
   try {
     const last = startedOf(files);
     if (isRunning(last, readJson<EndedChat>(files.done))) return stillComing;
+    const plainFollowUp = () => ["default", "followed"].includes(routeMessage(crew, text, { lastAgent: last?.agent })?.how ?? "");
+    if (!parallel && last?.parallel === true && screenshot === undefined && desk.now.getTime() - Date.parse(last.startedAt) < PARALLEL_FOLLOW_UP_MS && plainFollowUp()) parallel = true;
     const route = parallel ? parallelRouteOf(crew) : routeMessage(crew, text, { lastAgent: last?.agent, hasScreenshot: screenshot !== undefined });
     if (route === null) return { sent: false, reason: parallel ? `There's no ${DEFAULT_AGENT} in the crew to run Parallel.` : noCrewWords(desk.claudeHome) };
     const kept = screenshot === undefined ? null : finishedScreenshot(desk.chatsFolder, project, screenshot);
@@ -931,13 +943,13 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
     writeFileSync(files.stream, "");
     const notifier = desk.notifier ?? null;
     const waitingNotice = notifier === null ? {} : { notice: noticeCommandOf(notifier, waitingWords(answering.display, project)) };
-    const mcpConfig = mcpConfigFor({ chatsFolder: desk.chatsFolder, project, runId, agent, ...waitingNotice });
+    const mcpConfig = mcpConfigFor({ chatsFolder: desk.chatsFolder, project, runId, agent, ...waitingNotice, ...(unattended && { unattended: true }) });
     const sent = kept === null ? text : messageWithScreenshot(text, kept.path);
     const rule = parallel ? parallelRuleOf(house.rule) : kept === null ? house.rule : ruleWithScreenshots(house.rule, kept.path);
     const pid = desk.launch({
       runId,
       folder: house.folder,
-      command: claudeArgsFor(sent, parallel ? null : agent, sessionId, isFirst, rule, { mcpConfig, houseThread }),
+      command: claudeArgsFor(sent, parallel ? null : agent, sessionId, isFirst, rule, { mcpConfig, houseThread, gateSettings: folderGateSettingsOf(HUB_FOLDER, [house.folder], kept === null ? [] : [dirname(kept.path)]) }),
       environment: chatEnvironment(desk.environment),
       streamFile: files.stream,
       logFile: files.log,
@@ -946,6 +958,7 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
       notice: notifier === null ? null : noticeCommandOf(notifier, answeredWords(answering.display, project)),
     });
     const carrier = carrierTokenOf(pid);
+    logHubEvent(desk.chatsFolder, { kind: "run_started", project, words: parallel ? `Parallel run${unattended ? " (clock, unattended)" : ""}` : `${answering.display} answering`, runId });
     writeWhole(files.started, {
       runId,
       startedAt: desk.now.toISOString(),

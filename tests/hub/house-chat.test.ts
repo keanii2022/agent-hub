@@ -189,7 +189,7 @@ describe("the rule the crew runs under in a house", () => {
 
   it("passes on only a few settings, never an API key or the hub's own", () => {
     const kept = chatEnvironment({ PATH: "/usr/bin", HOME: "/h/someone", LANG: "en", ANTHROPIC_API_KEY: "invented-key", HUB_DATABASE_PATH: "/x" });
-    expect(Object.keys(kept).sort()).toEqual(["HOME", "LANG", "PATH"]);
+    expect(Object.keys(kept).sort()).toEqual(["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "HOME", "LANG", "PATH"]);
     expect(kept.PATH?.split(":")).toEqual(expect.arrayContaining(["/usr/bin", "/h/someone/.local/bin"]));
   });
 });
@@ -371,7 +371,7 @@ describe("approvals in the panel, with a fake claude and the hub's own MCP serve
     const asked = await untilAsked(desk);
     expect(asked).toMatchObject({ running: true, answering: { agent: "jig", display: "Jig" } });
     expect(asked.approvals).toEqual([
-      { id: expect.stringMatching(/^[0-9a-f-]{36}$/), words: "Jig wants to read PLAN.md", chip: "PLAN.md", plain: "Jig wants to read your plan", risk: "read", askedAt: expect.any(String), timeoutMs: 15 * 60 * 1000 },
+      { id: expect.stringMatching(/^[0-9a-f-]{36}$/), words: "Jig wants to read PLAN.md", chip: "PLAN.md", plain: "Jig wants to read your plan", risk: "read", askedAt: expect.any(String), timeoutMs: 60 * 60 * 1000 },
     ]);
 
     const { stdout } = await answerFromTheShell(desk, asked.approvals[0].id, "allow");
@@ -776,8 +776,8 @@ describe("the plan's basics in every reply (step 60e)", () => {
 });
 
 describe("waiting on the owner (step 60e)", () => {
-  it("gives an approval fifteen minutes, and a normal reply's clock room for a whole wait on top of ten minutes of work", () => {
-    expect(APPROVAL_TIMEOUT_MS).toBe(15 * 60 * 1000);
+  it("gives an approval an hour, and a normal reply's clock room for a whole wait on top of ten minutes of work", () => {
+    expect(APPROVAL_TIMEOUT_MS).toBe(60 * 60 * 1000);
     expect(CHAT_TIMEOUT_MS).toBe(10 * 60 * 1000 + APPROVAL_TIMEOUT_MS);
   });
 });

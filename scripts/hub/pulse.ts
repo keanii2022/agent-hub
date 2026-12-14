@@ -4,6 +4,7 @@
 // pulse. Read-only system commands, never sudo. Pulses live in one capped file,
 // pulses.json next to the chats folder; the phone reads it at /api/pulse.
 
+import { hubEventsSince } from "./hub-events";
 import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -44,7 +45,9 @@ export type Runner = (command: string, args: readonly string[], waitsAtMostMs: n
 
 export type PulseCheckName = "ram" | "heat" | "disk" | "logins" | "network";
 export type PulseCheck = { name: PulseCheckName; words: string; problem: boolean };
-export type Pulse = { at: string; checks: PulseCheck[]; crew: string[]; crewMore: number; commitsToday: { project: string; count: number }[] };
+export type Pulse = { at: string; checks: PulseCheck[]; crew: string[]; crewMore: number; commitsToday: { project: string; count: number }[]; skipped?: string[] };
+
+const SKIPPED_LINES_AT_MOST = 12;
 
 export const runCommand: Runner = (command, args, waitsAtMostMs) => {
   try {
@@ -209,6 +212,7 @@ export function takePulse(doors: PulseDoors): Pulse {
     crew: moves.slice(-CREW_LINES_AT_MOST).reverse(),
     crewMore: Math.max(0, moves.length - CREW_LINES_AT_MOST),
     commitsToday,
+    skipped: [...new Set(hubEventsSince(doors.chatsFolder, since, ["skipped"]).map((event) => event.words))].slice(-SKIPPED_LINES_AT_MOST).reverse(),
   };
   savePulse(file, pulse);
   return pulse;

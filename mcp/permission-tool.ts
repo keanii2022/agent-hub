@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { APPROVAL_CHECK_EVERY_MS, APPROVAL_TIMEOUT_MS, askOwner, type AskingClock, type ChatApprovalsPlace } from "../scripts/hub/chat-approvals";
+import { APPROVAL_CHECK_EVERY_MS, APPROVAL_TIMEOUT_MS, askOwner, askWordsOf, type AskingClock, type ChatApprovalsPlace } from "../scripts/hub/chat-approvals";
+import { logHubEvent } from "../scripts/hub/hub-events";
 import type { ToolAnswer, WaitingTool } from "./tools";
 
 // The permission prompt tool a house chat's claude runs with (step 55):
@@ -16,11 +17,13 @@ export const PERMISSION_TOOL_NAME = "permission_prompt";
 
 export const OWNER_SAID_NO_WORDS = "The owner said no to this from the chat panel.";
 export const NO_ANSWER_WORDS = "The owner didn't answer in time, so this wasn't allowed.";
+export const UNATTENDED_WORDS =
+  "Nobody is watching this run, so asks aren't waited on. Skip this, note in one line what you needed and why, and move on to the next thing you can do without it.";
 export const NOT_UNDERSTOOD_WORDS = "The hub couldn't read this request, so it wasn't allowed.";
 
 export type PermissionToolHub = { chatApprovals?: () => (AskingClock & { place: ChatApprovalsPlace }) | null };
 
-/** The real clock: fifteen minutes for the owner (often on the phone), checked four times a second. */
+/** The real clock: an hour for the owner (often on the phone), checked four times a second. */
 export function realAskingClock(): AskingClock {
   return { timeoutMs: APPROVAL_TIMEOUT_MS, checkEveryMs: APPROVAL_CHECK_EVERY_MS, makeId: randomUUID, now: () => new Date() };
 }
@@ -51,6 +54,10 @@ export const permissionTool: WaitingTool = {
     const tool = input.tool_name;
     const toolInput = input.input;
     if (typeof tool !== "string" || tool === "" || !isRecord(toolInput)) return decision({ behavior: "deny", message: NOT_UNDERSTOOD_WORDS });
+    if (desk.place.unattended === true) {
+      logHubEvent(desk.place.chatsFolder, { kind: "skipped", project: desk.place.project, words: `Skipped while you were away: ${askWordsOf(tool, toolInput)}` });
+      return decision({ behavior: "deny", message: UNATTENDED_WORDS });
+    }
     const answer = await askOwner(desk.place, tool, toolInput, desk);
     if (answer === "allow") return decision({ behavior: "allow", updatedInput: toolInput });
     return decision({ behavior: "deny", message: answer === "deny" ? OWNER_SAID_NO_WORDS : NO_ANSWER_WORDS });

@@ -114,7 +114,7 @@ describe("chat approvals waiting, read from the hub's notes", () => {
     const folder = chatsWith({
       Kite: [{ askedAt: "2026-12-11T09:58:00Z" }],
       answered: [{ askedAt: "2026-12-11T09:59:00Z", answer: "allow" }],
-      stale: [{ askedAt: "2026-12-11T09:40:00Z" }],
+      stale: [{ askedAt: "2026-12-11T08:40:00Z" }],
       boxcutter: [{ askedAt: "2026-12-11T09:59:30Z" }],
     });
     writeFileSync(join(folder, `${houseNoteName("broken")}.approvals`), "not a folder");

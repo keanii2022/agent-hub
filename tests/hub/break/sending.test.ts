@@ -91,6 +91,16 @@ describe("Parallel against a normal reply", () => {
     expect(argAfter(parallelAgain, "--session-id") ?? argAfter(parallelAgain, "--resume")).toBe(sessions[PARALLEL_SESSION]);
   });
 
+  it("a plain question right after Parallel goes on in the run's own session, so it knows what it did", () => {
+    const place = breakPlace();
+    runParallel(place.desk, P);
+    endReply(place, P);
+    sendToHouse(place.desk, P, "why did you stop?");
+    const [parallel, followUp] = place.launches.map((launch) => launch.command);
+    expect(followUp).not.toContain("--agent");
+    expect(argAfter(followUp, "--resume") ?? argAfter(followUp, "--session-id")).toBe(argAfter(parallel, "--session-id"));
+  });
+
   // BUG: typing "/parallel" in the box (not the button) goes to a crew agent with
   // --agent hexx, under the plain rule and the 25-minute clock. That's the exact mix
   // step 60e moved Parallel away from (a crew agent's rules forbid spawning), and the

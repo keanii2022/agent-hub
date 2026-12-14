@@ -1,3 +1,4 @@
+import { folderGateSettingsOf } from "./folder-gate-settings";
 import { randomUUID } from "node:crypto";
 import { CREW_MISSION } from "../../config/crew-mission";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -225,6 +226,7 @@ export function hallArgsFor(message: string, sessionId: string, isFirst: boolean
     "--permission-mode",
     "manual",
     "--strict-mcp-config",
+    ...(projectsFolders.length === 0 ? [] : ["--settings", folderGateSettingsOf(HUB_FOLDER, [], projectsFolders)]),
     // The roster can change between messages; a recorded system prompt would keep the first one forever.
     "--system-prompt-snapshot",
     "off",

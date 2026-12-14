@@ -746,3 +746,4 @@ body[data-offline="yes"] .for-sale { filter: grayscale(1); opacity: 0.6; }
 .theme-swatch:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; border-radius: var(--radius); }
 .turn.you .sent-picture { display: block; max-width: 200px; max-height: 240px; border-radius: 12px; }
 .turn.you .sent-picture:not(:only-child) { margin-bottom: var(--space-1); }
+.approvals > .allow-all { align-self: stretch; justify-content: center; }

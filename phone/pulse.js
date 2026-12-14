@@ -48,6 +48,13 @@ function latestCardOf(pulse) {
     card.append(list);
     if (pulse.crewMore > 0) card.append(element("p", "sheet-said", `${pulse.crewMore} older not shown.`));
   }
+  const skipped = pulse.skipped ?? [];
+  if (skipped.length > 0) {
+    card.append(element("h3", "pulse-heading", "Skipped while you were away"));
+    const list = element("ul", "pulse-crew");
+    list.append(...skipped.map((words) => element("li", "", words)));
+    card.append(list);
+  }
   card.append(element("p", "pulse-commits", commitsWordsOf(pulse.commitsToday)));
   return card;
 }

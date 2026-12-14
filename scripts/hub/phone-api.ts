@@ -262,6 +262,24 @@ export function answerRefusal(shown: ShownRequests, project: string, id: string,
   return null;
 }
 
+/**
+ * The phone's Allow all: allows each of `ids` still waiting that is on the screen, everyday (not risky) and shown whole.
+ * Risky ones are left for their own press and hold.
+ */
+export function allowEverydayAsks(desk: ChatDesk, shown: ShownRequests, project: string, ids: readonly string[]): { allowed: number; left: number } {
+  const waiting = chatOfHouse(desk, project).approvals;
+  let allowed = 0;
+  for (const request of waiting) {
+    if (!ids.includes(request.id) || request.risk === "risky" || "truncated" in request) continue;
+    if (answerRefusal(shown, project, request.id, "allow") !== null) continue;
+    if (answerHouseApproval(desk, project, request.id, "allow").answered) {
+      shown.get(project)?.delete(request.id);
+      allowed += 1;
+    }
+  }
+  return { allowed, left: waiting.length - allowed };
+}
+
 /** How a card looks (step 65's rules): a risky one says why in one line, and Allow takes a press and hold. */
 export type RiskLook = { risk: ApprovalRisk; why?: string };
 
@@ -639,6 +657,10 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       const outcome = answerHouseApproval(desk, project, id, choice);
       if (outcome.answered) shown.get(project)?.delete(id);
       return [200, outcome];
+    }
+    if (what === "answer-all") {
+      if (!Array.isArray(body.ids) || !body.ids.every((id: unknown) => typeof id === "string")) return [400, NOT_UNDERSTOOD];
+      return [200, allowEverydayAsks(desk, shown, project, body.ids as string[])];
     }
     return [404, NOT_UNDERSTOOD];
   }
