@@ -724,6 +724,10 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Out of scope:** making the screenshots; anything public.
   - **Depends on:** 103.
 
+### 105. The street says what each crew is on (Keani 2026-12-14)
+- **Status:** done
+- A busy house says what it's on ("Hexx · building steps 62, 64.10", "polishing a side copy"); the road says when the money crew or school is out. A run ending buzzes the phone once: done, stopped, or hit a problem.
+
 ## Calls to review
 
 Choices made for the owner during the parallel run. Each is a best guess that can be changed.
