@@ -20,16 +20,17 @@ export function startLedger(island, village) {
   return {
     show(news, pixelScale) {
       const rows = village.ledger.ledgerRowsFrom(news);
-      const key = JSON.stringify({ rows, pixelScale });
+      const crewWindow = village.ledger.crewWindowFrom(news);
+      const key = JSON.stringify({ rows, crewWindow, pixelScale });
       if (key === drawn) return;
       drawn = key;
       canvas.style.display = rows.length === 0 ? "none" : "block";
       if (rows.length === 0) return;
-      const surface = village.ledger.ledgerSurface(rows);
+      const surface = village.ledger.ledgerSurface(rows, crewWindow);
       const display = village.engine.createDisplay(canvas, surface.width, surface.height);
       display.setPixelScale(pixelScale);
       display.present(surface);
-      canvas.setAttribute("aria-label", village.ledger.describeLedger(rows));
+      canvas.setAttribute("aria-label", village.ledger.describeLedger(rows, crewWindow));
     },
   };
 }

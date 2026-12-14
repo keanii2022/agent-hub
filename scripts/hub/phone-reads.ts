@@ -11,6 +11,7 @@ import { plansFolderFrom, type PlanStep } from "../../lib/village/clipboard";
 import { isForSale } from "../../lib/village/houses";
 import { readLedger } from "./ledger";
 import type { ChatDesk } from "./talk-to-house";
+import { crewWindowOf } from "./window-budget";
 
 export const PLAN_STEPS_AT_MOST = 200;
 export const STEP_TITLE_LETTERS_AT_MOST = 120;
@@ -105,7 +106,10 @@ export function phonePlanOf(desk: ChatDesk, project: string): PhonePlan | null {
 /** The status and body for a read this file answers, or null when the call is someone else's. Call only after the pairing cookie is checked. */
 export function phoneReadOf(method: string, path: string, desk: () => ChatDesk): [number, unknown] | null {
   if (method !== "GET") return null;
-  if (path === "/api/ledger") return [200, { projects: phoneLedgerOf(desk()) }];
+  if (path === "/api/ledger") {
+    const now = desk();
+    return [200, { projects: phoneLedgerOf(now), crewWindow: crewWindowOf(now.chatsFolder, now.now) }];
+  }
   const [, , houses, project, what, ...more] = path.split("/");
   if (houses !== "houses" || what !== "plan" || more.length > 0 || project === undefined || project === "") return null;
   const name = decodeURIComponent(project);

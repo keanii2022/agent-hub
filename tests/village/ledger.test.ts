@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { WakeableHouseEntry } from "../../config/houses";
 import { commitsToday, readLedger } from "../../scripts/hub/ledger";
 import { colourAt } from "../../lib/village/engine";
-import { LEDGER_WIDTH, describeLedger, ledgerHeight, ledgerRowsFrom, ledgerSurface, type LedgerRow } from "../../lib/village/ledger";
+import { LEDGER_WIDTH, crewWindowFrom, describeLedger, ledgerHeight, ledgerRowsFrom, ledgerSurface, type LedgerRow } from "../../lib/village/ledger";
 
 // Every plan, folder and repo here is invented and lives in a scratch folder.
 
@@ -162,5 +162,23 @@ describe("the ledger's picture", () => {
     expect(describeLedger(rows)).toBe(
       "Ledger. kite-shop: 2 of 4 steps, 3 commits today. a-project-with-a-very-long-name: no plan.",
     );
+  });
+});
+
+describe("the crew's share meter under the ledger (step 68)", () => {
+  const rows = [{ project: "approval-desk", steps: { done: 3, total: 9 }, commitsToday: 2 }];
+
+  it("reads the crew's window from the answer, and nothing from an answer without one", () => {
+    expect(crewWindowFrom({ crewWindow: { used: 0.42, share: 0.6, resetsAt: 1797229800, paused: false } })).toEqual({ used: 0.42, share: 0.6, paused: false });
+    expect(crewWindowFrom({})).toBeNull();
+    expect(crewWindowFrom({ crewWindow: { used: 3, share: 0.6 } })).toBeNull();
+  });
+
+  it("adds one row for the meter, and says it out loud", () => {
+    const meter = { used: 0.42, share: 0.6, paused: false };
+    expect(ledgerHeight(rows, meter)).toBeGreaterThan(ledgerHeight(rows));
+    expect(ledgerSurface(rows, meter).height).toBe(ledgerHeight(rows, meter));
+    expect(describeLedger(rows, meter)).toMatch(/The crew has used 42% of this 5-hour window, out of a 60% share\.$/);
+    expect(describeLedger(rows, { ...meter, used: 0.6, paused: true })).toMatch(/is resting\.$/);
   });
 });

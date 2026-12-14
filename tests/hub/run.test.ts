@@ -214,3 +214,13 @@ describe("the whole loop with the stand-in agent", () => {
     expect(readFileSync(join(desk.runsFolder, `${HOUSE}.log`), "utf8").trim().split("\n")).toHaveLength(1);
   }, 20_000);
 });
+
+describe("the crew's share of the 5-hour window (step 68)", () => {
+  it("starts no run while the crew is resting, and says why", () => {
+    const { launched, launch } = fakeLauncher();
+    const desk = { ...deskWith(standInWake("/projects/stand-in"), launch), resting: () => "The crew's resting." };
+    expect(startRun(desk, [HOUSE])).toEqual({ outcome: "resting", words: "The crew's resting." });
+    expect(launched).toEqual([]);
+    expect(startRun({ ...desk, resting: () => null }, [HOUSE]).outcome).toBe("started");
+  });
+});

@@ -16,6 +16,7 @@ import { openHubStore } from "../../lib/store";
 import { NOTE_NEEDED, asksFrom, type Ask } from "../../lib/village/asks";
 import { carryingLauncher, hubRunsFolder, runStatus, startRun, type RunLauncher } from "./run-house";
 import { addScreenshotPart, sendToHouse, type ChatDesk } from "./talk-to-house";
+import { crewPausedWords } from "./window-budget";
 
 export type DecisionRequest = { project: string; lineId: string; choice: string; note?: string };
 
@@ -154,7 +155,7 @@ export function phoneActions(doors: PhoneActionDoors) {
     const read = await readJson(request, SMALL_BODY_BYTES_AT_MOST);
     if (read === "too big") return [413, NOT_UNDERSTOOD, { connection: "close" }];
     if (read.body?.confirm !== true) return [400, { outcome: "not_understood", words: "A run needs a yes first." }];
-    const outcome = startRun({ houses: desk.houses, runsFolder: doors.runsFolder, launch: doors.launch, now: desk.now }, [project]);
+    const outcome = startRun({ houses: desk.houses, runsFolder: doors.runsFolder, launch: doors.launch, now: desk.now, resting: () => crewPausedWords(desk.chatsFolder, desk.now) }, [project]);
     return [outcome.outcome === "started" ? 200 : 409, outcome];
   }
 

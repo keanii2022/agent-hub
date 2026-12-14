@@ -142,6 +142,7 @@ describe("the phone's ledger and whole plan routes (step 73)", () => {
     expect(ledger.status).toBe(200);
     expect(ledger.body.projects).toEqual([{ project: PHONE_PROJECT, steps: { done: 1, total: 6 }, waiting: 1, commitsToday: 2, commits: ["Second thing", "First thing"] }]);
     expect(ledger.text).not.toContain(hub.hub.root);
+    expect(ledger.body.crewWindow).toEqual({ used: 0, share: 0.6, resetsAt: null, paused: false });
 
     const plan = await hub.call("GET", `/api/houses/${PHONE_PROJECT}/plan`);
     expect(plan.status).toBe(200);

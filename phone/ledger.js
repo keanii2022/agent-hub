@@ -76,6 +76,28 @@ function progressBar(done, total) {
   return bar;
 }
 
+/** The crew's share of this 5-hour window (step 68): a bar with the share marked, and when it picks back up once it's resting. */
+export function crewWindowWordsOf({ used, share, resetsAt, paused }) {
+  const percent = (part) => `${Math.round(part * 100)}%`;
+  if (!paused) return `Crew used ${percent(used)} of this 5-hour window. Its share is ${percent(share)}.`;
+  const back = resetsAt === null ? "when the window resets" : `at ${new Date(resetsAt * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  return `Crew is resting: it used its ${percent(share)} share. Picks back up ${back}.`;
+}
+
+function crewWindowMeterOf(crewWindow) {
+  const meter = element("div", "crew-window");
+  if (crewWindow.paused) meter.dataset.resting = "yes";
+  const bar = element("span", "crew-window-bar");
+  bar.setAttribute("aria-hidden", "true");
+  const fill = element("i");
+  fill.style.width = `${Math.round(Math.min(crewWindow.used, 1) * 100)}%`;
+  const mark = element("b");
+  mark.style.left = `${Math.round(crewWindow.share * 100)}%`;
+  bar.append(fill, mark);
+  meter.append(bar, element("p", "crew-window-words", crewWindowWordsOf(crewWindow)));
+  return meter;
+}
+
 /** Busiest house today first; houses with no saves today sink and dim. */
 export function ledgerOrderOf(rows) {
   return rows.map((row, at) => ({ row, at })).sort((a, b) => (b.row.commitsToday ?? 0) - (a.row.commitsToday ?? 0) || a.at - b.at).map(({ row }) => row);
@@ -160,11 +182,12 @@ export function startLedger({ api, glyph, openHouseNow }) {
   document.getElementById("more-menu").prepend(ledgerButton);
   ledgerButton.addEventListener("click", () =>
     sheet.show("Ledger", "Reading the ledger...", async () => {
-      const { projects } = await api("ledger");
-      if (projects.length === 0) return [element("p", "sheet-said", "No houses on the street yet.")];
+      const { projects, crewWindow } = await api("ledger");
+      const meter = crewWindow ? [crewWindowMeterOf(crewWindow)] : [];
+      if (projects.length === 0) return [...meter, element("p", "sheet-said", "No houses on the street yet.")];
       const list = element("ul", "ledger-list");
       list.append(...ledgerOrderOf(projects).map(ledgerRowOf));
-      return [list];
+      return [...meter, list];
     }),
   );
 

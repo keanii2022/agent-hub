@@ -471,3 +471,16 @@ describe("the hall's routes on the phone hub", () => {
     expect((await hub.call("POST", "/api/hall/dance")).status).toBe(404);
   });
 });
+
+describe("the crew's share of the 5-hour window (step 68)", () => {
+  it("starts no hall reply once the crew has used its share, and says when it picks back up", () => {
+    const hall = inventedHall();
+    mkdirSync(join(dirname(hall.desk.chatsFolder), "hall"), { recursive: true });
+    const resetsAt = new Date(AT).getTime() / 1000 + 3600;
+    const used = { type: "rate_limit_event", rate_limit_info: { unifiedWindows: { five_hour: { utilization: 0.61, resetsAt, status: "allowed" } } } };
+    writeFileSync(join(dirname(hall.desk.chatsFolder), "hall", "reply.stream.jsonl"), JSON.stringify(used) + "\n");
+    const outcome = sendToHall(hall.desk, "anything new?", hall.options);
+    expect(outcome).toMatchObject({ sent: false, reason: expect.stringMatching(/used its 60% of this 5-hour window.*picks back up at/) });
+    expect(hall.launched).toEqual([]);
+  });
+});

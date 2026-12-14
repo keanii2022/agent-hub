@@ -19,6 +19,7 @@ import { hubRunsFolder, runStatus } from "./run-house";
 import { showRequestFileOf, takeShowRequest } from "../../lib/hub/show-request";
 import { projectsWithApprovalWaiting } from "../../lib/feed/translators/chat-approvals";
 import { chatsFolderOf } from "./talk-to-house";
+import { crewWindowOf } from "./window-budget";
 import { mailFolderOf, readMailboxes } from "../../lib/hub/mailboxes";
 
 /**
@@ -41,7 +42,7 @@ export function villageAnswer(
       houses.flatMap((house) => ("forSale" in house ? [] : [house.project])),
       new Date(),
     ),
-    ...(withLedger && { ledger: readLedger(plans), canMoveIn: foldersToMoveIn(street, projectsFolders) }),
+    ...(withLedger && { ledger: readLedger(plans), canMoveIn: foldersToMoveIn(street, projectsFolders), crewWindow: crewWindowOf(chatsFolderOf(hubDatabasePath()), new Date(now.asOf)) }),
     ...answerableProjects(deskDoors(houses)),
     ...(closeLook && { closeLook: true }),
     approvalsWaiting: projectsWithApprovalWaiting(

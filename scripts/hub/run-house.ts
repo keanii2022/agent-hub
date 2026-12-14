@@ -14,7 +14,7 @@ import { houseNotePath } from "./house-notes";
 // project: it only starts the project's own door (H3).
 
 export type RunOutcome = {
-  outcome: "started" | "still_running" | "no_way_to_wake" | "not_understood" | "not_started";
+  outcome: "started" | "still_running" | "no_way_to_wake" | "not_understood" | "not_started" | "resting";
   words: string;
 };
 
@@ -37,6 +37,8 @@ export type RunDesk = {
   runsFolder: string;
   launch: RunLauncher;
   now: Date;
+  /** Why no new crew work may start now (the crew's window share is used), or null. */
+  resting?: () => string | null;
 };
 
 type StartedRun = { runId: string; startedAt: string; pid: number };
@@ -113,6 +115,8 @@ export function runStatus(houses: readonly WakeableHouseEntry[], runsFolder: str
 export function startRun(desk: RunDesk, args: readonly string[]): RunOutcome {
   if (args.length !== 1 || typeof args[0] !== "string") return { outcome: "not_understood", words: NOT_UNDERSTOOD_WORDS };
   const project = args[0];
+  const resting = desk.resting?.() ?? null;
+  if (resting !== null) return { outcome: "resting", words: resting };
   const wake = wakeOf(desk.houses, project);
   if (wake === null) {
     return { outcome: "no_way_to_wake", words: `${project} has no way to wake its agent, so nothing was started.` };

@@ -75,3 +75,11 @@
 .ledger-toggle .ledger-commits::after { content: " ▸"; color: var(--mist); }
 .ledger-toggle[aria-expanded="true"] .ledger-commits::after { content: " ▾"; }
 .ledger-needs { flex: none; padding: 3px 8px; border-radius: 999px; background: color-mix(in srgb, var(--neon-magenta, #ff2bd6) 16%, transparent); color: color-mix(in srgb, var(--neon-magenta, #ff2bd6) 70%, var(--cream)); font: 600 var(--text-xs)/1 var(--font-ui); }
+
+/* The crew's share of the 5-hour window (step 68): the tick marks the share, the fill turns amber once the crew rests. */
+.crew-window { margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--hairline); border-radius: 16px; background: var(--fill); }
+.crew-window-bar { position: relative; display: block; height: 6px; border-radius: 3px; background: var(--fill-press); }
+.crew-window-bar i { position: absolute; inset: 0 auto 0 0; display: block; max-width: 100%; border-radius: inherit; background: var(--grass); }
+.crew-window[data-resting="yes"] .crew-window-bar i { background: var(--accent); }
+.crew-window-bar b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--cream); }
+.crew-window-words { margin: var(--space-2) 0 0; color: var(--mist); font-size: var(--text-xs); }

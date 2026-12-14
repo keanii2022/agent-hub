@@ -768,3 +768,19 @@ describe("waiting on the owner (step 60e)", () => {
     expect(CHAT_TIMEOUT_MS).toBe(10 * 60 * 1000 + APPROVAL_TIMEOUT_MS);
   });
 });
+
+describe("the crew's share of the 5-hour window (step 68)", () => {
+  it("starts no house reply once the crew has used its share, and keeps the last reply's reading after the stream is emptied", async () => {
+    const { desk } = placeWithFakeClaude();
+    const resetsAt = desk.now.getTime() / 1000 + 3600;
+    const reading = (utilization: number) => JSON.stringify({ type: "rate_limit_event", rate_limit_info: { unifiedWindows: { five_hour: { utilization, resetsAt, status: "allowed" } } } });
+    mkdirSync(desk.chatsFolder, { recursive: true });
+    writeFileSync(join(desk.chatsFolder, `${PROJECT}.stream.jsonl`), reading(0.4) + "\n");
+    const recorded = { ...desk, launch: () => process.pid };
+    expect(sendToHouse(recorded, PROJECT, "under the share")).toMatchObject({ sent: true });
+    expect(readFileSync(join(desk.chatsFolder, `${PROJECT}.stream.jsonl`), "utf8")).toBe("");
+    expect(JSON.parse(readFileSync(join(desk.chatsFolder, "window-use.json"), "utf8"))).toEqual({ used: 0.4, resetsAt });
+    writeFileSync(join(desk.chatsFolder, "window-use.json"), JSON.stringify({ used: 0.6, resetsAt }));
+    expect(sendToHouse(desk, "another-house", "over the share")).toMatchObject({ sent: false, reason: expect.stringMatching(/resting\. It picks back up at/) });
+  });
+});

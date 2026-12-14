@@ -23,6 +23,7 @@ import {
   type EndedChat,
   type FullViewOpener,
 } from "./talk-to-house";
+import { crewPausedWords, rememberWindowUse } from "./window-budget";
 
 // The community hall (step 77): one group chat with the whole crew, tied to no
 // project. Each owner message starts one headless `claude -p` reply that plays
@@ -460,6 +461,8 @@ export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FO
   const text = message.trim();
   if (text === "" && pictures.length === 0) return { sent: false, reason: "There was nothing to send." };
   if (text.length > MESSAGE_LETTERS_AT_MOST) return { sent: false, reason: "That message is too long for the hall." };
+  const resting = crewPausedWords(desk.chatsFolder, desk.now);
+  if (resting !== null) return { sent: false, reason: resting };
   const crew = crewOf(desk.claudeHome);
   if (crew.length === 0) return { sent: false, reason: "There's nobody in the hall: no agent files in Claude Code's agents folder." };
   const files = hallFiles(desk.chatsFolder);
@@ -473,6 +476,7 @@ export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FO
     const isFirst = !existsSync(sessionFile);
     const linesBefore = linesOf(readText(sessionFile)).length;
     const runId = makeId();
+    rememberWindowUse(desk.chatsFolder, readText(files.stream));
     // The carrier only empties the stream once it's up, so the last reply would show again as this one's start.
     writeFileSync(files.stream, "");
     const pid = desk.launch({
