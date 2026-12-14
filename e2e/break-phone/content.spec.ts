@@ -104,7 +104,7 @@ test("60 houses all draw, scroll, and nothing sticks out sideways", async ({ pag
   const last = page.locator(".house").last();
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
-  await expect(page.locator("#volume")).toBeInViewport();
+  await expect(page.locator("#more")).toBeInViewport();
   await last.tap();
   await expect(page.locator("#house-name")).toHaveText("house-59");
 });

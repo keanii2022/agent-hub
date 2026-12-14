@@ -229,3 +229,206 @@ export function streetMoves({ reduced, offline, opening }) {
   if (opening) return true;
   return !reduced && !offline;
 }
+
+// ---- the broken-future block (step 76f): each house's own wear, and the street's ambient life
+
+/** A whole-number hash of a name, for picking a house's look the same way on every load. */
+function nameSeedOf(name) {
+  let hash = 2166136261;
+  for (const letter of name) hash = Math.imul(hash ^ letter.codePointAt(0), 16777619);
+  return hash | 0;
+}
+
+export const ROOF_GEAR = ["antenna", "dish", "tank", "ac"];
+export const WINDOW_DAMAGE = ["boarded", "cracked", "barred"];
+export const NEON_WORDS = ["BAR", "OPEN", "24H", "FIX", "EAT", "ZAP", "NOPE", "LOL", "RIP", "SOS", "BOTS", "OIL"];
+export const JUNK = ["bags", "barrels", "tires", "crates"];
+/** Grime washed over a house's whole picture, so no two neighbours share a colour; null leaves it as built. */
+export const HOUSE_TINTS = ["#a0783a", "#3a7a62", "#8a3a3a", "#3a4f8a", "#6a6a62", "#7a3a7a", null];
+
+/**
+ * How one house has worn, picked from its name: the gear on its roof, one
+ * damaged window, a graffiti tag, a neon sign (one of its letters flickers),
+ * rust, sagging cables and the junk piled at its foot.
+ */
+export function houseLookOf(name) {
+  const seed = nameSeedOf(name);
+  const roll = (salt) => scatter(seed, salt);
+  const pick = (list, salt) => list[Math.floor(roll(salt) * list.length)];
+  const firstGear = pick(ROOF_GEAR, 1);
+  const secondGear = pick(ROOF_GEAR, 3);
+  const word = pick(NEON_WORDS, 10);
+  return {
+    gear: roll(2) < 0.55 && secondGear !== firstGear ? [firstGear, secondGear] : [firstGear],
+    window: roll(4) < 0.85 ? { damage: pick(WINDOW_DAMAGE, 5), side: roll(6) < 0.5 ? "left" : "right" } : null,
+    tag: roll(7) < 0.75 ? { side: roll(8) < 0.5 ? "left" : "right", colour: Math.floor(roll(9) * 4), seed } : null,
+    neon: roll(11) < 0.8 ? { word, style: roll(12) < 0.6 ? "board" : "blade", flicker: Math.floor(roll(13) * word.length) } : null,
+    rust: roll(14) < 0.65,
+    cables: roll(15) < 0.5,
+    junk: pick(JUNK, 16),
+    junkSide: roll(17) < 0.5 ? "left" : "right",
+    tint: pick(HOUSE_TINTS, 18),
+  };
+}
+
+/** Each house's tint along the street, in order: its own, unless the house before it already wears that one, then the next free. */
+export function streetTintsOf(names) {
+  const tints = [];
+  for (const name of names) {
+    const own = HOUSE_TINTS.indexOf(houseLookOf(name).tint);
+    let pick = own;
+    while (tints.length > 0 && HOUSE_TINTS[pick] === tints[tints.length - 1]) pick = (pick + 1) % HOUSE_TINTS.length;
+    tints.push(HOUSE_TINTS[pick]);
+  }
+  return tints;
+}
+
+/**
+ * The open ground on each row: what's left between `left` and `right` once
+ * the `blocked` stretches (houses, scaffolding, the road) are taken out.
+ * Stretches narrower than `narrowest` aren't worth a scene.
+ */
+export function openSpansOf(rows, { left, right, narrowest = 12 }) {
+  const spans = [];
+  for (const { row, y, blocked } of rows) {
+    let from = left;
+    for (const [start, end] of [...blocked].sort((one, other) => one[0] - other[0])) {
+      if (start - from >= narrowest) spans.push({ row, y, left: from, right: start, width: start - from });
+      from = Math.max(from, end);
+    }
+    if (right - from >= narrowest) spans.push({ row, y, left: from, right, width: right - from });
+  }
+  return spans;
+}
+
+/** Where each hiding kid ducks, in pixels out from the wall the seeker counts at. */
+export const HIDE_SPOTS = [10, 19];
+const SEEK_MS = 16_000;
+const KID_PACE = 40;
+const COUNT_MS = 4000;
+const FOUND_AT = [6600, 9600];
+
+/** One hider's place `t` ms into a round of hide and seek. */
+function hiderAt(t, which) {
+  const spot = HIDE_SPOTS[which];
+  const runFrom = which * 300;
+  const runMs = (spot / KID_PACE) * 1000;
+  const foundAt = FOUND_AT[which];
+  const home = which === 0 ? 2 : -1;
+  if (t < runFrom) return { out: 0, pose: "stand", facing: "out" };
+  if (t < runFrom + runMs) return { out: ((t - runFrom) / runMs) * spot, pose: "run", facing: "out" };
+  if (t < foundAt) return { out: spot, pose: t % 1700 < 260 ? "peek" : "hide", facing: "in" };
+  if (t < foundAt + 600) return { out: spot, pose: "found", facing: "in" };
+  const backMs = ((spot - home) / KID_PACE) * 1000;
+  const back = t - foundAt - 600;
+  if (back < backMs) return { out: spot - (back / backMs) * (spot - home), pose: "run", facing: "in" };
+  return { out: home, pose: "stand", facing: "out" };
+}
+
+/** The seeker's place `t` ms into a round: counts at the wall, checks each hiding spot, walks back. */
+function seekerAt(t) {
+  const legs = [
+    [COUNT_MS, 0, 0, "count"],
+    [6000, 0, HIDE_SPOTS[0] - 6, "run"],
+    [FOUND_AT[0], HIDE_SPOTS[0] - 6, HIDE_SPOTS[0] - 6, "look"],
+    [FOUND_AT[0] + 800, HIDE_SPOTS[0] - 6, HIDE_SPOTS[0] - 6, "point"],
+    [9000, HIDE_SPOTS[0] - 6, HIDE_SPOTS[1] - 6, "run"],
+    [FOUND_AT[1], HIDE_SPOTS[1] - 6, HIDE_SPOTS[1] - 6, "look"],
+    [FOUND_AT[1] + 800, HIDE_SPOTS[1] - 6, HIDE_SPOTS[1] - 6, "point"],
+    [12_400, HIDE_SPOTS[1] - 6, 0, "run"],
+    [SEEK_MS, 0, 0, "stand"],
+  ];
+  let from = 0;
+  for (const [until, start, end, pose] of legs) {
+    if (t < until) {
+      const out = start + ((t - from) / (until - from)) * (end - start);
+      return { out, pose, facing: pose === "count" ? "in" : end < start ? "in" : "out" };
+    }
+    from = until;
+  }
+  return { out: 0, pose: "stand", facing: "out" };
+}
+
+/**
+ * Three kids playing hide and seek, `ms` into the game; the seeker changes
+ * each round. `out` is pixels from the wall, `says` the seeker's blip.
+ * Reduced motion holds one still: the seeker counting, the others hidden.
+ */
+export function hideAndSeekAt(ms, reduced) {
+  const round = reduced ? 0 : Math.floor(ms / SEEK_MS);
+  const t = reduced ? COUNT_MS - 1000 : ms % SEEK_MS;
+  const seeker = round % 3;
+  const kids = [];
+  kids[seeker] = seekerAt(t);
+  [0, 1, 2].filter((kid) => kid !== seeker).forEach((kid, which) => (kids[kid] = hiderAt(t, which)));
+  const found = FOUND_AT.findIndex((at) => t >= at && t < at + 800);
+  const says = t < COUNT_MS ? String(1 + Math.floor((t / COUNT_MS) * 5)) : found >= 0 ? "!" : null;
+  return { seeker, kids, says };
+}
+
+const DOG_PACE = 12;
+const DOG_LEGS = 6;
+const SNIFF_MS = 2200;
+const DOG_ACTS = [
+  ["tip", 0.3, 1800],
+  ["eat", 0.55, 2600],
+  ["lie", 0.78, 6000],
+];
+
+/**
+ * The stray's rounds: from trash pile to trash pile along the road (`roadXOf`
+ * gives the road's middle at a height), a sniff at each, and sometimes a can
+ * knocked over, a scrap found, or a lie-down. Worked out once per street.
+ */
+export function dogRouteOf(stops, roadXOf) {
+  // A street with no rows yet (empty, or not measured) has no trash piles, so no dog.
+  if (stops.length === 0) return null;
+  const legs = [];
+  let at = 0;
+  for (let leg = 0; leg < DOG_LEGS; leg += 1) {
+    const next = stops.length < 2 ? at : (at + 1 + Math.floor(scatter(leg, 41) * (stops.length - 1))) % stops.length;
+    const from = stops[at];
+    const to = stops[next];
+    const points = [from, { x: roadXOf(from.y), y: from.y }];
+    const step = to.y >= from.y ? 4 : -4;
+    for (let y = from.y + step; step > 0 ? y < to.y : y > to.y; y += step) points.push({ x: roadXOf(y), y });
+    points.push({ x: roadXOf(to.y), y: to.y }, to);
+    let length = 0;
+    for (let point = 1; point < points.length; point += 1) length += Math.hypot(points[point].x - points[point - 1].x, points[point].y - points[point - 1].y);
+    const roll = scatter(leg, 42);
+    const act = DOG_ACTS.find(([, under]) => roll < under) ?? null;
+    legs.push({ points, length, walkMs: (length / DOG_PACE) * 1000, stop: next, act: act === null ? null : act[0], actMs: SNIFF_MS + (act === null ? 0 : act[2]) });
+    at = next;
+  }
+  return { legs, periodMs: legs.reduce((sum, leg) => sum + leg.walkMs + leg.actMs, 0), home: stops[0] };
+}
+
+/** Where the stray is and what it's doing, `ms` into its rounds. Reduced motion: lying down at its first pile. */
+export function dogAt(ms, route, reduced) {
+  if (reduced || route.periodMs === 0) return { x: route.home.x, y: route.home.y, pose: "lie", facing: "left", into: 0, stop: 0 };
+  let left = ms % route.periodMs;
+  for (const leg of route.legs) {
+    if (left < leg.walkMs) {
+      let walked = (left / leg.walkMs) * leg.length;
+      for (let point = 1; point < leg.points.length; point += 1) {
+        const from = leg.points[point - 1];
+        const to = leg.points[point];
+        const part = Math.hypot(to.x - from.x, to.y - from.y);
+        if (walked <= part || point === leg.points.length - 1) {
+          const share = part === 0 ? 1 : Math.min(1, walked / part);
+          return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share, pose: "walk", facing: to.x < from.x ? "left" : "right", into: left, stop: leg.stop };
+        }
+        walked -= part;
+      }
+    }
+    left -= leg.walkMs;
+    if (left < leg.actMs) {
+      const end = leg.points[leg.points.length - 1];
+      const before = leg.points[leg.points.length - 2];
+      const pose = left < SNIFF_MS ? "sniff" : leg.act;
+      return { x: end.x, y: end.y, pose, facing: end.x < before.x ? "left" : "right", into: pose === "sniff" ? left : left - SNIFF_MS, stop: leg.stop };
+    }
+    left -= leg.actMs;
+  }
+  return { x: route.home.x, y: route.home.y, pose: "lie", facing: "left", into: 0, stop: 0 };
+}

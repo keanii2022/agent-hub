@@ -4,11 +4,12 @@
 
 import { catchUpHub, configuredRealFeeds, hubDatabasePath, hubFrozenAt, refreshRealFeeds } from "../../lib/hub";
 import { feedTimeOf } from "../../lib/feed/format";
+import { liveStreet } from "../../lib/hub/street-file";
 import { openHubStore } from "../../lib/store";
 
 const frozenAt = hubFrozenAt();
 const now = () => frozenAt ?? new Date();
-const feeds = configuredRealFeeds(process.env, { now });
+const feeds = configuredRealFeeds(process.env, { houses: liveStreet().houses, now });
 // Each project's asks command is run to the end first, so this catch-up reads its fresh answer.
 await refreshRealFeeds(feeds);
 const store = openHubStore(hubDatabasePath());

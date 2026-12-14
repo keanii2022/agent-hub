@@ -51,6 +51,10 @@ export function sticksOutSideways(page: Page): Promise<string[]> {
     if (document.documentElement.scrollWidth > width) out.push(`page scrollWidth ${document.documentElement.scrollWidth} > ${width}`);
     for (const element of document.querySelectorAll<HTMLElement>("main:not([hidden]) *")) {
       if (element.closest("[hidden]")) continue;
+      // A strip built to scroll sideways (the chat's house switcher) may hold items past the edge.
+      let scroller = element.parentElement;
+      while (scroller !== null && !["auto", "scroll"].includes(getComputedStyle(scroller).overflowX)) scroller = scroller.parentElement;
+      if (scroller !== null && scroller !== document.documentElement && scroller !== document.body) continue;
       const box = element.getBoundingClientRect();
       if (box.width === 0) continue;
       if (box.right > width + 0.5 || box.left < -0.5) out.push(`${element.tagName}.${element.className} ${Math.round(box.left)}..${Math.round(box.right)}`);

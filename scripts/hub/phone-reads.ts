@@ -25,7 +25,9 @@ const NEXT_AT_MOST = 2;
 export type PhoneStepStatus = "done" | "now" | "to try" | "next" | "not started";
 export type PhoneStep = { number: string; title: string; status: PhoneStepStatus };
 export type PhonePlan = { project: string; steps: PhoneStep[]; more: number };
-export type PhoneLedgerRow = { project: string; steps: { done: number; total: number } | null; commitsToday: number | null; commits: string[] };
+export type PhoneLedgerRow = { project: string; steps: { done: number; total: number } | null; waiting: number; commitsToday: number | null; commits: string[] };
+
+const isMergeSubject = (subject: string) => /^Merge (branch|remote-tracking branch|pull request) /.test(subject);
 
 const trimmed = (words: string, most: number) => (words.length > most ? `${words.slice(0, most - 1).trimEnd()}…` : words);
 
@@ -49,7 +51,7 @@ export function phoneLedgerOf(desk: ChatDesk, subjectsOf: (folder: string) => st
   const places = { plansFolder: plansFolderFrom(desk.environment), hubFolder: process.cwd(), houses: desk.houses };
   const subjectsIn = new Map<string, string[] | null>();
   const rows = readLedger(places, (folder) => {
-    const subjects = subjectsOf(folder);
+    const subjects = subjectsOf(folder)?.filter((subject) => !isMergeSubject(subject)) ?? null;
     subjectsIn.set(folder, subjects);
     return subjects?.length ?? null;
   });
@@ -58,9 +60,12 @@ export function phoneLedgerOf(desk: ChatDesk, subjectsOf: (folder: string) => st
     // readLedger counts one folder per house; it is the first of the house's folders that got counted.
     const folder = house === undefined || isForSale(house) ? undefined : planFoldersOf(house, places).find((each) => subjectsIn.has(each));
     const subjects = folder === undefined ? [] : (subjectsIn.get(folder) ?? []);
+    const streetHouse = desk.street.find((each) => each.project === row.project);
+    const plan = streetHouse?.folder === undefined ? "missing" : projectPlanOf(row.project, streetHouse.folder).plan;
     return {
       project: row.project,
       steps: row.steps,
+      waiting: typeof plan === "string" ? 0 : plan.steps.filter((step) => step.state === "waiting").length,
       commitsToday: row.commitsToday,
       commits: subjects.slice(0, COMMITS_LISTED_AT_MOST).map((subject) => trimmed(subject, COMMIT_LETTERS_AT_MOST)),
     };

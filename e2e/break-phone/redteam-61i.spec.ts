@@ -269,7 +269,8 @@ for (const [name, size] of [["375x667", { width: 375, height: 667 }], ["landscap
     const card = page.locator(".approval");
     await expect(knocker(page, "y1")).toBeVisible();
     await page.waitForTimeout(1200);
-    for (const target of [card.getByRole("button", { name: "Allow" }), card.getByRole("button", { name: "Deny" }), page.locator("#composer button:not([hidden])")]) {
+    // The composer holds Attach and Send; neither may sit under a knocker.
+    for (const target of [card.getByRole("button", { name: "Allow" }), card.getByRole("button", { name: "Deny" }), ...(await page.locator("#composer button:not([hidden])").all())]) {
       await target.scrollIntoViewIfNeeded();
       const box = await target.boundingBox();
       if (box === null) throw new Error("no box");
@@ -368,7 +369,8 @@ test("pasted HTML and script in the composer, a turn, a request and its whole vi
   await expect(page.locator(".approval pre")).toHaveText(evil);
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => (window as unknown as { __ran?: number }).__ran)).toBeUndefined();
-  expect(await page.locator("main img, main script, main svg[onload], #log svg").count()).toBe(0);
+  // The attach preview's own empty <img> is the app's, not pasted.
+  expect(await page.locator("main :not(.attached) > img, main script, main svg[onload], #log svg").count()).toBe(0);
 });
 
 // ---- history and reloads
@@ -439,6 +441,7 @@ test("sounds off: the knock stays silent, in front or behind", async ({ page }) 
   await liveMock(page, [house("loud", "needs-you"), house("calm")], {});
   await page.goto(`${hub.origin}/`);
   // Off by the volume button, wherever the page keeps it.
+  await page.locator("#more").click();
   while ((await page.locator("#volume").getAttribute("data-volume")) !== "0") await page.locator("#volume").click();
   const before = await tones(page);
   await expect(knocker(page, "loud")).toBeVisible();

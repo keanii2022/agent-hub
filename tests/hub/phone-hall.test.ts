@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import { colourNameFor, ideaStartOf, isHallRead, mentionPartsOf, turnLookOf, withMention } from "../../phone/hall-look.js";
+
+const COTTAGES = [
+  { name: "hexx", colour: "orange" },
+  { name: "c", colour: "pink" },
+  { name: "mello", colour: "teal" },
+];
+
+const ROSTER = [
+  { agent: "hexx", name: "Hexx", role: "Builder" },
+  { agent: "c", name: "C", role: "Tester" },
+  { agent: "big-bro", name: "Big Bro", role: "Big picture" },
+  { agent: "big", name: "Big", role: "Someone else" },
+];
+
+describe("hall colours", () => {
+  it("gives a crew member their cottage's colour", () => {
+    expect(colourNameFor("hexx", COTTAGES)).toBe("orange");
+    expect(colourNameFor("mello", COTTAGES)).toBe("teal");
+  });
+
+  it("picks the same colour from a name every time, from the cottages' colours", () => {
+    const first = colourNameFor("benjamin", COTTAGES);
+    expect(colourNameFor("benjamin", COTTAGES)).toBe(first);
+    expect(["orange", "pink", "teal"]).toContain(first);
+    const spread = new Set(["sora", "neo", "mars", "jig", "maya", "benjamin", "big-bro"].map((name) => colourNameFor(name, COTTAGES)));
+    expect(spread.size).toBeGreaterThan(1);
+  });
+
+  it("falls back to cloud with no cottages at all", () => {
+    expect(colourNameFor("anyone", [])).toBe("cloud");
+  });
+});
+
+describe("hall turns", () => {
+  it("shows an agent's name from the turn and role from the roster", () => {
+    expect(turnLookOf({ who: "agent", agent: "hexx", name: "Hexx", text: "on it", at: "" }, ROSTER)).toEqual({ kind: "agent", name: "Hexx", role: "Builder", text: "on it" });
+  });
+
+  it("falls back to the roster's name, then the agent id, and no role for a stranger", () => {
+    expect(turnLookOf({ who: "agent", agent: "c", text: "hm", at: "" }, ROSTER).name).toBe("C");
+    expect(turnLookOf({ who: "agent", agent: "ghost", text: "boo", at: "" }, ROSTER)).toEqual({ kind: "agent", name: "ghost", role: null, text: "boo" });
+  });
+
+  it("reads a landed turn as \"Landed on: …\" and leaves yours as said", () => {
+    expect(turnLookOf({ who: "landed", text: "ship it Friday", at: "" }, ROSTER).text).toBe("Landed on: ship it Friday");
+    expect(turnLookOf({ who: "you", text: "hi all", at: "" }, ROSTER)).toEqual({ kind: "you", name: null, role: null, text: "hi all" });
+  });
+
+  it("starts an idea from the last landed line, else the last thing said", () => {
+    const talk = [
+      { who: "you", text: "a game?" },
+      { who: "landed", text: "a tiny pixel game" },
+      { who: "agent", agent: "c", text: "nice" },
+    ];
+    expect(ideaStartOf(talk)).toBe("a tiny pixel game");
+    expect(ideaStartOf(talk.filter((turn) => turn.who !== "landed"))).toBe("nice");
+    expect(ideaStartOf([])).toBe("");
+  });
+
+  it("knows the hall's answer from anything else", () => {
+    expect(isHallRead({ topic: { id: "t1", title: "Chat", startedAt: "" }, turns: [], answering: false, roster: [], topics: [] })).toBe(true);
+    expect(isHallRead({ project: "x", turns: [] })).toBe(false);
+    expect(isHallRead(null)).toBe(false);
+  });
+});
+
+describe("hall mentions", () => {
+  it("adds @name after a space, or in place of a lone @", () => {
+    expect(withMention("", "Hexx")).toBe("@Hexx ");
+    expect(withMention("hey", "Hexx")).toBe("hey @Hexx ");
+    expect(withMention("hey ", "C")).toBe("hey @C ");
+    expect(withMention("hey @", "Big Bro")).toBe("hey @Big Bro ");
+  });
+
+  it("finds roster names, longest first, whatever the case", () => {
+    expect(mentionPartsOf("@big bro and @Hexx, look", ROSTER)).toEqual([
+      { text: "@big bro", agent: "big-bro" },
+      { text: " and " },
+      { text: "@Hexx", agent: "hexx" },
+      { text: ", look" },
+    ]);
+    expect(mentionPartsOf("@Big, hi", ROSTER)[0]).toEqual({ text: "@Big", agent: "big" });
+  });
+
+  it("leaves emails, unknown names and half names plain", () => {
+    expect(mentionPartsOf("mail me@hexx.dev", ROSTER)).toEqual([{ text: "mail me@hexx.dev" }]);
+    expect(mentionPartsOf("@nobody @Hexxy", ROSTER)).toEqual([{ text: "@nobody @Hexxy" }]);
+    expect(mentionPartsOf("", ROSTER)).toEqual([]);
+  });
+});

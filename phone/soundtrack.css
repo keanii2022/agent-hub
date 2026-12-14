@@ -1,0 +1,171 @@
+/* The soundtrack's intensity bar (step 76a): a broken-future sheet over whatever screen is open. */
+
+.tune {
+  --tune-ink: #05070a;
+  --tune-green: #39ff88;
+  --tune-magenta: #ff2bd6;
+  --tune-cyan: #2de2e6;
+  --tune-amber: #ffb020;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  background: rgb(5 7 10 / 0.72);
+}
+.tune[hidden] { display: none; }
+
+.tune-card {
+  --tune-mode: var(--tune-green);
+  width: min(420px, 100%);
+  padding: 16px 16px 20px;
+  background:
+    repeating-linear-gradient(0deg, rgb(57 255 136 / 0.05) 0 1px, transparent 1px 3px),
+    var(--tune-ink);
+  border: 2px solid var(--tune-green);
+  box-shadow: 0 0 24px rgb(57 255 136 / 0.25), inset 0 0 18px rgb(57 255 136 / 0.08);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  color: var(--tune-green);
+}
+.tune-card h2 {
+  margin: 0 0 12px;
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--tune-amber);
+}
+.tune-card h2::before { content: "> "; color: var(--tune-green); }
+
+.tune-card[data-mode="off"] { --tune-mode: #6b7a74; }
+.tune-card[data-mode="village"] { --tune-mode: var(--tune-amber); }
+.tune-card[data-mode="rain"] { --tune-mode: #8fb8ff; }
+.tune-card[data-mode="chill"] { --tune-mode: var(--tune-cyan); }
+.tune-card[data-mode="noir"] { --tune-mode: #b07cff; }
+.tune-card[data-mode="focus"] { --tune-mode: var(--tune-green); }
+.tune-card[data-mode="ultra"] { --tune-mode: var(--tune-magenta); }
+
+/* The live label: the stop nearest the thumb and its line. */
+.tune-now {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+  margin: 0 0 14px;
+  color: var(--tune-mode);
+}
+.tune-name { position: relative; font-size: 18px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.tune-line { font-size: 12px; opacity: 0.75; }
+.tune-card[data-mode="ultra"] .tune-name { font-style: italic; text-shadow: 0 0 8px rgb(255 43 214 / 0.8); }
+.tune-card[data-mode="ultra"] .tune-name::before {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  color: var(--tune-cyan);
+  clip-path: inset(0 0 55% 0);
+  pointer-events: none;
+  animation: tune-glitch 2.2s steps(1) infinite;
+}
+
+/* The bar: a rainbow that runs hot to the right, dimmed past the thumb, with a shimmer that speeds up as it climbs. */
+.tune-bar {
+  --pos: 0;
+  --thumb: 48px;
+  position: relative;
+  height: var(--thumb);
+}
+.tune-bar::before,
+.tune-bar::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 22px;
+  border-radius: 11px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.tune-bar::before {
+  background: linear-gradient(90deg, #26343a 0%, #2a6f8f 14%, var(--tune-cyan) 32%, var(--tune-green) 50%, var(--tune-amber) 68%, var(--tune-magenta) 84%, #ff2b4a 100%);
+  box-shadow: 0 0 calc(6px + var(--pos) * 18px) rgb(255 43 214 / calc(var(--pos) * 0.7));
+  /* Past the thumb the bar stays dark: the lit part is how hard the music is going. */
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(var(--thumb) / 2 + var(--pos) * (100% - var(--thumb))), rgb(0 0 0 / 0.25) 0);
+}
+.tune-bar::after {
+  background: linear-gradient(100deg, transparent 0 40%, rgb(255 255 255 / 0.45) 50%, transparent 60% 100%) 0 0 / 220% 100% no-repeat;
+  mix-blend-mode: overlay;
+  animation: tune-shimmer calc(3.4s - var(--pos) * 2.8s) linear infinite;
+}
+
+.tune-bar input {
+  position: relative;
+  width: 100%;
+  height: var(--thumb);
+  margin: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: none;
+  cursor: pointer;
+}
+.tune-bar input:focus-visible { outline: 2px solid var(--tune-amber); outline-offset: 4px; border-radius: 4px; }
+.tune-bar input::-webkit-slider-runnable-track { height: var(--thumb); background: transparent; }
+.tune-bar input::-moz-range-track { height: var(--thumb); background: transparent; }
+.tune-bar input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 3px solid var(--tune-ink);
+  border-radius: 50%;
+  background: var(--tune-mode);
+  box-shadow: 0 0 0 2px var(--tune-mode), 0 0 16px var(--tune-mode);
+}
+.tune-bar input::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 3px solid var(--tune-ink);
+  border-radius: 50%;
+  background: var(--tune-mode);
+  box-shadow: 0 0 0 2px var(--tune-mode), 0 0 16px var(--tune-mode);
+}
+
+.tune-stops {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+.tune-stops li {
+  position: absolute;
+  top: calc(50% + 15px);
+  left: calc(var(--thumb) / 2 + var(--at) * (100% - var(--thumb)));
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  background: rgb(255 255 255 / 0.55);
+}
+
+@keyframes tune-shimmer {
+  from { background-position: 160% 0; }
+  to { background-position: -60% 0; }
+}
+
+@keyframes tune-glitch {
+  0%, 86%, 100% { transform: none; opacity: 0; }
+  88% { transform: translate(-3px, 1px); opacity: 0.9; }
+  91% { transform: translate(3px, -1px); opacity: 0.9; clip-path: inset(50% 0 0 0); }
+  94% { transform: translate(-1px, 0); opacity: 0.9; }
+}
+
+#music[data-mode="ultra"] .glyph, #tune-chat[data-mode="ultra"] .glyph { color: #ff2bd6; }
+#tune-chat[data-mode="off"] .glyph { opacity: 0.35; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tune-bar::after { animation: none; opacity: 0; }
+  .tune-card[data-mode="ultra"] .tune-name::before { animation: none; }
+}

@@ -17,11 +17,11 @@ test.afterAll(async () => hub?.close());
 
 const houseNames = (page: import("@playwright/test").Page) => page.locator(".house .name").allTextContents();
 
-test("the street puts houses that need you first, then working ones, then resting, then dark", async ({ page }) => {
+test("the street keeps the street file's order, so a house never jumps plots when its light changes", async ({ page }) => {
   await mockHub(page, [house("rest-a"), house("dark-a", "dark"), house("work-a", "working"), house("need-a", "needs-you"), house("rest-b"), house("work-b", "working")]);
   await page.goto(hub.origin);
   await expect(page.locator(".house")).toHaveCount(6);
-  expect(await houseNames(page)).toEqual(["need-a", "work-a", "work-b", "rest-a", "rest-b", "dark-a"]);
+  expect(await houseNames(page)).toEqual(["rest-a", "dark-a", "work-a", "need-a", "rest-b", "work-b"]);
   await expect(page.locator(".house", { hasText: "work-a" }).locator(".crew")).toHaveText("Hexx · on it");
   await expect(page.locator(".house", { hasText: "need-a" }).locator(".crew")).toHaveText("Hexx · needs you");
   await expect(page.locator(".house", { hasText: "rest-a" }).locator(".crew")).toHaveText("");
@@ -97,10 +97,10 @@ test("the Home Screen app pairs with a one-time code from hub:phone -- pair", as
   await second.close();
 });
 
-test("in Safari the pair screen shows the link steps, not the code field", async ({ page }) => {
+test("in Safari the pair screen offers the link or the code", async ({ page }) => {
   await page.goto(hub.origin);
   await expect(page.locator("#pair")).toBeVisible();
-  await expect(page.getByText("Open the link it prints, here in Safari.")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Pair code" })).toBeHidden();
+  await expect(page.getByText("Open the link it prints, here in Safari, or type the 6-digit code it prints:")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Pair code" })).toBeVisible();
   await expect(page.locator("#pair-command")).toHaveText("npm run hub:phone -- pair");
 });

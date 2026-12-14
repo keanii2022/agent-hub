@@ -19,18 +19,24 @@ import {
   runParallel,
   sendToHouse,
   stopHouseChat,
+  terminalOpener,
   type Answering,
   type ChatDesk,
+  type FullViewOpener,
   type PendingApproval,
 } from "./talk-to-house";
+import { addHallIdea, addHallPicture, HALL_PICTURE_BYTES_AT_MOST, hallNowOf, hallPictureOf, keepHallTopic, newHallTopic, openHallFullView, openHallTopic, sendToHall, stopHall, type HallOptions, type HallSwitchOutcome } from "./hall";
 import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
 import { hubActionDoors, phoneActions, type PhoneActionDoors } from "./phone-actions";
 import { APPROVAL_TIMEOUT_MS, approvalsOf } from "./chat-approvals";
 import { readOfAsync } from "./chat-read";
 import { phoneReadOf } from "./phone-reads";
+import { phoneMoneyReadOf } from "./phone-money";
+import { moneyFolderFrom } from "../../lib/money/lanes";
 import { unpinLink } from "./pinned-link";
 import { phoneMailCall } from "./phone-mail";
 import { phoneLockOf, type PhoneLock } from "./phone-lock";
+import { HEAR_BYTES_AT_MOST, VoiceNotReady, voiceOf, type HearRound, type Voice } from "./voice";
 import type { Previews } from "./phone-preview";
 import { approvalNudger, pushKeeperOf, subscriptionFrom, type PushKeeper, type WaitingApproval } from "./push";
 
@@ -45,6 +51,8 @@ export const PAIR_CODE_TRIES = 5;
 const COOKIE_DAYS = 365;
 /** A send carries at most the widget's 20000 letters; anything past this is not a chat call. */
 const BODY_BYTES_AT_MOST = 128 * 1024;
+// Base64 is 4/3 the size, plus room for the words and the JSON around them.
+const HALL_ATTACH_BODY_BYTES_AT_MOST = Math.ceil((HALL_PICTURE_BYTES_AT_MOST * 4) / 3) + 64 * 1024;
 /** How often the server looks for waiting approvals to push to the phone. */
 export const PUSH_CHECK_EVERY_MS = 5000;
 /** The setting that names the HTTPS address `tailscale serve` gives the hub, like --served-name. */
@@ -215,7 +223,7 @@ export function allowedHostsOf(host: string, port: number): string[] {
  * hub on loopback, which is where `tailscale serve` sends it.
  */
 export function servedNameRefusal(name: string, host: string): string | null {
-  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/.test(name)) return `--served-name takes the tailnet name tailscale serve uses, like mac.tailnet.ts.net, not "${name}".`;
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net(:\d{2,5})?$/.test(name)) return `--served-name takes the tailnet name tailscale serve uses, like mac.tailnet.ts.net, not "${name}".`;
   if (!isLoopback(host)) return "--served-name needs the hub on loopback (the default --host), where tailscale serve sends it.";
   return null;
 }
@@ -297,7 +305,8 @@ function isFolder(path: string | undefined): boolean {
 
 export type PlanSteps = { done: number; total: number } | null;
 
-export type HouseCard = { project: string; build: BuildName; light: HouseLight; answering: Answering | null; lastAgent: Answering | null; steps: PlanSteps };
+/** `working` is what the crew is at while a reply runs ("Using Read"), for the street's little icon over the house (step 76b). */
+export type HouseCard = { project: string; build: BuildName; light: HouseLight; answering: Answering | null; lastAgent: Answering | null; steps: PlanSteps; working: string | null };
 
 const readSteps = new Map<string, { stamp: string; steps: PlanSteps }>();
 
@@ -341,10 +350,10 @@ export function housesOf(desk: ChatDesk): HouseCard[] {
   return desk.houses.flatMap((entry): HouseCard[] => {
     if (isForSale(entry)) return [];
     const folder = desk.street.find((house) => house.project === entry.project)?.folder;
-    if (folder === undefined || !isFolder(folder)) return [{ project: entry.project, build: entry.build, light: "dark", answering: null, lastAgent: null, steps: null }];
+    if (folder === undefined || !isFolder(folder)) return [{ project: entry.project, build: entry.build, light: "dark", answering: null, lastAgent: null, steps: null, working: null }];
     const chat = chatOfHouse(desk, entry.project);
     const light: HouseLight = chat.running ? (chat.approvals.length > 0 ? "needs-you" : "working") : "idle";
-    return [{ project: entry.project, build: entry.build, light, answering: chat.answering, lastAgent: chat.lastAgent, steps: planStepsOf(entry.project, folder) }];
+    return [{ project: entry.project, build: entry.build, light, answering: chat.answering, lastAgent: chat.lastAgent, steps: planStepsOf(entry.project, folder), working: chat.working }];
   });
 }
 
@@ -415,6 +424,12 @@ export type PhoneServerOptions = {
   previews?: Previews;
   /** The Face ID lock (step 75), shared with the preview; only with the served name, and made from the token's folder when missing. */
   lock?: PhoneLock;
+  /** The community hall (step 77): the hub's folder and ids by default, and Terminal for its full view. */
+  hall?: HallOptions & { openTerminal?: FullViewOpener };
+  /** Voice in the hall (step 78): the Kokoro/Whisper models on this Mac. */
+  voice?: Voice;
+  /** The money crew's private folder (step 79); HUB_MONEY_FOLDER or ~/Projects/money-crew when missing. */
+  moneyFolder?: string;
 };
 
 /** The page's files by their path: the phone page, the widget's shared chat helpers, and the built village package. */
@@ -451,14 +466,30 @@ function isDecodable(path: string): boolean {
   }
 }
 
-function readBody(request: IncomingMessage): Promise<Record<string, unknown> | null> {
+/** A body as bytes (the phone's recorded speech), with its own cap. */
+function readBytes(request: IncomingMessage, atMost: number): Promise<Buffer> {
   return new Promise((done, fail) => {
     const parts: Buffer[] = [];
     let size = 0;
     request.on("data", (part: Buffer) => {
-      if (size > BODY_BYTES_AT_MOST) return;
+      if (size > atMost) return;
       size += part.length;
-      if (size > BODY_BYTES_AT_MOST) fail(new BodyTooBig());
+      if (size > atMost) fail(new BodyTooBig());
+      else parts.push(part);
+    });
+    request.on("end", () => done(Buffer.concat(parts)));
+    request.on("error", () => done(Buffer.alloc(0)));
+  });
+}
+
+function readBody(request: IncomingMessage, atMost = BODY_BYTES_AT_MOST): Promise<Record<string, unknown> | null> {
+  return new Promise((done, fail) => {
+    const parts: Buffer[] = [];
+    let size = 0;
+    request.on("data", (part: Buffer) => {
+      if (size > atMost) return;
+      size += part.length;
+      if (size > atMost) fail(new BodyTooBig());
       else parts.push(part);
     });
     request.on("end", () => {
@@ -475,7 +506,7 @@ function readBody(request: IncomingMessage): Promise<Record<string, unknown> | n
 
 const NOT_UNDERSTOOD = { sent: false, reason: "The phone sent something the hub didn't understand." };
 
-export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions, previews, lock }: PhoneServerOptions): Server {
+export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions, previews, lock, hall = {}, voice = voiceOf(hall), moneyFolder = moneyFolderFrom() }: PhoneServerOptions): Server {
   const allowedHosts = allowedHostsOf(host, port);
   const phoneLock = servedName === null ? null : (lock ?? phoneLockOf({ servedName, tokenFile }));
   // Apple's push service turns down a subject it can't read as a real https URL or mailto.
@@ -589,6 +620,68 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     return [404, NOT_UNDERSTOOD];
   }
 
+  function switched(outcome: HallSwitchOutcome): [number, unknown] {
+    return outcome.switched ? [200, outcome.now] : [409, { reason: outcome.reason }];
+  }
+
+  async function hallCall(method: string, what: string | undefined, request: IncomingMessage): Promise<[number, unknown]> {
+    const desk = deskNow();
+    if (method === "GET" && what === undefined) return [200, hallNowOf(desk, hall)];
+    if (method !== "POST" || what === undefined) return [404, NOT_UNDERSTOOD];
+    const body = await readBody(request, what === "attach" ? HALL_ATTACH_BODY_BYTES_AT_MOST : BODY_BYTES_AT_MOST);
+    if (body === null) return [400, NOT_UNDERSTOOD];
+    if (what === "send") return typeof body.text === "string" ? [200, sendToHall(desk, body.text, hall)] : [400, NOT_UNDERSTOOD];
+    if (what === "attach") {
+      if (typeof body.text !== "string" || typeof body.image !== "string") return [400, NOT_UNDERSTOOD];
+      const added = addHallPicture(desk, body.image);
+      return "reason" in added ? [400, { sent: false, reason: added.reason }] : [200, sendToHall(desk, body.text, { ...hall, picture: added.path })];
+    }
+    if (what === "picture") return typeof body.file === "string" ? [200, hallPictureOf(desk, body.file)] : [400, NOT_UNDERSTOOD];
+    if (what === "stop") return [200, stopHall(desk)];
+    if (what === "new") return switched(newHallTopic(desk, hall));
+    if (what === "open") return typeof body.id === "string" ? switched(openHallTopic(desk, body.id, hall)) : [400, NOT_UNDERSTOOD];
+    if (what === "keep") return [200, keepHallTopic(desk, hall)];
+    if (what === "idea") return typeof body.text === "string" ? [200, addHallIdea(desk, body.text)] : [400, NOT_UNDERSTOOD];
+    if (what === "full-view") return [200, openHallFullView(desk, hall.openTerminal ?? terminalOpener, hall)];
+    return [404, NOT_UNDERSTOOD];
+  }
+
+  const HEAR_ROUNDS: HearRound[] = ["talk", "call", "watch", "enroll"];
+  const VOICE_NOT_READY = { reason: "Voice isn't set up on the Mac yet." };
+
+  /** /api/hall/voice/<what>[/<round>]: answers JSON, except say, which answers a WAV. */
+  async function voiceCall(method: string, what: string | undefined, round: string | undefined, request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const desk = deskNow();
+    try {
+      if (method === "GET" && what === undefined) return send(response, 200, voice.status(desk));
+      if (method !== "POST" || what === undefined) return send(response, 404, NOT_UNDERSTOOD);
+      if (what === "hear") {
+        if (!HEAR_ROUNDS.includes(round as HearRound)) return send(response, 404, NOT_UNDERSTOOD);
+        const pcm = await readBytes(request, HEAR_BYTES_AT_MOST);
+        return send(response, 200, await voice.hear(desk, round as HearRound, pcm));
+      }
+      if (round !== undefined) return send(response, 404, NOT_UNDERSTOOD);
+      const body = await readBody(request);
+      if (body === null) return send(response, 400, NOT_UNDERSTOOD);
+      if (what === "pick") {
+        const picked = typeof body.agent === "string" && typeof body.voice === "string" ? voice.pick(desk, body.agent, body.voice) : null;
+        return picked === null ? send(response, 400, NOT_UNDERSTOOD) : send(response, 200, picked);
+      }
+      if (what === "say") {
+        if (typeof body.agent !== "string" || typeof body.text !== "string") return send(response, 400, NOT_UNDERSTOOD);
+        const wav = await voice.say(body.agent, body.text);
+        response.writeHead(200, { ...SECURITY_HEADERS, "content-type": "audio/wav", "cache-control": "no-store", "content-length": String(wav.length) });
+        response.end(wav);
+        return;
+      }
+      if (what === "forget") return send(response, 200, voice.forget());
+      return send(response, 404, NOT_UNDERSTOOD);
+    } catch (problem) {
+      if (problem instanceof VoiceNotReady) return send(response, 503, VOICE_NOT_READY);
+      throw problem;
+    }
+  }
+
   async function streetCall(method: string, what: string | undefined, request: IncomingMessage): Promise<[number, unknown]> {
     const desk = deskNow();
     if (method === "GET" && what === "candidates") return [200, { candidates: streetCandidatesOf(desk) }];
@@ -640,6 +733,8 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     }
     const read = phoneReadOf(method, path, deskNow);
     if (read !== null) return send(response, read[0], read[1]);
+    const money = phoneMoneyReadOf(method, path, moneyFolder);
+    if (money !== null) return send(response, money[0], money[1]);
     const mailed = await phoneMailCall(method, path, () => readBody(request), deskNow, { tokenFile });
     if (mailed !== null) return send(response, ...mailed);
     const acted = await phoneActionCalls.call(method, path, request, deskNow);
@@ -649,6 +744,19 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       return;
     }
     const [, , houses, project, what, extra, ...more] = path.split("/");
+    if (houses === "hall" && project === "voice" && extra === undefined) {
+      await voiceCall(method, what, undefined, request, response);
+      return;
+    }
+    if (houses === "hall" && project === "voice" && what === "hear" && more.length === 0) {
+      await voiceCall(method, what, extra, request, response);
+      return;
+    }
+    if (houses === "hall" && what === undefined) {
+      const [status, body] = await hallCall(method, project, request);
+      send(response, status, body);
+      return;
+    }
     if (houses === "street" && what === undefined) {
       const [status, body] = await streetCall(method, project, request);
       send(response, status, body);

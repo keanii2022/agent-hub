@@ -8,18 +8,24 @@
 import { chat as village, engine, houses, plaza } from "/village/index.js";
 import { GLYPH_SIZE, agentColourOf, endCardOf, glyphPixelsOf, replyLinesOf, speakerPixelsAt, statusChipsOf, turnLooksOf } from "/widget/chat.js";
 import { HUB_MESSAGE_LETTERS_AT_MOST } from "/widget/hub-limits.js";
-import { AMBIENT_LEVEL, NOTES, loadAmbient, saveAmbient, startSounds } from "/widget/sounds.js";
+import { NOTES, loadAmbient, startSounds, volumeGain } from "/widget/sounds.js";
 import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
 import { startTypingPulse } from "/widget/typing-pulse.js";
 import { DONE_NOTES, HOTBAR_LABELS, answerNoteOf, cardTitleOf, isLongReply, logItemsOf, pairLinkIn, planRowsOf, serverLinkOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
+import { hearHouse } from "/phone/crew-activity.js";
+import { startGame, terminalNoteNodes } from "/phone/game.js";
+import { startHall } from "/phone/hall.js";
 import { cheerWorkshop, hideWorkshop, isCheering, showWorkshop, startWorkshop } from "/phone/house-scene.js";
 import { startKnocks, swipeToAnswer } from "/phone/knock.js";
 import { startLedger } from "/phone/ledger.js";
+import { startMoney } from "/phone/money.js";
 import { startLock } from "/phone/lock.js";
 import { startMail } from "/phone/mail.js";
 import { showPixelText } from "/phone/pixel-type.js";
+import { MODE_NAMES, startPicker, startSoundtrack } from "/phone/soundtrack.js";
 import { setAway, showStreet, startStreet, wakeStreet, windowGlassOf } from "/phone/street.js";
-import { startActions } from "/phone/asks.js";
+import { PICTURE_ROWS, startActions } from "/phone/asks.js";
+import { startThemePicker } from "/phone/theme.js";
 
 const CHAT_EVERY_MS = 2000;
 const HOME_EVERY_MS = 6000;
@@ -38,6 +44,8 @@ const LIGHT_WORDS = { "needs-you": "needs you", working: "working", idle: "resti
 const NOTHING_TO_MOVE_IN_WORDS = "No project folder is free to move in.";
 // A Mac asleep over Tailscale can leave a fetch hanging for a minute or more; this lets the page say so sooner.
 const API_WAIT_MS = 10000;
+/** Hearing 30 s of speech or saying a long turn takes the Mac a while. */
+const VOICE_WAIT_MS = 60000;
 const QUICK_GLYPHS = { next: "next", left: "left", commit: "commit", phone: "phone" };
 const VOLUME_STEPS = [0, 50, 100];
 /** How near the bottom still counts as reading the newest. */
@@ -52,7 +60,9 @@ const SILENT = 0.0001;
 const MASTER_GAIN = 1.8;
 
 const $ = (id) => document.getElementById(id);
-const screens = { pair: $("pair"), home: $("home"), chat: $("chat"), lock: $("lock") };
+const screens = { pair: $("pair"), home: $("home"), chat: $("chat"), hall: $("hall"), lock: $("lock") };
+/** The community hall's link, #hall. */
+const HALL_HASH = "hall";
 const palette = engine.palette;
 
 for (const [name, colour] of Object.entries(palette)) document.documentElement.style.setProperty(`--${name}`, colour);
@@ -62,19 +72,13 @@ for (const [name, colour] of Object.entries(palette)) document.documentElement.s
 class NotPaired extends Error {}
 class Locked extends Error {}
 
-async function api(path, body) {
-  const signal = AbortSignal.timeout(API_WAIT_MS);
+/** One call to the phone server: a poll while hidden is marked, a quiet Mac is noticed, and 401 means unpaired or locked. */
+async function reach(path, init, waitMs = API_WAIT_MS) {
   // A poll from the background doesn't count as use, so the lock still closes while the app sits unseen.
   const seen = document.hidden ? { "x-hub-hidden": "yes" } : {};
   let response;
   try {
-    response = await fetch(`/api/${path}`, body === undefined ? { credentials: "same-origin", headers: seen, signal } : {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json", ...seen },
-      body: JSON.stringify(body),
-      signal,
-    });
+    response = await fetch(`/api/${path}`, { ...init, credentials: "same-origin", headers: { ...init.headers, ...seen }, signal: AbortSignal.timeout(waitMs) });
   } catch (problem) {
     macWentQuiet();
     throw problem;
@@ -86,7 +90,27 @@ async function api(path, body) {
     lock.showLocked();
     throw new Locked();
   }
+  return response;
+}
+
+/** `raw` answers { status, data } instead of the body, for a call whose "not here" (404) means something. */
+async function api(path, body, { raw = false } = {}) {
+  const response = await reach(path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (raw) return { status: response.status, data: await response.json().catch(() => null) };
   return response.json();
+}
+
+/** The hall's voice calls: `bytes` posts raw sound. Answers { status, data, audio }, audio being the bytes of a sound answer. */
+async function voiceApi(path, { body, bytes } = {}) {
+  const init =
+    bytes !== undefined
+      ? { method: "POST", headers: { "content-type": "application/octet-stream" }, body: bytes }
+      : body !== undefined
+        ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
+        : {};
+  const response = await reach(path, init, VOICE_WAIT_MS);
+  const isSound = response.ok && (response.headers.get("content-type") ?? "").startsWith("audio/");
+  return { status: response.status, data: isSound ? null : await response.json().catch(() => null), audio: isSound ? await response.arrayBuffer() : null };
 }
 
 const houseApi = (project, what = "") => `houses/${encodeURIComponent(project)}${what === "" ? "" : `/${what}`}`;
@@ -152,10 +176,6 @@ const signedName = (label) => label.split(" · ")[0];
 
 const RECIPES = { ...NOTES, done: DONE_NOTES };
 
-// The background music: the widget's own loop, quiet, on its own switch apart from the sounds' volume.
-const AMBIENT_FILE = "/widget/sounds/ambient.m4a";
-const AMBIENT_FADE_IN_S = 2.5;
-const AMBIENT_FADE_OUT_S = 0.6;
 const NOTE_ROWS = ["...###.", "...#..#", "...#...", "...#...", ".###...", "####...", ".##...."];
 // Make space's broom: the widget's arrow for it read as Push on the phone (step 70).
 const BROOM_ROWS = ["......#", ".....#.", "....#..", "..###..", ".#####.", "#####..", "#.#.#.."];
@@ -166,62 +186,21 @@ function pixelsOfRows(rows) {
   return rows.flatMap((row, y) => [...row].flatMap((mark, x) => (mark === "#" ? [[x, y]] : [])));
 }
 
+// One AudioContext for the chimes and the soundtrack: iOS limits how many a page may run, and each one costs battery.
+let sharedAudio = null;
+const audioContext = () => (sharedAudio ??= new AudioContext());
+
 function webAudioPlayer() {
   let audio = null;
   let bus = null;
   let gain = 0;
-  let music = null;
-  let musicLoop = null;
-  let musicWanted = false;
-  let loading = null;
-  const musicTrack = () => {
-    loading ??= fetch(AMBIENT_FILE)
-      .then((response) => response.arrayBuffer())
-      .then((bytes) => audio.decodeAudioData(bytes))
-      .catch(() => {
-        loading = null;
-        return null;
-      });
-    return loading;
-  };
-  const startMusic = async () => {
-    if (audio === null || musicLoop !== null) return;
-    const track = await musicTrack();
-    if (track === null || !musicWanted || musicLoop !== null) return;
-    music ??= audio.createGain();
-    music.connect(audio.destination);
-    const now = audio.currentTime;
-    music.gain.cancelScheduledValues(now);
-    music.gain.setValueAtTime(0, now);
-    music.gain.linearRampToValueAtTime(AMBIENT_LEVEL, now + AMBIENT_FADE_IN_S);
-    musicLoop = audio.createBufferSource();
-    musicLoop.buffer = track;
-    musicLoop.loop = true;
-    musicLoop.connect(music);
-    musicLoop.start();
-  };
-  const stopMusic = () => {
-    if (audio === null || musicLoop === null) return;
-    const now = audio.currentTime;
-    music.gain.cancelScheduledValues(now);
-    music.gain.setValueAtTime(music.gain.value, now);
-    music.gain.linearRampToValueAtTime(0, now + AMBIENT_FADE_OUT_S);
-    musicLoop.stop(now + AMBIENT_FADE_OUT_S + 0.05);
-    musicLoop = null;
-  };
   return {
     setGain(next) {
       gain = next;
     },
-    /** Turns the music on or off; it waits for the first tap, since Safari plays nothing before one. */
-    setMusic(on) {
-      musicWanted = on;
-      if (on) startMusic();
-      else stopMusic();
-    },
     unlock() {
       if (audio === null) {
-        audio = new AudioContext();
+        audio = audioContext();
         // Step 61k: the notes go through a hot master and a compressor, so 100% is really loud and stacked notes never clip.
         const squeeze = audio.createDynamicsCompressor();
         squeeze.threshold.value = -12;
@@ -234,7 +213,6 @@ function webAudioPlayer() {
         bus.connect(squeeze).connect(audio.destination);
       }
       if (audio.state === "suspended") audio.resume();
-      if (musicWanted) startMusic();
     },
     play(name) {
       if (audio === null || gain <= 0) return;
@@ -268,11 +246,18 @@ function webAudioPlayer() {
 
 const player = webAudioPlayer();
 const sounds = startSounds({ storage: localStorage, player });
-document.addEventListener("pointerdown", () => sounds.unlock(), { capture: true });
+// Step 76a: the old ambient loop lives on as the soundtrack's Village mode, the default unless it was switched off.
+const soundtrack = startSoundtrack({ storage: localStorage, fallback: loadAmbient(localStorage) ? "village" : "off", makeAudio: audioContext });
+soundtrack.setGain(volumeGain(sounds.volume));
+const unlockAudio = () => {
+  sounds.unlock();
+  soundtrack.unlock();
+};
+document.addEventListener("pointerdown", unlockAudio, { capture: true });
 document.addEventListener(
   "keydown",
   (event) => {
-    if (event.key === "Enter" || event.key === " ") sounds.unlock();
+    if (event.key === "Enter" || event.key === " ") unlockAudio();
   },
   { capture: true },
 );
@@ -284,26 +269,51 @@ function showVolume() {
 }
 $("volume").addEventListener("click", () => {
   sounds.setVolume(VOLUME_STEPS[(VOLUME_STEPS.indexOf(sounds.volume) + 1) % VOLUME_STEPS.length] ?? 0);
+  soundtrack.setGain(volumeGain(sounds.volume));
   sounds.preview();
   showVolume();
 });
 showVolume();
 
-let musicOn = loadAmbient(localStorage);
-function showMusic() {
-  const words = musicOn ? "Music on" : "Music off";
-  iconButton($("music"), pixelGlyph(pixelsOfRows(NOTE_ROWS)), words);
-  $("music").dataset.on = musicOn ? "yes" : "no";
+// The street's "⋯" menu holds the less-used buttons; volume and alerts keep it open so their new state shows on their own row.
+function startMoreMenu() {
+  const more = $("more");
+  const menu = $("more-menu");
+  iconButton(more, pixelGlyph(pixelsOfRows(MORE_ROWS), { width: MORE_WIDTH }), "More");
+  const setOpen = (open) => {
+    menu.hidden = !open;
+    more.setAttribute("aria-expanded", String(open));
+  };
+  more.addEventListener("click", () => setOpen(menu.hidden));
+  menu.addEventListener("click", (event) => {
+    const chosen = event.target.closest("button");
+    if (chosen !== null && chosen.id !== "volume" && chosen.id !== "alerts" && !chosen.classList.contains("theme-swatch")) setOpen(false);
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (!menu.hidden && !event.target.closest(".more")) setOpen(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !menu.hidden) {
+      setOpen(false);
+      more.focus();
+    }
+  });
 }
-$("music").addEventListener("click", () => {
-  musicOn = !musicOn;
-  saveAmbient(localStorage, musicOn);
-  player.setMusic(musicOn);
-  showMusic();
-});
+startMoreMenu();
+startThemePicker($("more-menu"));
+
+function showMusic() {
+  const words = `Music: ${MODE_NAMES[soundtrack.mode]}`;
+  for (const button of [$("music"), $("tune-chat")]) {
+    iconButton(button, pixelGlyph(pixelsOfRows(NOTE_ROWS)), words);
+    button.dataset.on = soundtrack.mode === "off" ? "no" : "yes";
+    button.dataset.mode = soundtrack.mode;
+  }
+}
+startPicker({ sheet: $("tune"), openers: [$("music"), $("tune-chat")], soundtrack });
+soundtrack.onChange(showMusic);
 // Hidden (another app, the phone locked), the music fades out, and back in on return.
-document.addEventListener("visibilitychange", () => player.setMusic(musicOn && document.visibilityState === "visible"));
-player.setMusic(musicOn);
+document.addEventListener("visibilitychange", () => soundtrack.setVisible(document.visibilityState === "visible"));
 showMusic();
 const mail = startMail({ api, pixelGlyph, pixelsOfRows, glyph, sounds, colourOf });
 
@@ -521,8 +531,42 @@ $("road").addEventListener("click", () => {
   if (roadHouse !== null) openChat(roadHouse);
 });
 
+// An old-school receiver, cups down: the thin tilted one read as an arrow on the phone.
+const HANDSET_ROWS = [".......", ".......", ".#####.", "#######", "##...##", "##...##", "......."];
+const MIC_ROWS = ["..###..", "..###..", "#.###.#", "#.###.#", ".#...#.", "..###..", "...#..."];
+const hall = startHall({
+  api,
+  voiceApi,
+  lockNow: () => lock.lockNow(),
+  lost,
+  back: () => (history.state?.hall ? history.back() : showHome()),
+  replyNodes,
+  iconButton,
+  showTitle,
+  moreGlyph: () => pixelGlyph(pixelsOfRows(MORE_ROWS), { width: MORE_WIDTH }),
+  micGlyph: () => pixelGlyph(pixelsOfRows(MIC_ROWS)),
+  callGlyph: () => pixelGlyph(pixelsOfRows(HANDSET_ROWS)),
+  broomGlyph: () => pixelGlyph(pixelsOfRows(BROOM_ROWS)),
+  pictureGlyph: () => pixelGlyph(pixelsOfRows(PICTURE_ROWS)),
+  closeGlyph: () => glyph("close"),
+});
+
+function openHall({ push = true } = {}) {
+  if (push) history.pushState({ hall: true }, "", `#${HALL_HASH}`);
+  clearTimeout(timer);
+  openHouse = null;
+  actions.openedHouse(null);
+  closeStreetPanel();
+  sounds.forget();
+  knocks.moveTo("chat", null);
+  show("hall");
+  hall.open();
+  money.openedHall();
+}
+
 startStreet({
   wrap: $("street"),
+  onHall: () => openHall(),
   list: $("houses"),
   canvas: $("scene"),
   onOpen: (project) => openChat(project),
@@ -643,10 +687,11 @@ async function homeStep() {
   } catch (problem) {
     if (lost(problem, $("home-said"))) return;
   }
-  if (openHouse === null) pollAgain(homeStep, HOME_EVERY_MS);
+  if (openHouse === null && !hall.isOpen) pollAgain(homeStep, HOME_EVERY_MS);
 }
 
 function showHome() {
+  hall.close();
   openHouse = null;
   actions.openedHouse(null);
   closeStreetPanel();
@@ -746,6 +791,7 @@ function showStatus(read) {
   box.querySelector(".words").textContent = line.liveWords || line.planWords;
   box.querySelector(".git").textContent = line.gitWords;
   box.querySelector(".fun").textContent = line.funWords;
+  game.showStats(line);
   const spoken = [line.liveWords || line.planWords, line.gitWords].filter((words) => words !== "").join(", ");
   $("status-line").setAttribute("aria-label", spoken === "" ? "The plan" : `${spoken}. The plan`);
   const server = $("server");
@@ -769,6 +815,8 @@ $("status-line").addEventListener("click", () => {
   $("status-line").setAttribute("aria-expanded", String(!plan.hidden));
 });
 startLedger({ api, pixelGlyph, openHouseNow: () => openHouse });
+const game = startGame({ openHouseNow: () => openHouse });
+const money = startMoney({ api, board: $("money"), hallLine: $("hall-moved") });
 
 let shownPin = null;
 function showPinned(link) {
@@ -876,7 +924,7 @@ function showLog(read) {
       const item = document.createElement("li");
       if ("note" in entry) {
         item.className = "note";
-        item.textContent = entry.note;
+        item.append(...terminalNoteNodes(entry.note));
         return item;
       }
       const at = entry.turnAt;
@@ -1338,7 +1386,7 @@ const tray = document.createElement("div");
 tray.id = "quick-tray";
 tray.className = "quick-row quick-tray";
 tray.append(...[linkButton, pushButton, parallelButton].filter(Boolean));
-const actions = startActions({ api, houseApi, askFirst, say: keepSaying, hotbarButton, glyph, pixelGlyph });
+const actions = startActions({ api, houseApi, askFirst, say: keepSaying, hotbarButton, glyph, pixelGlyph, answered: (project) => money.answered(project) });
 tray.append(actions.runButton);
 const everydayRow = document.createElement("div");
 everydayRow.className = "quick-row";
@@ -1450,6 +1498,7 @@ function showRunning(read) {
 function showRead(read) {
   const finished = turnFinished(lastRead, read);
   lastRead = read;
+  hearHouse(openHouse, read);
   // A finished turn rings "done" in place of the reply chime, and only where it can be seen.
   sounds.hear(read, finished ? ["reply"] : []);
   if (finished && !document.hidden && sounds.volume > 0) player.play("done");
@@ -1575,9 +1624,12 @@ $("gone").addEventListener("click", backHome);
 
 function openChat(project, { push = true } = {}) {
   if (push) history.pushState({ house: project }, "", `#${encodeURIComponent(project)}`);
+  hall.close();
   openHouse = project;
   mail.hideRouted();
   actions.openedHouse(project);
+  game.openedHouse(project);
+  money.openedHouse(project);
   lastRead = null;
   shownLog = "";
   shownApprovals = "";
@@ -1623,7 +1675,8 @@ function openChat(project, { push = true } = {}) {
 }
 
 window.addEventListener("popstate", (event) => {
-  if (event.state?.house) openChat(event.state.house, { push: false });
+  if (event.state?.hall) openHall({ push: false });
+  else if (event.state?.house) openChat(event.state.house, { push: false });
   else showHome();
 });
 // A house link opened while the page is open only changes the #hash. Its popstate (no state) came first and showed the houses.
@@ -1632,6 +1685,12 @@ window.addEventListener("hashchange", () => {
   try {
     house = decodeURIComponent(location.hash.slice(1));
   } catch {
+    return;
+  }
+  if (house === HALL_HASH) {
+    if (hall.isOpen) return;
+    history.replaceState({ hall: true }, "", location.hash);
+    openHall({ push: false });
     return;
   }
   if (house === "" || house === openHouse) return;
@@ -1644,7 +1703,8 @@ document.addEventListener("visibilitychange", async () => {
     return;
   }
   if (await lock.lockedOnReturn()) return;
-  if (openHouse === null) homeStep();
+  if (hall.isOpen) hall.refresh();
+  else if (openHouse === null) homeStep();
   else chatStep();
 });
 
@@ -1706,9 +1766,15 @@ const lock = startLock({
     show("lock");
   },
   leave() {
-    if (houseAfterUnlock !== null) {
+    if (houseAfterUnlock === HALL_HASH) {
+      houseAfterUnlock = null;
+      openHall({ push: false });
+    } else if (houseAfterUnlock !== null) {
       openChat(houseAfterUnlock, { push: false });
       houseAfterUnlock = null;
+    } else if (hall.isOpen) {
+      show("hall");
+      hall.refresh();
     } else if (openHouse === null) showHome();
     else {
       show("chat");
@@ -1762,7 +1828,12 @@ async function start() {
     // A malformed link (a lone %): the houses, not a blank page.
     history.replaceState(null, "", "/");
   }
-  if (house !== "") {
+  if (house === HALL_HASH) {
+    history.replaceState(null, "", "/");
+    history.pushState({ hall: true }, "", `#${HALL_HASH}`);
+    if (lockedNow) houseAfterUnlock = HALL_HASH;
+    else openHall({ push: false });
+  } else if (house !== "") {
     history.replaceState(null, "", "/");
     history.pushState({ house }, "", `#${encodeURIComponent(house)}`);
     if (lockedNow) houseAfterUnlock = house;

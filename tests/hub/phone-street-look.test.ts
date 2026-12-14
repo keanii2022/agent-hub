@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOT_WIDTH, OUTER_ROOM, crewTaskOf, lifeAt, planStageOf, roadXAt, scaffoldOf, streetLayout, streetMoves, streetFitOf, streetScaleOf, timeOfDay, tirednessAt } from "../../phone/street-look.js";
+import { HIDE_SPOTS, HOUSE_TINTS, LOT_WIDTH, NEON_WORDS, OUTER_ROOM, ROOF_GEAR, crewTaskOf, dogAt, dogRouteOf, hideAndSeekAt, houseLookOf, lifeAt, openSpansOf, streetTintsOf, planStageOf, roadXAt, scaffoldOf, streetLayout, streetMoves, streetFitOf, streetScaleOf, timeOfDay, tirednessAt } from "../../phone/street-look.js";
 
 // Step 61f: the phone street's pure parts.
 const at = (hour: number, minute = 0) => new Date(2026, 11, 11, hour, minute);
@@ -142,4 +142,107 @@ describe("fitting the street to the screen", () => {
     const long = streetFitOf({ count: 30, cssWidth: 390, cssHeight: 724, pixelRatio: 3, signHeightOf });
     expect(long).toMatchObject({ fits: false, rowHeight: 108 });
   });
+});
+
+// Step 76f: the broken-future block's pure parts.
+describe("each house's own wear", () => {
+  const names = ["bakery", "rocket", "kite-shop", "garden", "library", "agent-hub"];
+
+  it("is the same every load, from the house's name", () => {
+    for (const name of names) expect(houseLookOf(name)).toEqual(houseLookOf(name));
+  });
+
+  it("picks only from the street's own parts", () => {
+    for (const name of names) {
+      const look = houseLookOf(name);
+      expect(look.gear.length).toBeGreaterThan(0);
+      for (const gear of look.gear) expect(ROOF_GEAR).toContain(gear);
+      expect(new Set(look.gear).size).toBe(look.gear.length);
+      expect(HOUSE_TINTS).toContain(look.tint);
+      if (look.neon !== null) {
+        expect(NEON_WORDS).toContain(look.neon.word);
+        expect(look.neon.flicker).toBeLessThan(look.neon.word.length);
+      }
+    }
+  });
+
+  it("doesn't make the houses on a street look alike", () => {
+    const looks = names.map((name) => JSON.stringify(houseLookOf(name)));
+    expect(new Set(looks).size).toBe(names.length);
+    const tints = streetTintsOf(names);
+    for (let at = 1; at < tints.length; at += 1) expect(tints[at]).not.toBe(tints[at - 1]);
+    expect(streetTintsOf(["bakery"])).toEqual([houseLookOf("bakery").tint]);
+  });
+});
+
+describe("open ground for the street's life", () => {
+  it("is what's left of a row once houses and the road are taken out", () => {
+    const spans = openSpansOf([{ row: 0, y: 50, blocked: [[60, 120], [10, 30]] }], { left: 0, right: 200, narrowest: 12 });
+    expect(spans.map(({ left, right }) => [left, right])).toEqual([[30, 60], [120, 200]]);
+  });
+
+  it("drops stretches too narrow for a scene, and copes with overlaps", () => {
+    const spans = openSpansOf([{ row: 0, y: 50, blocked: [[5, 40], [30, 90], [95, 190]] }], { left: 0, right: 200, narrowest: 12 });
+    expect(spans).toEqual([]);
+  });
+});
+
+describe("hide and seek", () => {
+  it("starts with the seeker counting at the wall and the others running off to hide", () => {
+    const game = hideAndSeekAt(500, false);
+    expect(game.kids[game.seeker]).toMatchObject({ out: 0, pose: "count" });
+    expect(game.says).toBe("1");
+    const hidden = hideAndSeekAt(3500, false);
+    const hiders = hidden.kids.filter((_, at) => at !== hidden.seeker);
+    expect(hiders.map((kid) => kid.out).sort()).toEqual([...HIDE_SPOTS].sort());
+    for (const kid of hiders) expect(["hide", "peek"]).toContain(kid.pose);
+  });
+
+  it("finds each hider, then everyone heads back and the seeker changes next round", () => {
+    expect(hideAndSeekAt(6700, false).says).toBe("!");
+    const done = hideAndSeekAt(15_000, false);
+    for (const kid of done.kids) expect(kid.pose).toBe("stand");
+    expect(hideAndSeekAt(16_500, false).seeker).not.toBe(hideAndSeekAt(500, false).seeker);
+  });
+
+  it("holds one still pose under reduced motion", () => {
+    expect(hideAndSeekAt(1000, true)).toEqual(hideAndSeekAt(99_999, true));
+  });
+});
+
+describe("the stray dog's rounds", () => {
+  const stops = [
+    { x: 40, y: 100 },
+    { x: 60, y: 100 },
+    { x: 40, y: 200 },
+    { x: 60, y: 200 },
+  ];
+  const route = dogRouteOf(stops, () => 50);
+
+  it("walks between the trash piles and stops at each to sniff", () => {
+    expect(route!.periodMs).toBeGreaterThan(0);
+    const poses = new Set<string>();
+    for (let ms = 0; ms < route!.periodMs; ms += 250) {
+      const dog = dogAt(ms, route, false);
+      poses.add(dog.pose);
+      expect(dog.x).toBeGreaterThanOrEqual(40);
+      expect(dog.x).toBeLessThanOrEqual(60);
+      expect(dog.y).toBeGreaterThanOrEqual(100);
+      expect(dog.y).toBeLessThanOrEqual(200);
+    }
+    expect(poses).toContain("walk");
+    expect(poses).toContain("sniff");
+  });
+
+  it("goes round the same way every lap", () => {
+    expect(dogAt(1234, route, false)).toEqual(dogAt(1234 + route!.periodMs, route, false));
+  });
+
+  it("lies down at its first pile under reduced motion", () => {
+    expect(dogAt(5000, route, true)).toMatchObject({ x: 40, y: 100, pose: "lie" });
+  });
+});
+
+it("a street with no trash piles has no dog route instead of crashing", () => {
+  expect(dogRouteOf([], () => 50)).toBeNull();
 });

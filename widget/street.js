@@ -253,3 +253,133 @@ export function startStreet(lens, village, { canvas, onVillage }) {
     },
   };
 }
+
+// Step 77c: the community hall stands in the middle of Main Street, at the foot of the walk
+// down from the crew lane, always there. Opening it, the crew walk out of their cottages and into it.
+// Main Street's places stand on one row; the hall takes the middle, over the walk down from the crew lane.
+const MIDDLE_X = 192;
+const FOOT_Y = 293;
+const WIDTH = 45;
+const BODY_ROWS = 22;
+const ROOF_ROWS = 8;
+const BOARD = { width: 19, height: 9 };
+const POST_ROWS = 2;
+const LEFT = MIDDLE_X - (WIDTH - 1) / 2;
+const BODY_TOP = FOOT_Y - BODY_ROWS + 1;
+const BOARD_TOP = BODY_TOP - POST_ROWS - BOARD.height;
+
+/** Where the hall covers in the village's pixels, its board included: what a click reaches. */
+export const HALL_AREA = { x: LEFT, y: BOARD_TOP, width: WIDTH, height: FOOT_Y - BOARD_TOP + 1 };
+/** The middle of its doorway, where the crew walk in. */
+export const HALL_DOOR = { x: MIDDLE_X, y: FOOT_Y };
+
+// The crew lane's middle row, which the walkers keep to on their way to the walk down.
+const CREW_LANE_Y = 254;
+const WALK_PACE = 33;
+const SET_OFF_GAP_MS = 180;
+
+// "HALL" in the cottages' small capitals: three columns, five rows each.
+const LETTERS = {
+  H: ["#.#", "#.#", "###", "#.#", "#.#"],
+  A: ["###", "#.#", "###", "#.#", "#.#"],
+  L: ["#..", "#..", "#..", "#..", "###"],
+};
+
+/**
+ * The crew walking from their cottage doors along the crew lane, then down the walk into the hall,
+ * `ms` after the hall was opened: each one's foot, facing and how far it has walked. Those not yet
+ * out or already in are left out, so an empty list means the walk is over.
+ */
+export function hallWalkersAt(cottages, ms) {
+  return cottages.flatMap((cottage, place) => {
+    // They end a row inside the doorway, so the hall's front is always drawn over them as they go in.
+    const points = [cottage.doorstep, { x: cottage.doorstep.x, y: CREW_LANE_Y }, { x: HALL_DOOR.x, y: CREW_LANE_Y }, { x: HALL_DOOR.x, y: HALL_DOOR.y - 1 }];
+    const walked = ((ms - place * SET_OFF_GAP_MS) * WALK_PACE) / 1000;
+    if (walked <= 0) return [];
+    let left = walked;
+    for (let leg = 1; leg < points.length; leg += 1) {
+      const [from, to] = [points[leg - 1], points[leg]];
+      const length = Math.abs(to.x - from.x) + Math.abs(to.y - from.y);
+      if (left <= length) {
+        const share = length === 0 ? 1 : left / length;
+        const at = { x: Math.round(from.x + (to.x - from.x) * share), y: Math.round(from.y + (to.y - from.y) * share) };
+        const facing = to.y !== from.y ? "down" : to.x < from.x ? "left" : "right";
+        return [{ name: cottage.name, colour: cottage.colour, at, facing, walked }];
+      }
+      left -= length;
+    }
+    return [];
+  });
+}
+
+/** The walkers as things standing on the ground, drawn with the plaza's own crew figures. */
+export function hallWalkerDrawables(village, ms) {
+  return hallWalkersAt(village.plaza.plazaLayout.cottages, ms).map(({ name, colour, at, facing, walked }) => {
+    const figure = {
+      name,
+      at,
+      facing,
+      stride: village.stridePartAt(walked, village.agent.AGENT_STRIDE_PART_PIXELS),
+      look: { stripe: colour, bulb: colour, isWornOut: false },
+      task: null,
+      msIntoTask: 0,
+      depthY: at.y,
+      ladder: null,
+    };
+    return { footY: at.y, draw: (surface) => village.crew.drawCrewFigure(surface, figure) };
+  });
+}
+
+/** The hall: a gabled wooden hall with lit windows, its doors open, and a board over it like Main Street's. */
+export function hallDrawable(village) {
+  const { fillRect, setPixel } = village.engine;
+  return {
+    footY: FOOT_Y,
+    draw(surface) {
+      const right = LEFT + WIDTH - 1;
+      // The roof narrows as it rises, a darker row every other one for the shingles.
+      for (let row = 0; row < ROOF_ROWS; row += 1) {
+        const inset = (ROOF_ROWS - 1 - row) * 2;
+        const y = BODY_TOP + row;
+        fillRect(surface, LEFT + inset, y, WIDTH - 2 * inset, 1, "ink");
+        fillRect(surface, LEFT + inset + 1, y, WIDTH - 2 * inset - 2, 1, row % 2 === 0 ? "plum" : "mauve");
+      }
+      fillRect(surface, MIDDLE_X - 1, BODY_TOP + 2, 3, 3, "ink");
+      setPixel(surface, MIDDLE_X, BODY_TOP + 3, "lamp");
+      const wallTop = BODY_TOP + ROOF_ROWS;
+      const wallRows = FOOT_Y - wallTop;
+      fillRect(surface, LEFT - 1, wallTop, WIDTH + 2, 1, "ink");
+      fillRect(surface, LEFT + 1, wallTop + 1, WIDTH - 2, wallRows - 1, "wood");
+      fillRect(surface, LEFT + 1, wallTop + 1, WIDTH - 2, 1, "bark");
+      fillRect(surface, LEFT, wallTop + 1, 1, wallRows - 1, "ink");
+      fillRect(surface, right, wallTop + 1, 1, wallRows - 1, "ink");
+      for (let y = wallTop + 4; y < FOOT_Y; y += 3) fillRect(surface, LEFT + 1, y, WIDTH - 2, 1, "clay");
+      for (const offset of [4, 12, 28, 36]) {
+        fillRect(surface, LEFT + offset, wallTop + 3, 5, 5, "ink");
+        fillRect(surface, LEFT + offset + 1, wallTop + 4, 3, 3, "lamp");
+        setPixel(surface, LEFT + offset + 2, wallTop + 5, "peach");
+      }
+      // Both doors stand open on a lit room.
+      fillRect(surface, MIDDLE_X - 5, wallTop + 3, 11, wallRows - 3, "ink");
+      fillRect(surface, MIDDLE_X - 4, wallTop + 4, 9, wallRows - 4, "lamp");
+      fillRect(surface, MIDDLE_X - 4, wallTop + 4, 2, wallRows - 4, "clay");
+      fillRect(surface, MIDDLE_X + 3, wallTop + 4, 2, wallRows - 4, "clay");
+      fillRect(surface, MIDDLE_X - 6, FOOT_Y, 13, 1, "stone");
+      // The board, as the other places on Main Street wear theirs.
+      const boardLeft = MIDDLE_X - (BOARD.width - 1) / 2;
+      const boardBottom = BOARD_TOP + BOARD.height;
+      fillRect(surface, MIDDLE_X - 6, boardBottom, 1, POST_ROWS, "bark");
+      fillRect(surface, MIDDLE_X + 5, boardBottom, 1, POST_ROWS, "bark");
+      fillRect(surface, boardLeft, BOARD_TOP, BOARD.width, BOARD.height, "ink");
+      fillRect(surface, boardLeft + 1, BOARD_TOP + 1, BOARD.width - 2, BOARD.height - 2, "wood");
+      fillRect(surface, boardLeft + 1, boardBottom - 2, BOARD.width - 2, 1, "bark");
+      [..."HALL"].forEach((letter, at) => {
+        LETTERS[letter].forEach((row, y) => {
+          [...row].forEach((mark, x) => {
+            if (mark === "#") setPixel(surface, boardLeft + 2 + at * 4 + x, BOARD_TOP + 2 + y, "cream");
+          });
+        });
+      });
+    },
+  };
+}

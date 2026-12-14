@@ -8,7 +8,10 @@
 import { agent, crew, engine, houses, plaza, stridePartAt } from "/village/index.js";
 import { fitPixelText, lineWidthOf } from "/phone/pixel-look.js";
 import { showPixelText } from "/phone/pixel-type.js";
-import { HOUSE_TOP, OUTER_ROOM, SCAFFOLD_MOST, SKY_HEIGHT, crewTaskOf, lifeAt, planStageOf, roadXAt, scaffoldOf, scatter, streetFitOf, streetLayout, streetMoves, timeOfDay, tirednessAt } from "/phone/street-look.js";
+import { kindOf } from "/phone/crew-activity.js";
+import { accentOf } from "/phone/game.js";
+import { HOUSE_TOP, OUTER_ROOM, SCAFFOLD_MOST, SKY_HEIGHT, crewTaskOf, houseLookOf, lifeAt, planStageOf, roadXAt, scaffoldOf, scatter, streetFitOf, streetLayout, streetMoves, streetTintsOf, timeOfDay, tirednessAt } from "/phone/street-look.js";
+import { bakeHouseWear, bakeLife, bakeWindowMarks, drawLife, drawLifeGlow, drawSmog, glassShown, planLife } from "/phone/street-life.js";
 
 const palette = engine.palette;
 const FRAME_MS = 1000 / 30;
@@ -27,13 +30,19 @@ const SCRATCH = { width: 60, height: 100, feetX: 30, feetY: 64 };
 const OPEN_MS = 320;
 const OPEN_ZOOM = 2.6;
 const STAGE_KEY = (project) => `street-stage:${project}`;
-const NIGHT_TINT = { dawn: ["rose", 0.12], day: null, dusk: ["plum", 0.32], night: ["night", 0.55] };
+const NIGHT_TINT = { dawn: ["rose", 0.12], day: ["#a3946a", 0.1], dusk: ["plum", 0.32], night: ["night", 0.55] };
+/** Step 76f: a smog-choked sky by day, a dead city's glow by night. */
 const SKY_BANDS = {
-  dawn: ["plum", "mauve", "rose", "sunset", "peach"],
-  day: ["teal", "teal", "cyan", "cyan", "cloud"],
-  dusk: ["dusk", "plum", "mauve", "rose", "sunset"],
-  night: ["ink", "ink", "night", "night", "dusk"],
+  dawn: ["#2a1f33", "#4b2e4e", "#7a4250", "#a35a4a", "#c27a52"],
+  day: ["#6f6a52", "#7f785a", "#8f8660", "#9d9266", "#aa9d6c"],
+  dusk: ["#1d1630", "#3b1f45", "#6a2850", "#9c3448", "#c4503c"],
+  night: ["#05070a", "#070b14", "#0b1020", "#121633", "#24143e"],
 };
+const SKYLINE = { dawn: ["#2a1d2e", "#1c1424"], day: ["#6a6450", "#4e4a3c"], dusk: ["#2a1a30", "#160f1e"], night: ["#0d1120", "#07090f"] };
+const CITY_LIGHTS = ["#ffb020", "#2de2e6", "#ff2bd6", "#39ff88"];
+const DIRT = "#34322c";
+const ASPHALT = "#24252b";
+const ASPHALT_EDGE = "#141519";
 
 // ---- pictures: village sprites as canvases, made once
 
@@ -106,6 +115,29 @@ function buildingCanvas(build, isDark, stage) {
   return pictureOf(houseSprite(build, isDark));
 }
 
+const tintedBuildings = new Map();
+
+/** The building washed in its house's grime colour (step 76f), made once a build, stage and tint. */
+function tintedBuildingCanvas(build, isDark, stage, tint) {
+  const plain = buildingCanvas(build, isDark, stage);
+  if (tint === null) return plain;
+  const key = `${build}|${isDark}|${stage}|${tint}`;
+  if (!tintedBuildings.has(key)) {
+    const canvas = document.createElement("canvas");
+    canvas.width = plain.width;
+    canvas.height = plain.height;
+    const pen = canvas.getContext("2d");
+    pen.drawImage(plain, 0, 0);
+    // Only over the building's own pixels, so the clear corners stay clear.
+    pen.globalCompositeOperation = "source-atop";
+    pen.globalAlpha = 0.42;
+    pen.fillStyle = tint;
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    tintedBuildings.set(key, canvas);
+  }
+  return tintedBuildings.get(key);
+}
+
 const TENT_WIDTH = 33;
 const TENT_LEFT = 14;
 const TENT_HEIGHT = 22;
@@ -135,6 +167,18 @@ function tentCanvas(colour) {
 
 const MOON_ROWS = ["..ccc..", ".cc....", "cc.....", "cc.....", "cc.....", "cc.....", "cc.....", ".cc....", "..ccc.."];
 const moonCanvas = () => pictureOf(madeSprite("moon", () => engine.spriteFromRows(MOON_ROWS, { c: "cream" })));
+
+// ---- the community hall (step 77b): a bigger block on its own lot in the middle of the street
+
+const HALL_WIDTH = 72;
+const HALL_HEIGHT = 64;
+const HALL_TOWER = { left: 21, width: 30, height: 16 };
+const HALL_NEON = "#ff2bd6";
+const HALL_GLASS = ["lamp", "#2de2e6", "#ff2bd6", "lamp"];
+/** The walk-in: every robot reaches the hall door within this, the later ones leaving a beat after the first. */
+const HALL_WALK_MS = 1500;
+const HALL_STAGGER_MS = 250;
+const HALL_DOOR_MS = 150;
 
 const CAT_ROWS = ["k.k......", "kkk......", "kkkkkkkk.", ".kkkkkkkk"];
 const catCanvas = (tail) => pictureOf(madeSprite(`cat|${tail}`, () => engine.spriteFromRows(tail ? [CAT_ROWS[0], "kkk.....k", ...CAT_ROWS.slice(2)] : CAT_ROWS, { k: "bark" })));
@@ -198,9 +242,17 @@ let lastFrameAt = -Infinity;
 let dirty = true;
 let frames = 0;
 let opening = null;
+/** The ambient life's places, and the neon and antenna lights lit each frame (step 76f): worked out with each bake. */
+let lifePlan = null;
+let glowing = { neons: [], blinks: [] };
 /** The for-sale lot after the houses: its list item, made once, shown while some folder can move in. */
 let saleItem = null;
 let hasSaleLot = false;
+/** The hall's lot number on the street, its spot worked out with the layout, its button, and the walk-in under way. */
+let hallAt = 0;
+let hallLot = null;
+let hallItem = null;
+let walkingIn = null;
 const scratch = { surface: null, canvas: null };
 /** Where each house's crew member stands or walks to, by project. */
 const crewOf = new Map();
@@ -263,7 +315,25 @@ function lotOf(house, at) {
     door: { x: left + shift + DOOR.x + DOOR.width + 6, y: ground + 1 },
   };
   const chimney = stage === "cottage" ? { x: body.left + 31, y: top - 1, stub: true } : { x: left + CHIMNEY_TOP.x + 1, y: top - 1, stub: !hasChimney(house.build) };
-  return { house, place, stage, flag, who, colour: colourNameOf(who), outward, scaffoldSide, top, left, shift, body, ground, spots, chimney };
+  return { house, place, stage, flag, who, colour: colourNameOf(who), outward, scaffoldSide, top, left, shift, body, ground, spots, chimney, look: houseLookOf(house.project), accent: accentOf(house.project) };
+}
+
+/** The street's lot for the house at `at`: the hall keeps its own lot, so houses after it move one on. */
+const spotOf = (at) => (at < hallAt ? at : at + 1);
+
+/** The middle row's first lot, nearest the road; it only moves when the number of houses changes. */
+function hallIndexOf(houseCount) {
+  const perRow = layout.lots.filter((lot) => lot.row === 0).length;
+  return Math.min(houseCount, Math.floor((layout.rows - 1) / 2) * perRow);
+}
+
+/** The hall's own lot, shaped like a house's so the life and the plantings keep clear of it. */
+function hallLotOf() {
+  const place = layout.lots[hallAt];
+  const left = place.side === "left" ? place.x - 8 : place.x - 3;
+  const ground = place.y + HOUSE_TOP + GROUND_Y;
+  const top = ground - HALL_HEIGHT + 1;
+  return { house: { steps: null }, place, scaffoldSide: 1, left, top, ground, body: { left, right: left + HALL_WIDTH }, door: { x: left + HALL_WIDTH / 2, y: ground + 1 } };
 }
 
 /** Where a house's crew member stands for its light, and how. */
@@ -307,9 +377,10 @@ function alongPath(path, walked) {
 
 function placeOf(member, now) {
   if (member.walk !== null) {
-    const walked = ((now - member.walk.since) / 1000) * crew.CREW_PACE;
+    const walked = (Math.max(0, now - member.walk.since) / 1000) * (member.walk.pace ?? crew.CREW_PACE);
     const place = alongPath(member.walk.path, walked);
     if (place !== null) return { ...place, walked };
+    if (member.walk.intoHall) return { at: member.walk.path.points.at(-1), facing: "up", walked: null, inside: true };
     member.walk = null;
   }
   return { at: member.post.at, facing: member.post.facing, walked: null };
@@ -342,7 +413,7 @@ function settleCrew(lots, now) {
 // ---- baking the still layers
 
 const fill = (pen, colour, x, y, width, height) => {
-  pen.fillStyle = palette[colour];
+  pen.fillStyle = colour.startsWith("#") ? colour : palette[colour];
   pen.fillRect(x, y, width, height);
 };
 
@@ -353,46 +424,85 @@ function bakeSky(pen) {
   // A dither row between bands, so the sky reads as pixel art and not as stripes.
   for (let at = 1; at < bands.length; at += 1) for (let x = at % 2; x < layout.width; x += 2) fill(pen, bands[at - 1], x, at * band, 1, 1);
   if (time === "night") {
-    for (let at = 0; at < 40; at += 1) fill(pen, at % 5 === 0 ? "cream" : "mist", Math.floor(scatter(at, 7) * layout.width), Math.floor(scatter(at, 8) * (SKY_HEIGHT - 12)), 1, 1);
+    for (let at = 0; at < 16; at += 1) fill(pen, at % 5 === 0 ? "cream" : "stone", Math.floor(scatter(at, 7) * layout.width), Math.floor(scatter(at, 8) * (SKY_HEIGHT - 24)), 1, 1);
+    pen.globalAlpha = 0.7;
     pen.drawImage(moonCanvas(), layout.width - 30, 6);
+    pen.globalAlpha = 1;
   } else {
-    const sun = time === "day" ? { x: layout.width - 34, y: 6, colour: "lamp" } : time === "dawn" ? { x: 14, y: 22, colour: "peach" } : { x: layout.width - 24, y: 24, colour: "sunset" };
+    const sun = time === "day" ? { x: layout.width - 34, y: 6, colour: "#d9cf9a" } : time === "dawn" ? { x: 14, y: 22, colour: "peach" } : { x: layout.width - 24, y: 24, colour: "sunset" };
+    pen.globalAlpha = 0.55;
     fill(pen, sun.colour, sun.x, sun.y + 2, 12, 8);
     fill(pen, sun.colour, sun.x + 2, sun.y, 8, 12);
-    fill(pen, "cream", sun.x + 3, sun.y + 3, 3, 3);
+    pen.globalAlpha = 1;
   }
-  // Far hills along the bottom of the sky.
-  for (let x = 0; x < layout.width; x += 1) {
-    const hill = Math.round(5 + 4 * Math.sin(x / 17) + 2 * Math.sin(x / 7 + 1));
-    fill(pen, time === "night" ? "pine" : "moss", x, SKY_HEIGHT - hill, 1, hill);
+  // The city that was: two rows of towers, the far one paler, some broken off, some with a mast.
+  [0, 1].forEach((depth) => {
+    for (let x = -4; x < layout.width; ) {
+      const width = 5 + Math.floor(scatter(x, depth, 81) * 10);
+      const height = Math.min(SKY_HEIGHT - 8, (depth === 0 ? 14 : 6) + Math.floor(scatter(x, depth, 82) * (depth === 0 ? 18 : 12)));
+      const top = SKY_HEIGHT - height;
+      fill(pen, SKYLINE[time][depth], x, top, width, height);
+      if (scatter(x, depth, 83) < 0.3) fill(pen, bands[bands.length - 1], x + width - 3, top, 3, 2 + Math.floor(scatter(x, depth, 84) * 3));
+      else if (scatter(x, depth, 85) < 0.35) fill(pen, SKYLINE[time][depth], x + Math.floor(width / 2), top - 5, 1, 5);
+      if (time !== "day") {
+        for (let y = top + 2; y < SKY_HEIGHT - 2; y += 3) {
+          for (let across = 1; across < width - 1; across += 2) {
+            if (scatter(x + across, y, depth, 86) > 0.1) continue;
+            pen.globalAlpha = depth === 0 ? 0.45 : 0.8;
+            fill(pen, CITY_LIGHTS[Math.floor(scatter(x, y, 87) * CITY_LIGHTS.length)], x + across, y, 1, 1);
+            pen.globalAlpha = 1;
+          }
+        }
+      }
+      x += width + (scatter(x, depth, 88) < 0.3 ? 2 : 0);
+    }
+  });
+  if (time === "night" || time === "dusk") {
+    // The neon haze off the city, low on the sky.
+    pen.globalAlpha = 0.18;
+    fill(pen, "#ff2bd6", 0, SKY_HEIGHT - 12, layout.width, 12);
+    pen.globalAlpha = 1;
   }
 }
 
 function bakeGround(pen) {
-  fill(pen, time === "night" ? "moss" : "leaf", 0, SKY_HEIGHT, layout.width, layout.height - SKY_HEIGHT);
+  fill(pen, DIRT, 0, SKY_HEIGHT, layout.width, layout.height - SKY_HEIGHT);
   for (let at = 0; at < (layout.width * layout.height) / 40; at += 1) {
     const x = Math.floor(scatter(at, 11) * layout.width);
     const y = SKY_HEIGHT + Math.floor(scatter(at, 12) * (layout.height - SKY_HEIGHT));
     const pick = scatter(at, 13);
-    if (pick < 0.6) fill(pen, "grass", x, y, 1, 1);
-    else if (pick < 0.9) fill(pen, "moss", x, y, 1, 2);
-    else if (pick < 0.94) fill(pen, "peach", x, y, 1, 1);
-    else if (pick < 0.97) fill(pen, "rose", x, y, 1, 1);
-    else fill(pen, "lamp", x, y, 1, 1);
+    if (pick < 0.45) fill(pen, "#4a463d", x, y, 1, 1);
+    else if (pick < 0.8) fill(pen, "#24231f", x, y, 2, 1);
+    else if (pick < 0.9) fill(pen, "#5b5a3a", x, y, 1, 2);
+    else if (pick < 0.95) fill(pen, "#6b3a22", x, y, 1, 1);
+    else if (pick < 0.98) fill(pen, "#8f8a7a", x, y, 2, 1);
+    else fill(pen, "#7fd6d8", x, y, 1, 1);
+  }
+  // Cracks across the lot.
+  for (let crack = 0; crack < Math.floor(layout.height / 30); crack += 1) {
+    let x = Math.floor(scatter(crack, 14) * layout.width);
+    let y = SKY_HEIGHT + Math.floor(scatter(crack, 15) * (layout.height - SKY_HEIGHT));
+    for (let step = 0; step < 10; step += 1) {
+      fill(pen, "#1c1b18", x, y, 1, 1);
+      x += scatter(crack, step, 16) < 0.5 ? 1 : -1;
+      y += scatter(crack, step, 17) < 0.6 ? 1 : 0;
+    }
   }
   // The road, stamped a square a row so its bends stay as wide as its straights.
   const half = Math.floor(layout.roadWidth / 2);
   for (const [colour, grow] of [
-    ["wood", 1],
-    ["sand", 0],
+    [ASPHALT_EDGE, 1],
+    [ASPHALT, 0],
   ]) {
     for (let y = SKY_HEIGHT - 2; y < layout.height; y += 1) fill(pen, colour, roadXAt(layout, y) - half - grow, y, layout.roadWidth + grow * 2, 2);
   }
   for (let y = SKY_HEIGHT; y < layout.height; y += 3) {
     const middle = roadXAt(layout, y);
-    if (scatter(y, 21) < 0.5) fill(pen, "clay", middle - half + 3 + Math.floor(scatter(y, 22) * (layout.roadWidth - 6)), y, 2, 1);
-    if (scatter(y, 23) < 0.25) fill(pen, "stone", middle - half + 2 + Math.floor(scatter(y, 24) * (layout.roadWidth - 4)), y, 1, 1);
+    if (scatter(y, 21) < 0.5) fill(pen, "#2f3037", middle - half + 3 + Math.floor(scatter(y, 22) * (layout.roadWidth - 6)), y, 2, 1);
+    if (scatter(y, 23) < 0.25) fill(pen, "#1b1c21", middle - half + 2 + Math.floor(scatter(y, 24) * (layout.roadWidth - 4)), y, 2, 2);
   }
+  // A worn centre line, gone in places.
+  for (let y = SKY_HEIGHT + 2; y < layout.height; y += 8) if (scatter(y, 25) < 0.65) fill(pen, "#6b5a2e", roadXAt(layout, y), y, 1, 4);
 }
 
 /** One lamppost a row, the plaza's own, at the road's edge where it runs straight. */
@@ -424,9 +534,11 @@ function bakeLampposts(pen) {
   }
 }
 
-const TREES = ["oak", "blossom", "pine", "sapling"];
-const PLANTS = ["bush", "flowering bush", "fern", "pink flowers", "violet flowers"];
-const PLANTED_A_ROW = 3;
+/** Step 76f: dead trees and scrub, nothing in flower. */
+const DEAD_TREE_ROWS = ["b.......b", ".b..b..b.", "..b.b.b..", "b..bbb...", ".b..b..bb", "..b.b.b..", "...bbb...", "....b....", "....b....", "....bb...", "....b....", "....b....", "...bb....", "....b....", "...bbb...", "..bb.bb.."];
+const deadTree = () => madeSprite("dead tree", () => engine.spriteFromRows(DEAD_TREE_ROWS, { b: "bark" }));
+const PLANTS = ["bush", "fern"];
+const PLANTED_A_ROW = 2;
 const TRIES_A_ROW = 14;
 
 /** Trees and bushes from the plaza, scattered the same way every time wherever they clear the houses, the road and the lamps. */
@@ -440,8 +552,7 @@ function plantingsOf(lots) {
     for (let tried = 0; tried < TRIES_A_ROW && kept < PLANTED_A_ROW; tried += 1) {
       const pick = scatter(row, tried, 31);
       const isTree = pick < 0.4;
-      const kind = isTree ? TREES[Math.floor(scatter(row, tried, 32) * TREES.length)] : PLANTS[Math.floor(scatter(row, tried, 33) * PLANTS.length)];
-      const sprites = isTree ? plaza.treeSprites[kind] : { trunk: plaza.plantSprites[kind], leaves: null, bareTrunkRows: 0 };
+      const sprites = isTree ? { trunk: deadTree(), leaves: null, bareTrunkRows: 0 } : { trunk: plaza.plantSprites[PLANTS[Math.floor(scatter(row, tried, 33) * PLANTS.length)]], leaves: null, bareTrunkRows: 0 };
       const width = Math.max(sprites.trunk.width, sprites.leaves?.width ?? 0);
       const height = sprites.leaves === null ? sprites.trunk.height : sprites.bareTrunkRows + sprites.leaves.height;
       const foot = {
@@ -517,12 +628,12 @@ function bakeHouse(pen, light, lot) {
   if (stage === "tent") {
     pen.drawImage(tentCanvas(lot.colour), lot.body.left, ground - TENT_HEIGHT + 1);
   } else if (stage === "cottage") {
-    pen.drawImage(buildingCanvas(house.build, isDark, "cottage"), lot.body.left, top);
+    pen.drawImage(tintedBuildingCanvas(house.build, isDark, "cottage", lot.look.tint), lot.body.left, top);
   } else {
     if (stage === "manor") {
-      pen.drawImage(buildingCanvas(house.build, isDark, "wing"), lot.outward < 0 ? lot.body.left : left + HOUSE_WIDTH - WING_OVERLAP, top);
+      pen.drawImage(tintedBuildingCanvas(house.build, isDark, "wing", lot.look.tint), lot.outward < 0 ? lot.body.left : left + HOUSE_WIDTH - WING_OVERLAP, top);
     }
-    pen.drawImage(buildingCanvas(house.build, isDark, "house"), left, top);
+    pen.drawImage(tintedBuildingCanvas(house.build, isDark, "house", lot.look.tint), left, top);
     if (lot.flag) {
       const pole = left + 30;
       fill(pen, "stone", pole, top - 9, 1, 14);
@@ -535,17 +646,80 @@ function bakeHouse(pen, light, lot) {
     fill(pen, "slate", lot.chimney.x - 2, top + 1, 4, 8);
     fill(pen, "ink", lot.chimney.x - 2, top + 1, 4, 1);
   }
+  bakeHouseWear(pen, lot, lot.look, lot.accent, glowing);
   bakeScaffold(pen, lot, scaffold.pieces);
   // Lit windows only while an agent is at it, so an idle house reads dark at a glance.
   if (!isTended(house) || stage === "tent") return;
-  const glass = stage === "cottage" ? cottageGlassOf(house.build) : windowGlassOf(house.build);
+  const glass = glassShown(lot, lot.look, stage === "cottage" ? cottageGlassOf(house.build) : windowGlassOf(house.build));
   light.globalAlpha = time === "day" ? 0.6 : 0.85;
   for (const pane of glass) fill(light, "lamp", left + pane.x, top + pane.y, pane.width, pane.height);
   light.globalAlpha = 1;
+  bakeWindowMarks(light, lot, lot.look, true);
+}
+
+/** The hall: a concrete block with a tower, two floors of lit windows, a wide double door and the HALL neon on the tower. */
+function bakeHall(pen, light, hall) {
+  const { left, top, ground } = hall;
+  const blockTop = ground - 47;
+  const tower = { x: left + HALL_TOWER.left, y: top };
+  fill(pen, "moss", left - 1, ground + 1, HALL_WIDTH + 2, 2);
+  fill(pen, "#14161c", tower.x, tower.y, HALL_TOWER.width, HALL_TOWER.height + 1);
+  fill(pen, "#272b36", tower.x + 1, tower.y + 1, HALL_TOWER.width - 2, HALL_TOWER.height);
+  fill(pen, "#14161c", left, blockTop, HALL_WIDTH, 48);
+  fill(pen, "#2e3340", left + 1, blockTop + 2, HALL_WIDTH - 2, 46);
+  fill(pen, "#454b5a", left + 1, blockTop + 2, HALL_WIDTH - 2, 1);
+  fill(pen, "#1a1d24", left + 1, ground - 3, HALL_WIDTH - 2, 3);
+  // Wear: rust under the roof and cracks down the wall.
+  for (let at = 0; at < 14; at += 1) fill(pen, scatter(at, 81) < 0.5 ? "#5a2c18" : "#8a4a2a", left + 1 + Math.floor(scatter(at, 82) * (HALL_WIDTH - 2)), blockTop + 3 + Math.floor(scatter(at, 83) * 3), 1, 1 + Math.floor(scatter(at, 84) * 3));
+  for (const [x, y] of [[9, 13], [58, 20], [24, 33]]) for (let step = 0; step < 5; step += 1) fill(pen, "#1a1d24", left + x + (step % 2), blockTop + y + step, 1, 1);
+  // Two floors of windows, four a floor round the door; one is boarded up.
+  const columns = [4, 15, HALL_WIDTH - 23, HALL_WIDTH - 12];
+  [blockTop + 7, blockTop + 22].forEach((y, floor) => {
+    columns.forEach((x, at) => {
+      fill(pen, "#14161c", left + x, y, 8, 10);
+      if (floor === 1 && at === 3) {
+        fill(pen, "#4a3626", left + x + 1, y + 1, 6, 8);
+        fill(pen, "#2a1d14", left + x + 1, y + 3, 6, 1);
+        fill(pen, "#2a1d14", left + x + 1, y + 6, 6, 1);
+        return;
+      }
+      fill(pen, "#1b2230", left + x + 1, y + 1, 6, 8);
+      light.globalAlpha = time === "day" ? 0.55 : 0.85;
+      fill(light, HALL_GLASS[(at + floor) % HALL_GLASS.length], left + x + 1, y + 1, 6, 8);
+      light.globalAlpha = 1;
+      fill(light, "#14161c", left + x + 4, y + 1, 1, 8);
+    });
+  });
+  // The double door, open a crack with light behind it, on two wide steps.
+  const doorX = left + HALL_WIDTH / 2 - 8;
+  fill(pen, "#14161c", doorX - 1, ground - 18, 18, 16);
+  fill(pen, "bark", doorX, ground - 17, 16, 15);
+  fill(pen, "wood", doorX + 1, ground - 16, 6, 14);
+  fill(pen, "wood", doorX + 9, ground - 16, 6, 14);
+  light.globalAlpha = 0.9;
+  fill(light, "lamp", doorX + 7, ground - 16, 2, 14);
+  fill(light, "lamp", doorX, ground - 20, 16, 1);
+  light.globalAlpha = 1;
+  fill(pen, "#5a5f6c", doorX - 3, ground - 2, 22, 1);
+  fill(pen, "#4a4f5c", doorX - 5, ground - 1, 26, 2);
+  // Posters by the door and a tag on the wall.
+  fill(pen, "#ff2bd6", doorX - 7, ground - 15, 4, 5);
+  fill(pen, "#2de2e6", doorX + 19, ground - 14, 4, 5);
+  fill(pen, "#05070a", doorX - 6, ground - 13, 2, 1);
+  fill(pen, "#39ff88", left + 6, ground - 9, 7, 1);
+  fill(pen, "#39ff88", left + 7, ground - 8, 1, 2);
+  // A neon trim along the roof, lit like the windows.
+  light.globalAlpha = 0.8;
+  fill(light, "#2de2e6", left + 2, blockTop + 1, HALL_WIDTH - 4, 1);
+  light.globalAlpha = 1;
+  // An antenna on the tower with its red light.
+  fill(pen, "stone", tower.x + HALL_TOWER.width - 5, tower.y - 8, 1, 8);
+  glowing.blinks.push({ x: tower.x + HALL_TOWER.width - 5, y: tower.y - 9 });
+  glowing.neons.push({ word: "HALL", style: "board", accent: HALL_NEON, flicker: 3, x: tower.x + Math.floor((HALL_TOWER.width - 19) / 2), y: tower.y + 4, width: 19, height: 9 });
 }
 
 function bake(lots) {
-  const key = JSON.stringify([layout.width, layout.height, time, lots.map((lot) => [lot.house.project, lot.house.build, lot.house.light, lot.house.answering != null, lot.house.steps, lot.stage, lot.flag, lot.colour])]);
+  const key = JSON.stringify([layout.width, layout.height, time, hallAt, lots.map((lot) => [lot.house.project, lot.house.build, lot.house.light, lot.house.answering != null, lot.house.steps, lot.stage, lot.flag, lot.colour])]);
   if (key === baked && ground !== null) return;
   baked = key;
   ground ??= document.createElement("canvas");
@@ -557,12 +731,21 @@ function bake(lots) {
   const pen = ground.getContext("2d");
   const light = lights.getContext("2d");
   light.clearRect(0, 0, layout.width, layout.height);
+  glowing = { neons: [], blinks: [] };
+  const tints = streetTintsOf(lots.map((lot) => lot.house.project));
+  lots.forEach((lot, at) => (lot.look = { ...lot.look, tint: tints[at] }));
+  lifePlan = planLife({ layout, lots: [...lots, hallLot], lamps: lampsOf(), roadXOf: (y) => roadXAt(layout, y) });
   bakeSky(pen);
   bakeGround(pen);
   bakeLampposts(pen);
   // Back first, so whatever stands nearer covers what's behind it.
-  const standing = [...lots.map((lot) => ({ footY: lot.ground, draw: () => bakeHouse(pen, light, lot) })), ...plantingsOf(lots).map((planting) => ({ footY: planting.foot.y, draw: () => bakePlanting(pen, planting) }))];
+  const standing = [
+    ...lots.map((lot) => ({ footY: lot.ground, draw: () => bakeHouse(pen, light, lot) })),
+    { footY: hallLot.ground, draw: () => bakeHall(pen, light, hallLot) },
+    ...plantingsOf([...lots, hallLot]).map((planting) => ({ footY: planting.foot.y, draw: () => bakePlanting(pen, planting) })),
+  ];
   for (const thing of standing.sort((one, other) => one.footY - other.footY)) thing.draw();
+  bakeLife(pen, lifePlan);
 }
 
 // ---- each frame
@@ -594,6 +777,7 @@ function drawCrew(pen, lots, now, reduced) {
     const member = crewOf.get(project);
     if (member === undefined || away.has(project)) continue;
     const place = placeOf(member, now);
+    if (place.inside) continue;
     const isWalking = place.walked !== null;
     const look = { stripe: lot.colour, bulb: lot.colour, isWornOut: false, tiredness };
     const figure = {
@@ -605,6 +789,22 @@ function drawCrew(pen, lots, now, reduced) {
       msIntoTask: reduced ? 0 : Math.round(now - member.since),
     };
     drawFigure(pen, figure, place.at, !isWalking && member.post.onRoof ? member.ladder : null);
+    if (lot.house.light === "working" && !isWalking) drawKindIcon(pen, kindOf({ running: true, approvals: [], working: lot.house.working ?? null }), place.at, now, reduced);
+  }
+}
+
+/** A tiny sign over a working crew member's head: a lens while it reads, a cursor while it types, a filling bar while a command runs (step 76b). */
+function drawKindIcon(pen, kind, feet, now, reduced) {
+  const x = Math.round(feet.x) - 1;
+  const y = Math.round(feet.y) - 28;
+  if (kind === "reading") {
+    fill(pen, "cyan", x, y, 3, 3);
+    fill(pen, "ink", x + 1, y + 1, 1, 1);
+  } else if (kind === "typing") {
+    if (reduced || Math.floor(now / 400) % 2 === 0) fill(pen, "lime", x, y + 2, 3, 1);
+  } else if (kind === "running") {
+    fill(pen, "ink", x - 1, y + 1, 5, 3);
+    fill(pen, "lamp", x, y + 2, reduced ? 2 : 1 + (Math.floor(now / 300) % 3), 1);
   }
 }
 
@@ -647,10 +847,18 @@ function drawCat(pen, lots, now, reduced) {
   pen.globalAlpha = 1;
 }
 
-function drawLamps(pen, lit) {
+/** The street's one bad lamp buzzes off and on (step 76f). */
+function isLampOut(now) {
+  const spell = now % 7000;
+  return spell < 900 ? Math.floor(spell / 110) % 2 === 0 || scatter(Math.floor(now / 55), 59) < 0.3 : scatter(Math.floor(now / 90), 58) < 0.04;
+}
+
+function drawLamps(pen, lit, now, reduced) {
   if (!lit) return;
   const post = pictureOf(plaza.lampPost);
-  for (const lamp of lampsOf()) {
+  const lamps = lampsOf();
+  for (const [at, lamp] of lamps.entries()) {
+    if (at === lamps.length - 1 && !reduced && isLampOut(now)) continue;
     const glass = { x: lamp.left + plaza.LAMP_GLASS.x, y: lamp.top + plaza.LAMP_GLASS.y };
     for (const [reach, colour, alpha] of LAMP_GLOW) {
       pen.globalAlpha = alpha;
@@ -688,14 +896,11 @@ function draw(now) {
   pen.drawImage(ground, 0, 0);
   const top = list.scrollTop / scale;
   const life = lifeAt({ time, ms: now, width: layout.width, height: layout.height, reduced });
-  for (const cloud of life.clouds) {
-    fill(pen, "cream", cloud.x, cloud.y + 2, 18, 3);
-    fill(pen, "cream", cloud.x + 4, cloud.y, 9, 3);
-    fill(pen, "cloud", cloud.x + 1, cloud.y + 5, 17, 1);
-  }
+  drawSmog(pen, life.clouds, layout.width, layout.height, time);
   const lots = shown;
   for (const lot of lots) drawSmoke(pen, lot, now, reduced);
   drawCat(pen, lots, now, reduced);
+  const said = drawLife(pen, lifePlan, now, reduced);
   drawCrew(pen, lots, now, reduced);
   if (opening !== null) {
     const lot = lots.find((each) => each.house.project === opening.project);
@@ -708,14 +913,8 @@ function draw(now) {
     pen.globalAlpha = 1;
   }
   pen.drawImage(lights, 0, 0);
-  drawLamps(pen, life.lampsLit);
-  for (const fly of life.fireflies) {
-    if (!fly.lit) continue;
-    pen.globalAlpha = 0.35;
-    fill(pen, "lamp", fly.x - 1, fly.y - 1, 3, 3);
-    pen.globalAlpha = 1;
-    fill(pen, "lime", fly.x, fly.y, 1, 1);
-  }
+  drawLamps(pen, life.lampsLit, now, reduced);
+  drawLifeGlow(pen, lifePlan, glowing, said, now, reduced, time);
   frames += 1;
 }
 
@@ -726,7 +925,7 @@ const canRun = () => !document.hidden && layout !== null && wrap.offsetParent !=
 function tick(now) {
   frameId = 0;
   if (!canRun()) return;
-  const moving = streetMoves({ reduced: isReduced(), offline: isOffline(), opening: opening !== null });
+  const moving = streetMoves({ reduced: isReduced(), offline: isOffline(), opening: opening !== null || walkingIn !== null });
   if (dirty || (moving && now - lastFrameAt >= FRAME_MS - 1)) {
     draw(now);
     lastFrameAt = now;
@@ -751,7 +950,7 @@ function fit() {
   const height = wrap.clientHeight;
   if (width === 0 || height === 0) return false;
   pixelRatio = Math.max(1, Math.round(devicePixelRatio || 1));
-  const count = shown.length + (hasSaleLot ? 1 : 0);
+  const count = shown.length + 1 + (hasSaleLot ? 1 : 0);
   fitted = streetFitOf({ count, cssWidth: width, cssHeight: height, pixelRatio, signHeightOf });
   scale = fitted.scale;
   const worldWidth = Math.floor(width / scale);
@@ -760,6 +959,8 @@ function fit() {
   layout = streetLayout(count, worldWidth, fitted.rowHeight);
   // A short street still fills the screen with grass and road.
   layout.height = Math.max(layout.height, viewHeight);
+  hallAt = hallIndexOf(shown.length);
+  hallLot = hallLotOf();
   canvas.width = Math.round(worldWidth * scale * pixelRatio);
   canvas.height = Math.round(viewHeight * scale * pixelRatio);
   canvas.style.width = `${worldWidth * scale}px`;
@@ -816,8 +1017,14 @@ function placeButtons() {
     button.style.setProperty("--badge-x", `${Math.round((mark.x - x) * scale)}px`);
     button.style.setProperty("--badge-y", `${Math.round((mark.y - y) * scale)}px`);
   }
+  const hallButton = hallItem.firstChild;
+  hallButton.hidden = false;
+  hallButton.style.left = `${offsetX + (hallLot.left - 2) * scale}px`;
+  hallButton.style.top = `${(hallLot.top - 2) * scale}px`;
+  hallButton.style.width = `${(HALL_WIDTH + 4) * scale}px`;
+  hallButton.style.height = `${(hallLot.ground - hallLot.top + 5) * scale}px`;
   if (hasSaleLot) {
-    const place = layout.lots[shown.length];
+    const place = layout.lots[shown.length + 1];
     placeOnLot(saleItem.firstChild, place.x, place.y + HOUSE_TOP);
   }
   // A street that fits adds no scroll room, so home stays still under the thumb.
@@ -844,7 +1051,7 @@ function keepFirstRowWhole() {
 function relayout() {
   const houseList = shown.map((lot) => lot.house);
   if (!fit()) return;
-  shown = houseList.map((house, at) => ({ ...lotOf(house, at), button: shown[at].button }));
+  shown = houseList.map((house, at) => ({ ...lotOf(house, spotOf(at)), button: shown[at].button }));
   settleCrew(shown, clockMs());
   for (const member of crewOf.values()) member.walk = null;
   bake(shown);
@@ -874,6 +1081,44 @@ function openHouse(project) {
     wrap.style.transform = "";
     hooks.onOpen(project);
   }, OPEN_MS);
+}
+
+// ---- tapping the hall: every robot out on the street walks to its door, then the hall opens
+
+function enterHall() {
+  if (walkingIn !== null) return;
+  const now = clockMs();
+  const walkers = layout === null ? [] : shown.filter((lot) => crewOf.has(lot.house.project) && !away.has(lot.house.project));
+  if (isReduced() || walkers.length === 0) {
+    hooks.onHall?.();
+    return;
+  }
+  const gap = walkers.length > 1 ? Math.min(HALL_STAGGER_MS, HALL_WALK_MS / 2 / (walkers.length - 1)) : 0;
+  walkers.forEach((lot, at) => {
+    const member = crewOf.get(lot.house.project);
+    const from = placeOf(member, now);
+    const path = pathBetween(from.at, member.post.onRoof && member.walk === null ? member.ladder : null, hallLot.door, null);
+    member.walk = { path, since: now + at * gap, pace: path.length / ((HALL_WALK_MS - at * gap) / 1000), intoHall: true };
+  });
+  wake();
+  walkingIn = setTimeout(() => {
+    walkingIn = null;
+    for (const member of crewOf.values()) if (member.walk?.intoHall) member.walk = null;
+    hooks.onHall?.();
+    redraw();
+  }, HALL_WALK_MS + HALL_DOOR_MS);
+}
+
+function hallButtonItem() {
+  const item = document.createElement("li");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "hall-house";
+  button.hidden = true;
+  button.setAttribute("aria-label", "Community hall");
+  button.addEventListener("click", enterHall);
+  item.append(button);
+  return item;
 }
 
 // ---- the page's side
@@ -999,11 +1244,14 @@ function dressButton(button, house) {
 /**
  * Puts the street on the page: `wrap` holds the canvas and the list of house
  * buttons. `onOpen(project)` opens a house's chat; `labelOf(house)` and
- * `crewWordsOf(house)` are the words the buttons say.
+ * `crewWordsOf(house)` are the words the buttons say. `onHall()` opens the
+ * community hall once the walk-in is over.
  */
 export function startStreet(parts) {
   ({ wrap, list, canvas } = parts);
   hooks = parts;
+  hallItem = hallButtonItem();
+  list.prepend(hallItem);
   list.addEventListener("scroll", redraw, { passive: true });
   list.addEventListener("scroll", cancelPress, { passive: true });
   new ResizeObserver(relayout).observe(wrap);
@@ -1029,7 +1277,7 @@ export function showStreet(sorted, { forSale = false } = {}) {
     return;
   }
   time = nextTime;
-  const items = [...list.children].filter((item) => item !== saleItem);
+  const items = [...list.children].filter((item) => item !== saleItem && item !== hallItem);
   while (items.length < sorted.length) {
     const item = houseButton();
     list.append(item);
@@ -1047,7 +1295,7 @@ export function showStreet(sorted, { forSale = false } = {}) {
     layout = null;
     return;
   }
-  shown = sorted.map((house, at) => ({ ...lotOf(house, at), button: items[at].firstChild }));
+  shown = sorted.map((house, at) => ({ ...lotOf(house, spotOf(at)), button: items[at].firstChild }));
   settleCrew(shown, clockMs());
   bake(shown);
   placeButtons();

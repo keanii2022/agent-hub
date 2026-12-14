@@ -8,10 +8,11 @@
 import { configuredRealFeeds, hubDatabasePath, refreshRealFeeds } from "../../lib/hub";
 import { lookAtRealFeeds } from "../../lib/hub";
 import { openHubStore } from "../../lib/store";
+import { liveStreet } from "../../lib/hub/street-file";
 import { villageAnswer } from "./village-answer";
 
 async function villageState(): Promise<void> {
-  const feeds = configuredRealFeeds();
+  const feeds = configuredRealFeeds(process.env, { houses: liveStreet().houses });
   await refreshRealFeeds(feeds);
   const store = openHubStore(hubDatabasePath());
   try {

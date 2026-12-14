@@ -80,22 +80,45 @@ function progressBar(done, total) {
   return bar;
 }
 
+/** Busiest house today first; houses with no saves today sink and dim. */
+export function ledgerOrderOf(rows) {
+  return rows.map((row, at) => ({ row, at })).sort((a, b) => (b.row.commitsToday ?? 0) - (a.row.commitsToday ?? 0) || a.at - b.at).map(({ row }) => row);
+}
+
+export function savesWordsOf(count) {
+  if (count === null) return "no repo";
+  if (count === 0) return "no saves today";
+  return count === 1 ? "1 save today" : `${count} saves today`;
+}
+
 function ledgerRowOf(row) {
   const item = element("li", "ledger-row");
+  const saves = row.commitsToday ?? 0;
+  if (saves === 0) item.dataset.quiet = "yes";
   const top = element("p", "ledger-top");
   top.append(element("span", "ledger-name", row.project));
   if (row.steps === null) top.append(element("span", "ledger-none", "no plan"));
-  else top.append(progressBar(row.steps.done, row.steps.total), element("span", "ledger-count", `${row.steps.done}/${row.steps.total}`));
+  else top.append(progressBar(row.steps.done, row.steps.total), element("span", "ledger-count", `${row.steps.done} of ${row.steps.total} steps`));
   item.append(top);
-  const commits = row.commitsToday ?? 0;
-  const said = row.commitsToday === null ? "no repo" : commits === 0 ? "no commits today" : commits === 1 ? "1 commit today" : `${commits} commits today`;
-  item.append(element("p", "ledger-commits", said));
-  if (row.commits.length > 0) {
-    const list = element("ul", "ledger-messages");
-    for (const message of row.commits.slice(0, COMMITS_SHOWN)) list.append(element("li", "", message));
-    if (commits > COMMITS_SHOWN) list.append(element("li", "ledger-more", `+${commits - COMMITS_SHOWN} more`));
-    item.append(list);
-  }
+  const said = element("p", "ledger-second");
+  said.append(element("span", "ledger-commits", savesWordsOf(row.commitsToday)));
+  if ((row.waiting ?? 0) > 0) said.append(element("span", "ledger-needs", "needs you"));
+  item.append(said);
+  if (row.commits.length === 0) return item;
+  // The row folds open to its saves, so the sheet reads as a scoreboard first.
+  const list = element("ul", "ledger-messages");
+  list.hidden = true;
+  for (const message of row.commits.slice(0, COMMITS_SHOWN)) list.append(element("li", "", message));
+  if (saves > COMMITS_SHOWN) list.append(element("li", "ledger-more", `+${saves - COMMITS_SHOWN} more`));
+  const toggle = element("button", "ledger-toggle");
+  toggle.type = "button";
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.append(...item.childNodes);
+  toggle.addEventListener("click", () => {
+    list.hidden = !list.hidden;
+    toggle.setAttribute("aria-expanded", String(!list.hidden));
+  });
+  item.append(toggle, list);
   return item;
 }
 
@@ -138,13 +161,13 @@ export function startLedger({ api, pixelGlyph, openHouseNow }) {
   ledgerButton.setAttribute("aria-label", "Ledger");
   ledgerButton.title = "Ledger";
   ledgerButton.append(pixelGlyph(pixelsOfRows(LEDGER_ROWS)));
-  document.getElementById("music").before(ledgerButton);
+  document.getElementById("more-menu").prepend(ledgerButton);
   ledgerButton.addEventListener("click", () =>
     sheet.show("Ledger", "Reading the ledger...", async () => {
       const { projects } = await api("ledger");
       if (projects.length === 0) return [element("p", "sheet-said", "No houses on the street yet.")];
       const list = element("ul", "ledger-list");
-      list.append(...projects.map(ledgerRowOf));
+      list.append(...ledgerOrderOf(projects).map(ledgerRowOf));
       return [list];
     }),
   );

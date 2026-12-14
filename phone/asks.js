@@ -12,7 +12,7 @@ const PICTURE_SIDE_AT_MOST = 1600;
 const PICTURE_QUALITIES = [0.85, 0.7, 0.55];
 /** The hub's cap (phone-actions.ts), as base64 letters. */
 const PICTURE_BASE64_AT_MOST = Math.floor((3 * 1024 * 1024 * 4) / 3);
-const PICTURE_ROWS = ["#######", "#.....#", "#.#...#", "#...#.#", "#..###.", "#.#####", "#######"];
+export const PICTURE_ROWS = ["#######", "#.....#", "#.#...#", "#...#.#", "#..###.", "#.#####", "#######"];
 const RUN_GLYPH = "terminal";
 
 const $ = (id) => document.getElementById(id);
@@ -38,7 +38,7 @@ function pixelsOfRows(rows) {
 }
 
 /** Reads a picked image, shrinks it on a canvas and gives it back as JPEG base64 under the hub's cap; null when it can't. */
-async function shrunkPicture(file) {
+export async function shrunkPicture(file) {
   // A data URL, not a blob: URL: the page's CSP lets images load from data: only.
   const dataUrl = await new Promise((done, fail) => {
     const reader = new FileReader();
@@ -67,7 +67,7 @@ async function shrunkPicture(file) {
  * chat's own confirm, `say` keeps words in the chat's status line,
  * `hotbarButton`, `glyph` and `pixelGlyph` draw buttons the way the hotbar does.
  */
-export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph, pixelGlyph }) {
+export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph, pixelGlyph, answered = () => {} }) {
   let openHouse = null;
   let waiting = [];
   let fetchedAt = Date.now();
@@ -99,6 +99,7 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
   const headerButton = make("button", "ask-open");
   headerButton.type = "button";
   headerButton.hidden = true;
+  headerButton.setAttribute("aria-label", "Open asks");
   $("elsewhere").after(headerButton);
   headerButton.addEventListener("click", () => openPanel(asksOf(openHouse)[0]));
 
@@ -246,6 +247,7 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
       waiting = waiting.filter((each) => !(each.project === ask.project && each.askId === ask.askId));
       markStreet();
       markHeader();
+      answered(ask.project);
     }
     const after = askWords.wordsAfterAnswer(outcome, ask.project);
     if (!askWords.answerIsOnRecord(outcome)) {

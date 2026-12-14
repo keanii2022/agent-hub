@@ -126,6 +126,8 @@ export type ChatNow = {
   running: boolean;
   /** What the answering agent is doing between words, such as "Using Read"; null while it writes or rests. */
   working: string | null;
+  /** The running reply's last shell command and whether it failed, for the phone's test beats; null while it rests. */
+  ran: RanCommand | null;
   /** A line under the conversation when the last reply was refused or cut short; null otherwise. */
   note: string | null;
   /** Who is answering while a reply runs; null otherwise. */
@@ -191,7 +193,7 @@ type StartedChat = {
   /** A hash of the carrier's command line as it was launched: a pid is only signalled while it still matches. */
   carrier?: string;
 };
-type EndedChat = { runId: string; exitCode: number | null; stopped?: "timeout" | "owner" };
+export type EndedChat = { runId: string; exitCode: number | null; stopped?: "timeout" | "owner" };
 
 /** The hub's chat notes for the hub whose record is at `databasePath`. */
 export function chatsFolderOf(databasePath: string): string {
@@ -459,7 +461,7 @@ function sessionsFileOf(chatsFolder: string): string {
   return join(chatsFolder, "sessions.json");
 }
 
-function readJson<T>(path: string): T | null {
+export function readJson<T>(path: string): T | null {
   try {
     return JSON.parse(readFileSync(path, "utf8")) as T;
   } catch {
@@ -467,7 +469,7 @@ function readJson<T>(path: string): T | null {
   }
 }
 
-function readText(path: string): string {
+export function readText(path: string): string {
   try {
     return readFileSync(path, "utf8");
   } catch {
@@ -475,7 +477,7 @@ function readText(path: string): string {
   }
 }
 
-function writeWhole(path: string, body: unknown): void {
+export function writeWhole(path: string, body: unknown): void {
   const draft = `${path}.${process.pid}.draft`;
   writeFileSync(draft, JSON.stringify(body));
   renameSync(draft, path);
@@ -508,7 +510,7 @@ export function carrierTokenOf(pid: number): string | null {
 }
 
 /** Whether the started reply's carrier still runs: its pid alive and still the process the hub launched, not one that reused the pid. */
-function isRunning(started: StartedChat | null, ended: EndedChat | null): boolean {
+export function isRunning(started: Pick<StartedChat, "runId" | "pid" | "carrier"> | null, ended: EndedChat | null): boolean {
   if (started === null || ended?.runId === started.runId) return false;
   if (typeof started.carrier !== "string" || !isAlive(started.pid)) return false;
   return carrierTokenOf(started.pid) === started.carrier;
@@ -518,7 +520,7 @@ function isRunning(started: StartedChat | null, ended: EndedChat | null): boolea
 const STARTING_STALE_MS = 2 * 60 * 1000;
 
 /** Takes the house's ".starting" lock, clearing a stale one first; false while another send holds it. */
-function tookStartingLock(path: string): boolean {
+export function tookStartingLock(path: string): boolean {
   try {
     // Making a folder either works or fails as one step, so two sends at once can't both get past here.
     mkdirSync(path);
@@ -594,7 +596,7 @@ export function sessionIdOf(chatsFolder: string, project: string, agent: string,
   return made;
 }
 
-function linesOf(text: string): string[] {
+export function linesOf(text: string): string[] {
   return text.split("\n").filter((line) => line.trim() !== "");
 }
 
@@ -607,7 +609,7 @@ function parsed(line: string): Record<string, unknown> | null {
   }
 }
 
-type Block = { type?: unknown; text?: unknown; name?: unknown; input?: unknown };
+type Block = { type?: unknown; text?: unknown; name?: unknown; input?: unknown; id?: unknown; tool_use_id?: unknown; is_error?: unknown };
 
 function blocksOf(message: unknown): Block[] | string | null {
   const content = (message as { content?: unknown } | null)?.content;
@@ -680,8 +682,14 @@ export function houseTurnsOf(crew: readonly CrewAgent[], histories: readonly Age
     .map(({ agent, turn }) => shownTurn(crew, agent, turn));
 }
 
-/** `lastDone` is the reply's last step: its last tool with what it worked on ("Edit src/app.ts"), or its last line, whichever came later. */
-export type LiveReply = { text: string; working: string | null; finished: boolean; denied: boolean; failed: boolean; lastDone: string | null };
+/** The reply's last shell command and how it ended: `failed` is null until its result comes back. `id` tells two runs of one command apart. */
+export type RanCommand = { id: string; command: string; failed: boolean | null };
+
+/**
+ * `lastDone` is the reply's last step: its last tool with what it worked on ("Edit src/app.ts"), or its last line, whichever came later.
+ * `ran` is its last Bash command, so the phone can tell a test run passing from one failing (step 76b).
+ */
+export type LiveReply = { text: string; working: string | null; finished: boolean; denied: boolean; failed: boolean; lastDone: string | null; ran: RanCommand | null };
 
 const LAST_DONE_LETTERS_AT_MOST = 120;
 
@@ -696,6 +704,13 @@ function toolDoneOf(block: Block): string {
   return cut(on === null ? String(block.name) : `${String(block.name)} ${on}`, LAST_DONE_LETTERS_AT_MOST);
 }
 
+/** The command with its result filled in, when these blocks carry it. */
+function ranWithResult(ran: RanCommand | null, blocks: Block[] | string | null): RanCommand | null {
+  if (ran === null || blocks === null || typeof blocks === "string") return ran;
+  const result = blocks.find((block) => block.type === "tool_result" && block.tool_use_id === ran.id);
+  return result === undefined ? ran : { ...ran, failed: result.is_error === true };
+}
+
 /** The reply so far, from the stream-json lines `claude -p` has printed. */
 export function liveReplyOf(lines: readonly string[]): LiveReply {
   const said: string[] = [];
@@ -705,6 +720,7 @@ export function liveReplyOf(lines: readonly string[]): LiveReply {
   let denied = false;
   let failed = false;
   let lastDone: string | null = null;
+  let ran: RanCommand | null = null;
   for (const line of lines) {
     const entry = parsed(line);
     if (entry === null) continue;
@@ -724,11 +740,14 @@ export function liveReplyOf(lines: readonly string[]): LiveReply {
       for (const block of blocks) {
         if (block.type === "text" && typeof block.text === "string") lastDone = lastLineOf(block.text) ?? lastDone;
         if (block.type === "tool_use" && typeof block.name === "string") lastDone = toolDoneOf(block);
+        const command = block.type === "tool_use" && block.name === "Bash" && typeof block.input === "object" && block.input !== null ? stringIn(block.input as Record<string, unknown>, "command") : null;
+        if (command !== null && typeof block.id === "string") ran = { id: block.id, command: cut(command, LAST_DONE_LETTERS_AT_MOST), failed: null };
       }
       const tool = blocks.find((block) => block.type === "tool_use" && typeof block.name === "string");
       if (tool !== undefined) working = `Using ${tool.name as string}`;
     } else if (entry.type === "user") {
       working = "Thinking";
+      ran = ranWithResult(ran, blocksOf(entry.message));
     } else if (entry.type === "result") {
       finished = true;
       working = null;
@@ -736,7 +755,7 @@ export function liveReplyOf(lines: readonly string[]): LiveReply {
       failed = entry.is_error === true;
     }
   }
-  return { text: [...said, partial.trim()].filter((part) => part !== "").join("\n\n"), working, finished, denied, failed, lastDone: lastLineOf(partial) ?? lastDone };
+  return { text: [...said, partial.trim()].filter((part) => part !== "").join("\n\n"), working, finished, denied, failed, lastDone: lastLineOf(partial) ?? lastDone, ran };
 }
 
 export function replyEndOf(live: LiveReply, ended: EndedChat | null, parallel: boolean): ReplyEnd | null {
@@ -926,12 +945,12 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
  */
 export function chatOfHouse(desk: ChatDesk, project: string): ChatNow {
   const house = chatHouseOf(desk, project);
-  if (typeof house === "string") return { turns: [], running: false, working: null, note: house, answering: null, approvals: [], resumable: false, lastAgent: null, ended: null };
+  if (typeof house === "string") return { turns: [], running: false, working: null, ran: null, note: house, answering: null, approvals: [], resumable: false, lastAgent: null, ended: null };
   const crew = crewOf(desk.claudeHome);
   const files = chatFiles(desk.chatsFolder, project);
   const histories = historiesOf(desk, house);
   const started = startedOf(files);
-  const resting = { running: false, working: null, answering: null, approvals: [] };
+  const resting = { running: false, working: null, ran: null, answering: null, approvals: [] };
   if (started === null) return { turns: houseTurnsOf(crew, histories), note: null, ...resting, resumable: false, lastAgent: null, ended: null };
 
   const ended = readJson<EndedChat>(files.done);
@@ -952,6 +971,7 @@ export function chatOfHouse(desk: ChatDesk, project: string): ChatNow {
     turns: live.text === "" ? pending : [...pending, shownTurn(crew, started.agent, { who: "agent", text: live.text })],
     running,
     working: running ? (live.working ?? (live.text === "" ? "Thinking" : null)) : null,
+    ran: running ? live.ran : null,
     note,
     answering: running ? who : null,
     approvals: running ? pendingApprovalsOf(desk, house, started.runId, who.display) : [],
