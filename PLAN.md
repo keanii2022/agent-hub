@@ -676,8 +676,8 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Done when:** the shelf is readable from the phone hub and stays under its cap.
   - **Depends on:** 79 (the clock in 92 starts `money:run`; the shelf doesn't need the clock).
 
-- [ ] **Step 96: The pulse, every 2 hours**
-  - **Status:** current
+- [x] **Step 96: The pulse, every 2 hours**
+  - **Status:** done (pulse card in the phone's More menu; amber dot when something is wrong)
   - **Goal (Keani 2026-12-14):** a light check every 2 hours: RAM, heat, disk, failed logins and unknown network connections, plus what the crew moved since the last pulse. It lands as one card on the phone hub (newest on top, old ones folded away), not new folders or emails. Something wrong is flagged at the top.
   - **Scope:** new `scripts/hub/pulse.ts` (the checks, read-only system commands, no sudo), new `phone/pulse.js` + `phone/pulse.css`, a one-line route hook in `scripts/hub/phone-reads.ts` and one import in `phone/phone.js`, `package.json` script `crew:pulse`, `tests/hub/pulse.test.ts`.
   - **Out of scope:** scheduling it (92's clock runs `crew:pulse`); anything that changes system settings.
@@ -829,3 +829,5 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **95:** the Shelf sheet sits in the phone's More menu with the picture icon; when summaries and made work alone pass the cap, it says so instead of deleting them.
 - **67:** once nothing is left to build, rounds and the money crew take turns (money first); the least recently improved project goes next. The frozen project never gets a round.
 - **67:** rounds can't push, merge, reset or switch branches, and never wait for approval; anything that needs a yes gets noted in IMPROVEMENTS.md instead.
+- **96:** flagged as a problem: RAM 90%+, disk under 10% free, the Mac hot or slowed by heat, any failed login in 2 hours, or an unknown program listening for other devices. Known ones (Tailscale, AirPlay, Spotify, the hub and dev ports) are fine.
+- **96:** the Pulse button sits in the More menu with the circle-! icon; the last week of pulses is kept, older ones fold under "Earlier".
