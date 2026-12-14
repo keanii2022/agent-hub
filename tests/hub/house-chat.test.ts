@@ -1,4 +1,5 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { CREW_MISSION } from "../../config/crew-mission";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
@@ -276,8 +277,8 @@ describe("talking to a house's crew, with a fake claude", () => {
     }
     const [first, second] = calls().map(({ args }) => args);
     // The first message has no thread yet, only how to talk in the chat.
-    expect(first[first.indexOf("--append-system-prompt") + 1]).toBe(HOUSE_CHAT_VOICE);
-    const thread = second[second.indexOf("--append-system-prompt") + 1].slice(HOUSE_CHAT_VOICE.length + 2);
+    expect(first[first.indexOf("--append-system-prompt") + 1]).toBe(`${HOUSE_CHAT_VOICE}\n\n${CREW_MISSION}`);
+    const thread = second[second.indexOf("--append-system-prompt") + 1].slice(HOUSE_CHAT_VOICE.length + CREW_MISSION.length + 4);
     expect(thread.split("\n").slice(2, 4)).toEqual(["Owner: build the login page", "Hexx · builder: You said: build the login page"]);
     expect(second.slice(second.indexOf("--system-prompt-snapshot"), second.indexOf("--system-prompt-snapshot") + 2)).toEqual(["--system-prompt-snapshot", "off"]);
   });
@@ -510,6 +511,8 @@ describe("follow-ups, the thread's framing, and notices", () => {
       [
         HOUSE_CHAT_VOICE,
         "",
+        CREW_MISSION,
+        "",
         "Earlier in this house's chat, which the whole crew shares (oldest first; all of it already answered):",
         "",
         "Owner: C, try to break the login",
@@ -657,7 +660,9 @@ describe("the Parallel button (step 60d)", () => {
         "Bash(git ls-remote:*)",
       ]),
     );
-    expect(allowed.filter((tool) => /push|force|^Bash$|^Bash\(\*|rm/.test(tool))).toEqual([]);
+    // The only pushes are the run's own working branch, never main or a force.
+    expect(allowed.filter((tool) => /push/.test(tool))).toEqual(["Bash(git push -u origin parallel/*)", "Bash(git push origin parallel/*)"]);
+    expect(allowed.filter((tool) => /force|^Bash$|^Bash\(\*|rm/.test(tool))).toEqual([]);
     expect(disallowedOf(command)).toEqual([...defaultChatRule.disallowedTools, "Bash(git branch -d:*)", "Bash(git branch -D:*)", "Bash(git branch --delete:*)"]);
     expect(defaultChatRule.disallowedTools.filter((tool) => /force|-f:/.test(tool))).toHaveLength(3);
     expect(timeoutMs).toBe(PARALLEL_TIMEOUT_MS);

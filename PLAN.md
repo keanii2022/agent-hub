@@ -697,6 +697,18 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Status:** not started
   - **Goal (Keani 2026-12-14):** on a hall call, asking for work sends it to the right project's chat, and it only starts after the owner taps yes on the phone. Today the hall only reads and talks.
 
+- [x] **Step 100: The mission rides with every crew session**
+  - **Status:** done
+  - **Goal (Keani 2026-12-14):** the crew's order of work is hardwired, not just in chat: build what's left, then the improve loop (build in parallel, break, fix, research, suggest adds and cuts), then outreach once or twice a day, then the money crew (paths, accounts, study, own work, a lean shelf of what they learn), with health checks and a 2-hour update in between. Blocked means skip, note, move on.
+  - **What changed:** one short mission (config/crew-mission.ts) goes into every house chat and /parallel build, every improvement round, every money crew run and the hall. /parallel runs from the clock no longer stall on the phone for plain read-only looks, tests or builds, and push their own parallel/ branch without asking; main and force pushes still never run.
+
+- [ ] **Step 101: Approve the crew's art from the phone**
+  - **Status:** not started
+  - **Goal (Keani 2026-12-14):** when the crew makes art (demo-day's friendly robots first), it shows up in the hub as pictures with Approve, Deny and Edit (a short note). The answer goes back to that project, and its next run acts on it. Part of moving the whole workflow into the hub, so the owner only approves, denies or edits.
+  - **Scope:** a review shelf any project can drop preview images into (a small list file next to the images, read by the hub); a phone sheet showing them; the answer written back as a note in that project; tests.
+  - **Out of scope:** making the art; anything public.
+  - **Depends on:** 98.
+
 ## Calls to review
 
 Choices made for the owner during the parallel run. Each is a best guess that can be changed.

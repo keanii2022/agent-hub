@@ -13,6 +13,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
+import { CREW_MISSION } from "../../config/crew-mission";
 import { defaultChatRule, type HouseChatRule } from "../../config/houses";
 import { projectPlanOf } from "../../lib/hub/plans-on-disk";
 import { isForSale } from "../../lib/village/houses/list";
@@ -80,6 +81,8 @@ export function roundableHouses(desk: ChatDesk): string[] {
 
 export function roundPromptOf(project: string, branch: string, day: string): string {
   return [
+    CREW_MISSION,
+    "",
     `Improvement round for ${project}, ${day}. You are on branch ${branch} in a worktree of your own; the owner's approved version is main and stays untouched.`,
     `First read ${IMPROVEMENTS_FILE} here for what earlier rounds did. Then look at the whole finished project, not one-off features, and do one full round:`,
     "1. Build: pick the improvements that would help most and build them, in parallel where it helps.",

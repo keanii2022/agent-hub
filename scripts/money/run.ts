@@ -10,6 +10,7 @@
 // ends by trimming the shelf under its cap.
 
 import { spawnSync } from "node:child_process";
+import { CREW_MISSION } from "../../config/crew-mission";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -79,6 +80,8 @@ export function draftsShownOf(folder: string, lane: string): string {
 
 export function runPromptOf(folder: string, lane: Lane, toDo: ToDo): string {
   return [
+    CREW_MISSION,
+    "",
     "The crew's rules (CLAUDE.md):",
     readOr(join(folder, "CLAUDE.md"), "(missing)"),
     "",
@@ -124,6 +127,8 @@ export function schoolMemberOf(folder: string): MoneyMember {
 export function schoolPromptOf(folder: string): string {
   const learned = learnedNamesIn(folder);
   return [
+    CREW_MISSION,
+    "",
     "The crew's rules (CLAUDE.md):",
     readOr(join(folder, "CLAUDE.md"), "(missing)"),
     "",

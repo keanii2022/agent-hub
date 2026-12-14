@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { CREW_MISSION } from "../../config/crew-mission";
 import { defaultChatRule, type HouseChatRule, type LookedHouseEntry } from "../../config/houses";
 import { isForSale } from "../../lib/village/houses/list";
 import { PARALLEL_MESSAGE } from "../../lib/village/chat";
@@ -77,6 +78,23 @@ export const PARALLEL_ALLOWED_TOOLS = [
   "Bash(git rev-parse:*)",
   "Bash(git remote -v)",
   "Bash(git ls-remote:*)",
+  // /parallel pushes its own working branch after each wave (the run is the owner's go-ahead); main stays theirs.
+  "Bash(git push -u origin parallel/*)",
+  "Bash(git push origin parallel/*)",
+  // Read-only looks a run makes at setup; one unlisted piece of a chained command would stall the run on the owner's phone.
+  "Bash(git show:*)",
+  "Bash(git merge-base:*)",
+  "Bash(echo:*)",
+  "Bash(wc:*)",
+  "Bash(ls:*)",
+  "Bash(head:*)",
+  "Bash(tail:*)",
+  "Bash(lsof -iTCP:*)",
+  "Bash(npx vitest:*)",
+  "Bash(npx tsc:*)",
+  "Bash(npm run build:*)",
+  "Bash(npm run lint:*)",
+  "Bash(npm run typecheck:*)",
 ] as const;
 
 /** "git branch" is allowed for listing and making branches; deleting one stays the owner's call, so it never runs. */
@@ -349,7 +367,7 @@ export const HOUSE_CHAT_VOICE = [
 
 /** Everything appended to a reply's system prompt: how to talk here, the plan's basics, then the shared thread. */
 export function houseContextOf(planBrief: string, houseThread: string): string {
-  return [HOUSE_CHAT_VOICE, planBrief, houseThread].filter((part) => part !== "").join("\n\n");
+  return [HOUSE_CHAT_VOICE, CREW_MISSION, planBrief, houseThread].filter((part) => part !== "").join("\n\n");
 }
 
 /** A screenshot sent with a message is at most this big, and only a PNG or a JPEG. */

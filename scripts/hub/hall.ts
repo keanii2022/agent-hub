@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { CREW_MISSION } from "../../config/crew-mission";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { projectsFoldersFrom } from "../../lib/hub/street-file";
@@ -163,6 +164,7 @@ export function roomTurnsOf(text: string, crew: readonly CrewAgent[], at: string
 export function hallVoiceOf(crew: readonly CrewAgent[], onCall = false): string {
   return [
     "You voice the owner's crew in a group chat called the community hall. It isn't about any one project: studying, general questions, new ideas.",
+    CREW_MISSION,
     "The crew, by agent file name, then name, role and what they do:",
     ...crew.map((agent) => `@${agent.name}: ${hallNameOf(agent.name)}, ${hallRoleOf(agent.description)}. ${cut(agent.description, ABOUT_LETTERS_AT_MOST)}`),
     "",
