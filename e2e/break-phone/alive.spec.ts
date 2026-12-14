@@ -181,6 +181,35 @@ test.describe("inside a house", () => {
     await page.waitForTimeout(2500);
     expect(await heard()).toEqual(doneChime);
   });
+
+  test("the crew member types in their colour, their reply springs in, and they listen while you type", async ({ page }) => {
+    const hexx = { agent: "hexx", display: "Hexx" };
+    const asked = [{ who: "you" as const, text: "go" }, agentSaid("Earlier."), { who: "you" as const, text: "again" }];
+    await mockHub(page, street(5), { rocket: readOf("rocket", { turns: asked, running: true, answering: hexx }) });
+    await page.goto(`${hub.origin}/#rocket`);
+    const typing = page.locator("#log .turn.typing");
+    await expect(typing).toBeVisible();
+    await expect(typing).toContainText("Hexx");
+    await expect(typing.locator(".typing-dots i")).toHaveCount(3);
+    await expect(page.locator("#log .turn[data-fresh]")).toHaveCount(0);
+
+    // Their first words land while they're still going: the bubble takes the words, the dots ride under them, and only it springs in.
+    await mockHub(page, street(5), { rocket: readOf("rocket", { turns: [...asked, agentSaid("Halfway there.")], running: true, answering: hexx }) });
+    await expect(typing).toHaveCount(0);
+    const newest = page.locator("#log .turn.agent").last();
+    await expect(newest).toContainText("Halfway there.");
+    await expect(newest).toHaveAttribute("data-fresh", "yes");
+    await expect(newest.locator(".typing-dots")).toBeVisible();
+    await expect(page.locator("#log .turn[data-fresh]")).toHaveCount(1);
+
+    // Done, and you start typing back: they listen.
+    await mockHub(page, street(5), { rocket: readOf("rocket", { turns: [...asked, agentSaid("Halfway there.")], answering: null, lastAgent: hexx }) });
+    await expect(page.locator("#log .typing-dots")).toHaveCount(0);
+    await page.locator("#field").fill("one more thing");
+    await expect(page.locator("#answering .name")).toHaveText("Hexx is listening");
+    await page.locator("#field").fill("");
+    await expect(page.locator("#answering .name")).not.toHaveText("Hexx is listening");
+  });
 });
 
 test.describe("typing in a house", () => {

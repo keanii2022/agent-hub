@@ -11,11 +11,11 @@ import { HUB_MESSAGE_LETTERS_AT_MOST } from "/widget/hub-limits.js";
 import { NOTES, loadAmbient, startSounds, volumeGain } from "/widget/sounds.js";
 import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
 import { startTypingPulse } from "/widget/typing-pulse.js";
-import { DONE_NOTES, HOTBAR_LABELS, answerNoteOf, cardTitleOf, isLongReply, logItemsOf, pairLinkIn, planRowsOf, serverLinkOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
+import { DONE_NOTES, HOTBAR_LABELS, voiceOf, answerNoteOf, cardTitleOf, isLongReply, logItemsOf, pairLinkIn, planRowsOf, serverLinkOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
 import { hearHouse } from "/phone/crew-activity.js";
 import { startGame, terminalNoteNodes } from "/phone/game.js";
 import { startHall } from "/phone/hall.js";
-import { cheerWorkshop, hideWorkshop, isCheering, showWorkshop, startWorkshop } from "/phone/house-scene.js";
+import { cheerWorkshop, hideWorkshop, isCheering, listenWorkshop, nudgeWorkshop, showWorkshop, startWorkshop } from "/phone/house-scene.js";
 import { startKnocks, swipeToAnswer } from "/phone/knock.js";
 import { startLedger } from "/phone/ledger.js";
 import { startMoney } from "/phone/money.js";
@@ -185,15 +185,15 @@ function webAudioPlayer() {
       }
       if (audio.state === "suspended") audio.resume();
     },
-    play(name) {
+    play(name, pitch = 1) {
       if (audio === null || gain <= 0) return;
       const start = audio.currentTime + 0.01;
       for (const note of RECIPES[name]) {
         const tone = audio.createOscillator();
         const level = audio.createGain();
         tone.type = note.type;
-        tone.frequency.setValueAtTime(note.from, start + note.at);
-        if (note.to !== undefined) tone.frequency.exponentialRampToValueAtTime(note.to, start + note.at + note.length);
+        tone.frequency.setValueAtTime(note.from * pitch, start + note.at);
+        if (note.to !== undefined) tone.frequency.exponentialRampToValueAtTime(note.to * pitch, start + note.at + note.length);
         // Exponential ramps can't reach 0, so each note starts and ends just above it, as make-sounds.ts renders them.
         level.gain.setValueAtTime(SILENT, start + note.at);
         level.gain.exponentialRampToValueAtTime(note.peak * gain, start + note.at + note.attack);
@@ -721,7 +721,8 @@ function showAnswering(read) {
   if (who === null) return;
   line.querySelector(".dot").style.setProperty("--agent-colour", colourOf(who.agent));
   const state = isCheering() ? "done" : workshopStateOf(read);
-  const words = { done: `${who.display} is done`, "needs-you": `${who.display} needs you`, working: `${who.display} is working`, idle: `${who.display} replied last` }[state];
+  const idleWords = ownerTyping ? `${who.display} is listening` : `${who.display} replied last`;
+  const words = { done: `${who.display} is done`, "needs-you": `${who.display} needs you`, working: `${who.display} is working`, idle: idleWords }[state];
   const name = line.querySelector(".name");
   if (name.textContent !== words) name.textContent = words;
   line.dataset.live = read.answering ? "yes" : "no";
@@ -887,12 +888,15 @@ new ResizeObserver(() => {
 function showLog(read) {
   const notes = answerNotes.get(openHouse) ?? [];
   const spaces = spacesOf(localStorage, openHouse, read.turns.length);
-  const written = JSON.stringify([read.turns, read.running, notes, spaces]);
+  const typingWho = read.running && read.approvals.length === 0 ? read.answering : null;
+  const written = JSON.stringify([read.turns, read.running, notes, spaces, typingWho]);
   if (written === shownLog) return;
   const log = $("log");
   const firstShow = shownLog === "";
   shownLog = written;
   const arrived = !firstShow && read.turns.length > shownTurns;
+  // Only turns new since the last draw spring in; the ones already there sit still.
+  const freshFrom = firstShow ? Infinity : shownTurns;
   shownTurns = read.turns.length;
   const newestReplyAt = read.turns.findLastIndex((turn) => turn.who === "agent");
   const looks = turnLooksOf(read.turns, read.running);
@@ -908,6 +912,7 @@ function showLog(read) {
       const turn = read.turns[at];
       item.className = `turn ${turn.who}`;
       item.dataset.age = looks[at].age;
+      if (at >= freshFrom) item.dataset.fresh = "yes";
       if (looks[at].live) item.dataset.live = "yes";
       if (turn.who === "you") {
         item.append(...replyNodes(village.ownerWordsOf(turn.text)));
@@ -921,6 +926,7 @@ function showLog(read) {
       body.className = "reply";
       body.append(...replyNodes(turn.text));
       item.append(name, body);
+      if (looks[at].live && typingWho !== null) item.append(typingDots());
       if (at !== newestReplyAt && isLongReply(turn.text)) item.append(foldButton(body, at));
       if (looks[at].latestReply && !read.running && turn.agent !== PARALLEL_SESSION) {
         const display = signedName(turn.label);
@@ -943,10 +949,34 @@ function showLog(read) {
       return item;
     });
   const turnsUpTo = (_, at) => ("note" in entries[at] ? null : entries[at].turnAt + 1);
-  log.replaceChildren(...withSpaceAfter(items, spaces, spacer, turnsUpTo));
+  const shown = withSpaceAfter(items, spaces, spacer, turnsUpTo);
+  if (typingWho !== null && read.turns.at(-1)?.who !== "agent") shown.push(typingBubble(typingWho));
+  log.replaceChildren(...shown);
   if (firstShow) atNewest = true;
   if (atNewest) toNewest();
   else if (arrived) $("newer").hidden = false;
+}
+
+/** Three dots bouncing in the crew member's colour, the way a friend's "typing..." shows. */
+function typingDots() {
+  const dots = document.createElement("span");
+  dots.className = "typing-dots";
+  dots.setAttribute("aria-hidden", "true");
+  dots.append(...[0, 1, 2].map(() => document.createElement("i")));
+  return dots;
+}
+
+/** The answering crew member's bubble before their first words: their name, then the dots. */
+function typingBubble(who) {
+  const item = document.createElement("li");
+  item.className = "turn agent typing";
+  item.style.setProperty("--agent-colour", colourOf(who.agent));
+  const name = document.createElement("span");
+  name.className = "signed";
+  name.textContent = signedName(who.display);
+  item.setAttribute("aria-label", `${who.display} is typing`);
+  item.append(name, typingDots());
+  return item;
 }
 
 /** An older long reply shows its first lines and a "more"; which ones are open is kept by turn so polls don't fold them again. */
@@ -1474,13 +1504,17 @@ function showRunning(read) {
 
 function showRead(read) {
   const finished = turnFinished(lastRead, read);
+  const replied = newReplyIn(lastRead, read);
   lastRead = read;
   hearHouse(openHouse, read);
-  // A finished turn rings "done" in place of the reply chime, and only where it can be seen.
-  sounds.hear(read, finished ? ["reply"] : []);
+  // The reply ding is rung here in the answering crew member's own voice; a finished turn rings "done" in its place,
+  // and only where it can be seen.
+  sounds.hear(read, ["reply"]);
   if (finished && !document.hidden && sounds.volume > 0) player.play("done");
+  else if (replied !== null && !document.hidden && sounds.volume > 0) player.play("reply", voiceOf(replied));
   showWorkshop(workshopStateOf(read), read.answering ?? read.lastAgent);
   if (finished) cheerWorkshop();
+  else if (replied !== null) nudgeWorkshop("replied");
   showAnswering(read);
   showStatus(read);
   showPinned(read.pinned);
@@ -1495,6 +1529,13 @@ function showRead(read) {
   if (read.running) chatSaid(onItWords(read));
   else if (Date.now() < keptUntil) return;
   else chatSaid(read.note ?? "");
+}
+
+/** The agent of a reply that arrived since `before` in the same house, or null; the first read of a house never counts. */
+function newReplyIn(before, read) {
+  if (before === null || before === undefined || before.project !== read.project) return null;
+  const fresh = read.turns.slice(before.turns.length).findLast((turn) => turn.who === "agent");
+  return fresh?.agent ?? null;
 }
 
 /** The server turned the house down (not on the street): say why, stop polling, offer the way back. */
@@ -1534,6 +1575,7 @@ async function sendMessage(text) {
   const outcome = await sending.catch(() => null);
   if (outcome?.sent === true) {
     sounds.sent();
+    nudgeWorkshop("heard");
     mail.showSent(project, outcome.answering, lastRead?.crew);
     actions.sentPicture();
     // Your own message always brings the chat to the newest, so the reply shows as it lands.
@@ -1555,6 +1597,19 @@ function fitField() {
   field.style.height = "auto";
   field.style.height = `${Math.min(field.scrollHeight, 6 * 20)}px`;
 }
+
+/** Whether the owner is mid-message: the crew member perks up and listens while they are. */
+let ownerTyping = false;
+function showOwnerTyping() {
+  const field = $("field");
+  const now = document.activeElement === field && field.value.trim() !== "";
+  if (now === ownerTyping) return;
+  ownerTyping = now;
+  $("chat").dataset.listening = now ? "yes" : "no";
+  listenWorkshop(now);
+  if (lastRead !== null) showAnswering(lastRead);
+}
+for (const kind of ["focus", "blur", "input"]) $("field").addEventListener(kind, showOwnerTyping);
 
 $("field").addEventListener("input", () => {
   fitField();

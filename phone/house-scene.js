@@ -60,7 +60,7 @@ const SPIRALS = {
 };
 const BIT_MS = 9000;
 const BOTTLES_AT_MOST = 9;
-const EFFECT_MS = { commit: 1600, push: 2000, "test-fail": 1400, "test-pass": 900 };
+const EFFECT_MS = { commit: 1600, push: 2000, "test-fail": 1400, "test-pass": 900, heard: 700, replied: 900 };
 
 // 3x5 letters, a row of three bits each.
 const GLYPHS = {
@@ -104,6 +104,7 @@ let bottles = 0;
 let lastDrinkBit = -1;
 /** The open house's own den, robot and sign, and its accent for the sign, the CRT's glow and the eyes. */
 let house = null;
+let listening = false;
 let own = personalityOf("");
 let accent = MAGENTA;
 const since = { at: 0 };
@@ -140,7 +141,12 @@ const isDone = (now) => now < doneUntil;
 /** The strip's tag for the page: the house's state, or the few seconds of "done" after a turn. */
 const poseOf = (now) => (isDone(now) && state === "idle" ? "done" : state);
 /** What the robot acts out: the activity feed's kind, with "done" owned by the cheer's own timer. */
-const actOf = (now) => (isDone(now) && state === "idle" ? "done" : kind === "done" ? "idle" : kind);
+function actOf(now) {
+  if (isDone(now) && state === "idle") return "done";
+  const act = kind === "done" ? "idle" : kind;
+  // Owner typing to an idle crew member: it snaps out of whatever it was doing and listens.
+  return act === "idle" && listening ? "listening" : act;
+}
 
 /** Where the idle spiral is: its step and the bit it is on now. */
 function idleBitOf(ms) {
@@ -623,6 +629,7 @@ const ACTS = {
   running: [null, "right"],
   waiting: [null, "down"],
   done: ["stretching", "down"],
+  listening: [null, "down"],
 };
 const BIT_POSES = {
   smoke: [null, "down"],
@@ -782,6 +789,18 @@ function drawCall(pen, at, now, still) {
   drawText(pen, "!", x + 2, y + 2, BLACK);
 }
 
+/** A speech bubble of three dots over its head while the owner types, the dots lighting in turn. */
+function drawThought(pen, at, now, still) {
+  const x = at.x + 4;
+  const y = Math.max(0, at.y - 30);
+  paint(pen, BLACK, x - 1, y - 1, 13, 8);
+  paint(pen, METAL_LIT, x, y, 11, 6);
+  paint(pen, METAL_LIT, x + 1, y + 6, 2, 1);
+  paint(pen, METAL_LIT, x, y + 7, 1, 1);
+  const lit = still ? -1 : Math.floor(now / 260) % 3;
+  for (let dot = 0; dot < 3; dot += 1) paint(pen, dot === lit ? accent : SMOKE, x + 2 + dot * 3, y + 2 - (dot === lit ? 1 : 0), 1, 2);
+}
+
 /** Sparks off the keyboard and bits of code rising off the screen. */
 function drawSparks(pen, now) {
   const { left, top, screen } = desk;
@@ -860,6 +879,15 @@ function drawEffect(pen, at, now) {
       paint(pen, AMBER, screen.x + ((puff * 7 + Math.floor(now / 50)) % screen.width), screen.y - 1 - (puff % 3), 1, 1);
     }
     pen.globalAlpha = 1;
+  } else if (effect.name === "heard") {
+    // Your message lands: a little "!" pops over its head.
+    const y = Math.max(0, at.y - 30 - Math.round(age * 3));
+    pen.globalAlpha = 1 - age * age;
+    paint(pen, AMBER, at.x, y, 2, 4);
+    paint(pen, AMBER, at.x, y + 5, 2, 1);
+    pen.globalAlpha = 1;
+  } else if (effect.name === "replied") {
+    drawHeart(pen, at.x - 2, Math.max(0, at.y - 30 - Math.round(age * 5)));
   } else if (effect.name === "test-pass") {
     pen.globalAlpha = 0.5 * (1 - age);
     paint(pen, GREEN, screen.x, screen.y, screen.width, screen.height);
@@ -897,7 +925,8 @@ function drawCrewMember(pen, act, idle, now, still) {
       at.x += Math.floor(ms / 250) % 2 === 0 ? 1 : -1;
       at.y -= Math.round(Math.abs(Math.sin(ms / 125)) * 2);
     }
-    if (effect.name === "commit" || effect.name === "push") {
+    if (act === "listening") at.y -= Math.round(Math.abs(Math.sin(ms / 420)));
+    if (effect.name === "commit" || effect.name === "push" || effect.name === "heard" || effect.name === "replied") {
       const age = (now - effect.at) / EFFECT_MS[effect.name];
       if (age < 1) at.y -= Math.round(Math.sin(age * Math.PI) * 3);
     }
@@ -957,6 +986,7 @@ function drawCrewMember(pen, act, idle, now, still) {
     drawCall(pen, at, now, still);
   }
   if (act === "done" && !still) drawConfetti(pen, now);
+  if (act === "listening") drawThought(pen, at, now, still);
   if (idle === null) return;
   if (idle.bit === "smoke" || idle.bit === "window") drawCigarette(pen, at, now, still);
   if (idle.bit === "drink") drawBottle(pen, at, idle.msIntoBit);
@@ -1141,12 +1171,28 @@ export function cheerWorkshop() {
 /** Whether the "done" beat is still showing. */
 export const isCheering = () => isDone(performance.now()) && state === "idle";
 
+/** The owner is typing (or stopped): an idle crew member perks up and listens. */
+export function listenWorkshop(on) {
+  if (listening === on) return;
+  listening = on;
+  since.at = performance.now();
+  wake();
+}
+
+/** A beat in the chat the robot reacts to: "heard" when you send, "replied" when its answer lands. */
+export function nudgeWorkshop(name) {
+  effect.name = name;
+  effect.at = performance.now();
+  wake();
+}
+
 /** Empties the strip when another house opens, so its crew never shows in this one. */
 export function hideWorkshop() {
   endDone();
   state = "idle";
   kind = "idle";
   effect.name = null;
+  listening = false;
   box.hidden = true;
   delete box.dataset.state;
 }

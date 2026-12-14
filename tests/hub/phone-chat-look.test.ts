@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOTBAR_LABELS, answerNoteOf, cardTitleOf, isLongReply, logItemsOf, newlyWaiting, pairLinkIn, planRowsOf, serverLinkOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "../../phone/chat-look.js";
+import { HOTBAR_LABELS, answerNoteOf, cardTitleOf, isLongReply, logItemsOf, newlyWaiting, pairLinkIn, planRowsOf, serverLinkOf, statusLineOf, turnFinished, whatOf, workshopStateOf, voiceOf } from "../../phone/chat-look.js";
 
 // Step 61e: the phone chat's pure helpers.
 describe("the approval card's words", () => {
@@ -130,5 +130,22 @@ describe("the server link and the pair link (step 74)", () => {
     expect(pairLinkIn({ pathname: "/pair", hash: "#abc" })).toEqual({ atPair: true, token: "abc" });
     expect(pairLinkIn({ pathname: "/pair", hash: "" })).toEqual({ atPair: true, token: null });
     expect(pairLinkIn({ pathname: "/", hash: "#kite-shop" })).toEqual({ atPair: false, token: null });
+  });
+});
+
+describe("each crew member's reply voice", () => {
+  it("gives different crew members different notes, the same one every time", () => {
+    expect(voiceOf("hexx")).toBeLessThan(1);
+    expect(voiceOf("maya")).toBeGreaterThan(1);
+    expect(voiceOf("hexx")).not.toBe(voiceOf("maya"));
+    expect(voiceOf("someone-new")).toBe(voiceOf("someone-new"));
+    expect(voiceOf("claude")).toBe(1);
+  });
+
+  it("stays within an octave either way, even with no name", () => {
+    for (const agent of ["hexx", "neo", "big-bro", "x", "", undefined]) {
+      expect(voiceOf(agent)).toBeGreaterThan(0.5);
+      expect(voiceOf(agent)).toBeLessThan(2);
+    }
   });
 });

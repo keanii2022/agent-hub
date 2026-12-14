@@ -146,6 +146,8 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 #hall[data-keyboard="yes"] .hall-crew { display: none; }
 #chat[data-keyboard="yes"] { padding-bottom: var(--space-2); }
 #chat[data-keyboard="yes"] :is(#quick, #workshop) { display: none; }
+/* While you're mid-message the crew member stays in view as a slim strip, head and thought bubble, listening. */
+#chat[data-keyboard="yes"][data-listening="yes"] #workshop:not([hidden]) { display: block; height: 72px; }
 
 .bar { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; }
 .bar h1 {
@@ -611,6 +613,18 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 /* Opacity only: a moving transform would leave tap targets measuring a hair under 44px mid-animation. */
 @keyframes rise-in { from { opacity: 0; } }
 @keyframes settle-in { from { opacity: 0; } }
+/* New turns spring up into place, the way a text lands; a slide, not a scale, so tap targets keep their size. */
+.turn[data-fresh="yes"] { animation: turn-in 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.turn.you[data-fresh="yes"] { animation-duration: 300ms; }
+@keyframes turn-in { from { opacity: 0; translate: 0 14px; } }
+/* "Typing...": three dots in the crew member's colour, bouncing in turn. */
+.turn.typing { align-self: flex-start; padding-block: 10px; animation: turn-in 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.typing-dots { display: inline-flex; gap: 4px; align-items: center; height: 12px; margin-left: 2px; vertical-align: middle; }
+.typing-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--agent-colour, var(--mist)); opacity: 0.35; animation: typing-dot 1.2s ease-in-out infinite; }
+.typing-dots i:nth-child(2) { animation-delay: 0.15s; }
+.typing-dots i:nth-child(3) { animation-delay: 0.3s; }
+.reply + .typing-dots { display: flex; margin-top: 6px; }
+@keyframes typing-dot { 0%, 60%, 100% { opacity: 0.35; translate: 0 0; } 30% { opacity: 1; translate: 0 -3px; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; }

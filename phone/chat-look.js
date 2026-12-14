@@ -160,3 +160,19 @@ export const DONE_NOTES = [[784, 0, 0.16], [988, 0.085, 0.16], [1175, 0.17, 0.34
   { type: "triangle", from, at, attack: 0.004, length, peak: 0.8 },
   { type: "sine", from, at, attack: 0.004, length, peak: 0.55 },
 ]);
+
+/** Semitones each crew member's reply ding sits at, so you hear who answered: the builder low, the researcher bright. */
+const VOICES = { hexx: -5, mello: -3, jig: -2, claude: 0, carmina: 2, mars: 4, maya: 7, sora: 9, neo: -7, "big-bro": -9, benjamin: 5 };
+const SPREAD = [-5, -3, 0, 2, 4, 7, 9];
+
+/** How much to raise or lower the reply ding for `agent`: 1 is the ding as written. Unknown names get a steady note of their own. */
+export function voiceOf(agent) {
+  const name = String(agent ?? "").toLowerCase();
+  let steps = VOICES[name];
+  if (steps === undefined) {
+    let sum = 0;
+    for (const letter of name) sum = (sum * 31 + letter.charCodeAt(0)) % 997;
+    steps = SPREAD[sum % SPREAD.length];
+  }
+  return 2 ** (steps / 12);
+}
