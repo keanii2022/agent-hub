@@ -4,6 +4,7 @@
 // address, every /api call needs the pairing cookie, and the Host and Origin
 // headers must name the server itself (DNS rebinding and cross-site posts).
 
+import { clockStateFileOf, readClockState, type ClockJob } from "./crew-clock";
 import { pulsePushOf, pulsesFileOf, readPulses } from "./pulse";
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -17,6 +18,8 @@ import { isForSale, type BuildName } from "../../lib/village/houses";
 import {
   answerHouseApproval,
   chatOfHouse,
+  houseRunOf,
+  type HouseRun,
   runParallel,
   screenshotOf,
   sendToHouse,
@@ -40,7 +43,7 @@ import { phoneMailCall } from "./phone-mail";
 import { phoneLockOf, type PhoneLock } from "./phone-lock";
 import { HEAR_BYTES_AT_MOST, VoiceNotReady, voiceOf, type HearRound, type Voice } from "./voice";
 import type { Previews } from "./phone-preview";
-import { approvalNudger, pushKeeperOf, subscriptionFrom, type PushKeeper, type WaitingApproval } from "./push";
+import { approvalNudger, pushKeeperOf, subscriptionFrom, type PushKeeper, type PushPayload, type WaitingApproval } from "./push";
 
 export const PHONE_PORT = 4180;
 export const PHONE_HOST = "127.0.0.1";
@@ -326,7 +329,52 @@ function isFolder(path: string | undefined): boolean {
 export type PlanSteps = { done: number; total: number } | null;
 
 /** `working` is what the crew is at while a reply runs ("Using Read"), for the street's little icon over the house (step 76b). */
-export type HouseCard = { project: string; build: BuildName; light: HouseLight; answering: Answering | null; lastAgent: Answering | null; steps: PlanSteps; working: string | null };
+export type HouseCard = { project: string; build: BuildName; light: HouseLight; answering: Answering | null; lastAgent: Answering | null; steps: PlanSteps; working: string | null; doing?: string | null };
+
+/** The clock job going right now, or null once its process is gone (the clock only notices at its next tick). */
+export function clockJobNow(chatsFolder: string, isAlive: (pid: number) => boolean = processIsAlive): ClockJob | null {
+  const running = readClockState(clockStateFileOf(chatsFolder)).running;
+  if (running === null) return null;
+  return running.pid !== null && !isAlive(running.pid) ? null : running.job;
+}
+
+function processIsAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The road's words for a clock job that has no house of its own to light up. */
+export function crewOutWordsOf(job: ClockJob | null): string | null {
+  if (job?.kind !== "script") return null;
+  if (job.script === "money:run") return "The money crew is out.";
+  if (job.script === "crew:school") return "Crew school is in.";
+  if (job.script === "crew:pulse") return null;
+  return "Outreach is going out.";
+}
+
+/** What a busy house's crew is on: the plan steps a Parallel run marked current, or a polish round in its side copy. */
+export function doingWordsOf(parallel: boolean, round: boolean, currentSteps: readonly string[]): string | null {
+  if (parallel) return currentSteps.length === 0 ? "building" : `building ${currentSteps.length === 1 ? "step" : "steps"} ${currentSteps.slice(0, 3).join(", ")}`;
+  return round ? "polishing a side copy" : null;
+}
+
+function currentStepsOf(project: string, folder: string): string[] {
+  const { plan } = projectPlanOf(project, folder);
+  return typeof plan === "string" ? [] : plan.steps.filter((step) => step.state === "current").map((step) => String(step.number));
+}
+
+/** The buzz when a house's run ends: one per run, never for the run that was already over when the hub started. */
+export function donePushOf(project: string, run: HouseRun): PushPayload {
+  const who = run.parallel ? "The build" : `${run.agent.charAt(0).toUpperCase()}${run.agent.slice(1)}`;
+  const ended = run.ended;
+  if (ended?.stopped !== undefined) return { title: `${project}: ${who} stopped`, body: ended.stopped === "timeout" ? "It ran out of time. Tap to see how far it got." : "Stopped. Tap to see how far it got.", house: project };
+  if (ended !== null && ended.exitCode !== 0) return { title: `${project}: ${who} hit a problem`, body: "Tap to see what happened.", house: project };
+  return { title: `${project}: ${who} is done`, body: run.parallel ? "Tap to see what got built." : "Tap to read the reply.", house: project };
+}
 
 const readSteps = new Map<string, { stamp: string; steps: PlanSteps }>();
 
@@ -367,13 +415,17 @@ export function lastDoneStepOf(project: string, folder: string): StepName | null
 
 /** Every house on the street with a project, and how it stands right now. */
 export function housesOf(desk: ChatDesk): HouseCard[] {
+  const job = clockJobNow(desk.chatsFolder);
   return desk.houses.flatMap((entry): HouseCard[] => {
     if (isForSale(entry)) return [];
     const folder = desk.street.find((house) => house.project === entry.project)?.folder;
     if (folder === undefined || !isFolder(folder)) return [{ project: entry.project, build: entry.build, light: "dark", answering: null, lastAgent: null, steps: null, working: null }];
     const chat = chatOfHouse(desk, entry.project);
-    const light: HouseLight = chat.running ? (chat.approvals.length > 0 ? "needs-you" : "working") : "idle";
-    return [{ project: entry.project, build: entry.build, light, answering: chat.answering, lastAgent: chat.lastAgent, steps: planStepsOf(entry.project, folder), working: chat.working }];
+    const round = job?.kind === "round" && job.project === entry.project;
+    const light: HouseLight = chat.running ? (chat.approvals.length > 0 ? "needs-you" : "working") : round ? "working" : "idle";
+    const parallel = chat.running && houseRunOf(desk.chatsFolder, entry.project)?.parallel === true;
+    const doing = doingWordsOf(parallel, !chat.running && round, parallel ? currentStepsOf(entry.project, folder) : []);
+    return [{ project: entry.project, build: entry.build, light, answering: chat.answering, lastAgent: chat.lastAgent, steps: planStepsOf(entry.project, folder), working: chat.working, doing }];
   });
 }
 
@@ -573,11 +625,22 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
 
   // Starts at the newest pulse already there, so a hub restart doesn't send an old one again.
   let pulsePushedAt = readPulses(pulsesFileOf(deskNow().chatsFolder))[0]?.at ?? "";
+  // The runs already over when the hub started are noted on the first look, not buzzed.
+  const endedRuns = new Map<string, string>();
+  let lookedOnce = false;
   function checkForPushes(): void {
     if (pushes.subscriptions().length === 0) return;
     const now = Date.now();
     const desk = deskNow();
     nudger.check(waitingApprovalsOf(desk, now), now);
+    for (const house of desk.street) {
+      const run = houseRunOf(desk.chatsFolder, house.project);
+      if (run?.ended == null || endedRuns.get(house.project) === run.runId) continue;
+      const firstLook = !endedRuns.has(house.project) && !lookedOnce;
+      endedRuns.set(house.project, run.runId);
+      if (!firstLook) void pushes.sendToAll(donePushOf(house.project, run));
+    }
+    lookedOnce = true;
     const newest = readPulses(pulsesFileOf(desk.chatsFolder))[0];
     if (newest !== undefined && newest.at > pulsePushedAt) {
       pulsePushedAt = newest.at;
@@ -803,7 +866,8 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     const acted = await phoneActionCalls.call(method, path, request, deskNow);
     if (acted !== null) return send(response, ...acted);
     if (path === "/api/houses" && method === "GET") {
-      send(response, 200, { houses: housesOf(deskNow()) });
+      const desk = deskNow();
+      send(response, 200, { houses: housesOf(desk), crewOut: crewOutWordsOf(clockJobNow(desk.chatsFolder)) });
       return;
     }
     const [, , houses, project, what, extra, ...more] = path.split("/");

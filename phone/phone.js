@@ -478,12 +478,15 @@ function houseCanvas(build, isDark, isLit = false) {
 }
 
 function crewWords(house, who) {
-  if (house.light === "working") return who === null ? "on it" : `${who.display} · on it`;
+  const doing = house.doing ?? "on it";
+  if (house.light === "working") return who === null ? doing : `${who.display} · ${doing}`;
   if (house.light === "needs-you") return who === null ? "needs you" : `${who.display} · needs you`;
   return null;
 }
 
 let roadHouse = null;
+// What the clock has out with no house to light (money crew, school), from the houses read.
+let crewOutNow = null;
 
 /** The bar along the bottom: how many houses need you, the first one tap away, or how quiet the street is. */
 function showRoad(list) {
@@ -495,7 +498,8 @@ function showRoad(list) {
   road.disabled = needy.length === 0;
   road.dataset.tone = needy.length === 0 ? "quiet" : "needs-you";
   const needWords = needy.length === 1 ? `${needy[0].project} needs you` : `${needy.length} houses need you`;
-  road.textContent = needy.length > 0 ? `${needWords} →` : busy === 0 ? "All quiet." : `All quiet. ${busy} ${busy === 1 ? "crew" : "crews"} on it.`;
+  const out = crewOutNow === null ? "" : ` ${crewOutNow}`;
+  road.textContent = needy.length > 0 ? `${needWords} →` : busy === 0 ? `All quiet.${out}` : `${busy} ${busy === 1 ? "crew" : "crews"} on it.${out}`;
   if (needy.length > 0) road.setAttribute("aria-label", `${needWords}: open ${needy[0].project}`);
   else road.removeAttribute("aria-label");
 }
@@ -655,6 +659,7 @@ streetYes.addEventListener("click", () => {
 async function homeStep() {
   try {
     const answer = await api("houses");
+    crewOutNow = answer.crewOut ?? null;
     showHouses(answer.houses);
     const words = answer.houses.length === 0 ? "No houses on the street yet." : "";
     if (Date.now() >= homeKeptUntil && $("home-said").textContent !== words) $("home-said").textContent = words;

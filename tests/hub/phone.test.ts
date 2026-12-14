@@ -426,7 +426,7 @@ describe("the phone API, with a fake claude", () => {
     const setCookie = String(paired.headers["set-cookie"]);
     expect(setCookie).toMatch(/^hub_phone=[^;]+; HttpOnly; SameSite=Strict; Path=\//);
     expect(setCookie).not.toContain(hub.token);
-    expect((await hub.call("GET", "/api/houses")).body).toEqual({ houses: [{ project: PHONE_PROJECT, build: "brick office", light: "idle", answering: null, lastAgent: null, steps: null, working: null }] });
+    expect((await hub.call("GET", "/api/houses")).body).toEqual({ houses: [{ project: PHONE_PROJECT, build: "brick office", light: "idle", answering: null, lastAgent: null, steps: null, working: null, doing: null }], crewOut: null });
   });
 
   it("refuses another Host, another Origin, and a POST with none", async () => {
