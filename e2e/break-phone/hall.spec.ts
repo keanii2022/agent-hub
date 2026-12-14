@@ -366,3 +366,18 @@ for (const [name, device] of [
     });
   });
 }
+
+test("four pictures stack beside their words instead of covering them", async ({ page }) => {
+  await mockHall(page);
+  await page.goto(`${hub.origin}/#hall`);
+  await expect(page.locator("#hall")).toBeVisible();
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64");
+  await page.locator("#hall-picture-field").setInputFiles([1, 2, 3, 4].map((n) => ({ name: `shot-${n}.png`, mimeType: "image/png", buffer: png })));
+  const words = page.locator("#hall-attached-words");
+  await expect(words).toHaveText("4 pictures attached");
+  await expect(page.locator("#hall-attached-thumbs img")).toHaveCount(4);
+  const lastThumb = await page.locator("#hall-attached-thumbs img").last().boundingBox();
+  const wordsBox = await words.boundingBox();
+  expect(wordsBox!.x).toBeGreaterThanOrEqual(lastThumb!.x + lastThumb!.width);
+  if (process.env.SHOT) await page.locator("#hall-attached").screenshot({ path: process.env.SHOT });
+});

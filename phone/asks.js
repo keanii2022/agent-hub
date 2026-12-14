@@ -305,7 +305,7 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
   attachedRow.hidden = true;
   const thumb = make("img");
   thumb.alt = "The picture to send";
-  const attachedWords = make("span", "", "Picture goes with your next message");
+  const attachedWords = make("span", "", "1 picture attached");
   const unattach = make("button", "icon");
   unattach.type = "button";
   unattach.append(glyph("close"));

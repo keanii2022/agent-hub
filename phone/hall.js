@@ -429,7 +429,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
         return thumb;
       }),
     );
-    $("hall-attached-words").textContent = next.length === 1 ? "Picture goes with your next message" : `${next.length} pictures go with your next message`;
+    $("hall-attached-words").textContent = next.length === 1 ? "1 picture attached" : `${next.length} pictures attached`;
     $("hall-attach").dataset.on = next.length === 0 ? "no" : "yes";
   }
 
