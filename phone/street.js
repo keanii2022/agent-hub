@@ -180,6 +180,18 @@ const HALL_WALK_MS = 1500;
 const HALL_STAGGER_MS = 250;
 const HALL_DOOR_MS = 150;
 
+// ---- the money crew's hideout: not a project house but a container across the road from the hall,
+// its shutter up on robots in ski masks hacking at green screens
+
+export const DEN_PROJECT = "money-crew";
+const DEN_WIDTH = 56;
+const DEN_HEIGHT = 34;
+const DEN_SCREEN = "#39ff88";
+/** Each hacker's desk, from the container's left: the robot's chair, then the desk and its monitor. */
+const DEN_DESKS = [6, 19, 32];
+const DEN_TYPE_MS = 140;
+const DOLLAR_ROWS = [".#.", "###", "#..", "###", "..#", "###", ".#."];
+
 const CAT_ROWS = ["k.k......", "kkk......", "kkkkkkkk.", ".kkkkkkkk"];
 const catCanvas = (tail) => pictureOf(madeSprite(`cat|${tail}`, () => engine.spriteFromRows(tail ? [CAT_ROWS[0], "kkk.....k", ...CAT_ROWS.slice(2)] : CAT_ROWS, { k: "bark" })));
 
@@ -253,6 +265,10 @@ let hallAt = 0;
 let hallLot = null;
 let hallItem = null;
 let walkingIn = null;
+/** The money crew's house as the street sent it (null when it hasn't moved in), its hideout's lot and its button. */
+let denHouse = null;
+let denLot = null;
+let denItem = null;
 const scratch = { surface: null, canvas: null };
 /** Where each house's crew member stands or walks to, by project. */
 const crewOf = new Map();
@@ -319,7 +335,9 @@ function lotOf(house, at) {
 }
 
 /** The street's lot for the house at `at`: the hall keeps its own lot, so houses after it move one on. */
-const spotOf = (at) => (at < hallAt ? at : at + 1);
+const spotOf = (at) => (at < hallAt ? at : at + 1 + denCount());
+/** The hideout takes the lot after the hall's, across the road from it, while the money crew lives on the street. */
+const denCount = () => (denHouse === null ? 0 : 1);
 
 /** The middle row's first lot, nearest the road; it only moves when the number of houses changes. */
 function hallIndexOf(houseCount) {
@@ -334,6 +352,15 @@ function hallLotOf() {
   const ground = place.y + HOUSE_TOP + GROUND_Y;
   const top = ground - HALL_HEIGHT + 1;
   return { house: { steps: null }, place, scaffoldSide: 1, left, top, ground, body: { left, right: left + HALL_WIDTH }, door: { x: left + HALL_WIDTH / 2, y: ground + 1 } };
+}
+
+/** The hideout's lot, shaped like a house's; the container stands on the road side of it. */
+function denLotOf() {
+  const place = layout.lots[hallAt + 1];
+  const left = place.side === "left" ? place.x + HOUSE_WIDTH - DEN_WIDTH : place.x;
+  const ground = place.y + HOUSE_TOP + GROUND_Y;
+  const top = ground - DEN_HEIGHT + 1;
+  return { house: { steps: null }, place, scaffoldSide: 1, left, top, ground, body: { left, right: left + DEN_WIDTH }, door: { x: left + DEN_WIDTH / 2, y: ground + 1 } };
 }
 
 /** Where a house's crew member stands for its light, and how. */
@@ -718,8 +745,73 @@ function bakeHall(pen, light, hall) {
   glowing.neons.push({ word: "HALL", style: "board", accent: HALL_NEON, flicker: 3, x: tower.x + Math.floor((HALL_TOWER.width - 19) / 2), y: tower.y + 4, width: 19, height: 9 });
 }
 
+/** The hideout: a rusty container with its shutter rolled up, a dish on the roof, and "$$$" glowing over the opening. */
+function bakeDen(pen, light, den) {
+  const { left, top, ground } = den;
+  const inside = { x: left + 4, y: top + 12, width: DEN_WIDTH - 8, height: DEN_HEIGHT - 13 };
+  fill(pen, "#1a1c16", left - 1, ground + 1, DEN_WIDTH + 2, 2);
+  fill(pen, "#0c0e0b", left, top, DEN_WIDTH, DEN_HEIGHT);
+  fill(pen, "#3a4232", left + 1, top + 1, DEN_WIDTH - 2, DEN_HEIGHT - 2);
+  for (let x = 3; x < DEN_WIDTH - 2; x += 3) fill(pen, "#2a3024", left + x, top + 1, 1, DEN_HEIGHT - 2);
+  for (let at = 0; at < 12; at += 1) fill(pen, scatter(at, 91) < 0.5 ? "#5a2c18" : "#8a4a2a", left + 1 + Math.floor(scatter(at, 92) * (DEN_WIDTH - 2)), top + 1 + Math.floor(scatter(at, 93) * (DEN_HEIGHT - 3)), 1, 1 + Math.floor(scatter(at, 94) * 2));
+  // The shutter rolled up over a dark room.
+  fill(pen, "#05070a", inside.x, inside.y, inside.width, inside.height);
+  fill(pen, "#4a5240", inside.x - 1, inside.y - 3, inside.width + 2, 3);
+  fill(pen, "#2a3024", inside.x - 1, inside.y - 2, inside.width + 2, 1);
+  // A server rack at the back, its lights blinking.
+  const rack = { x: inside.x + inside.width - 7, y: inside.y + 2 };
+  fill(pen, "#14161c", rack.x, rack.y, 5, inside.height - 2);
+  for (let row = 0; row < 4; row += 1) glowing.blinks.push({ x: rack.x + 1 + (row % 2) * 2, y: rack.y + 2 + row * 4 });
+  // The desks and their monitors; the screens and the robots are drawn each frame.
+  for (const x of DEN_DESKS) {
+    fill(pen, "#14161c", left + x - 1, ground - 6, 1, 6);
+    fill(pen, "bark", left + x + 3, ground - 7, 10, 1);
+    fill(pen, "#14161c", left + x + 4, ground - 6, 1, 6);
+    fill(pen, "#14161c", left + x + 11, ground - 6, 1, 6);
+    fill(pen, "#1b1f27", left + x + 7, ground - 13, 6, 5);
+    fill(pen, "#1b1f27", left + x + 9, ground - 8, 2, 1);
+  }
+  // A dish and an antenna on the roof, a cable down the side.
+  fill(pen, "stone", left + 8, top - 3, 1, 3);
+  fill(pen, "stone", left + 5, top - 6, 7, 1);
+  fill(pen, "stone", left + 6, top - 5, 5, 2);
+  fill(pen, "stone", left + DEN_WIDTH - 6, top - 6, 1, 6);
+  glowing.blinks.push({ x: left + DEN_WIDTH - 6, y: top - 7 });
+  fill(pen, "#14161c", left + DEN_WIDTH, top + 2, 1, DEN_HEIGHT - 2);
+  // "$$$" in green neon above the shutter.
+  const signX = left + Math.floor((DEN_WIDTH - 15) / 2);
+  light.globalAlpha = 0.9;
+  for (let sign = 0; sign < 3; sign += 1) {
+    DOLLAR_ROWS.forEach((row, y) => [...row].forEach((cell, x) => cell === "#" && fill(light, DEN_SCREEN, signX + sign * 6 + x, top + 2 + y, 1, 1)));
+  }
+  light.globalAlpha = 1;
+}
+
+/** The hackers at work: masks on, eyes lit through the slit, hands on the keys, code running down the screens. */
+function drawDen(pen, den, now, reduced) {
+  const beat = reduced ? 0 : Math.floor(now / DEN_TYPE_MS);
+  const { left, ground } = den;
+  DEN_DESKS.forEach((x, at) => {
+    const screen = { x: left + x + 8, y: ground - 12 };
+    pen.globalAlpha = 0.25;
+    fill(pen, DEN_SCREEN, screen.x - 2, screen.y - 2, 8, 7);
+    pen.globalAlpha = 1;
+    fill(pen, "#04140a", screen.x, screen.y, 4, 3);
+    for (let row = 0; row < 3; row += 1) fill(pen, DEN_SCREEN, screen.x, screen.y + row, 1 + Math.floor(scatter(beat + row * 7 + at * 13, 95) * 4), 1);
+    const robot = left + x;
+    const typing = (beat + at) % 2 === 0;
+    fill(pen, "#6b7280", robot, ground - 10, 4, 4);
+    fill(pen, "#4b5260", robot + 1, ground - 6, 4, 1);
+    fill(pen, "#4b5260", robot + 4, ground - 6, 1, 5);
+    fill(pen, "#9ca3af", robot + 3, ground - (typing ? 8 : 9), 3, 1);
+    fill(pen, "#0a0a0a", robot, ground - 14, 4, 4);
+    fill(pen, "#c62828", robot + 1, ground - 15, 2, 1);
+    fill(pen, "#e8f6ff", robot + 2, ground - 13, 2, 1);
+  });
+}
+
 function bake(lots) {
-  const key = JSON.stringify([layout.width, layout.height, time, hallAt, lots.map((lot) => [lot.house.project, lot.house.build, lot.house.light, lot.house.answering != null, lot.house.steps, lot.stage, lot.flag, lot.colour])]);
+  const key = JSON.stringify([layout.width, layout.height, time, hallAt, denHouse?.light ?? null, lots.map((lot) => [lot.house.project, lot.house.build, lot.house.light, lot.house.answering != null, lot.house.steps, lot.stage, lot.flag, lot.colour])]);
   if (key === baked && ground !== null) return;
   baked = key;
   ground ??= document.createElement("canvas");
@@ -734,7 +826,7 @@ function bake(lots) {
   glowing = { neons: [], blinks: [] };
   const tints = streetTintsOf(lots.map((lot) => lot.house.project));
   lots.forEach((lot, at) => (lot.look = { ...lot.look, tint: tints[at] }));
-  lifePlan = planLife({ layout, lots: [...lots, hallLot], lamps: lampsOf(), roadXOf: (y) => roadXAt(layout, y) });
+  lifePlan = planLife({ layout, lots: [...lots, hallLot, ...(denLot === null ? [] : [denLot])], lamps: lampsOf(), roadXOf: (y) => roadXAt(layout, y) });
   bakeSky(pen);
   bakeGround(pen);
   bakeLampposts(pen);
@@ -742,7 +834,8 @@ function bake(lots) {
   const standing = [
     ...lots.map((lot) => ({ footY: lot.ground, draw: () => bakeHouse(pen, light, lot) })),
     { footY: hallLot.ground, draw: () => bakeHall(pen, light, hallLot) },
-    ...plantingsOf([...lots, hallLot]).map((planting) => ({ footY: planting.foot.y, draw: () => bakePlanting(pen, planting) })),
+    ...(denLot === null ? [] : [{ footY: denLot.ground, draw: () => bakeDen(pen, light, denLot) }]),
+    ...plantingsOf([...lots, hallLot, ...(denLot === null ? [] : [denLot])]).map((planting) => ({ footY: planting.foot.y, draw: () => bakePlanting(pen, planting) })),
   ];
   for (const thing of standing.sort((one, other) => one.footY - other.footY)) thing.draw();
   bakeLife(pen, lifePlan);
@@ -902,6 +995,7 @@ function draw(now) {
   drawCat(pen, lots, now, reduced);
   const said = drawLife(pen, lifePlan, now, reduced);
   drawCrew(pen, lots, now, reduced);
+  if (denLot !== null) drawDen(pen, denLot, now, reduced);
   if (opening !== null) {
     const lot = lots.find((each) => each.house.project === opening.project);
     if (lot !== undefined && lot.stage !== "tent") drawDoorOpening(pen, lot, Math.min(1, (now - opening.since) / OPEN_MS));
@@ -950,7 +1044,7 @@ function fit() {
   const height = wrap.clientHeight;
   if (width === 0 || height === 0) return false;
   pixelRatio = Math.max(1, Math.round(devicePixelRatio || 1));
-  const count = shown.length + 1 + (hasSaleLot ? 1 : 0);
+  const count = shown.length + 1 + denCount() + (hasSaleLot ? 1 : 0);
   fitted = streetFitOf({ count, cssWidth: width, cssHeight: height, pixelRatio, signHeightOf });
   scale = fitted.scale;
   const worldWidth = Math.floor(width / scale);
@@ -961,6 +1055,7 @@ function fit() {
   layout.height = Math.max(layout.height, viewHeight);
   hallAt = hallIndexOf(shown.length);
   hallLot = hallLotOf();
+  denLot = denHouse === null ? null : denLotOf();
   canvas.width = Math.round(worldWidth * scale * pixelRatio);
   canvas.height = Math.round(viewHeight * scale * pixelRatio);
   canvas.style.width = `${worldWidth * scale}px`;
@@ -1023,8 +1118,18 @@ function placeButtons() {
   hallButton.style.top = `${(hallLot.top - 2) * scale}px`;
   hallButton.style.width = `${(HALL_WIDTH + 4) * scale}px`;
   hallButton.style.height = `${(hallLot.ground - hallLot.top + 5) * scale}px`;
+  const denButton = denItem.firstChild;
+  denButton.hidden = denLot === null;
+  if (denLot !== null) {
+    denButton.style.left = `${offsetX + (denLot.left - 2) * scale}px`;
+    denButton.style.top = `${(denLot.top - 8) * scale}px`;
+    denButton.style.width = `${(DEN_WIDTH + 4) * scale}px`;
+    denButton.style.height = `${(denLot.ground - denLot.top + 13) * scale}px`;
+    denButton.style.setProperty("--badge-x", `${Math.round((DEN_WIDTH / 2 + 2) * scale)}px`);
+    denButton.style.setProperty("--badge-y", `${Math.round(8 * scale)}px`);
+  }
   if (hasSaleLot) {
-    const place = layout.lots[shown.length + 1];
+    const place = layout.lots[shown.length + 1 + denCount()];
     placeOnLot(saleItem.firstChild, place.x, place.y + HOUSE_TOP);
   }
   // A street that fits adds no scroll room, so home stays still under the thumb.
@@ -1107,6 +1212,30 @@ function enterHall() {
     hooks.onHall?.();
     redraw();
   }, HALL_WALK_MS + HALL_DOOR_MS);
+}
+
+function denButtonItem() {
+  const item = document.createElement("li");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "hall-house den-house";
+  button.hidden = true;
+  button.setAttribute("aria-label", "Money crew hideout");
+  const badge = document.createElement("span");
+  badge.className = "badge";
+  badge.setAttribute("aria-hidden", "true");
+  button.append(badge);
+  button.addEventListener("click", () => hooks.onOpen(DEN_PROJECT));
+  item.append(button);
+  return item;
+}
+
+function dressDen(house) {
+  const button = denItem.firstChild;
+  if (house === null) return;
+  button.dataset.light = house.light;
+  button.setAttribute("aria-label", `Money crew hideout. ${hooks.labelOf(house)}`);
+  button.querySelector(".badge").textContent = house.light === "needs-you" ? "!" : "";
 }
 
 function hallButtonItem() {
@@ -1252,6 +1381,8 @@ export function startStreet(parts) {
   hooks = parts;
   hallItem = hallButtonItem();
   list.prepend(hallItem);
+  denItem = denButtonItem();
+  hallItem.after(denItem);
   list.addEventListener("scroll", redraw, { passive: true });
   list.addEventListener("scroll", cancelPress, { passive: true });
   new ResizeObserver(relayout).observe(wrap);
@@ -1268,16 +1399,19 @@ export function startStreet(parts) {
  * Shows the houses top to bottom in the street file's order, then the
  * for-sale lot when `forSale`. Cheap to call on every poll: it redraws only what changed.
  */
-export function showStreet(sorted, { forSale = false } = {}) {
+export function showStreet(everyHouse, { forSale = false } = {}) {
+  const sorted = everyHouse.filter((house) => house.project !== DEN_PROJECT);
+  denHouse = everyHouse.find((house) => house.project === DEN_PROJECT) ?? null;
+  dressDen(denHouse);
   const now = new Date();
   const nextTime = timeOfDay(now);
-  const key = JSON.stringify([sorted, forSale]);
+  const key = JSON.stringify([everyHouse, forSale]);
   if (key === shownKey && nextTime === time && layout !== null) {
     wake();
     return;
   }
   time = nextTime;
-  const items = [...list.children].filter((item) => item !== saleItem && item !== hallItem);
+  const items = [...list.children].filter((item) => item !== saleItem && item !== hallItem && item !== denItem);
   while (items.length < sorted.length) {
     const item = houseButton();
     list.append(item);
@@ -1304,7 +1438,7 @@ export function showStreet(sorted, { forSale = false } = {}) {
 
 /** Wakes the street after its screen comes back; it sleeps by itself while hidden. */
 export function wakeStreet() {
-  if (layout === null && shown.length > 0) showStreet(shown.map((lot) => lot.house), { forSale: hasSaleLot });
+  if (layout === null && shown.length > 0) showStreet([...shown.map((lot) => lot.house), ...(denHouse === null ? [] : [denHouse])], { forSale: hasSaleLot });
   else redraw();
 }
 

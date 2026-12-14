@@ -281,10 +281,10 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 
 /* Lamp "!" is the one "needs you" mark (a quest marker); ember is kept for errors.
    It floats over the middle of its own building's top (street.js sets --badge-x/y), so it never reads as a lamp post's. */
-.house .badge { position: absolute; left: calc(var(--badge-x, 100%) - 14px); top: calc(var(--badge-y, 0px) - 28px); }
-.house .badge:empty { display: none; }
+.house .badge, .den-house .badge { position: absolute; left: calc(var(--badge-x, 100%) - 14px); top: calc(var(--badge-y, 0px) - 28px); }
+.house .badge:empty, .den-house .badge:empty { display: none; }
 .house[data-light="needs-you"] .crew { color: var(--alarm); }
-.house[data-light="needs-you"] .badge {
+.house[data-light="needs-you"] .badge, .den-house[data-light="needs-you"] .badge {
   width: 28px; height: 28px; display: grid; place-items: center;
   border-radius: 3px;
   background: var(--alarm);
