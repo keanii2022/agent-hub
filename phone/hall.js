@@ -85,6 +85,9 @@ const colourOf = (agent) => palette[colourNameFor(agent, plaza.plazaLayout.cotta
  * `lost(problem, said)` handles an unpaired or locked phone (true when it
  * did); `back()` leaves for the street; `lockNow()` locks the app.
  */
+/** As the hub's HALL_PICTURES_AT_MOST. */
+const PICTURES_AT_MOST = 4;
+
 export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, iconButton, showTitle, moreGlyph, micGlyph, callGlyph, broomGlyph, pictureGlyph, closeGlyph }) {
   const screen = $("hall");
   const log = $("hall-log");
@@ -109,7 +112,8 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
   let shownRoster = "";
   let panelYes = null;
   let busy = false;
-  let picture = null;
+  /** The pictures waiting to go with the next message, shrunk: { base64, dataUrl } each. */
+  let attached = [];
   const pictures = new Map();
   let outLoud = localStorage.getItem(OUT_LOUD_KEY) === "yes";
   let call = null;
@@ -324,7 +328,14 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     }
     if (look.kind === "you") {
       item.className = "turn you";
-      if (typeof turn.picture === "string") item.append(pictureOf(turn.picture));
+      const sent = Array.isArray(turn.pictures) ? turn.pictures : typeof turn.picture === "string" ? [turn.picture] : [];
+      if (sent.length > 0) {
+        const row = document.createElement("div");
+        row.className = "hall-pictures";
+        row.dataset.count = String(sent.length);
+        row.append(...sent.map(pictureOf));
+        item.append(row);
+      }
       if (look.text !== "") item.append(...youNodes(look.text, roster));
       return item;
     }
@@ -407,35 +418,46 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     return image;
   }
 
-  function setPicture(next) {
-    picture = next;
-    $("hall-attached").hidden = next === null;
-    $("hall-attached-thumb").src = next?.dataUrl ?? "";
-    $("hall-attach").dataset.on = next === null ? "no" : "yes";
+  function setPictures(next) {
+    attached = next;
+    $("hall-attached").hidden = next.length === 0;
+    $("hall-attached-thumbs").replaceChildren(
+      ...next.map(({ dataUrl }) => {
+        const thumb = document.createElement("img");
+        thumb.src = dataUrl;
+        thumb.alt = "";
+        return thumb;
+      }),
+    );
+    $("hall-attached-words").textContent = next.length === 1 ? "Picture goes with your next message" : `${next.length} pictures go with your next message`;
+    $("hall-attach").dataset.on = next.length === 0 ? "no" : "yes";
   }
 
   iconButton($("hall-attach"), pictureGlyph(), "Add a picture");
-  iconButton($("hall-unattach"), closeGlyph(), "Remove the picture");
+  iconButton($("hall-unattach"), closeGlyph(), "Remove the pictures");
   $("hall-attach").addEventListener("click", () => $("hall-picture-field").click());
-  $("hall-unattach").addEventListener("click", () => setPicture(null));
+  $("hall-unattach").addEventListener("click", () => setPictures([]));
   $("hall-picture-field").addEventListener("change", async () => {
     const pictureField = $("hall-picture-field");
-    const [file] = pictureField.files ?? [];
+    const files = [...(pictureField.files ?? [])];
     pictureField.value = "";
-    if (file === undefined) return;
-    const shrunk = await shrunkPicture(file).catch(() => null);
-    if (shrunk === null) say("That picture couldn't be read. Try a screenshot or a JPG.");
-    setPicture(shrunk);
+    if (files.length === 0) return;
+    const room = PICTURES_AT_MOST - attached.length;
+    const shrunk = await Promise.all(files.slice(0, room).map((file) => shrunkPicture(file).catch(() => null)));
+    const read = shrunk.filter((each) => each !== null);
+    if (read.length < shrunk.length) say("A picture couldn't be read. Try a screenshot or a JPG.");
+    else if (files.length > room) say(`${PICTURES_AT_MOST} pictures at most in one message.`);
+    setPictures([...attached, ...read]);
   });
 
   async function send() {
     const text = field.value;
-    if ((text.trim() === "" && picture === null) || busy) return;
+    if ((text.trim() === "" && attached.length === 0) || busy) return;
     busy = true;
-    const outcome = await (picture === null ? api("hall/send", { text }) : api("hall/attach", { text, image: picture.base64 })).catch(() => null);
+    const outcome = await (attached.length === 0 ? api("hall/send", { text }) : api("hall/attach", { text, images: attached.map(({ base64 }) => base64) })).catch(() => null);
     busy = false;
     if (outcome?.sent === true) {
-      setPicture(null);
+      setPictures([]);
       field.value = "";
       fitField();
       say("");

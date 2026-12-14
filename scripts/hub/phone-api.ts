@@ -25,7 +25,7 @@ import {
   type FullViewOpener,
   type PendingApproval,
 } from "./talk-to-house";
-import { addHallIdea, addHallPicture, HALL_PICTURE_BYTES_AT_MOST, hallNowOf, hallPictureOf, keepHallTopic, newHallTopic, openHallFullView, openHallTopic, sendToHall, stopHall, type HallOptions, type HallSwitchOutcome } from "./hall";
+import { addHallIdea, addHallPicture, HALL_PICTURE_BYTES_AT_MOST, HALL_PICTURES_AT_MOST, hallNowOf, hallPictureOf, keepHallTopic, newHallTopic, openHallFullView, openHallTopic, sendToHall, stopHall, type HallOptions, type HallSwitchOutcome } from "./hall";
 import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
 import { hubActionDoors, phoneActions, type PhoneActionDoors } from "./phone-actions";
 import { APPROVAL_TIMEOUT_MS, approvalsOf } from "./chat-approvals";
@@ -52,7 +52,7 @@ const COOKIE_DAYS = 365;
 /** A send carries at most the widget's 20000 letters; anything past this is not a chat call. */
 const BODY_BYTES_AT_MOST = 128 * 1024;
 // Base64 is 4/3 the size, plus room for the words and the JSON around them.
-const HALL_ATTACH_BODY_BYTES_AT_MOST = Math.ceil((HALL_PICTURE_BYTES_AT_MOST * 4) / 3) + 64 * 1024;
+const HALL_ATTACH_BODY_BYTES_AT_MOST = HALL_PICTURES_AT_MOST * Math.ceil((HALL_PICTURE_BYTES_AT_MOST * 4) / 3) + 64 * 1024;
 /** How often the server looks for waiting approvals to push to the phone. */
 export const PUSH_CHECK_EVERY_MS = 5000;
 /** The setting that names the HTTPS address `tailscale serve` gives the hub, like --served-name. */
@@ -632,9 +632,17 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (body === null) return [400, NOT_UNDERSTOOD];
     if (what === "send") return typeof body.text === "string" ? [200, sendToHall(desk, body.text, hall)] : [400, NOT_UNDERSTOOD];
     if (what === "attach") {
-      if (typeof body.text !== "string" || typeof body.image !== "string") return [400, NOT_UNDERSTOOD];
-      const added = addHallPicture(desk, body.image);
-      return "reason" in added ? [400, { sent: false, reason: added.reason }] : [200, sendToHall(desk, body.text, { ...hall, picture: added.path })];
+      // A page from before several pictures could go sends one `image`.
+      const images: unknown = body.images ?? (body.image === undefined ? undefined : [body.image]);
+      if (typeof body.text !== "string" || !Array.isArray(images) || images.length === 0 || !images.every((each) => typeof each === "string")) return [400, NOT_UNDERSTOOD];
+      if (images.length > HALL_PICTURES_AT_MOST) return [400, { sent: false, reason: `${HALL_PICTURES_AT_MOST} pictures at most in one message.` }];
+      const paths: string[] = [];
+      for (const image of images) {
+        const added = addHallPicture(desk, image);
+        if ("reason" in added) return [400, { sent: false, reason: added.reason }];
+        paths.push(added.path);
+      }
+      return [200, sendToHall(desk, body.text, { ...hall, pictures: paths })];
     }
     if (what === "picture") return typeof body.file === "string" ? [200, hallPictureOf(desk, body.file)] : [400, NOT_UNDERSTOOD];
     if (what === "stop") return [200, stopHall(desk)];

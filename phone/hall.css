@@ -149,5 +149,9 @@ body[data-offline="yes"] .hall-house { opacity: 0.6; }
 
 /* Green like a phone app call button, so it reads as "call", not another teal arrow. */
 .hall-call-start { color: var(--win); border-color: color-mix(in srgb, var(--win) 55%, transparent); }
-.hall-log .turn.you .hall-picture { display: block; max-width: min(220px, 100%); max-height: 260px; margin-bottom: var(--space-1); border-radius: 2px; box-shadow: 0 0 0 1px var(--ink); }
-.hall-log .turn.you .hall-picture:only-child { margin-bottom: 0; }
+.hall-log .turn.you .hall-pictures { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-bottom: var(--space-1); }
+.hall-log .turn.you .hall-pictures:only-child { margin-bottom: 0; }
+.hall-log .turn.you .hall-picture { display: block; max-width: min(220px, 100%); max-height: 260px; border-radius: 2px; box-shadow: 0 0 0 1px var(--ink); }
+.hall-log .turn.you .hall-pictures:not([data-count="1"]) .hall-picture { width: calc(50% - var(--space-1) / 2); max-width: 140px; height: 110px; object-fit: cover; }
+.attached-thumbs { flex: none; display: flex; gap: 4px; }
+.attached-thumbs img { width: 44px; height: 44px; object-fit: cover; border-radius: 2px; box-shadow: 0 0 0 1px var(--ink); }

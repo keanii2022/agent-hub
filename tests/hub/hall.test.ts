@@ -390,6 +390,29 @@ describe("the hall's routes on the phone hub", () => {
     expect((await hub.call("POST", "/api/hall/picture", { file: "../state.json" })).body).toEqual({ picture: null });
   });
 
+  it("takes several pictures with one message, keeps their order, and refuses more than four", async () => {
+    const hub = await hallHub();
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString("base64");
+    const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 5, 6, 7, 8]).toString("base64");
+    expect((await hub.call("POST", "/api/hall/attach", { text: "too many", images: [png, png, png, png, png] })).body).toEqual({ sent: false, reason: "4 pictures at most in one message." });
+    expect((await hub.call("POST", "/api/hall/attach", { text: "", images: [] })).status).toBe(400);
+    expect((await hub.call("POST", "/api/hall/attach", { text: "", images: [png, jpg] })).body).toEqual({ sent: true });
+    const message = hub.launched[0].command.at(-1) ?? "";
+    expect(message).toMatch(/^\[The owner sent a screenshot: \/.*\.png\. Look at it with the Read tool before you answer\.\]\n\n\[The owner sent a screenshot: \/.*\.jpg\. Look at it with the Read tool before you answer\.\]$/);
+    const [asked] = (await hub.call("GET", "/api/hall")).body.turns;
+    expect(asked.pictures).toEqual([expect.stringMatching(/\.png$/), expect.stringMatching(/\.jpg$/)]);
+    expect(asked.picture).toBe(asked.pictures[0]);
+
+    const [chat] = hub.launched;
+    writeFileSync(chat.doneFile, JSON.stringify({ runId: chat.runId, exitCode: 0 }));
+    const topicId = (await hub.call("GET", "/api/hall")).body.topic.id;
+    const sessionFile = sessionFileOf(hub.claudeHome, hub.hubFolder, topicId);
+    mkdirSync(dirname(sessionFile), { recursive: true });
+    writeFileSync(sessionFile, [{ type: "user", timestamp: AT, message: { content: `look\n\n${message}` } }].map((line) => JSON.stringify(line)).join("\n"));
+    const [kept] = (await hub.call("GET", "/api/hall")).body.turns;
+    expect(kept).toMatchObject({ who: "you", text: "look", pictures: asked.pictures });
+  });
+
   it("reads, sends, refuses while talking, stops, keeps, adds ideas, opens the full view and switches topics", async () => {
     const hub = await hallHub();
     const read = await hub.call("GET", "/api/hall");
