@@ -17,6 +17,7 @@ import {
   answerHouseApproval,
   chatOfHouse,
   runParallel,
+  screenshotOf,
   sendToHouse,
   stopHouseChat,
   terminalOpener,
@@ -623,6 +624,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (what === "send") return typeof body.message === "string" ? [200, sendToHouse(desk, project, body.message)] : [400, NOT_UNDERSTOOD];
     if (what === "stop") return [200, stopHouseChat(desk, project)];
     if (what === "unpin") return [200, unpinLink(desk.chatsFolder, project)];
+    if (what === "picture") return typeof body.file === "string" ? [200, screenshotOf(desk.chatsFolder, project, body.file)] : [400, NOT_UNDERSTOOD];
     if (what === "preview") {
       if (previews === undefined) return [404, { chosen: false, reason: "The preview needs the hub on its served name." }];
       const folder = desk.street.find((house) => house.project === project)?.folder ?? "";

@@ -149,9 +149,10 @@ const agentTurnsOf = (read) => (Array.isArray(read.turns) ? read.turns.filter((t
  * Whether a turn ended between two reads of the same house: it was running
  * and now isn't, or a whole reply landed between polls. `before` is null on
  * the first read after opening the house, so a turn already done never counts.
+ * A reply that was stopped, timed out or errored isn't done: no cheer for it.
  */
 export function turnFinished(before, after) {
-  if (before === null || after.running) return false;
+  if (before === null || after.running || (after.ended ?? null) !== null) return false;
   return before.running || agentTurnsOf(after) > agentTurnsOf(before);
 }
 

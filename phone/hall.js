@@ -652,6 +652,8 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     callScreen.dataset.phase = phase;
     muteButton.setAttribute("aria-pressed", String(muted));
     iconButton(muteButton, micGlyph(), muted ? "Unmute" : "Mute");
+    if (call.micProblem !== null) return callSays(call.micProblem);
+    if (call.ears === null) return callSays("calling…");
     if (call.speaker !== null) {
       const member = read?.roster.find((each) => each.agent === call.speaker);
       return callSays(`${member?.name ?? call.speaker} is talking`);
@@ -738,7 +740,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     const status = voiceStatus?.ready === true ? voiceStatus : await voiceStatusNow();
     if (status === null) return;
     if (!status.ready) return say(status.missing ?? NOT_SET_UP_WORDS);
-    call = { state: CALL_START, startedAt: Date.now(), clock: 0, ears: null, speaker: null, you: false };
+    call = { state: CALL_START, startedAt: Date.now(), clock: 0, ears: null, micProblem: null, speaker: null, you: false };
     const thisCall = call;
     setMenu(false);
     closePanel();
@@ -756,7 +758,9 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
       call.ears = ears;
       showCallState();
     } catch (problem) {
-      if (call === thisCall) callSays(problem.message === "denied" ? MIC_DENIED_WORDS : NO_MIC_WORDS);
+      if (call !== thisCall) return;
+      call.micProblem = problem.message === "denied" ? MIC_DENIED_WORDS : NO_MIC_WORDS;
+      showCallState();
     }
   }
 
@@ -893,6 +897,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
         if (outcome?.added !== true) return say(outcome?.reason ?? CANT_REACH_WORDS);
         closePanel();
         toast("IDEA ADDED");
+        say("Added to the ideas list.");
       },
     });
   }
@@ -901,6 +906,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     const answer = await api(path, body).catch(() => null);
     if (!isHallRead(answer)) return say(answer?.reason ?? CANT_REACH_WORDS);
     closePanel();
+    say("");
     shownTurns = "";
     showRead(answer);
     toast(words);

@@ -616,6 +616,18 @@ describe("the Parallel button (step 60d)", () => {
     return { desk: { ...desk, launch }, launched };
   }
 
+  it("starts a new reply blank, never with the last reply's words while the carrier is still starting", async () => {
+    const { desk } = placeWithFakeClaude();
+    expect(sendToHouse(desk, PROJECT, "first")).toMatchObject({ sent: true });
+    await untilAnswered(desk);
+    // The test's own process stands in for a carrier that hasn't opened the stream yet.
+    const slowToStart = { ...desk, launch: () => process.pid };
+    expect(sendToHouse(slowToStart, PROJECT, "second")).toMatchObject({ sent: true });
+    const now = chatOfHouse(slowToStart, PROJECT);
+    expect(now.running).toBe(true);
+    expect(now.turns.at(-1)).toEqual({ who: "you", text: "second" });
+  });
+
   it("sends /parallel as the main thread with subagents, skills and the git it needs allowed, never push or force, no loose modes, and hours on the clock", () => {
     const { desk, launched } = deskThatRecords();
     expect(runParallel(desk, PROJECT)).toMatchObject({ sent: true, answering: { agent: "hexx", display: "Crew" } });

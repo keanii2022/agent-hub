@@ -889,6 +889,26 @@ new ResizeObserver(() => {
   if (atNewest) toNewest();
 }).observe($("log"));
 
+const sentPictures = new Map();
+
+/** The picture sent with a message, fetched once per file: the house's turn only names it. */
+function sentPictureOf(project, file) {
+  const image = document.createElement("img");
+  image.className = "sent-picture";
+  image.alt = "The picture you sent";
+  const known = sentPictures.get(file);
+  if (known !== undefined) image.src = known;
+  else
+    api(houseApi(project, "picture"), { file })
+      .then((answer) => {
+        if (typeof answer?.screenshot !== "string") return;
+        sentPictures.set(file, answer.screenshot);
+        image.src = answer.screenshot;
+      })
+      .catch(() => {});
+  return image;
+}
+
 function showLog(read) {
   const notes = answerNotes.get(openHouse) ?? [];
   const spaces = spacesOf(localStorage, openHouse, read.turns.length);
@@ -919,7 +939,8 @@ function showLog(read) {
       if (at >= freshFrom) item.dataset.fresh = "yes";
       if (looks[at].live) item.dataset.live = "yes";
       if (turn.who === "you") {
-        item.append(...replyNodes(village.ownerWordsOf(turn.text)));
+        if (typeof turn.screenshot === "string") item.append(sentPictureOf(openHouse, turn.screenshot));
+        if (turn.text !== "") item.append(...replyNodes(village.ownerWordsOf(turn.text)));
         return item;
       }
       item.style.setProperty("--agent-colour", colourOf(turn.agent));
@@ -1414,8 +1435,8 @@ tray.addEventListener("click", () => showTray(false));
 const confirmYes = $("confirm").querySelector(".yes");
 const confirmNo = $("confirm").querySelector(".no");
 let confirmAction = runParallel;
-confirmYes.append(glyph("allow"), "Run it");
-confirmNo.append(glyph("close"), "Not now");
+confirmYes.replaceChildren(glyph("allow"), "Run it");
+confirmNo.replaceChildren(glyph("close"), "Not now");
 confirmNo.addEventListener("click", () => {
   $("confirm").hidden = true;
   showAsking();

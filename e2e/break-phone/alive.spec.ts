@@ -85,6 +85,11 @@ test.describe("inside a house", () => {
     await expect(page.locator("#answering")).toContainText("is working");
     await expect(strip.locator(".done-tag")).toBeHidden();
     await page.locator("#stop").tap();
+    await expect(strip).toHaveAttribute("data-state", "idle", { timeout: 10_000 });
+    await expect(strip.locator(".done-tag")).toBeHidden();
+
+    await field.fill("a quick one");
+    await page.getByRole("button", { name: "Send", exact: true }).tap();
     await expect(strip).toHaveAttribute("data-state", "done", { timeout: 10_000 });
     await expect(strip.locator(".done-tag")).toHaveText("Done");
     await expect(page.locator("#answering")).toContainText("is done");

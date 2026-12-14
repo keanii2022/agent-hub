@@ -902,6 +902,8 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
     const linesBefore = linesOf(readText(sessionFile)).length;
     const runId = makeId();
     clearApprovals(desk.chatsFolder, project);
+    // The carrier only empties the stream once it's up, so the last reply would show again as this one's start.
+    writeFileSync(files.stream, "");
     const notifier = desk.notifier ?? null;
     const waitingNotice = notifier === null ? {} : { notice: noticeCommandOf(notifier, waitingWords(answering.display, project)) };
     const mcpConfig = mcpConfigFor({ chatsFolder: desk.chatsFolder, project, runId, agent, ...waitingNotice });

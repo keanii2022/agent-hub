@@ -78,6 +78,10 @@ describe("the house at work", () => {
     expect(turnFinished(read(false, 1), read(false, 2))).toBe(true);
     expect(turnFinished(read(false, 2), read(false, 2))).toBe(false);
   });
+
+  it("never counts a stopped reply as done", () => {
+    expect(turnFinished(read(true, 1), { ...read(false, 1), ended: { how: "stopped" } })).toBe(false);
+  });
 });
 
 // Step 70: the chat gets its screen back.

@@ -10,7 +10,7 @@
   --text-sm: 13px;
   --text-md: 15px;
   --text-body: 16px;
-  --text-chat: 15px;
+  --text-chat: 13px;
   --text-lg: 17px;
   --text-xl: 20px;
 
@@ -410,42 +410,42 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .pinned button { border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* Bubbles: the crew's lean left in soft glass with a hint of their colour; yours sit right in the house's accent. */
-.log { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: var(--space-1) 0; display: flex; flex-direction: column; gap: 10px; padding-bottom: 16px; overscroll-behavior: contain; }
+.log { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: var(--space-1) 0; display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px; overscroll-behavior: contain; }
 .turn {
   max-width: 92%;
-  padding: 10px 14px 11px;
+  padding: 7px 11px 8px;
   border: 1px solid var(--hairline);
-  border-radius: 20px 20px 20px 6px;
+  border-radius: 16px 16px 16px 5px;
   background: linear-gradient(180deg, color-mix(in srgb, var(--agent-colour, var(--accent)) 7%, rgba(30, 34, 52, 0.7)) 0%, rgba(22, 25, 38, 0.7) 100%);
   box-shadow: var(--shine);
   word-wrap: break-word;
-  font: 400 var(--text-chat)/1.45 var(--font-ui);
+  font: 400 var(--text-chat)/1.38 var(--font-ui);
   color: var(--cream);
 }
 .turn.you {
   align-self: flex-end;
   max-width: 82%;
   border-color: color-mix(in srgb, var(--accent) 30%, transparent);
-  border-radius: 20px 20px 6px 20px;
+  border-radius: 16px 16px 5px 16px;
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 30%, #1a1f33) 0%, color-mix(in srgb, var(--accent) 18%, #141826) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 24px -14px var(--accent);
 }
 .turn[data-age="older"] { opacity: 0.78; }
 .turn[data-live="yes"] { border-color: color-mix(in srgb, var(--agent-colour, var(--accent)) 40%, transparent); }
 .turn p { margin: 0; white-space: pre-wrap; }
-.turn p + p, .turn p + ul, .turn ul + p { margin-top: 6px; }
+.turn p + p, .turn p + ul, .turn ul + p { margin-top: 4px; }
 .turn ul { margin: 0; padding: 0; }
 .turn li { margin-left: 1.2em; list-style: disc; }
 .turn li::marker { color: var(--agent-colour, var(--mist)); }
 .turn strong { color: #fff; font-weight: 650; }
-.turn code { padding: 1px 5px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: var(--peach); font: 500 13px/1 var(--font-code); }
+.turn code { padding: 1px 5px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: var(--peach); font: 500 12px/1 var(--font-code); }
 /* Who's talking: their name in their colour as quiet text, a small dot before it. */
-.signed { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; font: 600 var(--text-xs)/1.5 var(--font-ui); letter-spacing: 0.01em; color: color-mix(in srgb, var(--agent-colour, var(--mist)) 70%, var(--cream)); }
+.signed { display: flex; align-items: center; gap: 6px; margin-bottom: 1px; font: 600 10.5px/1.4 var(--font-ui); letter-spacing: 0.01em; color: color-mix(in srgb, var(--agent-colour, var(--mist)) 70%, var(--cream)); }
 .signed::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--agent-colour, var(--mist)); }
 /* Step 70: chips in the crew member's colour, outlined so they read as tappable. */
 /* A reply's follow-ups: quiet text actions under a hairline, in the agent's colour, not pills. */
-.chips-row { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: var(--space-3) 0 -6px; padding-top: 2px; border-top: 1px solid var(--hairline); }
-.chips-row button { min-height: 44px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: color-mix(in srgb, var(--agent-colour, var(--cream)) 70%, var(--cream)); font: 600 var(--text-sm)/1 var(--font-ui); letter-spacing: 0.01em; }
+.chips-row { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: var(--space-2) 0 -6px; padding-top: 0; border-top: 1px solid var(--hairline); }
+.chips-row button { min-height: 44px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: color-mix(in srgb, var(--agent-colour, var(--cream)) 70%, var(--cream)); font: 600 12px/1 var(--font-ui); letter-spacing: 0.01em; }
 .chips-row button:active { background: none; transform: none; color: var(--cream); }
 /* Older long replies fold to about eight lines with a "more" (step 70). */
 .reply[data-folded="yes"] { max-height: calc(8 * 1.45em); overflow: hidden; mask-image: linear-gradient(180deg, #000 70%, transparent); }
@@ -459,7 +459,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .log .space { flex: none; align-self: stretch; height: 100%; display: flex; justify-content: center; border-top: 1px solid var(--hairline); }
 .log .space span { margin-top: 6px; font-size: var(--text-xs); color: var(--mist); opacity: 0.7; }
 /* System lines are quiet captions: "Allowed: read PLAN.md" with the verb in its colour (game.js splits the note; its text is unchanged). */
-.log .note { align-self: flex-start; padding: 0 var(--space-1); font: 500 12.5px/1.4 var(--font-ui); color: var(--mist); overflow-wrap: anywhere; }
+.log .note { align-self: flex-start; padding: 0 var(--space-1); font: 500 11.5px/1.35 var(--font-ui); color: var(--mist); overflow-wrap: anywhere; }
 .log .note .verb { font-weight: 600; color: var(--win); }
 .log .note .verb[data-verb="denied"] { color: var(--ember); }
 
@@ -548,7 +548,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 
 .composer { display: flex; gap: var(--space-2); align-items: flex-end; flex: none; }
 .composer textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 120px; padding: 11px var(--space-4); resize: none; border: 1px solid var(--hairline-strong); border-radius: 22px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); caret-color: var(--accent); font-family: var(--font-ui); font-size: 16px; line-height: 20px; transition: border-color 200ms var(--glide), box-shadow 200ms var(--glide); }
-.composer textarea::placeholder { color: var(--mist); opacity: 1; }
+.composer textarea::placeholder { color: var(--mist); opacity: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .composer textarea:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent); }
 .composer .send { position: relative; border-color: transparent; background-color: var(--accent); color: var(--ink); box-shadow: 0 8px 22px -10px var(--accent); }
 .composer .send .glyph svg { stroke-width: 2.25; }
@@ -744,3 +744,5 @@ body[data-offline="yes"] .for-sale { filter: grayscale(1); opacity: 0.6; }
 .theme-swatch[aria-checked="true"] .theme-tile { outline: 2px solid var(--cream); outline-offset: 2px; }
 .theme-swatch[aria-checked="true"] .theme-name { color: var(--cream); }
 .theme-swatch:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; border-radius: var(--radius); }
+.turn.you .sent-picture { display: block; max-width: 200px; max-height: 240px; border-radius: 12px; }
+.turn.you .sent-picture:not(:only-child) { margin-bottom: var(--space-1); }

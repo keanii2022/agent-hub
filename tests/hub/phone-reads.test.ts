@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request as httpRequest, type Server } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { houseListOf } from "../../lib/hub/street-file";
-import { carryingChatLauncher, type ChatDesk } from "../../scripts/hub/talk-to-house";
+import { carryingChatLauncher, screenshotsFolderOf, type ChatDesk } from "../../scripts/hub/talk-to-house";
 import { createPhoneServer, tokenOrNew } from "../../scripts/hub/phone-api";
 import {
   COMMIT_LETTERS_AT_MOST,
@@ -189,5 +189,24 @@ describe("the phone reads' caps", () => {
 
   it("count no commits for a folder that isn't a repo", () => {
     expect(commitSubjectsToday(temporaryFolder())).toBeNull();
+  });
+});
+
+describe("the house's sent-picture route", () => {
+  const PICTURE = "33333333-2222-4333-8444-555555555555.png";
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+  it("hands back a picture the owner sent, and nothing from outside the house's pictures", async () => {
+    const hub = await phoneHub();
+    const folder = screenshotsFolderOf(join(hub.hub.root, "data", "chats"), PHONE_PROJECT);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, PICTURE), PNG);
+    const path = `/api/houses/${PHONE_PROJECT}/picture`;
+    expect((await hub.call("POST", path, { file: PICTURE })).status).toBe(401);
+    await hub.pair();
+
+    expect((await hub.call("POST", path, { file: PICTURE })).body).toEqual({ screenshot: `data:image/png;base64,${PNG.toString("base64")}` });
+    expect((await hub.call("POST", path, {})).status).toBe(400);
+    for (const file of ["../sessions.json", `${PICTURE}/../../x`, "/etc/passwd"]) expect((await hub.call("POST", path, { file })).body).toEqual({ screenshot: null });
   });
 });
