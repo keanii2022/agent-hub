@@ -124,7 +124,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
   let strangers = [];
   const voice = createVoice({ voiceApi, onSpeaking: crewSpeaking });
 
-  iconButton($("hall-back"), "send", "Back to the street");
+  iconButton($("hall-back"), "back", "Back to the street");
   $("hall-back").addEventListener("click", back);
   iconButton($("hall-send"), "send", "Send to the hall");
   iconButton($("hall-stop"), "stop", "Stop the crew");
@@ -934,7 +934,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     const play = document.createElement("button");
     play.type = "button";
     play.className = "icon";
-    iconButton(play, "send", `Hear ${member.name}`);
+    iconButton(play, "play", `Hear ${member.name}`);
     play.addEventListener("click", () => {
       voice.wake();
       voice.hush();

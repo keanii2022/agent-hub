@@ -1,4 +1,4 @@
-/* The soundtrack's intensity bar (step 76a): a broken-future sheet over whatever screen is open. */
+/* The soundtrack's intensity bar (step 76a): a glass sheet over whatever screen is open. */
 
 .tune {
   --tune-ink: #05070a;
@@ -13,30 +13,34 @@
   align-items: flex-end;
   justify-content: center;
   padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
-  background: rgb(5 7 10 / 0.72);
+  background: rgb(4 6 14 / 0.5);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 .tune[hidden] { display: none; }
 
 .tune-card {
   --tune-mode: var(--tune-green);
   width: min(420px, 100%);
-  padding: 16px 16px 20px;
-  background:
-    repeating-linear-gradient(0deg, rgb(57 255 136 / 0.05) 0 1px, transparent 1px 3px),
-    var(--tune-ink);
-  border: 2px solid var(--tune-green);
-  box-shadow: 0 0 24px rgb(57 255 136 / 0.25), inset 0 0 18px rgb(57 255 136 / 0.08);
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  color: var(--tune-green);
+  padding: 18px 20px 24px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sheet);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shine), 0 0 60px -28px var(--tune-mode), 0 24px 48px -20px rgb(0 0 0 / 0.9);
+  font-family: var(--font-ui);
+  color: var(--cream);
+  transition: box-shadow 300ms var(--glide);
+  animation: rise-in 260ms var(--spring) backwards;
 }
 .tune-card h2 {
   margin: 0 0 12px;
-  font-size: 13px;
-  letter-spacing: 0.2em;
+  font: 600 var(--text-xs)/1.2 var(--font-ui);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--tune-amber);
+  color: var(--mist);
 }
-.tune-card h2::before { content: "> "; color: var(--tune-green); }
 
 .tune-card[data-mode="off"] { --tune-mode: #6b7a74; }
 .tune-card[data-mode="village"] { --tune-mode: var(--tune-amber); }
@@ -56,18 +60,9 @@
   margin: 0 0 14px;
   color: var(--tune-mode);
 }
-.tune-name { position: relative; font-size: 18px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
-.tune-line { font-size: 12px; opacity: 0.75; }
-.tune-card[data-mode="ultra"] .tune-name { font-style: italic; text-shadow: 0 0 8px rgb(255 43 214 / 0.8); }
-.tune-card[data-mode="ultra"] .tune-name::before {
-  content: attr(data-text);
-  position: absolute;
-  inset: 0;
-  color: var(--tune-cyan);
-  clip-path: inset(0 0 55% 0);
-  pointer-events: none;
-  animation: tune-glitch 2.2s steps(1) infinite;
-}
+.tune-name { position: relative; font: 700 22px/1.1 var(--font-display); letter-spacing: -0.02em; }
+.tune-line { font-size: var(--text-sm); color: var(--mist); }
+.tune-card[data-mode="ultra"] .tune-name { text-shadow: 0 0 14px rgb(255 43 214 / 0.6); }
 
 /* The bar: a rainbow that runs hot to the right, dimmed past the thumb, with a shimmer that speeds up as it climbs. */
 .tune-bar {
@@ -83,14 +78,14 @@
   top: 50%;
   left: 0;
   right: 0;
-  height: 22px;
-  border-radius: 11px;
+  height: 8px;
+  border-radius: 4px;
   transform: translateY(-50%);
   pointer-events: none;
 }
 .tune-bar::before {
   background: linear-gradient(90deg, #26343a 0%, #2a6f8f 14%, var(--tune-cyan) 32%, var(--tune-green) 50%, var(--tune-amber) 68%, var(--tune-magenta) 84%, #ff2b4a 100%);
-  box-shadow: 0 0 calc(6px + var(--pos) * 18px) rgb(255 43 214 / calc(var(--pos) * 0.7));
+  box-shadow: 0 0 calc(6px + var(--pos) * 16px) rgb(255 43 214 / calc(var(--pos) * 0.5));
   /* Past the thumb the bar stays dark: the lit part is how hard the music is going. */
   mask-image: linear-gradient(90deg, #000 0, #000 calc(var(--thumb) / 2 + var(--pos) * (100% - var(--thumb))), rgb(0 0 0 / 0.25) 0);
 }
@@ -111,25 +106,26 @@
   touch-action: none;
   cursor: pointer;
 }
-.tune-bar input:focus-visible { outline: 2px solid var(--tune-amber); outline-offset: 4px; border-radius: 4px; }
+.tune-bar input:focus-visible { outline: 2px solid var(--cream); outline-offset: 4px; border-radius: 999px; }
 .tune-bar input::-webkit-slider-runnable-track { height: var(--thumb); background: transparent; }
 .tune-bar input::-moz-range-track { height: var(--thumb); background: transparent; }
 .tune-bar input::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: var(--thumb);
-  height: var(--thumb);
-  border: 3px solid var(--tune-ink);
+  width: 30px;
+  height: 30px;
+  margin-top: calc((var(--thumb) - 30px) / 2);
+  border: 0;
   border-radius: 50%;
-  background: var(--tune-mode);
-  box-shadow: 0 0 0 2px var(--tune-mode), 0 0 16px var(--tune-mode);
+  background: #fff;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--tune-mode) 45%, transparent), 0 0 20px var(--tune-mode), 0 4px 10px rgb(0 0 0 / 0.5);
 }
 .tune-bar input::-moz-range-thumb {
-  width: var(--thumb);
-  height: var(--thumb);
-  border: 3px solid var(--tune-ink);
+  width: 30px;
+  height: 30px;
+  border: 0;
   border-radius: 50%;
-  background: var(--tune-mode);
-  box-shadow: 0 0 0 2px var(--tune-mode), 0 0 16px var(--tune-mode);
+  background: #fff;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--tune-mode) 45%, transparent), 0 0 20px var(--tune-mode), 0 4px 10px rgb(0 0 0 / 0.5);
 }
 
 .tune-stops {
@@ -142,12 +138,13 @@
 }
 .tune-stops li {
   position: absolute;
-  top: calc(50% + 15px);
+  top: calc(50% + 10px);
   left: calc(var(--thumb) / 2 + var(--at) * (100% - var(--thumb)));
   width: 4px;
   height: 4px;
   margin-left: -2px;
-  background: rgb(255 255 255 / 0.55);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.35);
 }
 
 @keyframes tune-shimmer {
@@ -155,17 +152,9 @@
   to { background-position: -60% 0; }
 }
 
-@keyframes tune-glitch {
-  0%, 86%, 100% { transform: none; opacity: 0; }
-  88% { transform: translate(-3px, 1px); opacity: 0.9; }
-  91% { transform: translate(3px, -1px); opacity: 0.9; clip-path: inset(50% 0 0 0); }
-  94% { transform: translate(-1px, 0); opacity: 0.9; }
-}
-
 #music[data-mode="ultra"] .glyph, #tune-chat[data-mode="ultra"] .glyph { color: #ff2bd6; }
 #tune-chat[data-mode="off"] .glyph { opacity: 0.35; }
 
 @media (prefers-reduced-motion: reduce) {
   .tune-bar::after { animation: none; opacity: 0; }
-  .tune-card[data-mode="ultra"] .tune-name::before { animation: none; }
 }

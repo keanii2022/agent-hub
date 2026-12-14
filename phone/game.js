@@ -1,6 +1,6 @@
 // Step 76c: the chat's game feel. A status HUD from the house's stats, pop-ups for
-// saves, pushes and cleared steps, the whole chat pulsing while the crew works,
-// code rain in an empty chat and the street's ticker. Each house gets its own accent.
+// saves, pushes and cleared steps, and the whole chat pulsing while the crew works.
+// Each house gets its own accent.
 // The pure parts are exported for the tests; startGame() wires them to the page and
 // never changes what a control does.
 
@@ -47,9 +47,9 @@ export function eventsBetween(before, after) {
 
 /** The pop-up words for one event. */
 export function popWordsOf(event) {
-  if (event.kind === "save") return `+${event.count} SAVE${event.count === 1 ? "" : "S"}`;
-  if (event.kind === "pushed") return "PUSHED!";
-  return "STEP CLEARED";
+  if (event.kind === "save") return `${event.count} saved`;
+  if (event.kind === "pushed") return "Pushed";
+  return "Step done";
 }
 
 /** Each house's own accent, from the street palette's brights; the same house always gets the same one. */
@@ -78,12 +78,6 @@ export function isTestPass(event) {
   if (event === undefined || event === null) return false;
   const words = typeof event === "string" ? event : JSON.stringify(event);
   return /\btests?\b/i.test(words) && /\bpass(ed|es|ing)?\b/i.test(words) && !/\bfail/i.test(words);
-}
-
-/** The street's ticker line from the road's words, how many houses there are and the time. */
-export function tickerOf(roadWords, houseCount, time) {
-  const words = roadWords.trim() === "" ? "NO SIGNAL" : roadWords.trim().replace(/\s*→$/, "").toUpperCase();
-  return [`SYS ${time}`, words, `${houseCount} NODE${houseCount === 1 ? "" : "S"} ONLINE`, "UPLINK STABLE", "GRID HOLDING"].join("  //  ");
 }
 
 const element = (tag, className, words = "") => {
@@ -189,11 +183,9 @@ export function startGame({ openHouseNow, storage = localStorage }) {
     chat.style.setProperty("--house-accent", accentOf(house));
   }
 
-  // ---- the whole-chat pulse and the code rain, on one layer laid over the log
+  // ---- the whole-chat pulse, on one layer laid over the log
   const effects = element("div", "log-fx");
   effects.setAttribute("aria-hidden", "true");
-  const rain = element("canvas", "");
-  effects.append(rain);
   chat.append(effects);
 
   function placeEffects() {
@@ -234,53 +226,7 @@ export function startGame({ openHouseNow, storage = localStorage }) {
     }
   });
 
-  const GLYPHS = "01アイウエオカキクケコサシスセソタチツテトナニヌネノ<>/{}[]=+*#$%";
-  const COLUMN = 14;
-  let drops = [];
-  let raining = false;
-  let rainTimer = 0;
-  const shouldRain = () => !calm.matches && !chat.hidden && !document.hidden && log.querySelector(".turn") === null;
-  function rainFrame() {
-    if (!shouldRain()) {
-      raining = false;
-      effects.dataset.rain = "no";
-      return;
-    }
-    const width = log.offsetWidth;
-    const height = log.offsetHeight;
-    if (rain.width !== width || rain.height !== height) {
-      rain.width = width;
-      rain.height = height;
-      drops = Array.from({ length: Math.ceil(width / COLUMN) }, () => Math.random() * -40);
-    }
-    const pen = rain.getContext("2d");
-    const accent = getComputedStyle(chat).getPropertyValue("--house-accent").trim() || "#2de2e6";
-    pen.fillStyle = "rgba(5, 7, 10, 0.18)";
-    pen.fillRect(0, 0, width, height);
-    pen.font = `${COLUMN - 2}px ui-monospace, Menlo, monospace`;
-    drops.forEach((row, column) => {
-      const letter = GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
-      pen.fillStyle = Math.random() < 0.06 ? "#f2f7ff" : accent;
-      pen.fillText(letter, column * COLUMN, row * COLUMN);
-      drops[column] = row * COLUMN > height && Math.random() > 0.96 ? 0 : row + 1;
-    });
-    rainTimer = setTimeout(() => requestAnimationFrame(rainFrame), 80);
-  }
-  function startRain() {
-    if (raining || !shouldRain()) return;
-    raining = true;
-    effects.dataset.rain = "yes";
-    placeEffects();
-    clearTimeout(rainTimer);
-    requestAnimationFrame(rainFrame);
-  }
-  new MutationObserver(startRain).observe(log, { childList: true });
-  new MutationObserver(startRain).observe(chat, { attributes: true, attributeFilter: ["hidden"] });
-  document.addEventListener("visibilitychange", startRain);
-  calm.addEventListener("change", startRain);
-  startRain();
-
-  // ---- juicy controls: Commit + push charges while held, Send fires a burst
+  // ---- Commit + push fills while it's held
   document.addEventListener("pointerdown", (event) => {
     const push = event.target.closest?.('#quick [data-ask="commit"]');
     if (push && !push.disabled) push.dataset.charging = "yes";
@@ -290,27 +236,5 @@ export function startGame({ openHouseNow, storage = localStorage }) {
   };
   document.addEventListener("pointerup", stopCharging);
   document.addEventListener("pointercancel", stopCharging);
-  document.getElementById("composer").addEventListener("submit", () => {
-    const send = document.getElementById("send");
-    if (calm.matches) return;
-    for (let at = 0; at < 8; at += 1) {
-      const spark = element("i", "spark");
-      spark.style.setProperty("--angle", `${at * 45}deg`);
-      send.append(spark);
-      setTimeout(() => spark.remove(), 500);
-    }
-  });
-
-  // ---- the street's ticker under the road bar
-  const road = document.getElementById("road");
-  const clock = () => new Date().toTimeString().slice(0, 5);
-  function showTicker() {
-    const ticker = tickerOf(road.textContent ?? "", document.querySelectorAll("#houses li").length, clock());
-    if (road.dataset.ticker !== ticker) road.dataset.ticker = ticker;
-  }
-  new MutationObserver(showTicker).observe(road, { childList: true, characterData: true, subtree: true });
-  setInterval(showTicker, 30_000);
-  showTicker();
-
   return { showStats, openedHouse };
 }

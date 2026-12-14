@@ -1,16 +1,16 @@
 /* The money crew's board in its house (step 79). */
-.money { flex: none; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--pink) 55%, transparent); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--pink) 8%, var(--night)); box-shadow: var(--shine); font-size: var(--text-sm); line-height: 1.4; color: color-mix(in srgb, var(--cream) 80%, transparent); max-height: 40vh; overflow-y: auto; }
+.money { flex: none; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--pink) 30%, transparent); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--pink) 6%, var(--glass)); box-shadow: var(--shine); font-size: var(--text-sm); line-height: 1.4; color: color-mix(in srgb, var(--cream) 80%, transparent); max-height: 40vh; overflow-y: auto; }
 .money[hidden] { display: none; }
 .money p { margin: 0; overflow-wrap: anywhere; }
-.money-title { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); color: var(--pink); font: 800 var(--text-xs)/1.4 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; }
+.money-title { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); color: color-mix(in srgb, var(--pink) 70%, var(--cream)); font: 600 var(--text-xs)/1.4 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; }
 .money-waiting { color: var(--lamp); letter-spacing: 0.04em; text-transform: none; font: 600 var(--text-xs)/1.4 var(--font-ui); }
 .money-lanes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.money-lane { display: flex; flex-direction: column; gap: 2px; padding-left: var(--space-2); border-left: 3px solid color-mix(in srgb, var(--cream) 35%, transparent); }
+.money-lane { display: flex; flex-direction: column; gap: 2px; padding-left: var(--space-3); border-left: 2px solid color-mix(in srgb, var(--cream) 25%, transparent); }
 .money-lane[data-stage="live"] { border-left-color: var(--grass); }
 .money-lane[data-stage="ready"] { border-left-color: var(--lamp); }
 .money-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
 .money-name { color: var(--cream); font-weight: 600; }
-.money-stage { flex: none; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.8; }
+.money-stage { flex: none; font-size: var(--text-xs); color: var(--mist); }
 .money-numbers { display: flex; flex-wrap: wrap; gap: var(--space-3); font-variant-numeric: tabular-nums; }
 .money-profit { color: var(--grass); font-weight: 600; }
 .money-next, .money-moved { opacity: 0.85; }

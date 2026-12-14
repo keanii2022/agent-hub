@@ -6,7 +6,7 @@
 // so the phone and the desktop panel stay one look.
 
 import { chat as village, engine, houses, plaza } from "/village/index.js";
-import { GLYPH_SIZE, agentColourOf, endCardOf, glyphPixelsOf, replyLinesOf, speakerPixelsAt, statusChipsOf, turnLooksOf } from "/widget/chat.js";
+import { agentColourOf, endCardOf, replyLinesOf, statusChipsOf, turnLooksOf } from "/widget/chat.js";
 import { HUB_MESSAGE_LETTERS_AT_MOST } from "/widget/hub-limits.js";
 import { NOTES, loadAmbient, startSounds, volumeGain } from "/widget/sounds.js";
 import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
@@ -21,19 +21,14 @@ import { startLedger } from "/phone/ledger.js";
 import { startMoney } from "/phone/money.js";
 import { startLock } from "/phone/lock.js";
 import { startMail } from "/phone/mail.js";
-import { showPixelText } from "/phone/pixel-type.js";
+import { lineIcon, speakerIconAt } from "/phone/line-icons.js";
 import { MODE_NAMES, startPicker, startSoundtrack } from "/phone/soundtrack.js";
 import { setAway, showStreet, startStreet, wakeStreet, windowGlassOf } from "/phone/street.js";
-import { PICTURE_ROWS, startActions } from "/phone/asks.js";
+import { startActions } from "/phone/asks.js";
 import { startThemePicker } from "/phone/theme.js";
 
 const CHAT_EVERY_MS = 2000;
 const HOME_EVERY_MS = 6000;
-const GLYPH_PIXEL = 3;
-/** Screen titles in pixel letters: twice over (the 20px title size), once for a long house name. */
-const TITLE_SCALES = [2, 1];
-// The widget's speaker glyph is 8 squares wide, one more than the others.
-const SPEAKER_WIDTH = 8;
 const PARALLEL_SESSION = ":parallel";
 const CANT_REACH_WORDS = "The phone couldn't reach the hub.";
 const TRY_AGAIN_WORDS = `${CANT_REACH_WORDS} Try again.`;
@@ -117,28 +112,14 @@ const houseApi = (project, what = "") => `houses/${encodeURIComponent(project)}$
 
 // ---- small pieces
 
-/** Lit squares as one box-shadow each, in the text's colour; hidden from screen readers, so the button's name speaks. */
-function pixelGlyph(pixels, { width = GLYPH_SIZE, pixel = GLYPH_PIXEL } = {}) {
-  const box = document.createElement("span");
-  box.className = "glyph";
-  box.setAttribute("aria-hidden", "true");
-  box.style.width = `${width * pixel}px`;
-  box.style.height = `${GLYPH_SIZE * pixel}px`;
-  const squares = document.createElement("i");
-  squares.style.width = `${pixel}px`;
-  squares.style.height = `${pixel}px`;
-  squares.style.boxShadow = pixels.map(([x, y]) => `${x * pixel}px ${y * pixel}px 0 currentColor`).join(", ");
-  box.append(squares);
-  return box;
-}
+const glyph = lineIcon;
 
-const glyph = (name, pixel = GLYPH_PIXEL) => pixelGlyph(glyphPixelsOf(name), { pixel });
+/** Screen titles are plain type; the pixel letters stay on the street's signs. */
+function showTitle(heading, words) {
+  heading.textContent = words;
+}
 
 /** A button that shows a glyph and says its words to screen readers and on a long press. */
-function showTitle(heading, words) {
-  showPixelText(heading, words, { scales: TITLE_SCALES, upper: true, label: true });
-}
-
 function iconButton(button, name, words) {
   button.replaceChildren(typeof name === "string" ? glyph(name) : name);
   button.setAttribute("aria-label", words);
@@ -175,16 +156,6 @@ const signedName = (label) => label.split(" · ")[0];
 // ---- sounds: the widget's note recipes, played with Web Audio (Safari plays nothing before a tap)
 
 const RECIPES = { ...NOTES, done: DONE_NOTES };
-
-const NOTE_ROWS = ["...###.", "...#..#", "...#...", "...#...", ".###...", "####...", ".##...."];
-// Make space's broom: the widget's arrow for it read as Push on the phone (step 70).
-const BROOM_ROWS = ["......#", ".....#.", "....#..", "..###..", ".#####.", "#####..", "#.#.#.."];
-const MORE_ROWS = ["........", "........", "........", "##.##.##", "##.##.##", "........", "........"];
-const MORE_WIDTH = 8;
-
-function pixelsOfRows(rows) {
-  return rows.flatMap((row, y) => [...row].flatMap((mark, x) => (mark === "#" ? [[x, y]] : [])));
-}
 
 // One AudioContext for the chimes and the soundtrack: iOS limits how many a page may run, and each one costs battery.
 let sharedAudio = null;
@@ -264,7 +235,7 @@ document.addEventListener(
 
 function showVolume() {
   const words = sounds.volume === 0 ? "Sounds off" : `Sounds at ${sounds.volume}%`;
-  iconButton($("volume"), pixelGlyph(speakerPixelsAt(sounds.volume), { width: SPEAKER_WIDTH }), words);
+  iconButton($("volume"), speakerIconAt(sounds.volume), words);
   $("volume").dataset.volume = String(sounds.volume);
 }
 $("volume").addEventListener("click", () => {
@@ -279,7 +250,7 @@ showVolume();
 function startMoreMenu() {
   const more = $("more");
   const menu = $("more-menu");
-  iconButton(more, pixelGlyph(pixelsOfRows(MORE_ROWS), { width: MORE_WIDTH }), "More");
+  iconButton(more, "more", "More");
   const setOpen = (open) => {
     menu.hidden = !open;
     more.setAttribute("aria-expanded", String(open));
@@ -305,7 +276,7 @@ startThemePicker($("more-menu"));
 function showMusic() {
   const words = `Music: ${MODE_NAMES[soundtrack.mode]}`;
   for (const button of [$("music"), $("tune-chat")]) {
-    iconButton(button, pixelGlyph(pixelsOfRows(NOTE_ROWS)), words);
+    iconButton(button, "music", words);
     button.dataset.on = soundtrack.mode === "off" ? "no" : "yes";
     button.dataset.mode = soundtrack.mode;
   }
@@ -315,11 +286,10 @@ soundtrack.onChange(showMusic);
 // Hidden (another app, the phone locked), the music fades out, and back in on return.
 document.addEventListener("visibilitychange", () => soundtrack.setVisible(document.visibilityState === "visible"));
 showMusic();
-const mail = startMail({ api, pixelGlyph, pixelsOfRows, glyph, sounds, colourOf });
+const mail = startMail({ api, glyph, sounds, colourOf });
 
 // ---- alerts while the app is closed (step 72): web push, which iOS gives only to a Home Screen app opened over https
 
-const BELL_ROWS = ["...#...", "..###..", ".#####.", ".#####.", ".#####.", "#######", "...#..."];
 const ALERTS_NEED_WORDS = "Alerts need the Home Screen app, added from the hub's https link.";
 const ALERTS_DENIED_WORDS = "Alerts are blocked for this app. Allow them in the iPhone's Settings, Notifications.";
 let homeKeptUntil = 0;
@@ -334,7 +304,7 @@ const canAlert = () => isSecureContext && "serviceWorker" in navigator && "PushM
 const alertsWorker = canAlert() ? navigator.serviceWorker.register("/sw.js", { scope: "/" }).then(() => navigator.serviceWorker.ready) : null;
 
 function showAlerts() {
-  iconButton($("alerts"), pixelGlyph(pixelsOfRows(BELL_ROWS)), alertsOn ? "Alerts on" : "Alerts off");
+  iconButton($("alerts"), "bell", alertsOn ? "Alerts on" : "Alerts off");
   $("alerts").dataset.on = alertsOn ? "yes" : "no";
 }
 
@@ -532,8 +502,6 @@ $("road").addEventListener("click", () => {
 });
 
 // An old-school receiver, cups down: the thin tilted one read as an arrow on the phone.
-const HANDSET_ROWS = [".......", ".......", ".#####.", "#######", "##...##", "##...##", "......."];
-const MIC_ROWS = ["..###..", "..###..", "#.###.#", "#.###.#", ".#...#.", "..###..", "...#..."];
 const hall = startHall({
   api,
   voiceApi,
@@ -543,11 +511,11 @@ const hall = startHall({
   replyNodes,
   iconButton,
   showTitle,
-  moreGlyph: () => pixelGlyph(pixelsOfRows(MORE_ROWS), { width: MORE_WIDTH }),
-  micGlyph: () => pixelGlyph(pixelsOfRows(MIC_ROWS)),
-  callGlyph: () => pixelGlyph(pixelsOfRows(HANDSET_ROWS)),
-  broomGlyph: () => pixelGlyph(pixelsOfRows(BROOM_ROWS)),
-  pictureGlyph: () => pixelGlyph(pixelsOfRows(PICTURE_ROWS)),
+  moreGlyph: () => glyph("more"),
+  micGlyph: () => glyph("mic"),
+  callGlyph: () => glyph("call"),
+  broomGlyph: () => glyph("space"),
+  pictureGlyph: () => glyph("picture"),
   closeGlyph: () => glyph("close"),
 });
 
@@ -722,10 +690,10 @@ const answerNotes = new Map();
 // Set by an Allow, cleared when the reply ends: the Stop button shows its word, big, until then.
 let allowedThisReply = false;
 
-iconButton($("back"), "send", "Back to the houses");
+iconButton($("back"), "back", "Back to the houses");
 iconButton($("send"), "send", "Send");
 iconButton($("stop"), "stop", "Stop the reply");
-iconButton($("space"), pixelGlyph(pixelsOfRows(BROOM_ROWS)), "Make space: clear the screen, earlier talk stays a scroll up");
+iconButton($("space"), "space", "Make space: clear the screen, earlier talk stays a scroll up");
 iconButton($("pinned").querySelector("button"), "close", "Unpin the link");
 
 const stopWords = document.createElement("span");
@@ -814,7 +782,7 @@ $("status-line").addEventListener("click", () => {
   plan.hidden = !plan.hidden || plan.childElementCount === 0;
   $("status-line").setAttribute("aria-expanded", String(!plan.hidden));
 });
-startLedger({ api, pixelGlyph, openHouseNow: () => openHouse });
+startLedger({ api, glyph, openHouseNow: () => openHouse });
 const game = startGame({ openHouseNow: () => openHouse });
 const money = startMoney({ api, board: $("money") });
 
@@ -1388,14 +1356,14 @@ const moreButton = document.createElement("button");
 moreButton.type = "button";
 const moreWords = document.createElement("span");
 moreWords.textContent = "More";
-moreButton.append(pixelGlyph(pixelsOfRows(MORE_ROWS), { width: MORE_WIDTH }), moreWords);
+moreButton.append(glyph("more"), moreWords);
 moreButton.setAttribute("aria-label", "More: Link, Commit + push, Parallel, Run");
 moreButton.setAttribute("aria-controls", "quick-tray");
 const tray = document.createElement("div");
 tray.id = "quick-tray";
 tray.className = "quick-row quick-tray";
 tray.append(...[linkButton, pushButton, parallelButton].filter(Boolean));
-const actions = startActions({ api, houseApi, askFirst, say: keepSaying, hotbarButton, glyph, pixelGlyph, answered: (project) => money.answered(project) });
+const actions = startActions({ api, houseApi, askFirst, say: keepSaying, hotbarButton, glyph, answered: (project) => money.answered(project) });
 tray.append(actions.runButton);
 const everydayRow = document.createElement("div");
 everydayRow.className = "quick-row";
@@ -1797,17 +1765,12 @@ const lock = startLock({
   },
 });
 
-const PADLOCK_ROWS = ["..###..", ".#...#.", ".#...#.", "#######", "###.###", "###.###", "#######"];
-iconButton($("lock-now"), pixelGlyph(pixelsOfRows(PADLOCK_ROWS)), "Lock the hub");
+iconButton($("lock-now"), "lock", "Lock the hub");
 $("lock-now").addEventListener("click", () => lock.lockNow());
 
 // ---- start: pair once from the link's #token, then the houses
 
 async function start() {
-  // The street's own name is its sign over the town: a size up from a house's, so it holds its own next to the sound button.
-  const homeTitle = screens.home.querySelector(".bar h1");
-  showPixelText(homeTitle, homeTitle.textContent, { scales: [3, 2], upper: true, label: true });
-  showTitle(screens.pair.querySelector("h1"), screens.pair.querySelector("h1").textContent);
   const { atPair, token } = pairLinkIn(location);
   // The token leaves the address bar before anything else happens, and the tab lands on / so it's the page itself.
   if (atPair) history.replaceState(null, "", "/");

@@ -3,13 +3,9 @@
 // plan from the chat's plan card. The server answers /api/ledger and
 // /api/houses/:project/plan (scripts/hub/phone-reads.ts).
 
-const LEDGER_ROWS = ["#####..", ".......", "###....", ".......", "######.", ".......", "##....."];
-const CLOSE_ROWS = ["#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"];
 const COMMITS_SHOWN = 5;
 const CANT_REACH_WORDS = "The phone couldn't reach the hub. Try again.";
 const STATUS_WORDS = { done: "done", now: "now", "to try": "to try", next: "next", "not started": "not started" };
-
-const pixelsOfRows = (rows) => rows.flatMap((row, y) => [...row].flatMap((mark, x) => (mark === "#" ? [[x, y]] : [])));
 
 function element(tag, className = "", text = "") {
   const made = document.createElement(tag);
@@ -18,7 +14,7 @@ function element(tag, className = "", text = "") {
   return made;
 }
 
-function makeSheet(pixelGlyph) {
+function makeSheet(glyph) {
   const sheet = element("div", "sheet");
   sheet.hidden = true;
   sheet.setAttribute("role", "dialog");
@@ -32,7 +28,7 @@ function makeSheet(pixelGlyph) {
   close.type = "button";
   close.setAttribute("aria-label", "Close");
   close.title = "Close";
-  close.append(pixelGlyph(pixelsOfRows(CLOSE_ROWS)));
+  close.append(glyph("close"));
   const body = element("div", "sheet-body");
   bar.append(title, close);
   card.append(bar, body);
@@ -150,17 +146,17 @@ function planRowsOf(plan) {
 
 /**
  * Adds the ledger button to the street's header and the whole-plan link under the chat's plan card.
- * @param {{ api: (path: string) => Promise<any>, pixelGlyph: (pixels: number[][]) => HTMLElement, openHouseNow: () => string | null }} hub
+ * @param {{ api: (path: string) => Promise<any>, glyph: (name: string) => HTMLElement, openHouseNow: () => string | null }} hub
  */
-export function startLedger({ api, pixelGlyph, openHouseNow }) {
-  const sheet = makeSheet(pixelGlyph);
+export function startLedger({ api, glyph, openHouseNow }) {
+  const sheet = makeSheet(glyph);
 
   const ledgerButton = element("button", "icon");
   ledgerButton.id = "ledger";
   ledgerButton.type = "button";
   ledgerButton.setAttribute("aria-label", "Ledger");
   ledgerButton.title = "Ledger";
-  ledgerButton.append(pixelGlyph(pixelsOfRows(LEDGER_ROWS)));
+  ledgerButton.append(glyph("ledger"));
   document.getElementById("more-menu").prepend(ledgerButton);
   ledgerButton.addEventListener("click", () =>
     sheet.show("Ledger", "Reading the ledger...", async () => {

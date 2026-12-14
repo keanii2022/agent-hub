@@ -316,7 +316,7 @@ for (const name of NAMES) {
     await expect(knocker(page, name)).toBeVisible();
     await knocker(page, name).click();
     const heading = page.locator("#house-name");
-    await expect(heading).toHaveAttribute("aria-label", name);
+    await expect(heading).toHaveText(name);
     await expect(page.locator("b")).toHaveCount(0);
     await expectNoSidewaysOverflow(page);
     const fits = await heading.evaluate((element) => {
@@ -327,21 +327,13 @@ for (const name of NAMES) {
   });
 }
 
-test("a house name the pixel font has no letters for still reads as its name, not a row of hollow boxes", async ({ page }) => {
-  // Why: pixel-type.js draws every unknown letter as the font's hollow "missing" box and hides the real words, so 日本語の家 shows as □□□□□.
+test("a house name in any script reads as its name, not a row of hollow boxes", async ({ page }) => {
+  // Why: the titles were once drawn in pixel letters, where every unknown letter was the font's hollow "missing" box. They are plain type now.
   await liveMock(page, [house("日本語の家", "idle")], {});
   await page.goto(`${hub.origin}/#${encodeURIComponent("日本語の家")}`);
   const heading = page.locator("#house-name");
-  await expect(heading).toHaveAttribute("aria-label", "日本語の家");
-  const readable = await heading.evaluate(async (element) => {
-    const { engine } = await import("/village/index.js" as string);
-    const svg = element.querySelector("svg.pixel-letters");
-    const words = element.querySelector(".pixel-words");
-    const wordsShown = words !== null && getComputedStyle(words).clipPath === "none" && words.getBoundingClientRect().width > 4;
-    const allDrawn = [...(element.getAttribute("aria-label") ?? "").toUpperCase()].every((letter) => letter === " " || engine.hasGlyph(letter));
-    return wordsShown || (svg !== null && allDrawn);
-  });
-  expect(readable).toBe(true);
+  await expect(heading).toHaveText("日本語の家");
+  expect(await heading.evaluate((element) => element.querySelector("svg") === null && element.getBoundingClientRect().width > 4)).toBe(true);
 });
 
 // ---- the composer

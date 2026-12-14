@@ -1,4 +1,4 @@
-/* The hub's colour themes (step 76i): each swaps the accent and the sliding rainbow; status colours (magenta needs-you, amber, green wins) never change. */
+/* The hub's colour themes (step 76i): each swaps the accent (its gradient shows on the swatch); status colours (magenta needs-you, amber, green wins) never change. */
 
 export const THEME_KEY = "agent-hub-theme";
 
@@ -32,18 +32,13 @@ function savedTheme() {
   }
 }
 
-/** Paints the page in `theme`: CSS variables for edges and bars, and the SVG stops that fill the house titles. */
+/** Paints the page in `theme`: CSS variables for the accent and the gradient. */
 export function applyTheme(theme) {
   const chosen = themeOf(theme);
-  const { accent, stops } = THEMES[chosen];
+  const { accent } = THEMES[chosen];
   const root = document.documentElement;
   root.dataset.theme = chosen;
-  root.style.setProperty("--rainbow", rainbowOf(chosen));
   root.style.setProperty("--theme-accent", accent);
-  const loop = [...stops, stops[0]];
-  for (const gradient of document.querySelectorAll(".rainbow-defs linearGradient")) {
-    gradient.querySelectorAll("stop").forEach((stop, index) => stop.setAttribute("stop-color", loop[index] ?? loop[loop.length - 1]));
-  }
   return chosen;
 }
 

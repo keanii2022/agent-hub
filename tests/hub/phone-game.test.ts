@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOUSE_ACCENTS, accentOf, eventsBetween, heatOf, isTestPass, popWordsOf, pulseOf, statsOf, tickerOf } from "../../phone/game.js";
+import { HOUSE_ACCENTS, accentOf, eventsBetween, heatOf, isTestPass, popWordsOf, pulseOf, statsOf } from "../../phone/game.js";
 import { statusLineOf } from "../../phone/chat-look.js";
 
 // Step 76c: the chat as a game. The numbers come from the status line the phone already shows.
@@ -46,10 +46,10 @@ describe("events between two reads", () => {
 
   it("words each pop", () => {
     expect([{ kind: "save", count: 1 }, { kind: "save", count: 3 }, { kind: "pushed" }, { kind: "step" }].map(popWordsOf)).toEqual([
-      "+1 SAVE",
-      "+3 SAVES",
-      "PUSHED!",
-      "STEP CLEARED",
+      "1 saved",
+      "3 saved",
+      "Pushed",
+      "Step done",
     ]);
   });
 });
@@ -81,17 +81,11 @@ describe("the chat pulse", () => {
   });
 });
 
-describe("test passes and the ticker", () => {
+describe("test passes", () => {
   it("spots passing tests in any event shape", () => {
     expect(isTestPass("Tests passed")).toBe(true);
     expect(isTestPass({ tool: "Bash", result: "12 tests pass" })).toBe(true);
     expect(isTestPass({ result: "2 tests failed, 10 passed" })).toBe(false);
     expect(isTestPass(undefined)).toBe(false);
-  });
-
-  it("builds the street ticker", () => {
-    expect(tickerOf("All quiet.", 3, "02:54")).toBe("SYS 02:54  //  ALL QUIET.  //  3 NODES ONLINE  //  UPLINK STABLE  //  GRID HOLDING");
-    expect(tickerOf("agent-hub needs you →", 1, "09:00")).toContain("AGENT-HUB NEEDS YOU  //  1 NODE ONLINE");
-    expect(tickerOf("", 0, "09:00")).toContain("NO SIGNAL");
   });
 });

@@ -9,7 +9,6 @@ const MAIL_EVERY_MS = 30000;
 const OPEN_MAIL_EVERY_MS = 5000;
 /** Longer than the widget's 4 s: a thumb needs the time a mouse doesn't. */
 const ROUTED_SHOW_MS = 7000;
-const MAILBOX_ROWS = [".......", "#######", "##...##", "#.#.#.#", "#..#..#", "#.....#", "#######"];
 const CANT_REACH_WORDS = "The phone couldn't reach the hub.";
 
 function make(tag, className, text) {
@@ -28,9 +27,9 @@ function button(className, words) {
 /**
  * Wires the mailbox button on the Hub screen, its sheet, and the "who got it"
  * line in the chat. `api` and the glyph makers are phone.js's own, so pairing,
- * the Mac-asleep note and the pixel look stay one.
+ * the Mac-asleep note and the icons stay one.
  */
-export function startMail({ api, pixelGlyph, pixelsOfRows, glyph, colourOf, sounds }) {
+export function startMail({ api, glyph, colourOf, sounds }) {
   const mailButton = document.getElementById("mailbox");
   const count = make("span", "mail-count");
   count.setAttribute("aria-hidden", "true");
@@ -43,7 +42,7 @@ export function startMail({ api, pixelGlyph, pixelsOfRows, glyph, colourOf, soun
   const top = make("div", "mail-top");
   const heading = make("h2", "", "Mail");
   const backButton = button("icon mail-back");
-  backButton.replaceChildren(glyph("left"));
+  backButton.replaceChildren(glyph("back"));
   backButton.setAttribute("aria-label", "Back to the letters");
   const closeButton = button("icon");
   closeButton.replaceChildren(glyph("close"));
@@ -69,7 +68,7 @@ export function startMail({ api, pixelGlyph, pixelsOfRows, glyph, colourOf, soun
 
   function showCount(unread) {
     const words = unread === 0 ? "Mailbox" : `Mailbox, ${unread} unread`;
-    mailButton.replaceChildren(pixelGlyph(pixelsOfRows(MAILBOX_ROWS)), count);
+    mailButton.replaceChildren(glyph("mail"), count);
     count.textContent = unread === 0 ? "" : String(Math.min(unread, 9));
     mailButton.setAttribute("aria-label", words);
     mailButton.title = words;

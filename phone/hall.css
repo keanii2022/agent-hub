@@ -1,4 +1,4 @@
-/* Step 77b: the community hall. The house on the street is a plain tap target over the drawn block; the screen is the chat's terminal look with the whole crew in it. */
+/* Step 77b: the community hall. The house on the street is a plain tap target over the drawn block; the screen is the chat's glass look with the whole crew in it. */
 
 .hall-house {
   position: absolute; min-width: 44px; min-height: 44px; padding: 0;
@@ -8,112 +8,109 @@
 .hall-house:active { background: color-mix(in srgb, var(--accent) 12%, transparent); transform: none; box-shadow: none; }
 body[data-offline="yes"] .hall-house { opacity: 0.6; }
 
-.hall-topic { margin: 2px 0 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 var(--text-sm)/1.3 var(--mono); color: var(--mist); }
+.hall-topic { margin: 1px 0 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 var(--text-sm)/1.3 var(--font-ui); color: var(--mist); }
 .hall-topic:empty { display: none; }
 
-.hall-menu button { justify-content: flex-start; width: 100%; min-height: 44px; font: 600 var(--text-sm)/1 var(--mono); letter-spacing: 0.04em; }
 
 /* The crew strip: everyone's face and name in one row that slides sideways. */
-.hall-crew { flex: none; display: flex; gap: var(--space-1); margin: 0; padding: 0 0 2px; list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.hall-crew { flex: none; display: flex; gap: 6px; margin: 0; padding: 0 0 2px; list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .hall-crew::-webkit-scrollbar { display: none; }
 .hall-crew li { flex: none; }
 .hall-member {
-  flex-direction: column; gap: 2px; min-width: 52px; min-height: 52px; padding: 4px 2px;
-  border-color: color-mix(in srgb, var(--agent-colour, var(--accent)) 40%, transparent); background-color: var(--void); background-image: none;
-  box-shadow: 2px 2px 0 #000, inset 0 0 10px color-mix(in srgb, var(--agent-colour, var(--accent)) 14%, transparent);
+  flex-direction: column; gap: 4px; min-width: 56px; min-height: 60px; padding: 6px 4px;
+  border-color: var(--hairline); border-radius: 16px; background-color: var(--glass);
+  background-image: radial-gradient(80% 60% at 50% 30%, color-mix(in srgb, var(--agent-colour, var(--accent)) 16%, transparent), transparent);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
 }
 .hall-member .hall-face { width: 24px; }
-.hall-member-name { max-width: 64px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 700 10px/1.1 var(--mono); letter-spacing: 0.03em; color: var(--agent-colour, var(--cream)); }
+.hall-member-name { max-width: 64px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 11px/1.1 var(--font-ui); color: color-mix(in srgb, var(--agent-colour, var(--cream)) 65%, var(--cream)); }
 
 .hall-face { flex: none; width: 20px; height: auto; image-rendering: pixelated; }
 
-/* A crew bubble: their face, bold name and a role tag on top, in their own colour. */
-.hall-who { display: flex; align-items: center; gap: var(--space-2); margin-bottom: 4px; min-width: 0; }
-.hall-name { color: var(--agent-colour, var(--cream)); font: 800 var(--text-sm)/1.2 var(--font-ui); }
-.hall-role {
-  min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 1px 5px;
-  border: 1px solid color-mix(in srgb, var(--agent-colour, var(--accent)) 45%, transparent); border-radius: 2px;
-  font: 600 10px/1.3 var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--mist);
-}
-.hall-log .turn.you .mention { color: var(--neon-magenta); font-weight: 700; }
+/* A crew bubble: their face, their name in their colour and the role as quiet text. */
+.hall-who { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; min-width: 0; }
+.hall-name { color: color-mix(in srgb, var(--agent-colour, var(--cream)) 70%, var(--cream)); font: 600 var(--text-sm)/1.2 var(--font-ui); }
+.hall-role { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 400 var(--text-xs)/1.3 var(--font-ui); color: var(--mist); }
+.hall-log .turn.you .mention { color: #fff; font-weight: 650; }
 .hall-log .note { align-self: center; }
 
 /* What the crew landed on: a card of its own across the talk. */
 .hall-landed {
-  align-self: stretch; padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--win); border-radius: 2px; background: color-mix(in srgb, var(--win) 10%, var(--void));
-  box-shadow: 3px 3px 0 #000, 0 0 16px -6px var(--win); color: var(--cream); font: 500 var(--text-chat)/1.42 var(--font-ui); overflow-wrap: anywhere;
+  align-self: stretch; padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--win) 35%, transparent); border-radius: 16px; background: color-mix(in srgb, var(--win) 8%, var(--glass));
+  box-shadow: var(--shine), 0 0 24px -14px var(--win); color: var(--cream); font: 500 var(--text-chat)/1.45 var(--font-ui); overflow-wrap: anywhere;
 }
 .hall-landed p { margin: 0; white-space: pre-wrap; }
-.hall-landed strong { color: var(--win); text-transform: uppercase; letter-spacing: 0.06em; font: 800 var(--text-sm)/1 var(--mono); }
+.hall-landed strong { color: var(--win); font: 600 var(--text-sm)/1 var(--font-ui); }
 
-.hall-talking { flex: none; display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: 0 var(--space-1); font: 600 var(--text-sm)/1.3 var(--mono); color: var(--accent); text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 45%, transparent); }
+.hall-talking { flex: none; display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: 0 var(--space-1); font: 500 var(--text-sm)/1.3 var(--font-ui); color: color-mix(in srgb, var(--accent) 70%, var(--cream)); }
 .hall-talking[hidden] { display: none; }
-.hall-talking .dot { width: 8px; height: 8px; background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: hall-pulse 1s ease-in-out infinite; }
-#hall[data-answering="yes"] .hall-log { box-shadow: inset 0 0 26px -10px var(--accent); }
-@keyframes hall-pulse { 50% { opacity: 0.25; transform: scale(0.7); } }
+.hall-talking .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: hall-pulse 1.4s ease-in-out infinite; }
+#hall[data-answering="yes"] .hall-log { border-radius: var(--radius-panel); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent), inset 0 0 32px -16px var(--accent); }
+@keyframes hall-pulse { 50% { opacity: 0.35; transform: scale(0.75); } }
 
 .hall-panel { flex: none; display: flex; flex-direction: column; gap: var(--space-2); max-height: 50dvh; overflow-y: auto; }
 .hall-panel .hall-panel-title { margin: 0; }
-.hall-panel textarea { min-height: 88px; padding: var(--space-2) var(--space-3); resize: vertical; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); background: var(--void); font: 400 16px/1.35 var(--font-ui); }
+.hall-panel textarea { min-height: 88px; padding: var(--space-2) var(--space-3); resize: vertical; border: 1px solid var(--hairline-strong); border-radius: 14px; background: var(--well); font: 400 16px/1.35 var(--font-ui); }
 .hall-panel textarea[hidden], .hall-topics[hidden] { display: none; }
 .hall-topics { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
-.hall-topics button { width: 100%; flex-direction: column; align-items: flex-start; gap: 2px; padding: var(--space-2) var(--space-3); text-align: left; }
-.hall-topics button[aria-current="true"] { border-color: var(--accent); }
+.hall-topics button { width: 100%; flex-direction: column; align-items: flex-start; gap: 2px; padding: var(--space-2) var(--space-3); border-radius: 14px; text-align: left; }
+.hall-topics button[aria-current="true"] { border-color: color-mix(in srgb, var(--accent) 50%, transparent); background-color: color-mix(in srgb, var(--accent) 12%, transparent); }
 .hall-topic-title { max-width: 100%; overflow-wrap: anywhere; }
-.hall-topic-when { font: 500 var(--text-xs)/1.2 var(--mono); color: var(--mist); }
+.hall-topic-when { font: 400 var(--text-xs)/1.2 var(--font-ui); color: var(--mist); }
 
-.hall-mentions { flex: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-1); max-height: 40dvh; overflow-y: auto; padding: var(--space-2); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: var(--void); box-shadow: 4px 4px 0 #000; }
+.hall-mentions { flex: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-1); max-height: 40dvh; overflow-y: auto; padding: 6px; border: 1px solid var(--hairline-strong); border-radius: 20px; background: var(--glass-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shine), var(--lift); animation: rise-in 200ms var(--spring) backwards; }
 .hall-mentions[hidden] { display: none; }
-.hall-pick { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: var(--space-2); justify-items: start; min-width: 0; padding: 4px var(--space-2); text-align: left; }
+.hall-pick { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: var(--space-2); justify-items: start; min-width: 0; padding: 6px var(--space-2); border-color: transparent; border-radius: 14px; background: none; box-shadow: none; text-align: left; }
 .hall-pick .hall-face { grid-row: span 2; }
 .hall-pick .hall-member-name { max-width: 100%; font-size: var(--text-xs); }
-.hall-pick .hall-role { max-width: 100%; border: 0; padding: 0; }
+.hall-pick .hall-role { max-width: 100%; }
 
-.hall-at { flex: none; width: 44px; font: 800 18px/1 var(--mono); }
+.hall-at { flex: none; width: 44px; font: 500 19px/1 var(--font-ui); }
 
 /* A phone on its side has no height to spare: the talk gets it, and the @ button still lists the crew. */
 @media (orientation: landscape) and (max-height: 500px) {
   .hall-crew { display: none; }
 }
-#hall-back .glyph { transform: scaleX(-1); }
 
 /* Step 78: a call with the crew. It takes the top of the hall; the talk keeps landing in the log below it. */
 #hall[data-call="yes"] > .bar, #hall[data-call="yes"] .hall-crew, #hall[data-call="yes"] #hall-composer, #hall[data-call="yes"] .hall-mentions, #hall[data-call="yes"] .hall-panel { display: none; }
 .hall-call {
-  flex: none; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: var(--void);
-  box-shadow: 4px 4px 0 #000, inset 0 0 24px -8px var(--accent);
+  flex: none; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid var(--hairline-strong); border-radius: var(--radius-sheet); background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shine), 0 0 48px -24px var(--accent), var(--lift);
 }
 .hall-call[hidden] { display: none; }
-.hall-call-top { display: flex; align-items: center; gap: var(--space-2); margin: 0; font: 700 var(--text-sm)/1.2 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
-.hall-call-dot { width: 8px; height: 8px; background: var(--win); box-shadow: 0 0 8px var(--win); }
+.hall-call-top { display: flex; align-items: center; gap: var(--space-2); margin: 0; font: 600 var(--text-sm)/1.2 var(--font-ui); color: var(--cloud); }
+.hall-call-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--win); box-shadow: 0 0 8px var(--win); animation: hall-pulse 1.8s ease-in-out infinite; }
 .hall-call-time { margin-left: auto; color: var(--cream); font-variant-numeric: tabular-nums; }
-.hall-call-crew { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: var(--space-1); max-height: 34dvh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.hall-call-crew { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 6px; max-height: 34dvh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .hall-call-tile {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 60px; padding: 6px 2px;
-  border: 1px solid color-mix(in srgb, var(--agent-colour, var(--accent)) 30%, transparent); background: color-mix(in srgb, var(--agent-colour, var(--accent)) 6%, var(--void));
-  opacity: 0.7; transition: opacity 160ms ease-out;
+  border: 1px solid var(--hairline); border-radius: 16px; background: color-mix(in srgb, var(--agent-colour, var(--accent)) 6%, var(--fill));
+  opacity: 0.7; transition: opacity 200ms var(--glide), border-color 200ms var(--glide), box-shadow 200ms var(--glide);
 }
 .hall-call-tile .hall-face { width: 28px; }
 .hall-call-tile .hall-member-name { max-width: 100%; }
-.hall-call-you { width: 22px; height: 22px; border: 2px solid var(--accent); border-radius: 50%; }
+.hall-call-you { width: 24px; height: 24px; border: 1.5px solid var(--accent); border-radius: 50%; }
 .hall-call-tile[data-talking="yes"] {
-  opacity: 1; border-color: var(--agent-colour, var(--accent));
-  box-shadow: 0 0 14px -2px var(--agent-colour, var(--accent)), inset 0 0 12px color-mix(in srgb, var(--agent-colour, var(--accent)) 25%, transparent);
+  opacity: 1; border-color: color-mix(in srgb, var(--agent-colour, var(--accent)) 60%, transparent);
+  box-shadow: 0 0 20px -6px var(--agent-colour, var(--accent));
   animation: hall-call-glow 1.1s ease-in-out infinite;
 }
-@keyframes hall-call-glow { 50% { box-shadow: 0 0 4px -2px var(--agent-colour, var(--accent)), inset 0 0 4px transparent; } }
-.hall-call-said { min-height: 1.3em; margin: 0; overflow-wrap: anywhere; font: 600 var(--text-sm)/1.3 var(--mono); color: var(--mist); }
-.hall-call-buttons { display: flex; justify-content: center; gap: var(--space-4, 24px); }
-.hall-call-mute[aria-pressed="true"] { border-color: var(--mist); color: var(--mist); background-color: color-mix(in srgb, var(--mist) 18%, var(--void)); }
-.hall-call-end { border-color: #e0303a; background-color: #e0303a; background-image: none; color: #fff; box-shadow: 3px 3px 0 #000, 0 0 14px rgba(224, 48, 58, 0.5); }
+@keyframes hall-call-glow { 50% { box-shadow: 0 0 8px -6px var(--agent-colour, var(--accent)); } }
+.hall-call-said { min-height: 1.3em; margin: 0; overflow-wrap: anywhere; font: 500 var(--text-sm)/1.3 var(--font-ui); color: var(--mist); }
+.hall-call-buttons { display: flex; justify-content: center; gap: var(--space-5); }
+.hall-call-buttons .icon { width: 56px; min-height: 56px; }
+.hall-call-mute[aria-pressed="true"] { background-color: var(--cream); color: var(--ink); }
+.hall-call-end { border-color: transparent; background-color: #ff3b30; color: #fff; box-shadow: 0 10px 28px -12px #ff3b30; }
 .hall-call-end .glyph { transform: rotate(135deg); }
 
 /* Not saved: what the crew said to a stranger stays on this phone only. */
-.hall-unsaved { opacity: 0.85; border-style: dashed; }
-.hall-unsaved-tag { margin-left: auto; font: 600 10px/1.3 var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--mist); }
+.hall-unsaved { opacity: 0.8; }
+.hall-unsaved-tag { margin-left: auto; font: 400 var(--text-xs)/1.3 var(--font-ui); font-style: italic; color: var(--mist); }
 
 /* The Voices panel. */
 .hall-voices { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -121,14 +118,14 @@ body[data-offline="yes"] .hall-house { opacity: 0.6; }
 .hall-voice-list { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .hall-voice { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: center; gap: var(--space-2); }
 .hall-voice .hall-member-name { max-width: 100%; font-size: var(--text-xs); }
-.hall-voice select { min-width: 0; min-height: 44px; padding: 0 var(--space-2); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); background: var(--void); color: var(--cream); font: 500 16px/1 var(--font-ui); }
-.hall-teach { display: flex; flex-direction: column; gap: 4px; padding-top: var(--space-2); border-top: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); }
+.hall-voice select { min-width: 0; min-height: 44px; padding: 0 var(--space-2); border: 1px solid var(--hairline-strong); border-radius: var(--radius); background: var(--well); color: var(--cream); font: 500 16px/1 var(--font-ui); }
+.hall-teach { display: flex; flex-direction: column; gap: 4px; padding-top: var(--space-3); border-top: 1px solid var(--hairline); }
 .hall-teach p { margin: 0; }
-.hall-teach-title { font: 800 var(--text-sm)/1.2 var(--mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+.hall-teach-title { font: 600 var(--text-xs)/1.2 var(--font-ui); text-transform: uppercase; letter-spacing: 0.06em; color: var(--mist); }
 .hall-phrase { font: 500 var(--text-chat, 16px)/1.4 var(--font-ui); color: var(--cream); overflow-wrap: anywhere; }
-.hall-teach-count { font: 600 var(--text-xs)/1.2 var(--mono); color: var(--mist); }
+.hall-teach-count { font: 500 var(--text-xs)/1.2 var(--font-ui); color: var(--mist); }
 .hall-teach .row button[hidden] { display: none; }
-.hall-record[data-listening="yes"] { border-color: var(--accent); color: var(--accent); }
+.hall-record[data-listening="yes"] { border-color: color-mix(in srgb, var(--accent) 50%, transparent); background-color: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--cream); }
 
 /* The out-loud switch says its state at the end of its line. */
 #hall-out-loud::after { content: "off"; margin-left: auto; color: var(--mist); }
@@ -148,10 +145,10 @@ body[data-offline="yes"] .hall-house { opacity: 0.6; }
 }
 
 /* Green like a phone app call button, so it reads as "call", not another teal arrow. */
-.hall-call-start { color: var(--win); border-color: color-mix(in srgb, var(--win) 55%, transparent); }
+.hall-call-start { color: var(--win); }
 .hall-log .turn.you .hall-pictures { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-bottom: var(--space-1); }
 .hall-log .turn.you .hall-pictures:only-child { margin-bottom: 0; }
-.hall-log .turn.you .hall-picture { display: block; max-width: min(220px, 100%); max-height: 260px; border-radius: 2px; box-shadow: 0 0 0 1px var(--ink); }
+.hall-log .turn.you .hall-picture { display: block; max-width: min(220px, 100%); max-height: 260px; border-radius: 14px; }
 .hall-log .turn.you .hall-pictures:not([data-count="1"]) .hall-picture { width: calc(50% - var(--space-1) / 2); max-width: 140px; height: 110px; object-fit: cover; }
 .attached-thumbs { flex: none; display: flex; gap: 4px; }
-.attached-thumbs img { width: 44px; height: 44px; object-fit: cover; border-radius: 2px; box-shadow: 0 0 0 1px var(--ink); }
+.attached-thumbs img { width: 44px; height: 44px; object-fit: cover; border-radius: 10px; }

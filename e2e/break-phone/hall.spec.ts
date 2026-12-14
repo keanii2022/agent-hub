@@ -336,7 +336,7 @@ for (const [name, device] of [
       const small = await page.evaluate(() =>
         [...document.querySelectorAll<HTMLButtonElement>("#hall button")]
           .filter((button) => button.offsetParent !== null)
-          .map((button) => ({ name: button.getAttribute("aria-label") ?? button.textContent ?? "", box: button.getBoundingClientRect() }))
+          .map((button) => ({ name: button.getAttribute("aria-label") ?? button.textContent ?? "", box: { width: button.offsetWidth, height: button.offsetHeight } }))
           .filter(({ box }) => box.width < 44 || box.height < 44)
           .map(({ name, box }) => `${name} ${Math.round(box.width)}x${Math.round(box.height)}`),
       );

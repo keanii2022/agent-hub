@@ -23,14 +23,6 @@
     <script type="module" src="/phone/phone.js"></script>
   </head>
   <body>
-    <!-- Step 76c: the house title's sliding rainbow (phone.css fills the pixel letters with these); 64 units is one loop. -->
-    <svg class="rainbow-defs" width="0" height="0" aria-hidden="true" focusable="false">
-      <defs>
-        <linearGradient id="rainbow-text" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="64" y2="0" spreadMethod="repeat"><stop offset="0" stop-color="#ff2bd6" /><stop offset="0.17" stop-color="#9b5cff" /><stop offset="0.33" stop-color="#3d7bff" /><stop offset="0.5" stop-color="#2de2e6" /><stop offset="0.67" stop-color="#39ff88" /><stop offset="0.83" stop-color="#ffe14d" /><stop offset="1" stop-color="#ff2bd6" /><animateTransform attributeName="gradientTransform" type="translate" from="0 0" to="64 0" dur="10s" repeatCount="indefinite" /></linearGradient>
-        <linearGradient id="rainbow-text-fast" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="64" y2="0" spreadMethod="repeat"><stop offset="0" stop-color="#ff2bd6" /><stop offset="0.17" stop-color="#9b5cff" /><stop offset="0.33" stop-color="#3d7bff" /><stop offset="0.5" stop-color="#2de2e6" /><stop offset="0.67" stop-color="#39ff88" /><stop offset="0.83" stop-color="#ffe14d" /><stop offset="1" stop-color="#ff2bd6" /><animateTransform attributeName="gradientTransform" type="translate" from="0 0" to="64 0" dur="2.2s" repeatCount="indefinite" /></linearGradient>
-        <linearGradient id="rainbow-text-still" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="64" y2="0" spreadMethod="repeat"><stop offset="0" stop-color="#ff2bd6" /><stop offset="0.17" stop-color="#9b5cff" /><stop offset="0.33" stop-color="#3d7bff" /><stop offset="0.5" stop-color="#2de2e6" /><stop offset="0.67" stop-color="#39ff88" /><stop offset="0.83" stop-color="#ffe14d" /><stop offset="1" stop-color="#ff2bd6" /></linearGradient>
-      </defs>
-    </svg>
     <main id="pair" class="screen" hidden>
       <div id="pair-house" class="pair-house"></div>
       <h1>Pair this phone</h1>

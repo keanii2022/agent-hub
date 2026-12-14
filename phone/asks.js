@@ -12,7 +12,6 @@ const PICTURE_SIDE_AT_MOST = 1600;
 const PICTURE_QUALITIES = [0.85, 0.7, 0.55];
 /** The hub's cap (phone-actions.ts), as base64 letters. */
 const PICTURE_BASE64_AT_MOST = Math.floor((3 * 1024 * 1024 * 4) / 3);
-export const PICTURE_ROWS = ["#######", "#.....#", "#.#...#", "#...#.#", "#..###.", "#.#####", "#######"];
 const RUN_GLYPH = "terminal";
 
 const $ = (id) => document.getElementById(id);
@@ -31,10 +30,6 @@ export function waitedWords(waitedMs) {
   if (minutes < 60) return `${minutes}m`;
   const hours = Math.floor(minutes / 60);
   return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
-}
-
-function pixelsOfRows(rows) {
-  return rows.flatMap((row, y) => [...row].flatMap((mark, x) => (mark === "#" ? [[x, y]] : [])));
 }
 
 /** Reads a picked image, shrinks it on a canvas and gives it back as JPEG base64 under the hub's cap; null when it can't. */
@@ -65,9 +60,9 @@ export async function shrunkPicture(file) {
 /**
  * Hooks from phone.js: `api` and `houseApi` talk to the hub, `askFirst` is the
  * chat's own confirm, `say` keeps words in the chat's status line,
- * `hotbarButton`, `glyph` and `pixelGlyph` draw buttons the way the hotbar does.
+ * `hotbarButton` and `glyph` draw buttons the way the hotbar does.
  */
-export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph, pixelGlyph, answered = () => {} }) {
+export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph, answered = () => {} }) {
   let openHouse = null;
   let waiting = [];
   let fetchedAt = Date.now();
@@ -301,7 +296,7 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
   pictureField.hidden = true;
   const attachButton = make("button", "icon attach");
   attachButton.type = "button";
-  attachButton.append(pixelGlyph(pixelsOfRows(PICTURE_ROWS)));
+  attachButton.append(glyph("picture"));
   attachButton.setAttribute("aria-label", "Add a picture");
   attachButton.title = "Add a picture";
   attachButton.addEventListener("click", () => pictureField.click());
