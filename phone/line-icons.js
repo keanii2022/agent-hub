@@ -10,6 +10,7 @@ const ICONS = {
   back: [["path", { d: "M15 5l-7 7 7 7" }]],
   send: [["path", { d: "M12 19V5M6 11l6-6 6 6" }]],
   stop: [["rect", { x: 7, y: 7, width: 10, height: 10, rx: 2, class: "solid" }]],
+  chevron: [["path", { d: "M9.5 6l6 6-6 6" }]],
   close: [["path", { d: "M6.5 6.5l11 11M17.5 6.5l-11 11" }]],
   allow: [["path", { d: "M5 12.5l4.5 4.5L19 7.5" }]],
   ask: [["circle", { cx: 12, cy: 12, r: 9 }], ["path", { d: "M12 7.5v5.5" }], ["path", { d: DOTS([[12, 16.5]]), class: "dots" }]],

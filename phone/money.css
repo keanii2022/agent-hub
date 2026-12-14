@@ -1,7 +1,14 @@
-/* The money crew's board in its house (step 79). */
-.money { flex: none; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--pink) 30%, transparent); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--pink) 6%, var(--glass)); box-shadow: var(--shine); font-size: var(--text-sm); line-height: 1.4; color: color-mix(in srgb, var(--cream) 80%, transparent); max-height: 40vh; overflow-y: auto; }
+/* The money crew's board in its house (step 79): one slim glass bar that opens the lanes in a sheet. */
+.money { flex: none; display: block; }
 .money[hidden] { display: none; }
-.money p { margin: 0; overflow-wrap: anywhere; }
+.money-open { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 44px; padding: 0 var(--space-2) 0 var(--space-3); border: 1px solid color-mix(in srgb, var(--pink) 30%, var(--hairline)); border-radius: 14px; background: color-mix(in srgb, var(--pink) 6%, var(--glass)); box-shadow: var(--shine); color: var(--cream); font: 500 var(--text-sm)/1 var(--font-ui); text-align: left; }
+.money-open:active { background: color-mix(in srgb, var(--pink) 14%, var(--glass)); transform: none; }
+.money-label { flex: none; color: var(--pink); font: 600 var(--text-xs)/1 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; }
+.money-line { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: color-mix(in srgb, var(--cream) 85%, transparent); }
+.money-badge { flex: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--lamp); color: var(--ink, #0b0d17); font: 700 var(--text-xs)/20px var(--font-ui); text-align: center; }
+.money-open .glyph { flex: none; color: var(--mist); }
+.money-sheet { display: flex; flex-direction: column; gap: var(--space-3); font-size: var(--text-sm); line-height: 1.45; color: color-mix(in srgb, var(--cream) 85%, transparent); }
+.money-sheet p { margin: 0; overflow-wrap: anywhere; }
 .money-title { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); color: color-mix(in srgb, var(--pink) 70%, var(--cream)); font: 600 var(--text-xs)/1.4 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; }
 .money-waiting { color: var(--lamp); letter-spacing: 0.04em; text-transform: none; font: 600 var(--text-xs)/1.4 var(--font-ui); }
 .money-lanes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }

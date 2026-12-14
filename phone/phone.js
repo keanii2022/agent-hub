@@ -784,7 +784,7 @@ $("status-line").addEventListener("click", () => {
 });
 startLedger({ api, glyph, openHouseNow: () => openHouse });
 const game = startGame({ openHouseNow: () => openHouse });
-const money = startMoney({ api, board: $("money") });
+const money = startMoney({ api, board: $("money"), glyph });
 
 let shownPin = null;
 function showPinned(link) {

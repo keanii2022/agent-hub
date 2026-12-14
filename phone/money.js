@@ -37,20 +37,90 @@ function laneRow(lane) {
   return row;
 }
 
-export function startMoney({ api, board }) {
+function totalProfitOf(lanes) {
+  const profits = lanes.map((lane) => lane.profit).filter((profit) => typeof profit === "number" && Number.isFinite(profit));
+  return profits.length === 0 ? null : profits.reduce((sum, profit) => sum + profit, 0);
+}
+
+/** The one-line summary on the board's button: how many lanes, what they've made, and anything waiting on you. */
+export function boardLineOf(money) {
+  const count = money.lanes.length;
+  if (count === 0) return "No lanes yet";
+  const lanes = count === 1 ? money.lanes[0].name : `${count} lanes`;
+  const profit = totalProfitOf(money.lanes);
+  return profit === null ? lanes : `${lanes} · ${dollarsOf(profit)} profit`;
+}
+
+function makeSheet(glyph) {
+  const sheet = element("div", "sheet");
+  sheet.hidden = true;
+  sheet.setAttribute("role", "dialog");
+  sheet.setAttribute("aria-modal", "true");
+  sheet.setAttribute("aria-labelledby", "money-sheet-title");
+  const card = element("div", "sheet-card");
+  const bar = element("header", "sheet-bar");
+  const title = element("h2", "", "Lanes");
+  title.id = "money-sheet-title";
+  const close = element("button", "icon");
+  close.type = "button";
+  close.setAttribute("aria-label", "Close");
+  close.title = "Close";
+  close.append(glyph("close"));
+  const body = element("div", "sheet-body money-sheet");
+  bar.append(title, close);
+  card.append(bar, body);
+  sheet.append(card);
+  document.body.append(sheet);
+
+  let returnFocus = null;
+  const hide = () => {
+    if (sheet.hidden) return;
+    sheet.hidden = true;
+    returnFocus?.focus();
+  };
+  close.addEventListener("click", hide);
+  sheet.addEventListener("click", (event) => {
+    if (event.target === sheet) hide();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (!sheet.hidden && event.key === "Escape") hide();
+  });
+
+  return {
+    fill(money) {
+      const list = element("ul", "money-lanes");
+      list.append(...money.lanes.map(laneRow));
+      const parts = [];
+      if (money.waiting > 0) parts.push(element("p", "money-waiting", money.waiting === 1 ? "1 ask waits on you" : `${money.waiting} asks wait on you`));
+      parts.push(money.lanes.length > 0 ? list : element("p", "money-next", "No lanes yet. Pitch one in the hall."));
+      const [last] = money.moves;
+      if (last !== undefined) parts.push(element("p", "money-moved", `Last move · ${last.who}: ${last.moved}`));
+      body.replaceChildren(...parts);
+    },
+    show() {
+      returnFocus = document.activeElement;
+      sheet.hidden = false;
+      body.scrollTop = 0;
+      close.focus();
+    },
+    hide,
+  };
+}
+
+export function startMoney({ api, board, glyph }) {
   let openProject = null;
+  const sheet = makeSheet(glyph);
 
   function showBoard(money) {
-    board.replaceChildren();
-    const title = element("p", "money-title", "Lanes");
-    if (money.waiting > 0) title.append(element("span", "money-waiting", money.waiting === 1 ? "1 ask waits on you" : `${money.waiting} asks wait on you`));
-    const list = element("ul", "money-lanes");
-    list.append(...money.lanes.map(laneRow));
-    board.append(title);
-    if (money.lanes.length > 0) board.append(list);
-    else board.append(element("p", "money-next", "No lanes yet. Pitch one in the hall."));
-    const [last] = money.moves;
-    if (last !== undefined) board.append(element("p", "money-moved", `Last move · ${last.who}: ${last.moved}`));
+    sheet.fill(money);
+    const open = element("button", "money-open");
+    open.type = "button";
+    open.setAttribute("aria-haspopup", "dialog");
+    open.append(element("span", "money-label", "Lanes"), element("span", "money-line", boardLineOf(money)));
+    if (money.waiting > 0) open.append(element("span", "money-badge", String(money.waiting)));
+    open.append(glyph("chevron"));
+    open.addEventListener("click", () => sheet.show());
+    board.replaceChildren(open);
     board.hidden = false;
   }
 
@@ -70,6 +140,7 @@ export function startMoney({ api, board }) {
     openedHouse(project) {
       openProject = project;
       board.hidden = true;
+      sheet.hide();
       if (project !== null) void refresh();
     },
     answered(project) {
