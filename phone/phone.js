@@ -561,7 +561,7 @@ function openHall({ push = true } = {}) {
   knocks.moveTo("chat", null);
   show("hall");
   hall.open();
-  money.openedHall();
+  money.openedHouse(null);
 }
 
 startStreet({
@@ -816,7 +816,7 @@ $("status-line").addEventListener("click", () => {
 });
 startLedger({ api, pixelGlyph, openHouseNow: () => openHouse });
 const game = startGame({ openHouseNow: () => openHouse });
-const money = startMoney({ api, board: $("money"), hallLine: $("hall-moved") });
+const money = startMoney({ api, board: $("money") });
 
 let shownPin = null;
 function showPinned(link) {

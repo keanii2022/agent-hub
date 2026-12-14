@@ -1,6 +1,5 @@
 // The money crew on the phone (step 79): in the money crew's house, a board of
-// its lanes with their real numbers, what's next and what waits on you; in
-// the hall, one line of what the crew moved today. Both read /api/money
+// its lanes with their real numbers, what's next and what waits on you. It reads /api/money
 // (scripts/hub/phone-money.ts). The asks themselves are the house's own, on
 // its desk like any house's.
 
@@ -21,21 +20,6 @@ export function dollarsOf(amount) {
   return `${sign}$${Number.isInteger(whole) ? whole : whole.toFixed(2)}`;
 }
 
-/** Today's moves (the phone's own day), newest first. */
-export function movesTodayOf(moves, now = new Date()) {
-  const day = now.toDateString();
-  return (moves ?? []).filter((move) => move.ok && new Date(move.at).toDateString() === day);
-}
-
-/** The hall's line: the newest move today, and how many more. */
-export function hallLineOf(moves, now = new Date()) {
-  const today = movesTodayOf(moves, now);
-  if (today.length === 0) return null;
-  const [newest] = today;
-  const more = today.length > 1 ? ` (+${today.length - 1} more today)` : "";
-  return `Money crew · ${newest.who}: ${newest.moved}${more}`;
-}
-
 function laneRow(lane) {
   const row = element("li", "money-lane");
   row.dataset.stage = lane.status;
@@ -53,9 +37,8 @@ function laneRow(lane) {
   return row;
 }
 
-export function startMoney({ api, board, hallLine }) {
+export function startMoney({ api, board }) {
   let openProject = null;
-  let inHall = false;
 
   function showBoard(money) {
     board.replaceChildren();
@@ -72,7 +55,7 @@ export function startMoney({ api, board, hallLine }) {
   }
 
   async function refresh() {
-    if (openProject === null && !inHall) return;
+    if (openProject === null) return;
     let money;
     try {
       money = await api("money");
@@ -81,28 +64,16 @@ export function startMoney({ api, board, hallLine }) {
     }
     if (money === null || typeof money !== "object" || !Array.isArray(money.lanes)) return;
     if (openProject !== null && money.house === openProject && money.set) showBoard(money);
-    if (inHall) {
-      const line = hallLineOf(money.moves);
-      hallLine.textContent = line ?? "";
-      hallLine.hidden = line === null;
-    }
   }
 
   return {
     openedHouse(project) {
       openProject = project;
-      inHall = false;
       board.hidden = true;
       if (project !== null) void refresh();
     },
     answered(project) {
       if (project === openProject) void refresh();
-    },
-    openedHall() {
-      openProject = null;
-      inHall = true;
-      board.hidden = true;
-      void refresh();
     },
   };
 }

@@ -13,7 +13,7 @@ import { asksLinesOf, decide } from "../../scripts/money/desk.mjs";
 import { MONEY_AGENT_LABEL, moneyAgentPlistOf, scheduleMoneyAgent, unscheduleMoneyAgent } from "../../scripts/money/agent";
 import { RUN_ALLOWED_TOOLS, RUN_DISALLOWED_TOOLS, laneAfterRun, runArgsOf, runOnce, runReportOf, type ClaudeRun } from "../../scripts/money/run";
 import { MONEY_CLAUDE_MD, setUpMoneyFolder } from "../../scripts/money/setup";
-import { dollarsOf, hallLineOf } from "../../phone/money.js";
+import { dollarsOf } from "../../phone/money.js";
 
 const repo = join(import.meta.dirname, "..", "..");
 const made: string[] = [];
@@ -249,16 +249,5 @@ describe("the money crew's schedule", () => {
 describe("the money board on the phone", () => {
   it("shows dollars plainly and a dash where there's no number", () => {
     expect([dollarsOf(0), dollarsOf(12), dollarsOf(12.5), dollarsOf(-3), dollarsOf(null)]).toEqual(["$0", "$12", "$12.50", "-$3", "–"]);
-  });
-
-  it("puts today's newest move in the hall, and nothing on a quiet day", () => {
-    const now = new Date("2026-12-13T18:00:00");
-    const moves = [
-      { at: "2026-12-13T15:00:00", who: "jig", moved: "Price holds.", ok: true },
-      { at: "2026-12-13T11:00:00", who: "maya", moved: "Found kits.", ok: true },
-      { at: "2026-12-12T11:00:00", who: "neo", moved: "Old.", ok: true },
-    ];
-    expect(hallLineOf(moves, now)).toBe("Money crew · jig: Price holds. (+1 more today)");
-    expect(hallLineOf(moves.slice(2), now)).toBeNull();
   });
 });
