@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
 import { projectsFoldersFrom } from "../../lib/hub/street-file";
 import { DEFAULT_AGENT, crewOf, type CrewAgent } from "./crew";
 import {
@@ -8,6 +8,8 @@ import {
   carrierTokenOf,
   chatEnvironment,
   fullViewScript,
+  messageWithScreenshot,
+  ownerTurnOf,
   isRunning,
   linesOf,
   liveReplyOf,
@@ -30,7 +32,7 @@ import {
 // The room may only read (across the owner's projects) and search the web.
 // Everything the hall keeps sits in the hub's data folder, under hall/.
 
-export type HallTurn = { who: "you"; text: string; at: string } | { who: "agent"; agent: string; name: string; text: string; at: string } | { who: "landed"; text: string; at: string };
+export type HallTurn = { who: "you"; text: string; at: string; picture?: string } | { who: "agent"; agent: string; name: string; text: string; at: string } | { who: "landed"; text: string; at: string };
 
 /** A crew member as the hall shows them: `agent` is the agent file's name, `name` what the bubble says. */
 export type HallMember = { agent: string; name: string; role: string };
@@ -52,12 +54,12 @@ export type HallSwitchOutcome = { switched: true; now: HallNow } | { switched: f
 
 type HallTopic = HallTopicCard & { sessionId: string; keptFile?: string };
 type HallState = { current: string | null; topics: HallTopic[] };
-type HallStarted = { runId: string; startedAt: string; pid: number; topicId: string; message: string; linesBefore: number; carrier?: string };
+type HallStarted = { runId: string; startedAt: string; pid: number; topicId: string; message: string; linesBefore: number; carrier?: string; picture?: string };
 
 /** Where hub and tests can differ: the folder the room runs in (the hub's own) and how ids are made. */
 export type HallOptions = { hubFolder?: string; makeId?: () => string };
 /** `onCall`: the owner said it out loud on a call, and the replies get spoken back. */
-export type HallSendOptions = HallOptions & { onCall?: boolean };
+export type HallSendOptions = HallOptions & { onCall?: boolean; picture?: string };
 
 // Like the other scripts, this works from the repo's top folder.
 const HUB_FOLDER = process.cwd();
@@ -169,6 +171,8 @@ export function hallVoiceOf(crew: readonly CrewAgent[], onCall = false): string 
     "- They may react to each other, by name.",
     "- At most two rounds (about 8 lines). Then, if the owner asked something that needs deciding, end with one line `LANDED: <one sentence they agreed on>`. Casual chat needs no landing.",
     "- The crew can look things up right here: web search, reading pages, reading the owner's files. When the owner says go on a look-into-it move (prices, who's selling what, how something works), do the digging in this reply and bring back what you found with sources. Never tell the owner to go to another chat or type a command somewhere else.",
+    "- When a page won't open (a login wall, like LinkedIn), say so in one line, search the web for what's public about it, and ask the owner to send screenshots with the picture button. The hall takes pictures only, so never ask for a PDF, a file or a download.",
+    "- A message can come with a picture. Look at it with the Read tool before you answer, and talk about what's actually in it.",
     "- Never claim to have done work you didn't do here: nothing gets built, sent, bought or changed from the hall. When a move needs building or sending, say who'd take it and that the owner can start it from that project's chat when they're ready.",
     "- Plain words, like texting friends.",
     "",
@@ -300,8 +304,49 @@ function sessionLinesOf(desk: ChatDesk, hubFolder: string, topic: HallTopic): st
 /** What Claude Code writes in place of a reply that was stopped before it said anything. */
 const STOPPED_REPLY = "No response requested.";
 
+function youTurnOf(text: string, at: string): HallTurn {
+  const turn = ownerTurnOf(text);
+  return turn.who === "you" && turn.screenshot !== undefined ? { who: "you", text: turn.text, at, picture: turn.screenshot } : { who: "you", text: turn.text, at };
+}
+
+const PICTURE_KINDS = [
+  { extension: "png", type: "image/png", opening: [0x89, 0x50, 0x4e, 0x47] },
+  { extension: "jpg", type: "image/jpeg", opening: [0xff, 0xd8, 0xff] },
+];
+const PICTURE_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg)$/;
+export const HALL_PICTURE_BYTES_AT_MOST = 3 * 1024 * 1024;
+
+function hallPicturesFolderOf(chatsFolder: string): string {
+  return join(hallFiles(chatsFolder).folder, "pictures");
+}
+
+/** A picture the phone sends with a hall message, kept in the hall's folder: its whole real path, or why it can't be used. */
+export function addHallPicture(desk: Pick<ChatDesk, "chatsFolder">, base64: string, makeId: () => string = randomUUID): { path: string } | { reason: string } {
+  if (base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) return { reason: "The picture arrived broken. Try it again." };
+  const bytes = Buffer.from(base64, "base64");
+  const kind = PICTURE_KINDS.find(({ opening }) => opening.every((byte, at) => bytes[at] === byte));
+  if (kind === undefined) return { reason: "Only a PNG or JPG picture can be sent." };
+  if (bytes.length > HALL_PICTURE_BYTES_AT_MOST) return { reason: "That picture is too big: 3 MB at most." };
+  const folder = hallPicturesFolderOf(desk.chatsFolder);
+  mkdirSync(folder, { recursive: true });
+  const path = join(realpathSync(folder), `${makeId()}.${kind.extension}`);
+  writeFileSync(path, bytes);
+  return { path };
+}
+
+/** A kept hall picture as a data URL, for the thumbnail on the owner's turn; null when there is none. */
+export function hallPictureOf(desk: Pick<ChatDesk, "chatsFolder">, file: string): { picture: string | null } {
+  const kind = PICTURE_KINDS.find(({ extension }) => PICTURE_FILE.exec(file)?.[1] === extension);
+  if (kind === undefined) return { picture: null };
+  try {
+    return { picture: `data:${kind.type};base64,${readFileSync(join(hallPicturesFolderOf(desk.chatsFolder), file)).toString("base64")}` };
+  } catch {
+    return { picture: null };
+  }
+}
+
 function turnsOfLines(lines: readonly string[], crew: readonly CrewAgent[]): HallTurn[] {
-  return turnsOfSession(lines).filter((turn) => turn.who === "you" || turn.text.trim() !== STOPPED_REPLY).flatMap((turn): HallTurn[] => (turn.who === "you" ? [{ who: "you", text: turn.text, at: turn.at }] : roomTurnsOf(turn.text, crew, turn.at)));
+  return turnsOfSession(lines).filter((turn) => turn.who === "you" || turn.text.trim() !== STOPPED_REPLY).flatMap((turn): HallTurn[] => (turn.who === "you" ? [youTurnOf(turn.text, turn.at)] : roomTurnsOf(turn.text, crew, turn.at)));
 }
 
 /** Only whole lines while the reply streams: a half-written one could still turn out to be a new speaker's. */
@@ -325,7 +370,7 @@ function topicTurnsOf(desk: ChatDesk, hubFolder: string, topic: HallTopic, crew:
   const live = liveReplyOf(linesOf(readText(hallFiles(desk.chatsFolder).stream)));
   const said = finishedLinesOf(live.text, live.finished || !answering);
   return {
-    turns: [...turnsOfLines(lines.slice(0, started.linesBefore), crew), { who: "you", text: started.message, at: started.startedAt }, ...roomTurnsOf(said, crew, started.startedAt)],
+    turns: [...turnsOfLines(lines.slice(0, started.linesBefore), crew), { who: "you", text: started.message, at: started.startedAt, ...(started.picture !== undefined && { picture: started.picture }) }, ...roomTurnsOf(said, crew, started.startedAt)],
     answering,
   };
 }
@@ -397,9 +442,9 @@ function currentNoteCommandOf(desk: ChatDesk, hubFolder: string): string[] {
 }
 
 /** One owner message: the room starts one reply in the topic's session, unless it is still talking. */
-export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FOLDER, makeId = randomUUID, onCall = false }: HallSendOptions = {}): HallSendOutcome {
+export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FOLDER, makeId = randomUUID, onCall = false, picture }: HallSendOptions = {}): HallSendOutcome {
   const text = message.trim();
-  if (text === "") return { sent: false, reason: "There was nothing to send." };
+  if (text === "" && picture === undefined) return { sent: false, reason: "There was nothing to send." };
   if (text.length > MESSAGE_LETTERS_AT_MOST) return { sent: false, reason: "That message is too long for the hall." };
   const crew = crewOf(desk.claudeHome);
   if (crew.length === 0) return { sent: false, reason: "There's nobody in the hall: no agent files in Claude Code's agents folder." };
@@ -409,7 +454,7 @@ export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FO
   try {
     if (isTalking(desk.chatsFolder)) return { sent: false, reason: STILL_TALKING };
     const { state, topic } = currentTopic(desk, makeId);
-    if (topic.title === "") saveState(desk.chatsFolder, { ...state, topics: state.topics.map((each) => (each.id === topic.id ? { ...each, title: cut(text.replace(/\s+/g, " "), TITLE_LETTERS_AT_MOST) } : each)) });
+    if (topic.title === "") saveState(desk.chatsFolder, { ...state, topics: state.topics.map((each) => (each.id === topic.id ? { ...each, title: cut((text || "A picture").replace(/\s+/g, " "), TITLE_LETTERS_AT_MOST) } : each)) });
     const sessionFile = sessionFileOf(desk.claudeHome, hubFolder, topic.sessionId);
     const isFirst = !existsSync(sessionFile);
     const linesBefore = linesOf(readText(sessionFile)).length;
@@ -417,7 +462,7 @@ export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FO
     const pid = desk.launch({
       runId,
       folder: hubFolder,
-      command: hallArgsFor(text, topic.sessionId, isFirst, hallVoiceOf(crew, onCall), projectsFoldersFrom(desk.environment), onCall),
+      command: hallArgsFor(picture === undefined ? text : messageWithScreenshot(text, picture), topic.sessionId, isFirst, hallVoiceOf(crew, onCall), projectsFoldersFrom(desk.environment), onCall),
       environment: chatEnvironment(desk.environment),
       streamFile: files.stream,
       logFile: files.log,
@@ -426,7 +471,7 @@ export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FO
       notice: currentNoteCommandOf(desk, hubFolder),
     });
     const carrier = carrierTokenOf(pid);
-    writeWhole(files.started, { runId, startedAt: desk.now.toISOString(), pid, topicId: topic.id, message: text, linesBefore, ...(carrier !== null && { carrier }) } satisfies HallStarted);
+    writeWhole(files.started, { runId, startedAt: desk.now.toISOString(), pid, topicId: topic.id, message: text, linesBefore, ...(carrier !== null && { carrier }), ...(picture !== undefined && { picture: basename(picture) }) } satisfies HallStarted);
     return { sent: true };
   } finally {
     rmSync(files.starting, { recursive: true, force: true });

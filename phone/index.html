@@ -174,8 +174,15 @@
         </div>
       </div>
       <div id="hall-mentions" class="hall-mentions" aria-label="Mention someone" hidden></div>
+      <div id="hall-attached" class="attached" hidden>
+        <img id="hall-attached-thumb" alt="The picture to send" />
+        <span>Picture goes with your next message</span>
+        <button id="hall-unattach" class="icon" type="button" aria-label="Remove the picture"></button>
+      </div>
       <form id="hall-composer" class="composer">
         <button id="hall-at" class="icon hall-at" type="button" aria-label="Mention someone" title="Mention someone" aria-expanded="false" aria-controls="hall-mentions">@</button>
+        <button id="hall-attach" class="icon attach" type="button"></button>
+        <input id="hall-picture-field" type="file" accept="image/*" hidden />
         <textarea id="hall-field" rows="1" aria-label="Message to the hall" placeholder="Talk to the crew" enterkeyhint="send"></textarea>
         <button id="hall-stop" class="icon" type="button" hidden></button>
         <button id="hall-call-start" class="icon hall-call-start" type="button"></button>

@@ -149,3 +149,5 @@ body[data-offline="yes"] .hall-house { opacity: 0.6; }
 
 /* Green like a phone app call button, so it reads as "call", not another teal arrow. */
 .hall-call-start { color: var(--win); border-color: color-mix(in srgb, var(--win) 55%, transparent); }
+.hall-log .turn.you .hall-picture { display: block; max-width: min(220px, 100%); max-height: 260px; margin-bottom: var(--space-1); border-radius: 2px; box-shadow: 0 0 0 1px var(--ink); }
+.hall-log .turn.you .hall-picture:only-child { margin-bottom: 0; }

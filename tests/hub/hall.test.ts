@@ -377,6 +377,19 @@ describe("the hall's routes on the phone hub", () => {
     expect(status).toBe(401);
   });
 
+  it("takes a picture with a message, hands the crew its path and shows it on the owner's turn", async () => {
+    const hub = await hallHub();
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString("base64");
+    expect((await hub.call("POST", "/api/hall/attach", { text: "rate this profile", image: Buffer.from("not a picture!").toString("base64") })).body).toEqual({ sent: false, reason: "Only a PNG or JPG picture can be sent." });
+    expect((await hub.call("POST", "/api/hall/attach", { text: "rate this profile", image: png })).body).toEqual({ sent: true });
+    const message = hub.launched[0].command.at(-1) ?? "";
+    expect(message).toMatch(/^rate this profile\n\n\[The owner sent a screenshot: \/.*\/hall\/pictures\/[0-9a-f-]{36}\.png\. Look at it with the Read tool before you answer\.\]$/);
+    const [you] = (await hub.call("GET", "/api/hall")).body.turns;
+    expect(you).toMatchObject({ who: "you", text: "rate this profile", picture: expect.stringMatching(/^[0-9a-f-]{36}\.png$/) });
+    expect((await hub.call("POST", "/api/hall/picture", { file: you.picture })).body).toEqual({ picture: `data:image/png;base64,${png}` });
+    expect((await hub.call("POST", "/api/hall/picture", { file: "../state.json" })).body).toEqual({ picture: null });
+  });
+
   it("reads, sends, refuses while talking, stops, keeps, adds ideas, opens the full view and switches topics", async () => {
     const hub = await hallHub();
     const read = await hub.call("GET", "/api/hall");

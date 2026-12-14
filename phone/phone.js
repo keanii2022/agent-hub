@@ -24,7 +24,7 @@ import { startMail } from "/phone/mail.js";
 import { showPixelText } from "/phone/pixel-type.js";
 import { MODE_NAMES, startPicker, startSoundtrack } from "/phone/soundtrack.js";
 import { setAway, showStreet, startStreet, wakeStreet, windowGlassOf } from "/phone/street.js";
-import { startActions } from "/phone/asks.js";
+import { PICTURE_ROWS, startActions } from "/phone/asks.js";
 import { startThemePicker } from "/phone/theme.js";
 
 const CHAT_EVERY_MS = 2000;
@@ -547,6 +547,8 @@ const hall = startHall({
   micGlyph: () => pixelGlyph(pixelsOfRows(MIC_ROWS)),
   callGlyph: () => pixelGlyph(pixelsOfRows(HANDSET_ROWS)),
   broomGlyph: () => pixelGlyph(pixelsOfRows(BROOM_ROWS)),
+  pictureGlyph: () => pixelGlyph(pixelsOfRows(PICTURE_ROWS)),
+  closeGlyph: () => glyph("close"),
 });
 
 function openHall({ push = true } = {}) {

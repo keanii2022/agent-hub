@@ -12,7 +12,7 @@ const PICTURE_SIDE_AT_MOST = 1600;
 const PICTURE_QUALITIES = [0.85, 0.7, 0.55];
 /** The hub's cap (phone-actions.ts), as base64 letters. */
 const PICTURE_BASE64_AT_MOST = Math.floor((3 * 1024 * 1024 * 4) / 3);
-const PICTURE_ROWS = ["#######", "#.....#", "#.#...#", "#...#.#", "#..###.", "#.#####", "#######"];
+export const PICTURE_ROWS = ["#######", "#.....#", "#.#...#", "#...#.#", "#..###.", "#.#####", "#######"];
 const RUN_GLYPH = "terminal";
 
 const $ = (id) => document.getElementById(id);
@@ -38,7 +38,7 @@ function pixelsOfRows(rows) {
 }
 
 /** Reads a picked image, shrinks it on a canvas and gives it back as JPEG base64 under the hub's cap; null when it can't. */
-async function shrunkPicture(file) {
+export async function shrunkPicture(file) {
   // A data URL, not a blob: URL: the page's CSP lets images load from data: only.
   const dataUrl = await new Promise((done, fail) => {
     const reader = new FileReader();
