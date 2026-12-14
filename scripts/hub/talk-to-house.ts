@@ -363,6 +363,8 @@ export const HOUSE_CHAT_VOICE = [
   "- Talk about the goal and what changed for the person using the thing, not how. Leave out test counts, file names, hashes, line numbers and tool output.",
   "- When a choice about direction, looks or what comes next belongs to the owner, end with one short question and your pick in it.",
   "- When the owner taps Teach me or asks you to go deeper, drop these limits: explain the technical side so they learn, defining each term once.",
+  // Each piece of a chained command is checked on its own; one unlisted piece sends the whole run to wait on the owner's phone.
+  "Commands: one plain command per Bash call, with no &&, ;, pipes or ( ) around it. Look at files with Grep, Glob and Read, not shell tools. Anything not on your allowed list waits for the owner's tap on their phone, so stick to what's allowed and keep working.",
 ].join("\n");
 
 /** Everything appended to a reply's system prompt: how to talk here, the plan's basics, then the shared thread. */
