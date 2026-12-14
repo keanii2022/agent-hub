@@ -557,7 +557,7 @@ Decided when each starts. The rules in `RULES.md` stay the same.
 - [ ] **Step 67: Always improving, across every project**
   - **Status:** not-started
   - **Goal:** owner (2026-12-11, voice call): the owner's plan gets a locked definition of done; once it's on the wall, new ideas go into the next plan, not this one. When the crew finishes the owner's definition of done on a project, they keep going on their own in a separate worktree branch per project (e.g. `meta/<project>-next`), never touching main or anything deployed: build, try to break it, fix the breaks, polish, think, suggest, build again. They look at the whole finished thing, not tiny one-off features, and make their own better version. The crew moves between projects: they go into one project together, do a full round there, then move on to another project and see what's going on over there, across every project the hub knows, not just the hub itself. There is no fixed order (the owner's example of starting with one project was only an example); the crew picks where a round would help most. No mini approvals and no schedule or meetings (owner has an ADHD mind; routines don't work for him): each improvement branch keeps a running log, a few plain lines per round on what changed and why, so whenever the owner walks up to the wall or asks "what's going on, what are you working on", the answer is right there. The owner's approved version is always main; he merges, cherry-picks or tosses an improvement branch when he wants. Commit locally only; never merge or push without the owner. The point: the owner stops spending his time on improvements so he can study and start other projects. The vision is clockwork (owner: "I'm paying $100 a month, so I need these things to be constantly working when I'm not working on it"): within the step 68 budget the crew is always working. A project is only picked up once its definition of done is hit and it isn't waiting on the owner. Clockwork needs: the Mac kept awake; something that restarts the crew automatically when each 5-hour window resets (not a scheduled task tied to an open session, which is why last night's hourly resume never fired); and side work set up so it never waits on an approval (an unanswered approval expiring after 15 minutes is what stopped last night's run).
-  - **Depends on:** 65, 68.
+  - **Depends on:** 92 (the clock starts the rounds and restarts them each window).
 
 - [x] **Step 68: A token budget for the crew**
   - **Status:** done (crew stops taking new work at 60% of the 5-hour window; meter on the phone Ledger and the wall ledger)
@@ -645,6 +645,40 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Budget:** scheduled runs use the same 5-hour limit as everything else, so each run stays small; how many runs a day is tuned once we see the cost.
   - **Hard lines:** nothing about Keani's job, employer or coworkers, ever. Original work only, no copied books, art or brands.
   - **Depends on:** 77 (the hall is where ideas come from and where the crew reports).
+
+- [ ] **Step 92: The crew clock**
+  - **Status:** current
+  - **Goal (Keani 2026-12-14):** one clock runs the crew's whole day inside the step 68 share, in this order: (1) build: finish remaining plan steps, then step 67 rounds (build in parallel, break, fix, research and suggest what to add and what to cut that over-saturates); (2) outreach (steps 93–94) at its set times; (3) money crew (step 95) for the rest of the window. It restarts by itself when each 5-hour window resets, never waits on an approval (an unanswered one is skipped, not blocking), and replaces the money crew's own 2-hour schedule (that stays off).
+  - **Needs the owner:** a yes for the launchd agent (it lives outside the repo, like step 76's).
+  - **How it hands off:** build = `/parallel` (talk-to-house's runParallel) in a house whose plan has a ready step and isn't waiting on the owner, else a step 67 round once that exists; outreach = the step 93/94 commands when they exist (skipped until then); money crew = `money:run`; pulse = `crew:pulse` (step 96) every 2 hours. Every start goes through the step 68 gate. An approval a clock run asks for that nobody answers is denied after its time runs out, never approved, and the clock moves on.
+  - **Scope:** new `scripts/hub/crew-clock.ts` (the pick and the loop), `scripts/hub/crew-clock-agent.ts` (launchd plist writer, like `scripts/money/agent.ts`), `tests/hub/crew-clock.test.ts`, `package.json` scripts (`crew:clock`, `crew:clock:install`), a one-line note in CLAUDE.md or PLAN.md for how to turn it on.
+  - **Out of scope:** loading anything into launchd (the owner's yes); the money crew's own 2-hour agent stays as is (the install command turns it off when it turns the clock on).
+  - **Done when:** with the Mac awake, the clock starts work at a window reset, stops at the share, and picks the right kind of work for the time of day; tests drive it with a fake clock and fake launcher.
+  - **Depends on:** 68.
+
+- [ ] **Step 93: Job leads and BoxCutter leads, once a day**
+  - **Status:** not started
+  - **Goal (Keani 2026-12-14):** at about 9am the crew finds 20 job leads for Keani and 20 leads for BoxCutter, drafts what goes with each, and updates Notion the same way Big Bro's Job Leads flow already works. Keani only approves, denies or edits (through steps 39 and 40 on the hub desk).
+  - **Depends on:** 39, 40 (both wait on the owner's Notion connection), 92.
+
+- [ ] **Step 94: Email replies, twice a day**
+  - **Status:** not started
+  - **Goal (Keani 2026-12-14):** at about 9am and 3pm Big Bro checks email for replies to leads, drafts responses and updates the matching Notion rows. Nothing is sent without Keani's yes on the desk.
+  - **Depends on:** 92, 93.
+
+- [ ] **Step 95: The money crew's school and shelf**
+  - **Status:** current
+  - **Goal (Keani 2026-12-14):** in its clock time the money crew works the current paths, preps accounts for Keani to open (the crew never makes accounts or types passwords; Keani does the last click), and keeps learning whatever helps the team (art, writing, cold calling, and whatever else they decide is worth it). Everything learned lands in one knowledge shelf: saved research, short summaries of what they learned, and their own work (designs, book drafts, Blender scenes). The shelf has a size cap; raw dumps are dropped once summarized so it never fills the disk. Keani steers direction.
+  - **Scope:** `scripts/money/*`, `lib/money/*`, new `scripts/hub/phone-shelf.ts` (read route), new `phone/shelf.js` + `phone/shelf.css`, a one-line route hook in `scripts/hub/phone-reads.ts` and one import in `phone/phone.js`, tests under `tests/` for the shelf.
+  - **Done when:** the shelf is readable from the phone hub and stays under its cap.
+  - **Depends on:** 79 (the clock in 92 starts `money:run`; the shelf doesn't need the clock).
+
+- [ ] **Step 96: The pulse, every 2 hours**
+  - **Status:** current
+  - **Goal (Keani 2026-12-14):** a light check every 2 hours: RAM, heat, disk, failed logins and unknown network connections, plus what the crew moved since the last pulse. It lands as one card on the phone hub (newest on top, old ones folded away), not new folders or emails. Something wrong is flagged at the top.
+  - **Scope:** new `scripts/hub/pulse.ts` (the checks, read-only system commands, no sudo), new `phone/pulse.js` + `phone/pulse.css`, a one-line route hook in `scripts/hub/phone-reads.ts` and one import in `phone/phone.js`, `package.json` script `crew:pulse`, `tests/hub/pulse.test.ts`.
+  - **Out of scope:** scheduling it (92's clock runs `crew:pulse`); anything that changes system settings.
+  - **Depends on:** 68 (the clock in 92 runs it; the pulse doesn't need the clock).
 
 ## Calls to review
 
