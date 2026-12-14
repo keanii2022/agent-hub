@@ -892,15 +892,24 @@ $("field").addEventListener("blur", () => {
 // instead, so the box sits on the keyboard. Pinch zoom also shrinks the visual viewport, so it's left alone then.
 function fitToKeyboard() {
   const view = window.visualViewport;
-  const chat = $("chat");
-  if (view === null || view === undefined || Math.abs(view.scale - 1) > 0.01) {
-    chat.style.removeProperty("--view-height");
-    chat.style.removeProperty("--view-top");
-    return;
+  for (const screen of [$("chat"), $("hall")]) {
+    if (view === null || view === undefined || Math.abs(view.scale - 1) > 0.01) {
+      screen.style.removeProperty("--view-height");
+      screen.style.removeProperty("--view-top");
+      continue;
+    }
+    screen.style.setProperty("--view-height", `${Math.round(view.height)}px`);
+    screen.style.setProperty("--view-top", `${Math.round(view.offsetTop)}px`);
   }
-  chat.style.setProperty("--view-height", `${Math.round(view.height)}px`);
-  chat.style.setProperty("--view-top", `${Math.round(view.offsetTop)}px`);
 }
+$("hall-field").addEventListener("focus", () => {
+  $("hall").dataset.keyboard = "yes";
+});
+$("hall-field").addEventListener("blur", () => {
+  setTimeout(() => {
+    if (document.activeElement !== $("hall-field")) $("hall").dataset.keyboard = "no";
+  }, BLUR_SETTLE_MS);
+});
 for (const kind of ["resize", "scroll"]) window.visualViewport?.addEventListener(kind, fitToKeyboard);
 fitToKeyboard();
 new ResizeObserver(() => {

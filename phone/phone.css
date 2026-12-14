@@ -143,7 +143,9 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 .rainbow-defs { position: absolute; }
 #chat:not([hidden]) { animation: settle-in 200ms var(--glide) backwards; }
 /* Step 70: the chat follows the visual viewport (set by phone.js), so the box rides on the keyboard. */
-#chat { height: var(--view-height, 100dvh); translate: 0 var(--view-top, 0); }
+#chat, #hall { height: var(--view-height, 100dvh); translate: 0 var(--view-top, 0); }
+#hall[data-keyboard="yes"] { padding-bottom: var(--space-2); }
+#hall[data-keyboard="yes"] .hall-crew { display: none; }
 #chat[data-keyboard="yes"] { padding-bottom: var(--space-2); }
 #chat[data-keyboard="yes"] :is(#quick, #workshop) { display: none; }
 
