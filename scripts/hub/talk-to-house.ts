@@ -646,7 +646,8 @@ export function turnsOfSession(lines: readonly string[]): SessionTurn[] {
   let turns: SessionTurn[] = [];
   for (const line of lines) {
     const entry = parsed(line);
-    if (entry === null || entry.isSidechain === true || entry.isMeta === true) continue;
+    // A compacted session's summary is saved as a user message; it's the CLI's own notes, not the owner talking.
+    if (entry === null || entry.isSidechain === true || entry.isMeta === true || entry.isCompactSummary === true) continue;
     const blocks = blocksOf(entry.message);
     if (blocks === null) continue;
     const at = typeof entry.timestamp === "string" ? entry.timestamp : "";

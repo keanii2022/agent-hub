@@ -5,6 +5,7 @@ import {
   HEAR_RATE,
   SPEECH_LEVEL,
   turnGapOf,
+  sentencesOf,
   callGateFor,
   downsampleTo16k,
   int16LittleEndianOf,
@@ -72,11 +73,13 @@ describe("hearing when speech starts and ends", () => {
     expect(feedFor(talker, 0.1, 30000)).toBe("full");
   });
 
-  it("on a call: silence never ends it, a shorter pause ends a turn", () => {
+  it("on a call: silence never ends it, and a mid-sentence pause doesn't end a turn", () => {
     const gate = speechGate(callGateFor("listening"));
     expect(feedFor(gate, 0.001, 20000)).toBe("listening");
     feedFor(gate, 0.1, 500);
-    expect(feedFor(gate, 0.001, 900)).toBe("done");
+    expect(feedFor(gate, 0.001, 1500)).toBe("speaking");
+    feedFor(gate, 0.1, 500);
+    expect(feedFor(gate, 0.001, 2000)).toBe("done");
   });
 
   it("while the crew talks, only louder and longer speech cuts in", () => {
@@ -170,10 +173,18 @@ describe("a call, step by step", () => {
 });
 
 describe("turnGapOf", () => {
-  it("leaves a short uneven beat when the speaker changes and almost none when they keep going", () => {
+  it("leaves a clear beat when the speaker changes and a breath between one speaker's sentences", () => {
     expect(turnGapOf(null, "maya")).toBe(0);
-    expect(turnGapOf("maya", "maya")).toBe(0.06);
-    expect(turnGapOf("maya", "hexx", () => 0)).toBeCloseTo(0.12);
-    expect(turnGapOf("maya", "hexx", () => 1)).toBeCloseTo(0.28);
+    expect(turnGapOf("maya", "maya")).toBe(0.35);
+    expect(turnGapOf("maya", "hexx", () => 0)).toBeCloseTo(0.7);
+    expect(turnGapOf("maya", "hexx", () => 1)).toBeCloseTo(0.9);
+  });
+});
+
+describe("sentencesOf", () => {
+  it("splits a line at full stops and drops the lone pause marks", () => {
+    expect(sentencesOf("This is Big Bro, the Chief of Staff. ... Found it. Nine a.m. twenty leads!")).toEqual(["This is Big Bro, the Chief of Staff.", "Found it.", "Nine a.m.", "twenty leads!"]);
+    expect(sentencesOf("Wait, for real?")).toEqual(["Wait, for real?"]);
+    expect(sentencesOf(" ... ")).toEqual([]);
   });
 });

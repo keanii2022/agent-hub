@@ -683,6 +683,11 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Out of scope:** scheduling it (92's clock runs `crew:pulse`); anything that changes system settings.
   - **Depends on:** 68 (the clock in 92 runs it; the pulse doesn't need the clock).
 
+- [x] **Step 97: The hall call feels like a call**
+  - **Status:** done, waiting on the owner to try a call
+  - **Goal (Keani 2026-12-14):** the crew cut Keani off at every pause, took long to answer, sounded choppy, and spoke in run-on sentences; the crew's memory summary also showed up in the chat as if Keani had said it.
+  - **What changed:** a pause has to last 2 seconds before Keani's turn ends (was under 1); half a thought gets a "Go on." instead of an answer; usually one member answers, a second only to add something new; short sentences, each spoken on its own with a breath after it, and a clear beat between speakers; the CLI's compaction summary is never shown as a message (house chats too).
+
 ## Calls to review
 
 Choices made for the owner during the parallel run. Each is a best guess that can be changed.

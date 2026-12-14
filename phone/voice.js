@@ -11,7 +11,8 @@ const MOST_HEAR_BYTES = (HEAR_RATE * MOST_HEAR_MS) / 1000 * 2;
 export const SPEECH_LEVEL = 0.02;
 const SPEECH_START_MS = 120;
 const QUIET_AFTER_MS = 1200;
-const CALL_QUIET_AFTER_MS = 900;
+// People pause mid-sentence for a second or more; shorter than this cut Keani off.
+const CALL_QUIET_AFTER_MS = 2000;
 // While the crew talks, their own sound comes back in through the mic: only louder, longer speech cuts in.
 const BARGE_LEVEL = SPEECH_LEVEL * 3;
 const BARGE_START_MS = 350;
@@ -96,8 +97,16 @@ export function speechGate({ quietAfterMs = QUIET_AFTER_MS, nothingAfterMs = NOT
 /** Seconds of quiet before a line: a short, slightly uneven beat when the speaker changes, almost none when the same one keeps going. */
 export function turnGapOf(before, agent, random = Math.random) {
   if (before === null) return 0;
-  if (before === agent) return 0.06;
-  return 0.12 + random() * 0.16;
+  if (before === agent) return 0.35;
+  return 0.7 + random() * 0.2;
+}
+
+/** A spoken line split into sentences; pieces with no words (a lone "...") are dropped. */
+export function sentencesOf(text) {
+  return text
+    .split(/(?<=[.!?…])\s+/)
+    .map((piece) => piece.trim())
+    .filter((piece) => /[\p{L}\p{N}]/u.test(piece));
 }
 
 export function turnsToSpeak(turns, answering, from) {
@@ -378,11 +387,18 @@ export function createVoice({ voiceApi, onSpeaking = () => {} }) {
 
   /** Says a line in the agent's voice after the ones already waiting; answers once it's said (or hushed). */
   function speak(agent, text) {
-    return new Promise((resolve) => {
-      // Fetched now, so the next line is ready by the time the one before it ends.
-      queue.push({ agent, sound: soundOf(agent, text), done: resolve, source: null });
-      if (current === null) playNext();
-    });
+    // Said one sentence at a time: the first is ready sooner, and each gets a breath after it instead of running on.
+    const sentences = sentencesOf(text);
+    return Promise.all(
+      sentences.map(
+        (sentence) =>
+          new Promise((resolve) => {
+            // Fetched now, so the next one is ready by the time the one before it ends.
+            queue.push({ agent, sound: soundOf(agent, sentence), done: resolve, source: null });
+            if (current === null) playNext();
+          }),
+      ),
+    ).then(() => undefined);
   }
 
   /** Stops the line being said and drops the ones waiting. */

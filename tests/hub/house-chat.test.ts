@@ -715,6 +715,14 @@ describe("the Parallel button (step 60d)", () => {
     expect(turnsOfSession(saved)).toEqual([{ who: "you", text: "/parallel", at: "2026-12-10T09:00:00.000Z" }]);
   });
 
+  it("leaves out the summary the CLI saves when a long session is compacted", () => {
+    const saved = [
+      { type: "user", isCompactSummary: true, timestamp: "2026-12-14T09:00:00.000Z", message: { content: "This session is being continued from a previous conversation." } },
+      { type: "user", timestamp: "2026-12-14T09:01:00.000Z", message: { content: "Hello" } },
+    ].map((line) => JSON.stringify(line));
+    expect(turnsOfSession(saved)).toEqual([{ who: "you", text: "Hello", at: "2026-12-14T09:01:00.000Z" }]);
+  });
+
   it("keeps the Parallel run in a session of its own, so the builder's next normal reply resumes his own session as him", () => {
     const { desk, launched } = deskThatRecords();
     const ids = ["aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002", "aaaaaaaa-0000-4000-8000-000000000003", "aaaaaaaa-0000-4000-8000-000000000004"];

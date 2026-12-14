@@ -134,7 +134,8 @@ describe("voice in the hall", () => {
     const answer = await room.voice.hear(room.desk, "call", speech(2, 2));
     expect(answer).toMatchObject({ heard: "let's build the store", owner: true, sent: true, filler: { line: expect.any(String) } });
     expect(room.launched[0].command.join(" ")).toContain("live voice call");
-    expect(room.launched[0].command.join(" ")).toContain("react to the one before them by name");
+    expect(room.launched[0].command.join(" ")).toContain("react to the first by name");
+    expect(room.launched[0].command.join(" ")).toContain("usually one member answers");
     expect(room.launched[0].command).toContain("claude-sonnet-5-5");
     const talk = inventedRoom();
     await talk.voice.hear(talk.desk, "talk", speech(2, 2));
