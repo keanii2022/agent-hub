@@ -441,9 +441,10 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .signed { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; font: 600 var(--text-xs)/1.5 var(--font-ui); letter-spacing: 0.01em; color: color-mix(in srgb, var(--agent-colour, var(--mist)) 70%, var(--cream)); }
 .signed::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--agent-colour, var(--mist)); }
 /* Step 70: chips in the crew member's colour, outlined so they read as tappable. */
-.chips-row { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--space-2) 0 0; }
-.chips-row button { min-height: 44px; padding: 0 var(--space-4); border: 1px solid color-mix(in srgb, var(--agent-colour, var(--cream)) 40%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--agent-colour, var(--cream)) 10%, transparent); box-shadow: none; font: 600 var(--text-sm)/1 var(--font-ui); color: color-mix(in srgb, var(--agent-colour, var(--cream)) 40%, var(--cream)); }
-.chips-row button:active { background: color-mix(in srgb, var(--agent-colour, var(--cream)) 22%, transparent); }
+/* A reply's follow-ups: quiet text actions under a hairline, in the agent's colour, not pills. */
+.chips-row { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: var(--space-3) 0 -6px; padding-top: 2px; border-top: 1px solid var(--hairline); }
+.chips-row button { min-height: 44px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: color-mix(in srgb, var(--agent-colour, var(--cream)) 70%, var(--cream)); font: 600 var(--text-sm)/1 var(--font-ui); letter-spacing: 0.01em; }
+.chips-row button:active { background: none; transform: none; color: var(--cream); }
 /* Older long replies fold to about eight lines with a "more" (step 70). */
 .reply[data-folded="yes"] { max-height: calc(8 * 1.45em); overflow: hidden; mask-image: linear-gradient(180deg, #000 70%, transparent); }
 .turn .more { min-height: 32px; margin: 2px 0 -6px; padding: 0 var(--space-2) 0 0; border: 0; background: none; box-shadow: none; font: 600 var(--text-sm)/1 var(--font-ui); color: color-mix(in srgb, var(--agent-colour, var(--cream)) 45%, var(--cream)); }
@@ -683,12 +684,15 @@ body[data-offline="yes"] .for-sale { filter: grayscale(1); opacity: 0.6; }
 .street-panel .lots[hidden] { display: none; }
 .street-panel .lots button { width: 100%; min-height: 48px; justify-content: flex-start; padding: 0 var(--space-4); border-radius: 14px; font: 600 var(--text-md)/1.2 var(--font-ui); }
 .street-panel .yes[hidden] { display: none; }
-/* The chat's switcher: one pill per project by its full name (scrolls sideways), the open one lit, a magenta dot on any that needs you. */
-.switcher { flex: none; display: flex; gap: 6px; overflow-x: auto; padding: 4px 0; scrollbar-width: none; }
+/* The chat's switcher: a tab rail of house names (scrolls sideways); the open one lit with a short accent bar, a magenta dot on any that needs you. */
+.switcher { flex: none; display: flex; gap: var(--space-1); overflow-x: auto; margin: 0 calc(-1 * var(--space-3)); padding: 0 var(--space-3); border-bottom: 1px solid var(--hairline); scrollbar-width: none; }
 .switcher[hidden] { display: none; }
 .switcher::-webkit-scrollbar { display: none; }
-.switcher button { position: relative; flex: none; min-width: 44px; max-width: 70vw; overflow: visible; text-overflow: ellipsis; min-height: 44px; padding: 0 14px; border-color: var(--hairline); border-radius: 999px; background: var(--fill); box-shadow: none; color: var(--cloud); font: 600 var(--text-sm)/1 var(--font-ui); white-space: nowrap; }
-.switcher button[aria-current="page"] { border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--cream); }
+.switcher button { position: relative; flex: none; min-width: 44px; max-width: 70vw; min-height: 44px; padding: 0 var(--space-3); border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--mist); font: 500 var(--text-sm)/1 var(--font-ui); letter-spacing: 0.01em; white-space: nowrap; transition: color 200ms var(--glide); }
+.switcher button::before { content: ""; position: absolute; left: 50%; bottom: -1px; width: 0; height: 2px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 10px var(--accent); translate: -50% 0; transition: width 240ms var(--glide); }
+.switcher button:active { background: none; transform: none; color: var(--cloud); }
+.switcher button[aria-current="page"] { color: var(--cream); font-weight: 600; }
+.switcher button[aria-current="page"]::before { width: 20px; }
 .switcher button[data-needs="yes"]::after { content: ""; position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--alarm); box-shadow: 0 0 0 2px var(--void), 0 0 8px var(--alarm); }
 
 /* The street's top bar: mail and music named under their icons, the rest folded into "⋯". */
