@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { hubDatabasePath, hubFrozenAt } from "../../lib/hub";
 import { projectPlanOf } from "../../lib/hub/plans-on-disk";
 import { deskNow } from "./chat-read";
+import { isRoundRunning, roundableHouses, startRound } from "./improve-round";
 import { chatOfHouse, chatsFolderOf, isParallelRunning, runParallel, type ChatDesk } from "./talk-to-house";
 import { crewPausedWords } from "./window-budget";
 
@@ -28,7 +29,7 @@ export const OUTREACH_SLOTS: readonly { script: string; hour: number }[] = [
   { script: "crew:email", hour: 15 },
 ];
 
-export type ClockJob = { kind: "build"; project: string } | { kind: "script"; script: string };
+export type ClockJob = { kind: "build"; project: string } | { kind: "round"; project: string } | { kind: "script"; script: string };
 
 export type ClockRunning = { job: ClockJob; startedAt: string; pid: number | null };
 
@@ -37,12 +38,16 @@ export type ClockState = {
   /** Each outreach slot ("crew:email@15") with the day it last ran ("2026-12-14"). */
   slotsRan: Record<string, string>;
   running: ClockRunning | null;
+  /** When each project's last improvement round (step 67) started. */
+  lastRoundAt: Record<string, string>;
+  /** When the money crew last started: rounds and money take turns once nothing is left to build. */
+  lastMoneyAt: string | null;
 };
 
-/** What the clock can see right now: the houses /parallel could build, and package.json's script names. */
-export type ClockWorld = { buildable: readonly string[]; scripts: ReadonlySet<string> };
+/** What the clock can see right now: the houses /parallel could build, the houses done enough for a round, and package.json's script names. */
+export type ClockWorld = { buildable: readonly string[]; roundable: readonly string[]; scripts: ReadonlySet<string> };
 
-export const EMPTY_CLOCK_STATE: ClockState = { lastPulseAt: null, slotsRan: {}, running: null };
+export const EMPTY_CLOCK_STATE: ClockState = { lastPulseAt: null, slotsRan: {}, running: null, lastRoundAt: {}, lastMoneyAt: null };
 
 function dayOf(now: Date): string {
   const pad = (value: number) => String(value).padStart(2, "0");
@@ -57,23 +62,47 @@ function dueSlots(state: ClockState, now: Date, scripts: ReadonlySet<string>) {
   return OUTREACH_SLOTS.filter((slot) => scripts.has(slot.script) && now.getHours() >= slot.hour && state.slotsRan[slotKeyOf(slot)] !== dayOf(now));
 }
 
-/** The one job the clock starts now: pulse when due, then an outreach slot that's due, then build, then the money crew. */
+/** The project whose last round is oldest; one that never had a round comes first. */
+function roundProjectOf(state: ClockState, roundable: readonly string[]): string | undefined {
+  const startedAt = (project: string) => (state.lastRoundAt[project] === undefined ? -Infinity : Date.parse(state.lastRoundAt[project]));
+  return [...roundable].sort((one, other) => startedAt(one) - startedAt(other))[0];
+}
+
+function lastAnyRoundAt(state: ClockState): number | null {
+  const times = Object.values(state.lastRoundAt).map((at) => Date.parse(at));
+  return times.length === 0 ? null : Math.max(...times);
+}
+
+/**
+ * The one job the clock starts now: pulse when due, then an outreach slot that's
+ * due, then build, then an improvement round or the money crew, taking turns
+ * (money first when neither has run).
+ */
 export function nextJob(state: ClockState, now: Date, world: ClockWorld): ClockJob | null {
   if (world.scripts.has(PULSE_SCRIPT) && (state.lastPulseAt === null || now.getTime() - Date.parse(state.lastPulseAt) >= PULSE_EVERY_MS)) {
     return { kind: "script", script: PULSE_SCRIPT };
   }
   const slot = dueSlots(state, now, world.scripts)[0];
   if (slot !== undefined) return { kind: "script", script: slot.script };
-  // Step 67's rounds take over here once they exist; until then build means /parallel.
   if (world.buildable.length > 0) return { kind: "build", project: world.buildable[0] };
-  if (world.scripts.has(MONEY_SCRIPT)) return { kind: "script", script: MONEY_SCRIPT };
-  return null;
+  const round = roundProjectOf(state, world.roundable);
+  const money = world.scripts.has(MONEY_SCRIPT);
+  if (round === undefined) return money ? { kind: "script", script: MONEY_SCRIPT } : null;
+  const lastRound = lastAnyRoundAt(state);
+  const roundsTurn = !money || (state.lastMoneyAt !== null && (lastRound === null || lastRound <= Date.parse(state.lastMoneyAt)));
+  return roundsTurn ? { kind: "round", project: round } : { kind: "script", script: MONEY_SCRIPT };
+}
+
+function roundStamped(state: ClockState, project: string, now: Date): ClockState {
+  return { ...state, lastRoundAt: { ...state.lastRoundAt, [project]: now.toISOString() } };
 }
 
 /** The state after `job` started: a pulse is stamped, and every due slot of the same script counts as run today. */
 export function startedState(state: ClockState, job: ClockJob, now: Date, pid: number | null, scripts: ReadonlySet<string>): ClockState {
   const running: ClockRunning = { job, startedAt: now.toISOString(), pid };
   if (job.kind === "build") return { ...state, running };
+  if (job.kind === "round") return { ...roundStamped(state, job.project, now), running };
+  if (job.script === MONEY_SCRIPT) return { ...state, lastMoneyAt: now.toISOString(), running };
   if (job.script === PULSE_SCRIPT) return { ...state, lastPulseAt: now.toISOString(), running };
   const slotsRan = { ...state.slotsRan };
   for (const slot of dueSlots(state, now, scripts)) if (slot.script === job.script) slotsRan[slotKeyOf(slot)] = dayOf(now);
@@ -88,6 +117,7 @@ export type ClockDoors = {
   resting: () => string | null;
   stillRunning: (running: ClockRunning, now: Date) => boolean;
   startBuild: (project: string) => { started: true } | { started: false; reason: string };
+  startRound: (project: string) => { started: true } | { started: false; reason: string };
   startScript: (script: string) => number;
   save: (state: ClockState) => void;
 };
@@ -97,7 +127,8 @@ export type ClockOutcome =
   | { outcome: "busy" | "resting" | "idle" | "not_started"; words: string };
 
 function jobWords(job: ClockJob): string {
-  return job.kind === "build" ? `/parallel in ${job.project}` : job.script;
+  if (job.kind === "build") return `/parallel in ${job.project}`;
+  return job.kind === "round" ? `an improvement round in ${job.project}` : job.script;
 }
 
 /** One tick of the clock: starts at most one job. */
@@ -119,13 +150,20 @@ export function tickClock(doors: ClockDoors): ClockOutcome {
   const job = nextJob(state, now, world);
   if (job === null) {
     forgetFinished();
-    return { outcome: "idle", words: "Nothing to start: no house has a step ready and no crew script is set up." };
+    return { outcome: "idle", words: "Nothing to start: no house has a step ready or is done enough for a round, and no crew script is set up." };
   }
   let pid: number | null = null;
   if (job.kind === "build") {
     const sent = doors.startBuild(job.project);
     if (!sent.started) {
       forgetFinished();
+      return { outcome: "not_started", words: sent.reason };
+    }
+  } else if (job.kind === "round") {
+    const sent = doors.startRound(job.project);
+    if (!sent.started) {
+      // Stamped anyway, so one project that can't take a round doesn't block the others.
+      doors.save(roundStamped(state, job.project, now));
       return { outcome: "not_started", words: sent.reason };
     }
   } else {
@@ -184,15 +222,20 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
     const outcome = tickClock({
       now,
       state: readClockState(stateFile),
-      world: () => ({ buildable: buildableHouses(desk), scripts: scriptNamesOf(repo) }),
+      world: () => ({ buildable: buildableHouses(desk), roundable: roundableHouses(desk), scripts: scriptNamesOf(repo) }),
       resting: () => crewPausedWords(chatsFolder, now),
-      stillRunning: (running, at) =>
-        running.job.kind === "build"
-          ? isParallelRunning(chatsFolder, running.job.project)
-          : running.pid !== null && pidAlive(running.pid) && at.getTime() - Date.parse(running.startedAt) < SCRIPT_RUNS_AT_MOST_MS,
+      stillRunning: (running, at) => {
+        if (running.job.kind === "build") return isParallelRunning(chatsFolder, running.job.project);
+        if (running.job.kind === "round") return isRoundRunning(chatsFolder, running.job.project);
+        return running.pid !== null && pidAlive(running.pid) && at.getTime() - Date.parse(running.startedAt) < SCRIPT_RUNS_AT_MOST_MS;
+      },
       startBuild: (project) => {
         const sent = runParallel(desk, project);
         return sent.sent ? { started: true } : { started: false, reason: sent.reason };
+      },
+      startRound: (project) => {
+        const sent = startRound(desk, project);
+        return sent.started ? { started: true } : { started: false, reason: sent.reason };
       },
       startScript: (script) => {
         mkdirSync(dirname(stateFile), { recursive: true });
