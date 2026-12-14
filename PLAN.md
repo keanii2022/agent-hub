@@ -709,6 +709,21 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Out of scope:** making the art; anything public.
   - **Depends on:** 98.
 
+- [x] **Step 102: The crew stops flooding the phone**
+  - **Status:** done
+  - **Goal (Keani 2026-12-14):** about 30 asks in a row per project while the owner is at work. Root cause: the home folder's name has a dot, so Claude Code's folder allow rules never matched and every file read asked. A hook now allows file tools inside the session's own folders (never .env or .git). Asks wait an hour, not minutes; the phone has Allow all for everyday asks (risky ones keep their hold). Runs the clock starts while nobody watches skip an ask instead of waiting, note why, and move on; a stuck run is left running and the clock goes on, and the pulse lists every skip in plain words. Every ask, answer, timeout and skip lands in a hub diary (data/hub-events.jsonl) the crew learns from.
+
+- [x] **Step 103: Builds finish, school, and agent-hub on the clock**
+  - **Status:** done
+  - **Goal (Keani 2026-12-14):** /parallel's builders died when the main turn ended, so nothing was committed. Builders now run in the foreground and the run waits for every report. Builds and everything else take turns, so the money crew and school always get time. Crew school: one crew member per run learns something for their own job and makes something from it (story, paper, design, drawing, Blender scene), kept in their own shelf (data/crew-school/<name>/), never tied to a project. agent-hub joins the clock through its own worktree on parallel/crew-hub, so the crew improves the hub without touching the copy that runs; its rounds read the hub diary.
+
+- [ ] **Step 104: See what a run built**
+  - **Status:** not started
+  - **Goal (Keani 2026-12-14):** after a /parallel run or an improvement round the owner sees a screenshot or render of what changed, on the phone, next to the run's summary, before anything is merged. /parallel now saves one in docs/screenshots/runs/; the hub should show the newest per house.
+  - **Scope:** the phone house sheet reads the newest picture in the house's docs/screenshots/runs/ (and the round's worktree) and shows it with the run's last words; tests.
+  - **Out of scope:** making the screenshots; anything public.
+  - **Depends on:** 103.
+
 ## Calls to review
 
 Choices made for the owner during the parallel run. Each is a best guess that can be changed.

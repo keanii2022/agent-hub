@@ -9,6 +9,7 @@
 // pushes, and never waits on an approval: it runs with no permission tool, so
 // anything its rule doesn't allow is simply refused and noted in the log.
 
+import { hubEventsSince, type HubEvent } from "./hub-events";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
@@ -17,6 +18,7 @@ import { CREW_MISSION } from "../../config/crew-mission";
 import { defaultChatRule, type HouseChatRule } from "../../config/houses";
 import { projectPlanOf } from "../../lib/hub/plans-on-disk";
 import { isForSale } from "../../lib/village/houses/list";
+import { folderGateSettingsOf } from "./folder-gate-settings";
 import { houseNotePath } from "./house-notes";
 import {
   PARALLEL_TIMEOUT_MS,
@@ -79,7 +81,32 @@ export function roundableHouses(desk: ChatDesk): string[] {
   });
 }
 
-export function roundPromptOf(project: string, branch: string, day: string): string {
+const DIARY_LOOKS_BACK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** How the hub went lately, from its diary: what timed out, got skipped or asked most. agent-hub's rounds work from this. */
+export function hubDiaryOf(events: readonly HubEvent[]): string {
+  if (events.length === 0) return "";
+  const counted = (pick: (event: HubEvent) => string | null) => {
+    const counts = new Map<string, number>();
+    for (const event of events) {
+      const key = pick(event);
+      if (key !== null) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return [...counts].sort((one, other) => other[1] - one[1]).slice(0, 8).map(([key, count]) => `- ${count}× ${key}`);
+  };
+  const of = (kind: string) => (event: HubEvent) => (event.kind === kind ? `${event.project ?? "?"}: ${event.words.slice(0, 140)}` : null);
+  return [
+    "How the hub went lately (its diary, data/hub-events.jsonl in the running copy). Make the workflow better where this shows it breaking or stalling:",
+    "Asked the owner most:",
+    ...counted(of("asked")),
+    "Ran out of time with no answer:",
+    ...counted(of("timed_out")),
+    "Skipped or stopped:",
+    ...counted((event) => (event.kind === "skipped" || event.kind === "run_stopped" ? `${event.project ?? "?"}: ${event.words.slice(0, 160)}` : null)),
+  ].join("\n").slice(0, 4000);
+}
+
+export function roundPromptOf(project: string, branch: string, day: string, hubDiary = ""): string {
   return [
     CREW_MISSION,
     "",
@@ -91,6 +118,7 @@ export function roundPromptOf(project: string, branch: string, day: string): str
     "4. Think: what should be added next, and what should be cut because it over-saturates the project.",
     "Rules: commit locally on this branch only. Never push, merge, rebase, or switch branches. Never ask for approval: if something would need one, skip it and note it in the log.",
     `Last, append to ${IMPROVEMENTS_FILE} a few plain lines under a "## ${day}" heading: what changed, why, what was cut, and suggestions for the owner. Commit that too.`,
+    ...(hubDiary === "" ? [] : ["", hubDiary]),
   ].join("\n");
 }
 
@@ -178,7 +206,7 @@ export function roundRuleOf(rule: HouseChatRule): HouseChatRule {
  * The words that start a round: headless main thread in a fresh session, with
  * no MCP server and no permission tool, so nothing ever waits on the owner.
  */
-export function roundArgsOf(prompt: string, sessionId: string, rule: HouseChatRule): string[] {
+export function roundArgsOf(prompt: string, sessionId: string, rule: HouseChatRule, gateSettings?: string): string[] {
   return [
     "claude",
     "-p",
@@ -187,6 +215,7 @@ export function roundArgsOf(prompt: string, sessionId: string, rule: HouseChatRu
     "--verbose",
     "--permission-mode",
     "manual",
+    ...(gateSettings === undefined ? [] : ["--settings", gateSettings]),
     "--session-id",
     sessionId,
     "--allowedTools",
@@ -228,7 +257,7 @@ export function startRound(desk: ChatDesk, project: string, { git = realGit, mak
   const pid = desk.launch({
     runId,
     folder: realpathSync(made.worktree),
-    command: roundArgsOf(roundPromptOf(project, roundBranchOf(project), dayOf(desk.now)), makeId(), rule),
+    command: roundArgsOf(roundPromptOf(project, roundBranchOf(project), dayOf(desk.now), project === "agent-hub" ? hubDiaryOf(hubEventsSince(desk.chatsFolder, new Date(desk.now.getTime() - DIARY_LOOKS_BACK_MS))) : ""), makeId(), rule, folderGateSettingsOf(process.cwd(), [made.worktree], [folder])),
     environment: chatEnvironment(desk.environment),
     streamFile: files.stream,
     logFile: files.log,

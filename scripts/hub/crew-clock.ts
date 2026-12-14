@@ -6,8 +6,8 @@
 // The clock never answers an approval: one nobody answers is denied when its
 // time runs out (chat-approvals.ts), and the clock moves on.
 
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn as spawnChild } from "node:child_process";
+import { existsSync, mkdirSync, openSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hubDatabasePath, hubFrozenAt } from "../../lib/hub";
@@ -16,6 +16,7 @@ import { deskNow } from "./chat-read";
 import { frozenProjects, isRoundRunning, roundableHouses, startRound } from "./improve-round";
 import { projectFoldersUnder, projectsFoldersFrom } from "../../lib/hub/street-file";
 import type { StreetHouse } from "../../lib/village/houses/street";
+import { logSkipOnce } from "./hub-events";
 import { chatOfHouse, chatsFolderOf, isParallelRunning, runParallel, type ChatDesk } from "./talk-to-house";
 import { crewPausedWords } from "./window-budget";
 
@@ -24,6 +25,12 @@ export const PULSE_EVERY_MS = 2 * 60 * 60 * 1000;
 export const SCRIPT_RUNS_AT_MOST_MS = 60 * 60 * 1000;
 export const MONEY_SCRIPT = "money:run";
 export const PULSE_SCRIPT = "crew:pulse";
+/** Every crew member's own learning and making, apart from any project. */
+export const SCHOOL_SCRIPT = "crew:school";
+/** After this long the clock stops waiting on a /parallel it started and goes on (the run itself keeps going until its own limit). */
+export const BUILD_WAIT_AT_MOST_MS = 90 * 60 * 1000;
+/** A house skipped for the same reason is told to the owner once in this long, not every tick. */
+export const SKIP_TOLD_EVERY_MS = 6 * 60 * 60 * 1000;
 /** Outreach by the hour of day it's due (steps 93 and 94). A missed slot still runs later the same day. */
 export const OUTREACH_SLOTS: readonly { script: string; hour: number }[] = [
   { script: "crew:outreach", hour: 9 },
@@ -46,6 +53,10 @@ export type ClockState = {
   lastMoneyAt: string | null;
   /** When each project's last /parallel was sent, so projects take turns and one that stops right away (a messy folder) isn't resent every tick. */
   lastBuildAt?: Record<string, string>;
+  /** When the crew last went to school. */
+  lastSchoolAt?: string | null;
+  /** Whether the last work job was a build: builds and everything else take turns, so money and school always get time. */
+  lastWasBuild?: boolean;
 };
 
 /** A run that ends early gets another go only after this, while the other projects have theirs. */
@@ -94,6 +105,17 @@ function lastAnyRoundAt(state: ClockState): number | null {
  * due, then build, then an improvement round or the money crew, taking turns
  * (money first when neither has run).
  */
+/** The job that isn't a build whose turn it is: the money crew, crew school or an improvement round, whichever started longest ago (money first, then school, when none has run). */
+function restJobOf(state: ClockState, world: ClockWorld): ClockJob | null {
+  const round = roundProjectOf(state, world.roundable);
+  const lastRound = lastAnyRoundAt(state);
+  const options: { job: ClockJob; at: number; order: number }[] = [];
+  if (round !== undefined) options.push({ job: { kind: "round", project: round }, at: lastRound ?? -1, order: 0 });
+  if (world.scripts.has(SCHOOL_SCRIPT)) options.push({ job: { kind: "script", script: SCHOOL_SCRIPT }, at: state.lastSchoolAt ? Date.parse(state.lastSchoolAt) : -2, order: 1 });
+  if (world.scripts.has(MONEY_SCRIPT)) options.push({ job: { kind: "script", script: MONEY_SCRIPT }, at: state.lastMoneyAt ? Date.parse(state.lastMoneyAt) : -3, order: 2 });
+  return options.sort((one, other) => one.at - other.at || one.order - other.order)[0]?.job ?? null;
+}
+
 export function nextJob(state: ClockState, now: Date, world: ClockWorld): ClockJob | null {
   if (world.scripts.has(PULSE_SCRIPT) && (state.lastPulseAt === null || now.getTime() - Date.parse(state.lastPulseAt) >= PULSE_EVERY_MS)) {
     return { kind: "script", script: PULSE_SCRIPT };
@@ -101,13 +123,9 @@ export function nextJob(state: ClockState, now: Date, world: ClockWorld): ClockJ
   const slot = dueSlots(state, now, world.scripts)[0];
   if (slot !== undefined) return { kind: "script", script: slot.script };
   const build = buildProjectOf(state, now, world.buildable);
-  if (build !== undefined) return { kind: "build", project: build };
-  const round = roundProjectOf(state, world.roundable);
-  const money = world.scripts.has(MONEY_SCRIPT);
-  if (round === undefined) return money ? { kind: "script", script: MONEY_SCRIPT } : null;
-  const lastRound = lastAnyRoundAt(state);
-  const roundsTurn = !money || (state.lastMoneyAt !== null && (lastRound === null || lastRound <= Date.parse(state.lastMoneyAt)));
-  return roundsTurn ? { kind: "round", project: round } : { kind: "script", script: MONEY_SCRIPT };
+  const rest = restJobOf(state, world);
+  if (build !== undefined && (state.lastWasBuild !== true || rest === null)) return { kind: "build", project: build };
+  return rest;
 }
 
 function roundStamped(state: ClockState, project: string, now: Date): ClockState {
@@ -117,9 +135,10 @@ function roundStamped(state: ClockState, project: string, now: Date): ClockState
 /** The state after `job` started: a pulse is stamped, and every due slot of the same script counts as run today. */
 export function startedState(state: ClockState, job: ClockJob, now: Date, pid: number | null, scripts: ReadonlySet<string>): ClockState {
   const running: ClockRunning = { job, startedAt: now.toISOString(), pid };
-  if (job.kind === "build") return { ...state, running };
-  if (job.kind === "round") return { ...roundStamped(state, job.project, now), running };
-  if (job.script === MONEY_SCRIPT) return { ...state, lastMoneyAt: now.toISOString(), running };
+  if (job.kind === "build") return { ...state, lastWasBuild: true, running };
+  if (job.kind === "round") return { ...roundStamped(state, job.project, now), lastWasBuild: false, running };
+  if (job.script === MONEY_SCRIPT) return { ...state, lastMoneyAt: now.toISOString(), lastWasBuild: false, running };
+  if (job.script === SCHOOL_SCRIPT) return { ...state, lastSchoolAt: now.toISOString(), lastWasBuild: false, running };
   if (job.script === PULSE_SCRIPT) return { ...state, lastPulseAt: now.toISOString(), running };
   const slotsRan = { ...state.slotsRan };
   for (const slot of dueSlots(state, now, scripts)) if (slot.script === job.script) slotsRan[slotKeyOf(slot)] = dayOf(now);
@@ -133,6 +152,10 @@ export type ClockDoors = {
   /** Why crew work can't start now (the step 68 gate), or null when it can. */
   resting: () => string | null;
   stillRunning: (running: ClockRunning, now: Date) => boolean;
+  /** Why the clock should stop waiting on a run that's still going (it sits on an ask, or ran too long), or null to keep waiting. */
+  stuckWords?: (running: ClockRunning, now: Date) => string | null;
+  /** Tells the owner, in the pulse, that something was skipped and why. */
+  told?: (project: string, words: string) => void;
   startBuild: (project: string) => { started: true } | { started: false; reason: string };
   startRound: (project: string) => { started: true } | { started: false; reason: string };
   startScript: (script: string) => number;
@@ -152,7 +175,11 @@ function jobWords(job: ClockJob): string {
 export function tickClock(doors: ClockDoors): ClockOutcome {
   const { now } = doors;
   const running = doors.state.running;
-  if (running !== null && doors.stillRunning(running, now)) return { outcome: "busy", words: `${jobWords(running.job)} is still running.` };
+  if (running !== null && doors.stillRunning(running, now)) {
+    const stuck = doors.stuckWords?.(running, now) ?? null;
+    if (stuck === null) return { outcome: "busy", words: `${jobWords(running.job)} is still running.` };
+    doors.told?.(running.job.kind === "script" ? running.job.script : running.job.project, stuck);
+  }
   const state = running === null ? doors.state : { ...doors.state, running: null };
   // A finished run is forgotten even on a tick that starts nothing.
   const forgetFinished = () => {
@@ -216,15 +243,51 @@ export function clockStreetOf(street: readonly StreetHouse[], others: readonly S
 }
 
 /** A house /parallel can build now: some step is still to build (one built and waiting for the owner to try doesn't hold up the rest), and its chat is quiet. */
-export function buildableHouses(desk: ChatDesk): string[] {
+export function buildableHouses(desk: ChatDesk, told: (project: string, words: string) => void = () => {}): string[] {
   return desk.street.flatMap((house) => {
     if (house.folder === undefined) return [];
     const { plan } = projectPlanOf(house.project, house.folder);
     if (typeof plan === "string") return [];
     if (!plan.steps.some((step) => step.state === "current" || step.state === "not yet")) return [];
     const chat = chatOfHouse(desk, house.project);
+    if (chat.approvals.length > 0) told(house.project, `Skipped building ${house.project}: its chat is waiting on your answer (${chat.approvals.length} ${chat.approvals.length === 1 ? "ask" : "asks"}). Answer or stop it in the hub and the clock picks it up again.`);
+    else if (chat.running) told(house.project, `Skipped building ${house.project} for now: a chat there is still running.`);
     return chat.running || chat.approvals.length > 0 ? [] : [house.project];
   });
+}
+
+/** The folder of the house a clock run waits on, if it's a house. */
+function runningProjectOf(running: ClockRunning): string | null {
+  return running.job.kind === "script" ? null : running.job.project;
+}
+
+/** Why the clock stops waiting on `running`: it sits on an ask nobody answered, or it's been going longer than the clock waits. */
+export function stuckWordsOf(running: ClockRunning, now: Date, waitingAsks: (project: string) => string[]): string | null {
+  const project = runningProjectOf(running);
+  if (project === null) return null;
+  const asks = waitingAsks(project);
+  const what = running.job.kind === "build" ? "/parallel" : "the improvement round";
+  if (asks.length > 0) return `Moved on from ${what} in ${project}: it's waiting on your answer (${asks[0]}${asks.length > 1 ? ` and ${asks.length - 1} more` : ""}). It keeps waiting there for you; the clock went on to other work.`;
+  const minutes = Math.round((now.getTime() - Date.parse(running.startedAt)) / 60000);
+  if (now.getTime() - Date.parse(running.startedAt) >= BUILD_WAIT_AT_MOST_MS) return `Moved on from ${what} in ${project}: still going after ${minutes} minutes. It keeps running; the clock went on to other work.`;
+  return null;
+}
+
+/** agent-hub's own house for the clock: a worktree on its own branch, so the crew improves the hub without touching the copy that's running. */
+export const CREW_HUB_BRANCH = "parallel/crew-hub";
+export function crewHubHouseOf(repo: string, git: (args: readonly string[]) => string): StreetHouse | null {
+  const folder = join(repo, ".claude", "worktrees", "crew-hub");
+  try {
+    if (!existsSync(folder)) {
+      const branchExists = git(["branch", "--list", CREW_HUB_BRANCH]).trim() !== "";
+      git(branchExists ? ["worktree", "add", folder, CREW_HUB_BRANCH] : ["worktree", "add", "-b", CREW_HUB_BRANCH, folder, "HEAD"]);
+    }
+    // The worktree shares the running copy's installed packages instead of a second install.
+    if (!existsSync(join(folder, "node_modules")) && existsSync(join(repo, "node_modules"))) symlinkSync(join(repo, "node_modules"), join(folder, "node_modules"));
+    return { project: "agent-hub", folder };
+  } catch {
+    return null;
+  }
 }
 
 function scriptNamesOf(repo: string): Set<string> {
@@ -246,20 +309,27 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   const stateFile = clockStateFileOf(chatsFolder);
   const repo = process.cwd();
   const live = deskNow();
-  const desk = { ...live, now, street: clockStreetOf(live.street, projectFoldersUnder(projectsFoldersFrom()), frozenProjects()) };
+  const crewHub = crewHubHouseOf(repo, (args) => execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
+  const others = projectFoldersUnder(projectsFoldersFrom()).filter((house) => house.project !== "agent-hub");
+  const desk = { ...live, now, street: [...clockStreetOf(live.street.filter((house) => house.project !== "agent-hub"), others, frozenProjects()), ...(crewHub === null ? [] : [crewHub])] };
+  const told = (project: string, words: string) => {
+    logSkipOnce(chatsFolder, project, words, now, SKIP_TOLD_EVERY_MS);
+  };
   try {
     const outcome = tickClock({
       now,
       state: readClockState(stateFile),
-      world: () => ({ buildable: buildableHouses(desk), roundable: roundableHouses(desk), scripts: scriptNamesOf(repo) }),
+      world: () => ({ buildable: buildableHouses(desk, told), roundable: roundableHouses(desk), scripts: scriptNamesOf(repo) }),
       resting: () => crewPausedWords(chatsFolder, now),
       stillRunning: (running, at) => {
         if (running.job.kind === "build") return isParallelRunning(chatsFolder, running.job.project);
         if (running.job.kind === "round") return isRoundRunning(chatsFolder, running.job.project);
         return running.pid !== null && pidAlive(running.pid) && at.getTime() - Date.parse(running.startedAt) < SCRIPT_RUNS_AT_MOST_MS;
       },
+      stuckWords: (running, at) => stuckWordsOf(running, at, (project) => chatOfHouse(desk, project).approvals.map((ask) => ask.plain)),
+      told,
       startBuild: (project) => {
-        const sent = runParallel(desk, project);
+        const sent = runParallel(desk, project, { unattended: true });
         return sent.sent ? { started: true } : { started: false, reason: sent.reason };
       },
       startRound: (project) => {
@@ -269,7 +339,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
       startScript: (script) => {
         mkdirSync(dirname(stateFile), { recursive: true });
         const log = openSync(join(dirname(stateFile), "crew-clock.log"), "a");
-        const child = spawn("npm", ["run", "--silent", script], { cwd: repo, detached: true, stdio: ["ignore", log, log] });
+        const child = spawnChild("npm", ["run", "--silent", script], { cwd: repo, detached: true, stdio: ["ignore", log, log] });
         child.unref();
         if (child.pid === undefined) throw new Error(`${script} couldn't be started.`);
         return child.pid;

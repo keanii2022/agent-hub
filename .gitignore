@@ -29,3 +29,4 @@ private/
 
 # The widget package, built from the village source by scripts/widget-build
 dist/
+node_modules
