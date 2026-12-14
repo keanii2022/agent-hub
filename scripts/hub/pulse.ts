@@ -250,3 +250,12 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
     process.exitCode = 1;
   });
 }
+
+/** The phone alert for a new pulse: what the crew started and what got skipped, short enough for a lock screen. */
+export function pulsePushOf(pulse: Pulse): { title: string; body: string; house: string } {
+  const skipped = pulse.skipped ?? [];
+  const problems = pulse.checks.filter((check) => check.problem).length;
+  const title = skipped.length > 0 ? `Crew update: ${skipped.length} skipped` : problems > 0 ? "Crew update: check the Mac" : "Crew update";
+  const lines = [pulse.crew.length === 0 ? "The crew didn't start anything." : pulse.crew.slice(0, 2).join(" · "), ...skipped.slice(0, 1)];
+  return { title, body: lines.join("\n").slice(0, 240), house: "" };
+}

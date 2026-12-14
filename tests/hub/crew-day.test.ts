@@ -6,6 +6,7 @@ import { BUILD_WAIT_AT_MOST_MS, EMPTY_CLOCK_STATE, SCHOOL_SCRIPT, nextJob, stuck
 import { hubEventsSince, logHubEvent, logSkipOnce } from "../../scripts/hub/hub-events";
 import { hubDiaryOf } from "../../scripts/hub/improve-round";
 import { crewMembersIn, learnedLineOf, nextMemberOf, schoolArgsOf, trimmedLog } from "../../scripts/crew/school";
+import { pulsePushOf } from "../../scripts/hub/pulse";
 
 const folders: string[] = [];
 function freshFolder(): string {
@@ -123,5 +124,20 @@ describe("crew school", () => {
   it("reads the line for the owner", () => {
     expect(learnedLineOf("done\nLEARNED: how color contrast works")).toBe("how color contrast works");
     expect(learnedLineOf("nothing")).toBeNull();
+  });
+});
+
+describe("the 2-hour update reaches the phone", () => {
+  const pulse = { at: "2026-12-14T22:00:00Z", checks: [], crew: ["Hexx built step 4 in boxcutter"], crewMore: 0, commitsToday: [] };
+
+  it("says what the crew did", () => {
+    expect(pulsePushOf(pulse)).toEqual({ title: "Crew update", body: "Hexx built step 4 in boxcutter", house: "" });
+  });
+
+  it("leads with skips so you see what waits on you", () => {
+    const push = pulsePushOf({ ...pulse, skipped: ["Skipped building demo-day: 2 asks waiting.", "older"] });
+    expect(push.title).toBe("Crew update: 2 skipped");
+    expect(push.body).toContain("Skipped building demo-day");
+    expect(push.body).not.toContain("older");
   });
 });

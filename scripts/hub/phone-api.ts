@@ -4,6 +4,7 @@
 // address, every /api call needs the pairing cookie, and the Host and Origin
 // headers must name the server itself (DNS rebinding and cross-site posts).
 
+import { pulsePushOf, pulsesFileOf, readPulses } from "./pulse";
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -570,10 +571,18 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     response.end(body);
   }
 
+  // Starts at the newest pulse already there, so a hub restart doesn't send an old one again.
+  let pulsePushedAt = readPulses(pulsesFileOf(deskNow().chatsFolder))[0]?.at ?? "";
   function checkForPushes(): void {
     if (pushes.subscriptions().length === 0) return;
     const now = Date.now();
-    nudger.check(waitingApprovalsOf(deskNow(), now), now);
+    const desk = deskNow();
+    nudger.check(waitingApprovalsOf(desk, now), now);
+    const newest = readPulses(pulsesFileOf(desk.chatsFolder))[0];
+    if (newest !== undefined && newest.at > pulsePushedAt) {
+      pulsePushedAt = newest.at;
+      void pushes.sendToAll(pulsePushOf(newest));
+    }
   }
 
   async function pushCall(method: string, what: string, request: IncomingMessage): Promise<[number, unknown]> {
