@@ -1,0 +1,228 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { MONEY_AGENT_LABEL } from "../../scripts/money/agent";
+import {
+  CLOCK_AGENT_LABEL,
+  clockAgentArgsOf,
+  clockAgentFileOf,
+  clockAgentPlistOf,
+  installClockAgent,
+  uninstallClockAgent,
+  writeClockAgent,
+} from "../../scripts/hub/crew-clock-agent";
+import {
+  EMPTY_CLOCK_STATE,
+  PULSE_EVERY_MS,
+  clockStateFileOf,
+  nextJob,
+  readClockState,
+  tickClock,
+  type ClockDoors,
+  type ClockRunning,
+  type ClockState,
+  type ClockWorld,
+} from "../../scripts/hub/crew-clock";
+import type { CommandRun } from "../../scripts/hub/hub-agent";
+
+const REPO = join(__dirname, "..", "..");
+const ALL_SCRIPTS = new Set(["money:run", "crew:pulse", "crew:outreach", "crew:email"]);
+
+function at(hour: number, minute = 0, day = 14): Date {
+  return new Date(2026, 11, day, hour, minute);
+}
+
+function world(buildable: string[] = [], scripts: ReadonlySet<string> = ALL_SCRIPTS): ClockWorld {
+  return { buildable, scripts };
+}
+
+const pulsedAt = (now: Date) => ({ ...EMPTY_CLOCK_STATE, lastPulseAt: now.toISOString() });
+
+describe("nextJob", () => {
+  it("pulses first when it never has, then every 2 hours", () => {
+    expect(nextJob(EMPTY_CLOCK_STATE, at(7), world(["approval-desk"]))).toEqual({ kind: "script", script: "crew:pulse" });
+    const state = pulsedAt(at(7));
+    expect(nextJob(state, at(8, 59), world([], new Set(["crew:pulse"])))).toBeNull();
+    expect(nextJob(state, new Date(at(7).getTime() + PULSE_EVERY_MS), world([], new Set(["crew:pulse"])))).toEqual({ kind: "script", script: "crew:pulse" });
+  });
+
+  it("builds before the money crew outside outreach hours", () => {
+    expect(nextJob(pulsedAt(at(7)), at(7, 30), world(["approval-desk", "agent-hub"]))).toEqual({ kind: "build", project: "approval-desk" });
+    expect(nextJob(pulsedAt(at(7)), at(7, 30), world([]))).toEqual({ kind: "script", script: "money:run" });
+  });
+
+  it("runs outreach at 9 and email at 9 and 3, once each, even over a ready build", () => {
+    const state = pulsedAt(at(9));
+    expect(nextJob(state, at(9, 15), world(["approval-desk"]))).toEqual({ kind: "script", script: "crew:outreach" });
+    const afterOutreach: ClockState = { ...state, slotsRan: { "crew:outreach@9": "2026-12-14" } };
+    expect(nextJob(afterOutreach, at(9, 30), world(["approval-desk"]))).toEqual({ kind: "script", script: "crew:email" });
+    const afterMorning: ClockState = { ...state, slotsRan: { "crew:outreach@9": "2026-12-14", "crew:email@9": "2026-12-14" } };
+    expect(nextJob(afterMorning, at(10), world(["approval-desk"]))).toEqual({ kind: "build", project: "approval-desk" });
+    expect(nextJob({ ...afterMorning, lastPulseAt: at(15).toISOString() }, at(15, 10), world(["approval-desk"]))).toEqual({ kind: "script", script: "crew:email" });
+    // The next day every slot is due again.
+    expect(nextJob({ ...afterMorning, lastPulseAt: at(9, 0, 15).toISOString() }, at(9, 5, 15), world())).toEqual({ kind: "script", script: "crew:outreach" });
+  });
+
+  it("skips crew scripts that aren't in package.json yet", () => {
+    expect(nextJob(EMPTY_CLOCK_STATE, at(9), world([], new Set(["money:run"])))).toEqual({ kind: "script", script: "money:run" });
+    expect(nextJob(EMPTY_CLOCK_STATE, at(9), world([], new Set()))).toBeNull();
+  });
+});
+
+type FakeClock = { doors: ClockDoors; saved: ClockState[]; builds: string[]; scripts: string[] };
+
+function fakeDoors(now: Date, state: ClockState, overrides: Partial<ClockDoors> = {}): FakeClock {
+  const fake: FakeClock = { saved: [], builds: [], scripts: [], doors: undefined as unknown as ClockDoors };
+  fake.doors = {
+    now,
+    state,
+    world: () => world(["approval-desk"]),
+    resting: () => null,
+    stillRunning: () => false,
+    startBuild: (project) => {
+      fake.builds.push(project);
+      return { started: true };
+    },
+    startScript: (script) => {
+      fake.scripts.push(script);
+      return 4242;
+    },
+    save: (next) => fake.saved.push(next),
+    ...overrides,
+  };
+  return fake;
+}
+
+describe("tickClock", () => {
+  it("starts one job and remembers it", () => {
+    const fake = fakeDoors(at(8), pulsedAt(at(8)));
+    const outcome = tickClock(fake.doors);
+    expect(outcome).toMatchObject({ outcome: "started", job: { kind: "build", project: "approval-desk" } });
+    expect(fake.builds).toEqual(["approval-desk"]);
+    expect(fake.saved.at(-1)?.running).toMatchObject({ job: { kind: "build", project: "approval-desk" }, pid: null });
+  });
+
+  it("starts nothing while its last job is still running", () => {
+    const running: ClockRunning = { job: { kind: "script", script: "money:run" }, startedAt: at(10).toISOString(), pid: 4242 };
+    const fake = fakeDoors(at(10, 15), { ...pulsedAt(at(10)), running }, { stillRunning: () => true });
+    expect(tickClock(fake.doors).outcome).toBe("busy");
+    expect([...fake.builds, ...fake.scripts]).toEqual([]);
+    expect(fake.saved).toEqual([]);
+  });
+
+  it("rests at the share, and starts again by itself once the window resets", () => {
+    const resetsAt = at(12);
+    const gate = (now: Date) => () => (now < resetsAt ? "The crew's used its 60% of this 5-hour window, so it's resting." : null);
+    const running: ClockRunning = { job: { kind: "build", project: "approval-desk" }, startedAt: at(10).toISOString(), pid: null };
+    const resting = fakeDoors(at(11, 45), { ...pulsedAt(at(11)), running }, { resting: gate(at(11, 45)) });
+    expect(tickClock(resting.doors).outcome).toBe("resting");
+    expect(resting.builds).toEqual([]);
+    // The finished run is forgotten even though nothing started.
+    expect(resting.saved.at(-1)?.running).toBeNull();
+
+    const reset = fakeDoors(at(12), resting.saved.at(-1)!, { resting: gate(at(12)), world: () => world([], new Set(["money:run"])) });
+    expect(tickClock(reset.doors)).toMatchObject({ outcome: "started", job: { kind: "script", script: "money:run" } });
+    expect(reset.scripts).toEqual(["money:run"]);
+  });
+
+  it("marks a slot run and stamps the pulse when it starts them", () => {
+    const pulse = fakeDoors(at(9), EMPTY_CLOCK_STATE);
+    tickClock(pulse.doors);
+    expect(pulse.scripts).toEqual(["crew:pulse"]);
+    expect(pulse.saved.at(-1)?.lastPulseAt).toBe(at(9).toISOString());
+
+    // A late day: both email slots are due, so one email run covers both.
+    const late = fakeDoors(at(16), { ...pulsedAt(at(16)), slotsRan: { "crew:outreach@9": "2026-12-14" } });
+    tickClock(late.doors);
+    expect(late.scripts).toEqual(["crew:email"]);
+    expect(late.saved.at(-1)?.slotsRan).toEqual({ "crew:outreach@9": "2026-12-14", "crew:email@9": "2026-12-14", "crew:email@15": "2026-12-14" });
+  });
+
+  it("reports a build the house refused and keeps nothing running", () => {
+    const fake = fakeDoors(at(8), pulsedAt(at(8)), { startBuild: () => ({ started: false, reason: "A reply is still coming." }) });
+    expect(tickClock(fake.doors)).toEqual({ outcome: "not_started", words: "A reply is still coming." });
+    expect(fake.saved).toEqual([]);
+  });
+
+  it("is idle when there's nothing to start", () => {
+    const fake = fakeDoors(at(10), pulsedAt(at(10)), { world: () => world([], new Set()) });
+    expect(tickClock(fake.doors).outcome).toBe("idle");
+  });
+});
+
+let folders: string[] = [];
+afterEach(() => {
+  for (const folder of folders) rmSync(folder, { recursive: true, force: true });
+  folders = [];
+});
+
+function tempFolder(): string {
+  const folder = mkdtempSync(join(tmpdir(), "crew-clock-"));
+  folders.push(folder);
+  return folder;
+}
+
+describe("the clock's state file", () => {
+  it("sits next to the chats folder and reads as empty when missing or broken", () => {
+    const folder = tempFolder();
+    const file = clockStateFileOf(join(folder, "chats"));
+    expect(file).toBe(join(folder, "crew-clock.json"));
+    expect(readClockState(file)).toEqual(EMPTY_CLOCK_STATE);
+    writeFileSync(file, "{not json");
+    expect(readClockState(file)).toEqual(EMPTY_CLOCK_STATE);
+    writeFileSync(file, JSON.stringify({ lastPulseAt: "2026-12-14T09:00:00.000Z" }));
+    expect(readClockState(file)).toEqual({ ...EMPTY_CLOCK_STATE, lastPulseAt: "2026-12-14T09:00:00.000Z" });
+  });
+});
+
+describe("the clock's launchd agent", () => {
+  const place = (stateFolder: string) => ({ repo: REPO, nodePath: "/opt/node/bin/node", stateFolder, path: "/usr/bin" });
+
+  it("runs crew:clock every 15 minutes, logging next to its state", () => {
+    const plist = clockAgentPlistOf(place("/data"));
+    expect(clockAgentArgsOf(REPO, "/opt/node/bin/node").at(-1)).toBe("scripts/hub/crew-clock.ts");
+    expect(plist).toContain(`<string>${CLOCK_AGENT_LABEL}</string>`);
+    expect(plist).toContain("<key>StartInterval</key>\n\t<integer>900</integer>");
+    expect(plist).toContain("<string>/data/crew-clock.log</string>");
+    expect(plist).toContain("<string>/opt/node/bin/node</string>");
+  });
+
+  it("--write writes the plist and runs nothing", () => {
+    const folder = tempFolder();
+    const ran: string[] = [];
+    const file = writeClockAgent(place(folder), { folder, uid: 501, run: (program) => (ran.push(program), { ok: true, output: "" }) });
+    expect(file).toBe(clockAgentFileOf(folder));
+    expect(readFileSync(file, "utf8")).toContain(CLOCK_AGENT_LABEL);
+    expect(ran).toEqual([]);
+  });
+
+  it("install turns the money crew's own schedule off, then loads the clock", () => {
+    const folder = tempFolder();
+    writeFileSync(join(folder, `${MONEY_AGENT_LABEL}.plist`), "<plist/>");
+    const calls: string[] = [];
+    const run: CommandRun = (program, args) => {
+      calls.push(`${program} ${args.join(" ")}`);
+      return { ok: true, output: "" };
+    };
+    const outcome = installClockAgent(place(folder), { folder, uid: 501, run });
+    expect(outcome.done).toBe(true);
+    expect(calls[0]).toBe(`launchctl bootout gui/501/${MONEY_AGENT_LABEL}`);
+    expect(calls[1]).toContain("osascript");
+    expect(calls.slice(2)).toEqual([`launchctl bootout gui/501/${CLOCK_AGENT_LABEL}`, `launchctl bootstrap gui/501 ${clockAgentFileOf(folder)}`]);
+    expect(existsSync(clockAgentFileOf(folder))).toBe(true);
+  });
+
+  it("--off stops the clock and trashes its plist", () => {
+    const folder = tempFolder();
+    const calls: string[] = [];
+    const run: CommandRun = (program, args) => {
+      calls.push(`${program} ${args[0]}`);
+      return { ok: true, output: "" };
+    };
+    expect(uninstallClockAgent({ folder, uid: 501, run }).said[0]).toContain("no plist");
+    writeFileSync(clockAgentFileOf(folder), "<plist/>");
+    expect(uninstallClockAgent({ folder, uid: 501, run }).done).toBe(true);
+    expect(calls).toEqual(["launchctl bootout", "launchctl bootout", "osascript -e"]);
+  });
+});
