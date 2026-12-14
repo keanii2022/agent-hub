@@ -33,8 +33,8 @@ function at(hour: number, minute = 0, day = 14): Date {
   return new Date(2026, 11, day, hour, minute);
 }
 
-function world(buildable: string[] = [], scripts: ReadonlySet<string> = ALL_SCRIPTS): ClockWorld {
-  return { buildable, scripts };
+function world(buildable: string[] = [], scripts: ReadonlySet<string> = ALL_SCRIPTS, roundable: string[] = []): ClockWorld {
+  return { buildable, roundable, scripts };
 }
 
 const pulsedAt = (now: Date) => ({ ...EMPTY_CLOCK_STATE, lastPulseAt: now.toISOString() });
@@ -68,12 +68,35 @@ describe("nextJob", () => {
     expect(nextJob(EMPTY_CLOCK_STATE, at(9), world([], new Set(["money:run"])))).toEqual({ kind: "script", script: "money:run" });
     expect(nextJob(EMPTY_CLOCK_STATE, at(9), world([], new Set()))).toBeNull();
   });
+
+  it("falls back to an improvement round once no house has a ready step", () => {
+    const state = pulsedAt(at(7));
+    expect(nextJob(state, at(7, 30), world(["agent-hub"], new Set(), ["approval-desk"]))).toEqual({ kind: "build", project: "agent-hub" });
+    expect(nextJob(state, at(7, 30), world([], new Set(), ["approval-desk"]))).toEqual({ kind: "round", project: "approval-desk" });
+  });
+
+  it("gives the round to the project that waited longest for one, never-rounded first", () => {
+    const state: ClockState = { ...pulsedAt(at(7)), lastRoundAt: { "approval-desk": at(6).toISOString(), "agent-hub": at(5).toISOString() } };
+    const scripts = new Set<string>();
+    expect(nextJob(state, at(7, 30), world([], scripts, ["approval-desk", "agent-hub"]))).toEqual({ kind: "round", project: "agent-hub" });
+    expect(nextJob(state, at(7, 30), world([], scripts, ["approval-desk", "agent-hub", "boxcutter"]))).toEqual({ kind: "round", project: "boxcutter" });
+  });
+
+  it("takes turns between rounds and the money crew, money first", () => {
+    const scripts = new Set(["money:run"]);
+    const fresh = pulsedAt(at(7));
+    expect(nextJob(fresh, at(7, 30), world([], scripts, ["approval-desk"]))).toEqual({ kind: "script", script: "money:run" });
+    const afterMoney: ClockState = { ...fresh, lastMoneyAt: at(7, 30).toISOString() };
+    expect(nextJob(afterMoney, at(8), world([], scripts, ["approval-desk"]))).toEqual({ kind: "round", project: "approval-desk" });
+    const afterRound: ClockState = { ...afterMoney, lastRoundAt: { "approval-desk": at(8).toISOString() } };
+    expect(nextJob(afterRound, at(8, 30), world([], scripts, ["approval-desk"]))).toEqual({ kind: "script", script: "money:run" });
+  });
 });
 
-type FakeClock = { doors: ClockDoors; saved: ClockState[]; builds: string[]; scripts: string[] };
+type FakeClock = { doors: ClockDoors; saved: ClockState[]; builds: string[]; rounds: string[]; scripts: string[] };
 
 function fakeDoors(now: Date, state: ClockState, overrides: Partial<ClockDoors> = {}): FakeClock {
-  const fake: FakeClock = { saved: [], builds: [], scripts: [], doors: undefined as unknown as ClockDoors };
+  const fake: FakeClock = { saved: [], builds: [], rounds: [], scripts: [], doors: undefined as unknown as ClockDoors };
   fake.doors = {
     now,
     state,
@@ -82,6 +105,10 @@ function fakeDoors(now: Date, state: ClockState, overrides: Partial<ClockDoors> 
     stillRunning: () => false,
     startBuild: (project) => {
       fake.builds.push(project);
+      return { started: true };
+    },
+    startRound: (project) => {
+      fake.rounds.push(project);
       return { started: true };
     },
     startScript: (script) => {
@@ -143,6 +170,30 @@ describe("tickClock", () => {
     const fake = fakeDoors(at(8), pulsedAt(at(8)), { startBuild: () => ({ started: false, reason: "A reply is still coming." }) });
     expect(tickClock(fake.doors)).toEqual({ outcome: "not_started", words: "A reply is still coming." });
     expect(fake.saved).toEqual([]);
+  });
+
+  it("starts a round and stamps when the project last had one", () => {
+    const fake = fakeDoors(at(8), pulsedAt(at(8)), { world: () => world([], new Set(), ["approval-desk"]) });
+    expect(tickClock(fake.doors)).toMatchObject({ outcome: "started", job: { kind: "round", project: "approval-desk" } });
+    expect(fake.rounds).toEqual(["approval-desk"]);
+    expect(fake.saved.at(-1)).toMatchObject({ lastRoundAt: { "approval-desk": at(8).toISOString() }, running: { job: { kind: "round", project: "approval-desk" } } });
+  });
+
+  it("moves on from a project whose round couldn't start", () => {
+    const fake = fakeDoors(at(8), pulsedAt(at(8)), {
+      world: () => world([], new Set(), ["approval-desk", "agent-hub"]),
+      startRound: () => ({ started: false, reason: "approval-desk has no main branch." }),
+    });
+    expect(tickClock(fake.doors)).toEqual({ outcome: "not_started", words: "approval-desk has no main branch." });
+    const saved = fake.saved.at(-1)!;
+    expect(saved.running).toBeNull();
+    expect(nextJob(saved, at(8, 5), world([], new Set(), ["approval-desk", "agent-hub"]))).toEqual({ kind: "round", project: "agent-hub" });
+  });
+
+  it("stamps the money crew when it starts it", () => {
+    const fake = fakeDoors(at(8), pulsedAt(at(8)), { world: () => world([], new Set(["money:run"])) });
+    tickClock(fake.doors);
+    expect(fake.saved.at(-1)?.lastMoneyAt).toBe(at(8).toISOString());
   });
 
   it("is idle when there's nothing to start", () => {

@@ -1,0 +1,239 @@
+// Improvement rounds (step 67): once a house's plan is all done and nothing waits
+// on the owner, the crew keeps going on its own in a side branch,
+// meta/<project>-next, checked out in a worktree under the project's
+// .claude/worktrees/ (never in the project's own folder, never main). One round
+// builds, tries to break it, fixes, polishes and suggests what to add and cut,
+// commits locally and appends a few plain lines to IMPROVEMENTS.md at the
+// worktree's root: the running log that answers "what are you working on".
+// The owner merges, cherry-picks or tosses the branch; a round never merges or
+// pushes, and never waits on an approval: it runs with no permission tool, so
+// anything its rule doesn't allow is simply refused and noted in the log.
+
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+import { defaultChatRule, type HouseChatRule } from "../../config/houses";
+import { projectPlanOf } from "../../lib/hub/plans-on-disk";
+import { isForSale } from "../../lib/village/houses/list";
+import { houseNotePath } from "./house-notes";
+import {
+  PARALLEL_TIMEOUT_MS,
+  carrierTokenOf,
+  chatEnvironment,
+  chatOfHouse,
+  isRunning,
+  parallelRuleOf,
+  readJson,
+  readText,
+  writeWhole,
+  type ChatDesk,
+  type EndedChat,
+} from "./talk-to-house";
+import { crewPausedWords, rememberWindowUse } from "./window-budget";
+
+export const IMPROVEMENTS_FILE = "IMPROVEMENTS.md";
+/** Same variable the mail crew reads: projects listed there never get a round. */
+export const FROZEN_PROJECTS_VARIABLE = "HUB_FROZEN_PROJECTS";
+const ALWAYS_FROZEN = ["data-operations"];
+/** A project's name ends up in a branch name and a folder name, so only plain ones get a round. */
+const PLAIN_PROJECT = /^[a-z0-9][a-z0-9._-]*$/i;
+
+/** On top of the Parallel rule: a round's work stays on its own branch, on this machine. */
+export const ROUND_DISALLOWED_TOOLS = [
+  "Bash(git push:*)",
+  "Bash(git merge:*)",
+  "Bash(git rebase:*)",
+  "Bash(git reset:*)",
+  "Bash(git checkout:*)",
+  "Bash(git switch:*)",
+  "Bash(git cherry-pick:*)",
+] as const;
+
+export function roundBranchOf(project: string): string {
+  return `meta/${project}-next`;
+}
+
+export function roundWorktreeOf(folder: string, project: string): string {
+  return join(folder, ".claude", "worktrees", `meta-${project}-next`);
+}
+
+export function frozenProjects(environment: Record<string, string | undefined> = process.env): Set<string> {
+  const listed = (environment[FROZEN_PROJECTS_VARIABLE] ?? "").split(",").map((name) => name.trim());
+  return new Set([...ALWAYS_FROZEN, ...listed.filter((name) => name !== "")]);
+}
+
+/**
+ * Houses that can get a round now: every plan step done (no ready step, none
+ * waiting on the owner), not frozen, and the house's chat quiet.
+ */
+export function roundableHouses(desk: ChatDesk): string[] {
+  const frozen = frozenProjects(desk.environment);
+  return desk.street.flatMap((house) => {
+    if (house.folder === undefined || frozen.has(house.project) || !PLAIN_PROJECT.test(house.project)) return [];
+    const { plan } = projectPlanOf(house.project, house.folder);
+    if (typeof plan === "string" || plan.steps.length === 0 || plan.steps.some((step) => step.state !== "done")) return [];
+    const chat = chatOfHouse(desk, house.project);
+    return chat.running || chat.approvals.length > 0 ? [] : [house.project];
+  });
+}
+
+export function roundPromptOf(project: string, branch: string, day: string): string {
+  return [
+    `Improvement round for ${project}, ${day}. You are on branch ${branch} in a worktree of your own; the owner's approved version is main and stays untouched.`,
+    `First read ${IMPROVEMENTS_FILE} here for what earlier rounds did. Then look at the whole finished project, not one-off features, and do one full round:`,
+    "1. Build: pick the improvements that would help most and build them, in parallel where it helps.",
+    "2. Break: try hard to break what's there and what you built.",
+    "3. Fix what broke, then polish.",
+    "4. Think: what should be added next, and what should be cut because it over-saturates the project.",
+    "Rules: commit locally on this branch only. Never push, merge, rebase, or switch branches. Never ask for approval: if something would need one, skip it and note it in the log.",
+    `Last, append to ${IMPROVEMENTS_FILE} a few plain lines under a "## ${day}" heading: what changed, why, what was cut, and suggestions for the owner. Commit that too.`,
+  ].join("\n");
+}
+
+/** Runs git with `args` in `cwd` and returns its output; throws when git fails. */
+export type GitRunner = (args: readonly string[], cwd: string) => string;
+
+export const realGit: GitRunner = (args, cwd) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+
+function gitSays(git: GitRunner, args: readonly string[], cwd: string): boolean {
+  try {
+    git(args, cwd);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isFolder(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** The round's worktree, made from the project's main when missing; or why it can't be used. */
+export function ensureRoundWorktree(git: GitRunner, folder: string, project: string): { worktree: string } | { reason: string } {
+  const worktree = roundWorktreeOf(folder, project);
+  const branch = roundBranchOf(project);
+  if (existsSync(worktree)) {
+    let onBranch = "";
+    try {
+      onBranch = git(["rev-parse", "--abbrev-ref", "HEAD"], worktree).trim();
+    } catch {
+      // Not a worktree at all: refused below.
+    }
+    return onBranch === branch ? { worktree } : { reason: `${worktree} isn't on ${branch}, so no round runs there.` };
+  }
+  const hasBranch = gitSays(git, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], folder);
+  if (!hasBranch) {
+    const main = ["main", "master"].find((name) => gitSays(git, ["rev-parse", "--verify", "--quiet", `refs/heads/${name}`], folder));
+    if (main === undefined) return { reason: `${project} has no main branch to start ${branch} from.` };
+    mkdirSync(join(folder, ".claude", "worktrees"), { recursive: true });
+    try {
+      git(["worktree", "add", "-b", branch, worktree, main], folder);
+    } catch {
+      return { reason: `Couldn't make ${branch}'s worktree in ${project}.` };
+    }
+  } else {
+    try {
+      git(["worktree", "add", worktree, branch], folder);
+    } catch {
+      return { reason: `Couldn't check out ${branch} in a worktree of ${project}.` };
+    }
+  }
+  const log = join(worktree, IMPROVEMENTS_FILE);
+  if (!existsSync(log)) writeFileSync(log, `# Improvements to ${project}\n\nWhat each improvement round on ${branch} changed and why, newest last.\n`);
+  return { worktree };
+}
+
+function roundFiles(chatsFolder: string, project: string) {
+  return {
+    started: houseNotePath(chatsFolder, project, ".round.started.json"),
+    done: houseNotePath(chatsFolder, project, ".round.done.json"),
+    stream: houseNotePath(chatsFolder, project, ".round.stream.jsonl"),
+    log: houseNotePath(chatsFolder, project, ".round.log"),
+  };
+}
+
+type StartedRound = { runId: string; startedAt: string; pid: number; worktree: string; carrier?: string };
+
+export function isRoundRunning(chatsFolder: string, project: string): boolean {
+  const files = roundFiles(chatsFolder, project);
+  return isRunning(readJson<StartedRound>(files.started), readJson<EndedChat>(files.done));
+}
+
+/** The house's rule for a round: the Parallel allowances, minus anything that leaves the branch. */
+export function roundRuleOf(rule: HouseChatRule): HouseChatRule {
+  const parallel = parallelRuleOf(rule);
+  const refused = new Set<string>(ROUND_DISALLOWED_TOOLS);
+  return { allowedTools: parallel.allowedTools.filter((tool) => !refused.has(tool)), disallowedTools: [...parallel.disallowedTools, ...ROUND_DISALLOWED_TOOLS] };
+}
+
+/**
+ * The words that start a round: headless main thread in a fresh session, with
+ * no MCP server and no permission tool, so nothing ever waits on the owner.
+ */
+export function roundArgsOf(prompt: string, sessionId: string, rule: HouseChatRule): string[] {
+  return [
+    "claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "manual",
+    "--session-id",
+    sessionId,
+    "--allowedTools",
+    ...rule.allowedTools,
+    "--disallowedTools",
+    ...rule.disallowedTools,
+    "--",
+    prompt,
+  ];
+}
+
+export type RoundOptions = { git?: GitRunner; makeId?: () => string; carrierOf?: (pid: number) => string | null };
+
+export type RoundOutcome = { started: true; worktree: string } | { started: false; reason: string };
+
+function dayOf(now: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/** Starts one round in `project`'s improvement worktree, without waiting for it. */
+export function startRound(desk: ChatDesk, project: string, { git = realGit, makeId = randomUUID, carrierOf = carrierTokenOf }: RoundOptions = {}): RoundOutcome {
+  if (!PLAIN_PROJECT.test(project) || frozenProjects(desk.environment).has(project)) return { started: false, reason: `${project} doesn't get improvement rounds.` };
+  const resting = crewPausedWords(desk.chatsFolder, desk.now);
+  if (resting !== null) return { started: false, reason: resting };
+  const house = desk.street.find((picked) => picked.project === project);
+  if (house?.folder === undefined || !isAbsolute(house.folder) || !isFolder(house.folder)) return { started: false, reason: `The hub doesn't know ${project}'s folder.` };
+  const folder = realpathSync(house.folder);
+  mkdirSync(desk.chatsFolder, { recursive: true });
+  const files = roundFiles(desk.chatsFolder, project);
+  if (isRunning(readJson<StartedRound>(files.started), readJson<EndedChat>(files.done))) return { started: false, reason: `A round is still running in ${project}.` };
+  const made = ensureRoundWorktree(git, folder, project);
+  if ("reason" in made) return { started: false, reason: made.reason };
+  const entry = desk.houses.find((looked) => !isForSale(looked) && looked.project === project);
+  const rule = roundRuleOf(entry?.chat ?? defaultChatRule);
+  const runId = makeId();
+  rememberWindowUse(desk.chatsFolder, readText(files.stream));
+  writeFileSync(files.stream, "");
+  const pid = desk.launch({
+    runId,
+    folder: realpathSync(made.worktree),
+    command: roundArgsOf(roundPromptOf(project, roundBranchOf(project), dayOf(desk.now)), makeId(), rule),
+    environment: chatEnvironment(desk.environment),
+    streamFile: files.stream,
+    logFile: files.log,
+    doneFile: files.done,
+    timeoutMs: PARALLEL_TIMEOUT_MS,
+    notice: null,
+  });
+  const carrier = carrierOf(pid);
+  writeWhole(files.started, { runId, startedAt: desk.now.toISOString(), pid, worktree: made.worktree, ...(carrier !== null && { carrier }) } satisfies StartedRound);
+  return { started: true, worktree: made.worktree };
+}
