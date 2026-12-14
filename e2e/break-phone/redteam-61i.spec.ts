@@ -534,8 +534,9 @@ test("the cookie cleared while a knocker waits: the pair screen, and no knocker 
   await context.clearCookies();
   await expect(page.locator("#pair")).toBeVisible({ timeout: 5000 });
   await expect(page.locator(".knocker")).toHaveCount(0);
-  // Tidy: the request goes, for the next test.
+  // Tidy: the request goes, for the next test. Pairing again finishes in the page after it loads.
   await page.goto(hub.pairLink);
+  await expect(page.locator(".house").first()).toBeVisible();
   const read = await (await page.request.get(`${hub.origin}/api/houses/rt-two`)).json();
   await page.request.post(`${hub.origin}/api/houses/rt-two/answer`, { data: { id: read.approvals[0].id, choice: "deny" }, headers: { origin: hub.origin } });
 });

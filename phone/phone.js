@@ -1674,11 +1674,23 @@ window.addEventListener("hashchange", () => {
   history.replaceState({ house }, "", location.hash);
   openChat(house, { push: false });
 });
+// The Home Screen app resumes the page it had in memory, so new hub files would never show without this.
+const pageVersionNow = () => fetch("/page-version", { cache: "no-store" }).then((reply) => reply.json()).then((body) => body.version).catch(() => null);
+const pageVersionAtLoad = pageVersionNow();
+const halfTyped = () => [...document.querySelectorAll("textarea, input[type=text]")].some((field) => field.value.trim() !== "");
+async function reloadIfPageChanged() {
+  const [then, now] = await Promise.all([pageVersionAtLoad, pageVersionNow()]);
+  if (then === null || now === null || then === now || halfTyped()) return false;
+  location.reload();
+  return true;
+}
+
 document.addEventListener("visibilitychange", async () => {
   if (document.hidden) {
     lock.away();
     return;
   }
+  if (await reloadIfPageChanged()) return;
   if (await lock.lockedOnReturn()) return;
   if (hall.isOpen) hall.refresh();
   else if (openHouse === null) homeStep();

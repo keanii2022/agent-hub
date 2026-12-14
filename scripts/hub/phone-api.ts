@@ -5,7 +5,7 @@
 // headers must name the server itself (DNS rebinding and cross-site posts).
 
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { BlockList, isIP } from "node:net";
 import { dirname, extname, join, resolve, sep } from "node:path";
@@ -433,6 +433,27 @@ export type PhoneServerOptions = {
 };
 
 /** The page's files by their path: the phone page, the widget's shared chat helpers, and the built village package. */
+/** A fingerprint of the page's own files: a Home Screen app that comes back to a different one reloads to pick it up. Contents, not times, so a rebuild that changes nothing doesn't count. */
+export function pageVersionOf(files: PhoneFiles): string {
+  const print = createHash("sha256");
+  for (const root of [files.phone, files.widget, files.village]) {
+    let names: string[];
+    try {
+      names = (readdirSync(root, { recursive: true }) as string[]).filter((name) => STATIC_TYPES[extname(name)] !== undefined).sort();
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      try {
+        print.update(`${root}/${name}\0`).update(readFileSync(join(root, name)));
+      } catch {
+        // A file removed between listing and reading just doesn't count.
+      }
+    }
+  }
+  return print.digest("hex").slice(0, 16);
+}
+
 function staticFileOf(path: string, files: PhoneFiles): string | null {
   const roots: [string, string][] = [["/phone/", files.phone], ["/widget/", files.widget], ["/village/", files.village]];
   if (path === "/" || path === "/pair") return join(files.phone, "index.html");
@@ -714,6 +735,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     }
     if (!path.startsWith("/api/")) {
       if (method !== "GET" && method !== "HEAD") send(response, 405, { reason: "Pages are only read." });
+      else if (path === "/page-version") send(response, 200, { version: pageVersionOf(files) });
       else serveFile(path, response);
       return;
     }
