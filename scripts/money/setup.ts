@@ -8,6 +8,7 @@ import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { moneyFolderFrom, newLaneText } from "../../lib/money/lanes";
+import { SHELF_PARTS, shelfFolderOf } from "../../lib/money/shelf";
 
 const DESK_SOURCE = join(dirname(fileURLToPath(import.meta.url)), "desk.mjs");
 
@@ -32,6 +33,15 @@ goes to GitHub, and nothing here goes public without Keani's own hands.
 - Jig: tests the numbers and pokes holes.
 - Benjamin: keeps the books in the lane's Numbers.
 
+## The shelf
+- With no lane to-do, a run is school: learn something worth it for the team
+  (art, writing, cold calling, or your own pick). Keani steers in
+  shelf/direction.md.
+- Sources go in shelf/research/<topic>/, the short summary in
+  shelf/learned/<topic>.md, your own work in shelf/made/.
+- The shelf has a size cap: research with a summary is dropped first, so
+  summarize what matters.
+
 ## Hard lines
 - Nothing about Keani's job, employer, coworkers or work. Ever.
 - Original work only. No copying other people's books, designs or listings.
@@ -47,6 +57,16 @@ goes to GitHub, and nothing here goes public without Keani's own hands.
 
 export const MONEY_GITIGNORE = `.run.lock
 .run.log
+`;
+
+export const SHELF_DIRECTION_MD = `# Where the crew's learning goes
+
+Keani writes here what the crew should learn next. The crew reads this every
+school run and picks from it first.
+
+- Art: covers, simple designs, Blender scenes.
+- Writing: clear guides and book drafts.
+- Cold calling: scripts and how to open a call honestly.
 `;
 
 const SEED_LANE = {
@@ -70,6 +90,8 @@ export function setUpMoneyFolder(folder: string): SetupOutcome {
   writeNew(join(folder, ".gitignore"), MONEY_GITIGNORE);
   writeNew(join(folder, "moves.jsonl"), "");
   writeNew(join(folder, "drafts", ".keep"), "");
+  for (const part of SHELF_PARTS) mkdirSync(join(shelfFolderOf(folder), part), { recursive: true });
+  writeNew(join(shelfFolderOf(folder), "direction.md"), SHELF_DIRECTION_MD);
   if (!existsSync(join(folder, "lanes", `${SEED_LANE.file}.md`)) && made.includes(join(folder, "CLAUDE.md"))) {
     writeNew(join(folder, "lanes", `${SEED_LANE.file}.md`), newLaneText(SEED_LANE.name, SEED_LANE.firstToDo));
   }

@@ -19,6 +19,7 @@ import { cheerWorkshop, hideWorkshop, isCheering, listenWorkshop, nudgeWorkshop,
 import { startKnocks, swipeToAnswer } from "/phone/knock.js";
 import { startLedger } from "/phone/ledger.js";
 import { startMoney } from "/phone/money.js";
+import "/phone/shelf.js";
 import { startLock } from "/phone/lock.js";
 import { startMail } from "/phone/mail.js";
 import { lineIcon, speakerIconAt } from "/phone/line-icons.js";
