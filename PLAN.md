@@ -604,8 +604,8 @@ Decided when each starts. The rules in `RULES.md` stay the same.
 
 - **Run rules (owner, 2026-12-11):** keep agents running until the 5-hour limit, shared with the BOX REVAMP chat under the 3-at-once cap (agent-hub takes 2 slots, boxcutter 1); when the limit resets, resume and finish what's open, then go to step 65.
 
-- [ ] **Step 76: Fun hub (game feel, living robots, build soundtrack)**
-  - **Status:** current
+- [x] **Step 76: Fun hub (game feel, living robots, build soundtrack)**
+  - **Status:** done (live 2026-12-13)
   - **Branch:** fun-hub (worktree .claude/worktrees/fun-hub), kept apart from the working hub until Keani tries it.
   - **76a Soundtrack:** a sound picker from Off / Chill / Focus / Ultra Build. Original music made in the browser (no copied game music), louder and faster the busier the crew is, with hits for edits, tests, commits and asks.
   - **76b Living robots:** the room's crew member acts out what the crew is really doing (reading, typing, running commands, waiting on you, done, asleep), plus moods and little extras.
@@ -613,8 +613,8 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Burnt-out robot (Keani 2026-12-13):** between jobs the room's robot smokes, drinks and gets drunk, yells at itself in a cracked mirror, and shows loneliness (slumped with a rain cloud, staring out the window, checking an empty phone). The longer the house sits idle, the further it sinks; real work snaps it out of it.
   - **76c Game feel:** the stats box turns into a HUD (level, XP bar, streak flame), pop-ups for saves and pushes, unlockable badges, chunky buttons that press in. Calmer when the phone asks for reduced motion.
 
-- [ ] **Step 77: The community hall**
-  - **Status:** current
+- [x] **Step 77: The community hall**
+  - **Status:** done (live 2026-12-13)
   - **Branch:** fun-hub, next to step 76.
   - **Goal (Keani 2026-12-13):** a community hall sits in the middle of the street, on the phone and in the widget. Tap it and every crew member walks out of their house and into the hall. Inside is one group chat with the whole crew (Maya, Hexx, C, Mello, Jig, Mars, Sora, Neo, Big Bro, Benjamin), not tied to any project: rubber-ducking while studying, general questions, new project ideas. It's a real conversation, not prompt → one merged answer: the crew members with something to add answer in their own voices, react to each other, and Keani jumps in whenever. Each bubble shows the robot, name and role, so Keani learns who's who.
   - **How the room talks:** one reply plays the room. It's given every crew member's name and role (from their agent files) and the hall's recent talk. Two to four of them speak per round, short and casual; anyone Keani @names always speaks. At most two rounds of back-and-forth, then, when something needed deciding, a "Landed on" line says what they agreed. No bickering forever.
@@ -625,16 +625,16 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **77a Engine:** the hall's API, the room reply, topics, keeps and ideas. **77b Phone:** the hall house, the walk-in, the room screen. **77c Widget and desktop:** the hall in the widget, plus `/hall`.
   - **Depends on:** 76's look (fun-hub).
 
-- [ ] **Step 78: Voice chat in the hall**
-  - **Status:** next, after 77 is checked on the simulator.
+- [x] **Step 78: Voice chat in the hall**
+  - **Status:** done (group voice call with Kokoro voices; pictures in the hall; live 2026-12-13)
   - **Goal (Keani 2026-12-13):** every crew member gets their own voice, and Keani can voice chat with the hall: talk instead of typing, and hear the crew answer one by one in their own voices.
   - **Engine (Keani 2026-12-13):** free and local on the Mac. Kokoro makes the crew's voices: each one human-sounding and clearly different, and Keani can audition and swap them in voice setup. Whisper turns Keani's speech into text.
   - **Only Keani's voice:** voice setup records a few short phrases into a voiceprint, kept on the Mac. Speech that doesn't match is ignored (the TV, other people). It's a filter, not a lock: Face ID stays the real lock.
   - **Strangers (Keani 2026-12-13):** when a voice doesn't match, the crew doesn't answer what was said. Three or four lines from different crew members roast the stranger one after another, in their own voices and in character ("ummm who are you?", "get a load of this guy", "ayooo who's mans", "where Yani at? get Yani back in here", "we not talking to u, we shuttin down"). The lines rotate, so it isn't the same bit every time. One roast round only, then the room goes quiet. If the stranger talks again, or Keani's voice isn't heard within 30 seconds, the app locks and needs Face ID to reopen (the step 75 lock).
   - **Depends on:** 77.
 
-- [ ] **Step 79: The money crew**
-  - **Status:** planned, after 78.
+- [x] **Step 79: The money crew**
+  - **Status:** done (own house on the street, weekday schedule on the charger; live 2026-12-13)
   - **Goal (Keani 2026-12-13):** the crew works while Keani is at work, building income that earns on its own and grows into a real stream: books on Amazon written from what Keani and the crew talk about, original designs, products, dropshipping. The shared target is the crew's own machine, so when Keani grows, the crew grows.
   - **Lanes (Keani 2026-12-13):** not a fixed list. Books, shirt designs on a Shopify store and dropshipping are examples Keani threw out, not a menu. The crew stays curious: if they were people with a computer, how would they make money? They explore that, pitch their own ideas in the hall, and pick lanes with Keani in conversation. Each lane that works becomes one more online business in the set. Then they streamline it: once a lane works, the crew turns it into a repeatable pipeline (idea, make, list, post, track) so the next book, design or product takes less effort than the last, and Keani's taps stay few.
   - **Setup energy:** the crew treats setting up a new store or lane as the fun part. They plan it end to end (name, look, first products, prices, launch post) and have it ready to switch on, so Keani's part is the yes and the sign-up.
