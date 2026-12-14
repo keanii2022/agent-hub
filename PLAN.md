@@ -554,8 +554,8 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Needs the owner:** the tablet and mount.
   - **Depends on:** 61.
 
-- [ ] **Step 67: Always improving, across every project**
-  - **Status:** current
+- [x] **Step 67: Always improving, across every project**
+  - **Status:** done (clock starts a round when nothing is left to build; logs in each branch's IMPROVEMENTS.md)
   - **Goal:** owner (2026-12-11, voice call): the owner's plan gets a locked definition of done; once it's on the wall, new ideas go into the next plan, not this one. When the crew finishes the owner's definition of done on a project, they keep going on their own in a separate worktree branch per project (e.g. `meta/<project>-next`), never touching main or anything deployed: build, try to break it, fix the breaks, polish, think, suggest, build again. They look at the whole finished thing, not tiny one-off features, and make their own better version. The crew moves between projects: they go into one project together, do a full round there, then move on to another project and see what's going on over there, across every project the hub knows, not just the hub itself. There is no fixed order (the owner's example of starting with one project was only an example); the crew picks where a round would help most. No mini approvals and no schedule or meetings (owner has an ADHD mind; routines don't work for him): each improvement branch keeps a running log, a few plain lines per round on what changed and why, so whenever the owner walks up to the wall or asks "what's going on, what are you working on", the answer is right there. The owner's approved version is always main; he merges, cherry-picks or tosses an improvement branch when he wants. Commit locally only; never merge or push without the owner. The point: the owner stops spending his time on improvements so he can study and start other projects. The vision is clockwork (owner: "I'm paying $100 a month, so I need these things to be constantly working when I'm not working on it"): within the step 68 budget the crew is always working. A project is only picked up once its definition of done is hit and it isn't waiting on the owner. Clockwork needs: the Mac kept awake; something that restarts the crew automatically when each 5-hour window resets (not a scheduled task tied to an open session, which is why last night's hourly resume never fired); and side work set up so it never waits on an approval (an unanswered approval expiring after 15 minutes is what stopped last night's run).
   - **Scope:** new `scripts/hub/improve-round.ts` (which project gets a round, the `meta/<project>-next` worktree, the round's prompt, the running log), `scripts/hub/crew-clock.ts` (build falls back to a round when no house has a ready step), `tests/hub/improve-round.test.ts`, `tests/hub/crew-clock.test.ts`.
   - **Out of scope:** merging or pushing an improvement branch (the owner's call); the phone view of the logs.
@@ -669,15 +669,15 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Goal (Keani 2026-12-14):** at about 9am and 3pm Big Bro checks email for replies to leads, drafts responses and updates the matching Notion rows. Nothing is sent without Keani's yes on the desk.
   - **Depends on:** 92, 93.
 
-- [ ] **Step 95: The money crew's school and shelf**
-  - **Status:** current
+- [x] **Step 95: The money crew's school and shelf**
+  - **Status:** done (shelf in the money crew folder, 500 MB cap, Shelf sheet in the phone's More menu)
   - **Goal (Keani 2026-12-14):** in its clock time the money crew works the current paths, preps accounts for Keani to open (the crew never makes accounts or types passwords; Keani does the last click), and keeps learning whatever helps the team (art, writing, cold calling, and whatever else they decide is worth it). Everything learned lands in one knowledge shelf: saved research, short summaries of what they learned, and their own work (designs, book drafts, Blender scenes). The shelf has a size cap; raw dumps are dropped once summarized so it never fills the disk. Keani steers direction.
   - **Scope:** `scripts/money/*`, `lib/money/*`, new `scripts/hub/phone-shelf.ts` (read route), new `phone/shelf.js` + `phone/shelf.css`, a one-line route hook in `scripts/hub/phone-reads.ts` and one import in `phone/phone.js`, tests under `tests/` for the shelf.
   - **Done when:** the shelf is readable from the phone hub and stays under its cap.
   - **Depends on:** 79 (the clock in 92 starts `money:run`; the shelf doesn't need the clock).
 
 - [ ] **Step 96: The pulse, every 2 hours**
-  - **Status:** not started
+  - **Status:** current
   - **Goal (Keani 2026-12-14):** a light check every 2 hours: RAM, heat, disk, failed logins and unknown network connections, plus what the crew moved since the last pulse. It lands as one card on the phone hub (newest on top, old ones folded away), not new folders or emails. Something wrong is flagged at the top.
   - **Scope:** new `scripts/hub/pulse.ts` (the checks, read-only system commands, no sudo), new `phone/pulse.js` + `phone/pulse.css`, a one-line route hook in `scripts/hub/phone-reads.ts` and one import in `phone/phone.js`, `package.json` script `crew:pulse`, `tests/hub/pulse.test.ts`.
   - **Out of scope:** scheduling it (92's clock runs `crew:pulse`); anything that changes system settings.
@@ -822,3 +822,10 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 50: "Open the full view" opens Terminal** with `claude --resume`; the Claude app import is untested. The web plan card shows the house's Now/Next lines, no done/total.
 - **Step 50: tested only with a fake claude;** the first real send is the true check. `e2e/decisions.spec.ts:106` flakes on the base branch too.
 - **Step 52: README** opens "A pixel-art village for the projects I'm building with AI agents"; demo and desk lines cut; key list folded into Run it; build-board.png no longer shown; new "house chat: what it can and can't do", MCP tools table and "How it's built". APPROVAL_DESK_DATABASE dropped from settings; HUB_CREW_FILE left out.
+
+- **92:** timed outreach (9am leads, 9am and 3pm email) and the 2-hour pulse go ahead of build, so endless build work can't starve them. Build still runs every other slot.
+- **92:** the clock ticks every 15 minutes (launchd `local.agent-hub.crew-clock`); state and log sit in the hub's `data/` folder, never the repo.
+- **95:** Keani steers learning by editing `shelf/direction.md` in the money crew folder (seeded with art, writing, cold calling). Blender scenes are saved as Blender Python scripts, since the crew sends back text.
+- **95:** the Shelf sheet sits in the phone's More menu with the picture icon; when summaries and made work alone pass the cap, it says so instead of deleting them.
+- **67:** once nothing is left to build, rounds and the money crew take turns (money first); the least recently improved project goes next. The frozen project never gets a round.
+- **67:** rounds can't push, merge, reset or switch branches, and never wait for approval; anything that needs a yes gets noted in IMPROVEMENTS.md instead.
