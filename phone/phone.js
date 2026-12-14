@@ -511,6 +511,10 @@ const hall = startHall({
   replyNodes,
   iconButton,
   showTitle,
+  ding: (agent) => {
+    if (!document.hidden && sounds.volume > 0) player.play("reply", voiceOf(agent));
+  },
+  sent: () => sounds.sent(),
   moreGlyph: () => glyph("more"),
   micGlyph: () => glyph("mic"),
   callGlyph: () => glyph("call"),

@@ -5,7 +5,7 @@
 
 import { crew, engine, plaza } from "/village/index.js";
 import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
-import { colourNameFor, ideaStartOf, isHallRead, mentionPartsOf, turnLookOf, withMention } from "/phone/hall-look.js";
+import { colourNameFor, ideaStartOf, isHallRead, mentionPartsOf, newRepliersOf, turnLookOf, typingWhoOf, withMention } from "/phone/hall-look.js";
 import { shrunkPicture } from "/phone/asks.js";
 import { CALL_START, MOST_HEAR_MS, NOT_READY, NOT_SET_UP_WORDS, callGateFor, createVoice, nextCallState, turnsToSpeak } from "/phone/voice.js";
 
@@ -14,6 +14,8 @@ const QUIET_EVERY_MS = 5000;
 const HOLD_MS = 600;
 const HOLD_SLACK_PX = 10;
 const TOAST_MS = 1600;
+// Two replies landing in one read ding one after the other, not on top of each other.
+const DING_GAP_MS = 260;
 const NEWEST_SLACK_PX = 24;
 const FIELD_MOST_PX = 6 * 20;
 const FACE_SIZE = { width: 32, height: 40, feetX: 16, feetY: 36 };
@@ -88,7 +90,7 @@ const colourOf = (agent) => palette[colourNameFor(agent, plaza.plazaLayout.cotta
 /** As the hub's HALL_PICTURES_AT_MOST. */
 const PICTURES_AT_MOST = 4;
 
-export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, iconButton, showTitle, moreGlyph, micGlyph, callGlyph, broomGlyph, pictureGlyph, closeGlyph }) {
+export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, iconButton, showTitle, ding = () => {}, sent = () => {}, moreGlyph, micGlyph, callGlyph, broomGlyph, pictureGlyph, closeGlyph }) {
   const screen = $("hall");
   const log = $("hall-log");
   const field = $("hall-field");
@@ -109,6 +111,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
   let timer = 0;
   let read = null;
   let shownTurns = "";
+  let shownCount = { topic: null, turns: 0 };
   let shownRoster = "";
   let panelYes = null;
   let busy = false;
@@ -197,12 +200,18 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
   }
 
   function showRead(answer) {
+    newRepliersOf(read, answer).forEach((agent, at) => setTimeout(() => ding(agent), at * DING_GAP_MS));
     read = answer;
     $("hall-topic").textContent = answer.topic.title;
     showRoster(answer.roster);
     showTurns(answer);
     const talking = answer.answering === true;
     $("hall-talking").hidden = !talking;
+    const waitingOn = typingWhoOf(answer);
+    const talkingWords = waitingOn === null || waitingOn.agent === null ? "the crew is talking…" : `${waitingOn.name} is talking…`;
+    const talkingLine = $("hall-talking");
+    if (talkingLine.lastChild?.textContent !== talkingWords) talkingLine.lastChild.textContent = talkingWords;
+    talkingLine.style.setProperty("--agent-colour", waitingOn?.agent ? colourOf(waitingOn.agent) : "");
     showStop();
     screen.dataset.answering = talking ? "yes" : "no";
     speakNewTurns(answer);
@@ -371,14 +380,51 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     return item;
   }
 
+  /** Three dots bouncing in the crew member's colour, the way a friend's "typing..." shows. */
+  function typingDots() {
+    const dots = document.createElement("span");
+    dots.className = "typing-dots";
+    dots.setAttribute("aria-hidden", "true");
+    dots.append(...[0, 1, 2].map(() => document.createElement("i")));
+    return dots;
+  }
+
+  /** The bubble of whoever the hall is waiting on, before their first words: their face and name, then the dots. */
+  function typingBubble(who) {
+    const item = document.createElement("li");
+    item.className = "turn agent hall-turn typing";
+    item.setAttribute("aria-label", `${who.name} ${who.agent === null ? "are" : "is"} typing`);
+    const head = document.createElement("div");
+    head.className = "hall-who";
+    const name = document.createElement("strong");
+    name.className = "hall-name";
+    name.textContent = who.name;
+    if (who.agent !== null) {
+      item.style.setProperty("--agent-colour", colourOf(who.agent));
+      head.append(face(who.agent));
+    }
+    head.append(name);
+    item.append(head, typingDots());
+    return item;
+  }
+
   function showTurns(answer) {
     const ours = strangers.filter((each) => each.topic === answer.topic.id);
-    const written = JSON.stringify([answer.topic.id, answer.turns, answer.roster, ours.length]);
+    const waitingOn = typingWhoOf(answer);
+    const written = JSON.stringify([answer.topic.id, answer.turns, answer.roster, ours.length, waitingOn]);
     if (written === shownTurns) return;
     const firstShow = shownTurns === "";
     shownTurns = written;
+    // Only turns new since the last draw of this topic spring in; the rest sit still.
+    const freshFrom = firstShow || shownCount.topic !== answer.topic.id ? Infinity : shownCount.turns;
+    shownCount = { topic: answer.topic.id, turns: answer.turns.length };
     const atNewest = log.scrollHeight - log.scrollTop - log.clientHeight <= NEWEST_SLACK_PX;
-    const items = answer.turns.map((turn, at) => Object.assign(turnItem(turn, answer.roster), { turnsUpTo: at + 1 }));
+    const items = answer.turns.map((turn, at) => {
+      const item = Object.assign(turnItem(turn, answer.roster), { turnsUpTo: at + 1 });
+      if (at >= freshFrom) item.dataset.fresh = "yes";
+      if (waitingOn?.live && at === answer.turns.length - 1) item.append(typingDots());
+      return item;
+    });
     if (items.length === 0) {
       const empty = document.createElement("li");
       empty.className = "note";
@@ -387,7 +433,9 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     }
     for (const each of ours.toReversed()) items.splice(Math.min(each.after, items.length), 0, strangerItem(each.line, answer.roster));
     const spaces = spacesOf(localStorage, spaceKeyOf(answer.topic.id), answer.turns.length);
-    log.replaceChildren(...withSpaceAfter(items, spaces, spacer, (item) => item.turnsUpTo ?? null));
+    const shown = withSpaceAfter(items, spaces, spacer, (item) => item.turnsUpTo ?? null);
+    if (waitingOn !== null && !waitingOn.live) shown.push(typingBubble(waitingOn));
+    log.replaceChildren(...shown);
     if (firstShow || atNewest) log.scrollTop = log.scrollHeight;
   }
 
@@ -457,6 +505,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     const outcome = await (attached.length === 0 ? api("hall/send", { text }) : api("hall/attach", { text, images: attached.map(({ base64 }) => base64) })).catch(() => null);
     busy = false;
     if (outcome?.sent === true) {
+      sent();
       setPictures([]);
       field.value = "";
       fitField();

@@ -157,6 +157,26 @@ test("while the crew talks: a pulse and Stop, and the hall reads again about onc
   await expect.poll(() => posts.map((post) => post.path)).toContain("/api/hall/stop");
 });
 
+test("whoever you @named types in their colour, and their reply springs in", async ({ page }) => {
+  const asked = [...TURNS, { who: "you", text: "@Maya can you dig into that?", at: "" }];
+  await mockHall(page);
+  const hall = { now: hallOf({ turns: asked, answering: true }) };
+  await page.route("**/api/hall", (route) => route.fulfill({ json: hall.now }));
+  await page.goto(`${hub.origin}/#hall`);
+  const typing = page.locator("#hall-log .typing");
+  await expect(typing).toContainText("Maya");
+  await expect(typing.locator(".typing-dots i")).toHaveCount(3);
+  await expect(page.locator("#hall-talking")).toHaveText(/Maya is talking/);
+  await expect(page.locator("#hall-log [data-fresh]")).toHaveCount(0);
+
+  hall.now = hallOf({ turns: [...asked, { who: "agent", agent: "maya", name: "Maya", text: "On it.", at: "" }], answering: false });
+  const reply = page.locator("#hall-log .hall-turn").last();
+  await expect(reply).toContainText("On it.");
+  await expect(reply).toHaveAttribute("data-fresh", "yes");
+  await expect(typing).toHaveCount(0);
+  await expect(page.locator("#hall-log [data-fresh]")).toHaveCount(1);
+});
+
 test("send posts the text; Enter sends, Shift+Enter makes a new line; a crew tap and the @ list add a mention", async ({ page }) => {
   const posts = await mockHall(page);
   await page.goto(`${hub.origin}/#hall`);

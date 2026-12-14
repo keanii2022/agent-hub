@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { colourNameFor, ideaStartOf, isHallRead, mentionPartsOf, turnLookOf, withMention } from "../../phone/hall-look.js";
+import { colourNameFor, ideaStartOf, isHallRead, mentionPartsOf, turnLookOf, withMention, newRepliersOf, typingWhoOf } from "../../phone/hall-look.js";
 
 const COTTAGES = [
   { name: "hexx", colour: "orange" },
@@ -88,5 +88,35 @@ describe("hall mentions", () => {
     expect(mentionPartsOf("mail me@hexx.dev", ROSTER)).toEqual([{ text: "mail me@hexx.dev" }]);
     expect(mentionPartsOf("@nobody @Hexxy", ROSTER)).toEqual([{ text: "@nobody @Hexxy" }]);
     expect(mentionPartsOf("", ROSTER)).toEqual([]);
+  });
+});
+
+describe("who the hall is waiting on", () => {
+  const roster = [
+    { agent: "maya", name: "Maya", role: "Researcher" },
+    { agent: "hexx", name: "Hexx", role: "Builder" },
+  ];
+  const hall = (turns: unknown[], answering: boolean, topic = "t1") => ({ topic: { id: topic, title: "Chat", startedAt: "" }, turns, answering, roster, topics: [] });
+
+  it("is nobody while the hall is quiet", () => {
+    expect(typingWhoOf(hall([{ who: "you", text: "@Maya hi" }], false))).toBeNull();
+  });
+
+  it("is the first crew member you @named, else the crew", () => {
+    expect(typingWhoOf(hall([{ who: "you", text: "hey @Hexx and @Maya" }], true))).toEqual({ agent: "hexx", name: "Hexx", live: false });
+    expect(typingWhoOf(hall([{ who: "you", text: "anyone?" }], true))).toEqual({ agent: null, name: "The crew", live: false });
+    expect(typingWhoOf(hall([{ who: "you", text: "@Hexx go" }, { who: "landed", text: "x" }], true))).toEqual({ agent: null, name: "The crew", live: false });
+  });
+
+  it("is whoever is mid-reply once their words start", () => {
+    expect(typingWhoOf(hall([{ who: "you", text: "@Hexx go" }, { who: "agent", agent: "maya", text: "half" }], true))).toEqual({ agent: "maya", name: "Maya", live: true });
+  });
+
+  it("names each new replier once, and nobody on a first read or a new topic", () => {
+    const before = hall([{ who: "you", text: "hi" }], true);
+    const after = hall([{ who: "you", text: "hi" }, { who: "agent", agent: "maya", text: "a" }, { who: "agent", agent: "hexx", text: "b" }], false);
+    expect(newRepliersOf(before, after)).toEqual(["maya", "hexx"]);
+    expect(newRepliersOf(null, after)).toEqual([]);
+    expect(newRepliersOf(hall([], false, "t0"), after)).toEqual([]);
   });
 });

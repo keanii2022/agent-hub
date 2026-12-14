@@ -67,3 +67,24 @@ export function mentionPartsOf(text, roster) {
   if (plain !== "") parts.push({ text: plain });
   return parts;
 }
+
+/**
+ * Who the hall is waiting on while it answers: the crew member still mid-reply, else the first one the owner's
+ * waiting message @named, else the crew as a whole (agent null). Null when nobody is answering.
+ */
+export function typingWhoOf(read) {
+  if (read.answering !== true) return null;
+  const last = read.turns.at(-1);
+  const named = (agent) => read.roster.find((member) => member.agent === agent);
+  if (last?.who === "agent" && named(last.agent) !== undefined) return { agent: last.agent, name: named(last.agent).name, live: true };
+  // A name you @mentioned only says who's next until someone has answered it.
+  const first = last?.who === "you" ? mentionPartsOf(last.text ?? "", read.roster).find((part) => part.agent !== undefined) : undefined;
+  if (first !== undefined) return { agent: first.agent, name: named(first.agent).name, live: false };
+  return { agent: null, name: "The crew", live: false };
+}
+
+/** The crew members whose replies arrived since `before`, oldest first; none when the topic changed or on the first read. */
+export function newRepliersOf(before, read) {
+  if (before === null || before === undefined || before.topic.id !== read.topic.id) return [];
+  return read.turns.slice(before.turns.length).filter((turn) => turn.who === "agent").map((turn) => turn.agent);
+}
