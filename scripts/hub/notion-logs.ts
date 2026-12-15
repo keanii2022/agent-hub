@@ -86,11 +86,29 @@ export function runRowsOf(dataFolder: string): LogRow[] {
       key: `event:${text(row.at)}:${index}`,
       at: text(row.at),
       concern: "Runs",
-      what: text(row.words ?? row.kind),
+      what: plainWordsOf(text(row.words ?? row.kind)),
       project: text(row.project),
       outcome: row.kind === "failed" ? "failed" : "skipped",
     }));
   return [...finished, ...blocked];
+}
+
+const actionWords: Record<string, string> = { Write: "a new file", Edit: "an edit to", Bash: "a command", Read: "reading" };
+
+export function plainWordsOf(line: string): string {
+  const hubTool = /^(.*?:)\s*mcp__(.+?)__(\S+)/.exec(line);
+  if (hubTool) return `${hubTool[1]} the ${hubTool[2].replace(/^claude_ai_/, "").replace(/_/g, " ")} tool "${hubTool[3].replace(/[-_]/g, " ")}"`;
+  const match = /^(.*?:)\s*(Write|Edit|Bash|Read)\s+(.+)$/s.exec(line);
+  if (!match) return line;
+  const [, lead, tool, target] = match;
+  if (tool === "Bash") {
+    const program = target.replace(/^(cd \S+ && )/, "").split(/\s/)[0].split("/").pop();
+    return `${lead} a ${program} command`;
+  }
+  const fileName = target.trim().split("/").pop();
+  if (tool === "Write") return `${lead} a new file, ${fileName}`;
+  if (tool === "Read") return `${lead} reading ${fileName}`;
+  return `${lead} an edit to ${fileName}`;
 }
 
 export function ownerRowsOf(dataFolder: string): LogRow[] {

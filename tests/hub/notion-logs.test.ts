@@ -50,3 +50,12 @@ describe("hub logs into the Notion database", () => {
     expect(notionPropertiesOf(row)).toMatchObject({ What: "improve round finished", Concern: "Runs", "date:When:start": "2026-12-15T08:11:00.000Z", Outcome: "ok", Cost: 6.66 });
   });
 });
+
+import { plainWordsOf } from "../../scripts/hub/notion-logs";
+describe("plainWordsOf", () => {
+  it("turns paths and commands into plain words", () => {
+    expect(plainWordsOf("Skipped while you were away: Edit /Users/x/Projects/boxcutter/lib/agent/rules.ts")).toBe("Skipped while you were away: an edit to rules.ts");
+    expect(plainWordsOf("Skipped while you were away: Bash git -C .claude/worktrees/a status -s")).toBe("Skipped while you were away: a git command");
+    expect(plainWordsOf("Started /parallel in demo-day.")).toBe("Started /parallel in demo-day.");
+  });
+});
