@@ -1,6 +1,6 @@
 // The Learning sheet (step 113): each crew member's dated learning log with
 // its sources, and the files they kept (opened, downloaded, pictures shown in
-// place), then the hub report. Read-only. The server answers /api/learning,
+// place). Read-only. The server answers /api/learning,
 // /api/learning/file/... and /api/hub-report (scripts/hub/phone-learning.ts).
 // It starts itself on import: a button in the More menu opens the sheet.
 
@@ -110,37 +110,6 @@ export function learningRowsOf(learning) {
   return learning.crew.flatMap(memberRowsOf);
 }
 
-const percentOf = (rate) => (rate === null ? "none finished" : `${Math.round(rate * 100)}% ok`);
-const durationOf = (ms) => (ms < 60000 ? `${Math.round(ms / 1000)}s` : `${Math.round(ms / 60000)} min`);
-const dayOf = (at) => new Date(at).toLocaleDateString([], { month: "short", day: "numeric" });
-
-function listOf(lines, empty) {
-  if (lines.length === 0) return element("p", "sheet-said", empty);
-  const list = element("ul", "learning-report");
-  list.append(...lines.map((line) => element("li", "", line)));
-  return list;
-}
-
-export function reportRowsOf(report) {
-  const { health, usage } = report;
-  return [
-    element("h3", "shelf-heading", "Hub report"),
-    element("p", "sheet-said", `Last 30 days: ${usage.taps} taps, ${usage.messages} messages.`),
-    element("p", "learning-kind", "Runs"),
-    listOf(health.jobs.map((job) => `${job.job}: ${job.runs} runs, ${percentOf(job.successRate)}, ${durationOf(job.averageMs)} on average`), "No runs logged yet."),
-    element("p", "learning-kind", "Commonest failures"),
-    listOf(health.failures.map((failure) => `${failure.count}× ${failure.words}`), "No failures logged."),
-    element("p", "learning-kind", "Longest waits on you"),
-    listOf(health.longestWaits.map((wait) => `${durationOf(wait.waitedMs)} · ${wait.project}: ${wait.words}`), "No waits logged."),
-    element("p", "learning-kind", "Buttons you use"),
-    listOf(usage.used.map((button) => `${button.count}× ${button.label} · last ${dayOf(button.lastAt)}`), "No taps logged yet."),
-    element("p", "learning-kind", "Buttons never used"),
-    listOf(usage.taps === 0 ? [] : usage.neverUsed.map((button) => button.label), usage.taps === 0 ? "Shows once taps are logged." : "Every button got used."),
-    element("p", "learning-kind", "You keep typing (could be a button)"),
-    listOf(usage.typedOften.map((phrase) => `${phrase.count}× "${phrase.words}"`), "Nothing repeated yet."),
-  ];
-}
-
 function makeSheet() {
   const sheet = element("div", "sheet");
   sheet.hidden = true;
@@ -186,16 +155,10 @@ function makeSheet() {
     body.replaceChildren(element("p", "sheet-said", "Reading what the crew learned..."));
     sheet.hidden = false;
     close.focus();
-    const [learning, report] = await Promise.all([read("/api/learning"), read("/api/hub-report")]);
+    // The hub report (/api/hub-report) is for the crew's improve rounds, not this page.
+    const learning = await read("/api/learning");
     if (sheet.hidden) return;
-    if (learning === null && report === null) {
-      body.replaceChildren(element("p", "sheet-said", CANT_REACH_WORDS));
-      return;
-    }
-    body.replaceChildren(
-      ...(learning === null ? [element("p", "sheet-said", CANT_REACH_WORDS)] : learningRowsOf(learning)),
-      ...(report === null ? [element("p", "sheet-said", CANT_REACH_WORDS)] : reportRowsOf(report)),
-    );
+    body.replaceChildren(...(learning === null ? [element("p", "sheet-said", CANT_REACH_WORDS)] : learningRowsOf(learning)));
     body.scrollTop = 0;
   };
 }
