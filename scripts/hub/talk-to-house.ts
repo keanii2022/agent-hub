@@ -6,6 +6,8 @@ import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "no
 import { CREW_MISSION } from "../../config/crew-mission";
 import { folderGateSettingsOf } from "./folder-gate-settings";
 import { logHubEvent } from "./hub-events";
+import { hubDataFolderOf, hubLogPlaceOf, type HubLogPlace } from "../../lib/hub/hub-log";
+import { logOwnerSaid } from "../../lib/hub/owner-log";
 import { defaultChatRule, type HouseChatRule, type LookedHouseEntry } from "../../config/houses";
 import { isForSale } from "../../lib/village/houses/list";
 import { PARALLEL_MESSAGE } from "../../lib/village/chat";
@@ -185,6 +187,8 @@ export type ChatToLaunch = {
   timeoutMs: number;
   /** The command that posts "Jig answered in demo-day" when the reply ends; null for none. */
   notice: string[] | null;
+  /** Where the carrier logs how the run ended (step 113); none for no log. */
+  hubLog?: HubLogPlace;
 };
 
 /** Starts a reply without waiting for it and returns the process id that carries it to its end. */
@@ -922,6 +926,7 @@ export function isParallelRunning(chatsFolder: string, project: string): boolean
 export function sendToHouse(desk: ChatDesk, project: string, message: string, { screenshot, makeId = randomUUID, parallel: asked = false, unattended = false }: SendOptions = {}): ChatOutcome {
   let parallel = asked;
   const text = message.trim();
+  if (!asked && !unattended) logOwnerSaid(hubDataFolderOf(desk.chatsFolder), project, text);
   // A typed /parallel is the Parallel button's run: same rule, clock and session, never a crew agent's.
   if (!parallel && /^\/parallel(?![\w-])/i.test(text)) return sendToHouse(desk, project, message, { screenshot, makeId, parallel: true });
   if (parallel && (text !== PARALLEL_MESSAGE || screenshot !== undefined)) return { sent: false, reason: "A Parallel run takes no other words or screenshot." };
@@ -975,6 +980,7 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
       doneFile: files.done,
       timeoutMs: parallel ? PARALLEL_TIMEOUT_MS : CHAT_TIMEOUT_MS,
       notice: notifier === null ? null : noticeCommandOf(notifier, answeredWords(answering.display, project)),
+      hubLog: hubLogPlaceOf(desk.chatsFolder, project, parallel ? (unattended ? "clock parallel" : "parallel") : "house chat"),
     });
     const carrier = carrierTokenOf(pid);
     logHubEvent(desk.chatsFolder, { kind: "run_started", project, words: parallel ? `Parallel run${unattended ? " (clock, unattended)" : ""}` : `${answering.display} answering`, runId });

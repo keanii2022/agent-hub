@@ -35,6 +35,7 @@ const ICONS = {
   picture: [["rect", { x: 3, y: 4.5, width: 18, height: 15, rx: 3 }], ["circle", { cx: 8.5, cy: 9.5, r: 1.5 }], ["path", { d: "M20.5 15.5l-4.5-4.5-9 8.5" }]],
   ledger: [["path", { d: "M4 6h12M4 12h7M4 18h15" }]],
   terminal: [["path", { d: "M5 7l4.5 5L5 17M12.5 17H19" }]],
+  book: [["path", { d: "M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v13" }]],
 };
 
 /** The speaker icon for a volume from 0 to 100. */
