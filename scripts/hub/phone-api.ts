@@ -7,6 +7,8 @@
 import { clockStateFileOf, readClockState, type ClockJob } from "./crew-clock";
 import { runShowOf } from "./run-show";
 import { phonePulseReadOf, pulsePushOf, pulsesFileOf, readPulses } from "./pulse";
+import { hubDataFolderOf } from "../../lib/hub/hub-log";
+import { fixedPushOf, reportsOf } from "../../lib/hub/issue-status";
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -663,6 +665,8 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
 
   // Starts at the newest pulse already there, so a hub restart doesn't send an old one again.
   let pulsePushedAt = readPulses(pulsesFileOf(deskNow().chatsFolder))[0]?.at ?? "";
+  // Only reports fixed after the hub started buzz the phone.
+  let reportsPushedAt = new Date().toISOString();
   // The runs already over when the hub started are noted on the first look, not buzzed.
   const endedRuns = new Map<string, string>();
   let lookedOnce = false;
@@ -684,6 +688,9 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       pulsePushedAt = newest.at;
       void pushes.sendToAll(pulsePushOf(newest));
     }
+    const fixed = reportsOf(hubDataFolderOf(desk.chatsFolder)).filter((report) => report.status === "fixed" && (report.markedAt ?? "") > reportsPushedAt);
+    for (const report of fixed) void pushes.sendToAll(fixedPushOf(report));
+    reportsPushedAt = fixed.reduce((latest, report) => ((report.markedAt ?? "") > latest ? (report.markedAt as string) : latest), reportsPushedAt);
   }
 
   async function pushCall(method: string, what: string, request: IncomingMessage): Promise<[number, unknown]> {

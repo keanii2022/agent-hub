@@ -13,6 +13,8 @@ import { fileURLToPath } from "node:url";
 import { hubDatabasePath, hubFrozenAt } from "../../lib/hub";
 import { deskNow } from "./chat-read";
 import { chatsFolderOf } from "./talk-to-house";
+import { hubDataFolderOf } from "../../lib/hub/hub-log";
+import { reportsOf } from "../../lib/hub/issue-status";
 
 /** One week of pulses at one every 2 hours. */
 export const PULSES_KEPT_AT_MOST = 84;
@@ -25,6 +27,7 @@ const COMMAND_WAITS_AT_MOST_MS = 10_000;
 const LOG_WAITS_AT_MOST_MS = 60_000;
 /** Only the log's tail is read: the clock appends to it every few minutes, forever. */
 const CLOCK_LOG_TAIL_BYTES = 256 * 1024;
+const REPORTS_SHOWN_AT_MOST = 10;
 const COULDNT_CHECK = "couldn't check";
 
 /**
@@ -139,7 +142,7 @@ export function crewMovesIn(clockLog: string, since: Date, until: Date): string[
     if (!(at > since.getTime() && at <= until.getTime())) continue;
     try {
       const outcome = JSON.parse(entry[2]) as { outcome?: string; words?: string };
-      if ((outcome.outcome === "started" || outcome.outcome === "not_started") && typeof outcome.words === "string") moves.push(outcome.words);
+      if ((outcome.outcome === "started" || outcome.outcome === "not_started" || outcome.outcome === "fixed") && typeof outcome.words === "string") moves.push(outcome.words);
     } catch {
       continue;
     }
@@ -222,7 +225,10 @@ export function takePulse(doors: PulseDoors): Pulse {
 /** The phone's /api/pulse answer: every kept pulse, newest first, and the newest one in plain words. */
 export function phonePulseReadOf(chatsFolder: string, needYou = 0): [number, unknown] {
   const pulses = readPulses(pulsesFileOf(chatsFolder));
-  return [200, { pulses, glance: pulseGlanceOf(pulses[0], needYou) }];
+  const reports = reportsOf(hubDataFolderOf(chatsFolder))
+    .slice(0, REPORTS_SHOWN_AT_MOST)
+    .map(({ id, at, text, status, note }) => ({ id, at, text, status, note }));
+  return [200, { pulses, glance: pulseGlanceOf(pulses[0], needYou), reports }];
 }
 
 export type CountedWords = { words: string; count: number };
@@ -235,6 +241,7 @@ export function crewGroupOf(words: string): string {
   const line = words.trim().replace(/\.$/, "");
   if (/^Started crew:school$/.test(line)) return "Studied";
   if (/^Started money:run$/.test(line)) return "Ran the money check";
+  if (/^Started Hexx on your problem report$/.test(line)) return "Picked up your problem report";
   if (/used its .* window, so it's resting/.test(line)) return "Rested at its limit";
   const build = /^Started \/parallel in (\S+)$/.exec(line);
   if (build) return `Built in ${build[1]}`;

@@ -20,6 +20,9 @@ import { logSkipOnce } from "./hub-events";
 import { chatOfHouse, chatsFolderOf, isParallelRunning, runParallel, type ChatDesk } from "./talk-to-house";
 import { crewPausedWords } from "./window-budget";
 import { crewMembersIn } from "../crew/school";
+import { hubDataFolderOf } from "../../lib/hub/hub-log";
+import { nextNewReportOf } from "../../lib/hub/issue-status";
+import { finishFix, isFixRunning, startFix } from "./fix-report";
 
 export const PULSE_EVERY_MS = 2 * 60 * 60 * 1000;
 /** A script the clock started that still looks alive after this long is taken as gone (its pid was reused). */
@@ -39,7 +42,7 @@ export const OUTREACH_SLOTS: readonly { script: string; hour: number }[] = [
   { script: "crew:email", hour: 15 },
 ];
 
-export type ClockJob = { kind: "build"; project: string } | { kind: "round"; project: string } | { kind: "script"; script: string };
+export type ClockJob = { kind: "build"; project: string } | { kind: "round"; project: string } | { kind: "script"; script: string } | { kind: "fix"; report: string };
 
 export type ClockRunning = { job: ClockJob; startedAt: string; pid: number | null };
 
@@ -67,8 +70,8 @@ export type ClockState = {
 /** A run that ends early gets another go only after this, while the other projects have theirs. */
 export const BUILD_AGAIN_AFTER_MS = 6 * 60 * 60 * 1000;
 
-/** What the clock can see right now: the houses /parallel could build, the houses done enough for a round, package.json's script names, and how many crew members go to school. */
-export type ClockWorld = { buildable: readonly string[]; roundable: readonly string[]; scripts: ReadonlySet<string>; crewCount?: number };
+/** What the clock can see right now: the houses /parallel could build, the houses done enough for a round, package.json's script names, how many crew members go to school, and the oldest problem report nobody picked up. */
+export type ClockWorld = { buildable: readonly string[]; roundable: readonly string[]; scripts: ReadonlySet<string>; crewCount?: number; newReport?: string };
 
 export const EMPTY_CLOCK_STATE: ClockState = { lastPulseAt: null, slotsRan: {}, running: null, lastRoundAt: {}, lastMoneyAt: null };
 
@@ -126,14 +129,15 @@ function restJobOf(state: ClockState, world: ClockWorld): ClockJob | null {
 }
 
 /**
- * The one job the clock starts now: pulse when due, then a crew member's daily
- * school slot, then an outreach slot that's due, then build, then an
+ * The one job the clock starts now: pulse when due, then the owner's oldest
+ * new problem report, then a crew member's daily school slot, then an outreach slot that's due, then build, then an
  * improvement round, school or the money crew, taking turns.
  */
 export function nextJob(state: ClockState, now: Date, world: ClockWorld): ClockJob | null {
   if (world.scripts.has(PULSE_SCRIPT) && (state.lastPulseAt === null || now.getTime() - Date.parse(state.lastPulseAt) >= PULSE_EVERY_MS)) {
     return { kind: "script", script: PULSE_SCRIPT };
   }
+  if (world.newReport !== undefined) return { kind: "fix", report: world.newReport };
   if (schoolSlotDue(state, now, world)) return { kind: "script", script: SCHOOL_SCRIPT };
   const slot = dueSlots(state, now, world.scripts)[0];
   if (slot !== undefined) return { kind: "script", script: slot.script };
@@ -150,6 +154,8 @@ function roundStamped(state: ClockState, project: string, now: Date): ClockState
 /** The state after `job` started: a pulse is stamped, and every due slot of the same script counts as run today. */
 export function startedState(state: ClockState, job: ClockJob, now: Date, pid: number | null, world: ClockWorld): ClockState {
   const running: ClockRunning = { job, startedAt: now.toISOString(), pid };
+  // A report fix jumps the queue, so it leaves every turn where it was.
+  if (job.kind === "fix") return { ...state, running };
   if (job.kind === "script" && job.script === PULSE_SCRIPT) return { ...state, lastPulseAt: now.toISOString(), running };
   if (job.kind === "script" && job.script === SCHOOL_SCRIPT) {
     const schoolToday = { day: dayOf(now), runs: schoolRunsToday(state, now) + 1 };
@@ -180,6 +186,10 @@ export type ClockDoors = {
   startBuild: (project: string) => { started: true } | { started: false; reason: string };
   startRound: (project: string) => { started: true } | { started: false; reason: string };
   startScript: (script: string) => number;
+  /** Starts Hexx on a problem report; none when the clock can't fix reports. */
+  startFix?: (report: string) => { started: true } | { started: false; reason: string };
+  /** Marks the report of a fix run that ended. */
+  fixEnded?: (running: ClockRunning) => void;
   save: (state: ClockState) => void;
 };
 
@@ -189,6 +199,7 @@ export type ClockOutcome =
 
 function jobWords(job: ClockJob): string {
   if (job.kind === "build") return `/parallel in ${job.project}`;
+  if (job.kind === "fix") return `Hexx on your problem report`;
   return job.kind === "round" ? `an improvement round in ${job.project}` : job.script;
 }
 
@@ -199,9 +210,11 @@ export function tickClock(doors: ClockDoors): ClockOutcome {
   if (running !== null && doors.stillRunning(running, now)) {
     const stuck = doors.stuckWords?.(running, now) ?? null;
     if (stuck === null) return { outcome: "busy", words: `${jobWords(running.job)} is still running.` };
-    doors.told?.(running.job.kind === "script" ? running.job.script : running.job.project, stuck);
+    const job = running.job;
+    doors.told?.(job.kind === "script" ? job.script : job.kind === "fix" ? "agent-hub" : job.project, stuck);
   }
   const state = running === null ? doors.state : { ...doors.state, running: null };
+  if (running?.job.kind === "fix") doors.fixEnded?.(running);
   // A finished run is forgotten even on a tick that starts nothing.
   const forgetFinished = () => {
     if (running !== null) doors.save(state);
@@ -227,6 +240,12 @@ export function tickClock(doors: ClockDoors): ClockOutcome {
     }
     doors.save(startedState(stamped, job, now, pid, world));
     return { outcome: "started", job, words: `Started ${jobWords(job)}.` };
+  } else if (job.kind === "fix") {
+    const sent = doors.startFix?.(job.report) ?? { started: false, reason: "The clock can't start report fixes here." };
+    if (!sent.started) {
+      doors.save(state);
+      return { outcome: "not_started", words: sent.reason };
+    }
   } else if (job.kind === "round") {
     const sent = doors.startRound(job.project);
     if (!sent.started) {
@@ -279,7 +298,7 @@ export function buildableHouses(desk: ChatDesk, told: (project: string, words: s
 
 /** The folder of the house a clock run waits on, if it's a house. */
 function runningProjectOf(running: ClockRunning): string | null {
-  return running.job.kind === "script" ? null : running.job.project;
+  return running.job.kind === "script" || running.job.kind === "fix" ? null : running.job.project;
 }
 
 /** Why the clock stops waiting on `running`: it sits on an ask nobody answered, or it's been going longer than the clock waits. */
@@ -340,11 +359,12 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
     const outcome = tickClock({
       now,
       state: readClockState(stateFile),
-      world: () => ({ buildable: buildableHouses(desk, told), roundable: roundableHouses(desk), scripts: scriptNamesOf(repo), crewCount: crewMembersIn().length }),
+      world: () => ({ buildable: buildableHouses(desk, told), roundable: roundableHouses(desk), scripts: scriptNamesOf(repo), crewCount: crewMembersIn().length, newReport: nextNewReportOf(hubDataFolderOf(chatsFolder))?.id }),
       resting: () => crewPausedWords(chatsFolder, now),
       stillRunning: (running, at) => {
         if (running.job.kind === "build") return isParallelRunning(chatsFolder, running.job.project);
         if (running.job.kind === "round") return isRoundRunning(chatsFolder, running.job.project);
+        if (running.job.kind === "fix") return isFixRunning(chatsFolder);
         return running.pid !== null && pidAlive(running.pid) && at.getTime() - Date.parse(running.startedAt) < SCRIPT_RUNS_AT_MOST_MS;
       },
       stuckWords: (running, at) => stuckWordsOf(running, at, (project) => chatOfHouse(desk, project).approvals.map((ask) => ask.plain)),
@@ -356,6 +376,15 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
       startRound: (project) => {
         const sent = startRound(desk, project);
         return sent.started ? { started: true } : { started: false, reason: sent.reason };
+      },
+      startFix: (report) => {
+        const sent = startFix(desk, repo, report);
+        return sent.started ? { started: true } : { started: false, reason: sent.reason };
+      },
+      fixEnded: () => {
+        const ended = finishFix(chatsFolder, now);
+        // The pulse and the Notion log both read this line.
+        if (ended !== null) console.log(`${now.toISOString()} ${JSON.stringify({ outcome: ended.fixed ? "fixed" : "needs_you", words: ended.words })}`);
       },
       startScript: (script) => {
         mkdirSync(dirname(stateFile), { recursive: true });

@@ -100,11 +100,33 @@ function earlierOf(pulses) {
   return earlier;
 }
 
-export function pulseRowsOf({ pulses, glance }) {
+const REPORT_STATUS_WORDS = { new: "Sent", "picked up": "Picked up", fixed: "Fixed", "needs you": "Needs you" };
+
+export const reportStatusWordsOf = (status) => REPORT_STATUS_WORDS[status] ?? "Sent";
+
+/** The owner's problem reports and where each one stands. */
+export function reportsCardOf(reports) {
+  const card = element("section", "pulse-card pulse-reports");
+  card.append(element("h3", "pulse-heading", "Your reports"));
+  const list = element("ul", "pulse-groups");
+  list.append(
+    ...reports.map((report) => {
+      const row = element("li", "pulse-report");
+      row.dataset.status = report.status;
+      row.append(element("span", "pulse-report-text", report.text), element("span", "pulse-times", reportStatusWordsOf(report.status)), element("span", "pulse-report-note", report.note));
+      return row;
+    }),
+  );
+  card.append(list);
+  return card;
+}
+
+export function pulseRowsOf({ pulses, glance, reports = [] }) {
   const notion = notionLinkOf("Progress in Notion");
-  if (pulses.length === 0) return [element("p", "sheet-said", "No pulse yet. The crew clock takes one every 2 hours."), notion];
+  const yours = reports.length === 0 ? [] : [reportsCardOf(reports)];
+  if (pulses.length === 0) return [element("p", "sheet-said", "No pulse yet. The crew clock takes one every 2 hours."), ...yours, notion];
   const [latest, ...older] = pulses;
-  return older.length === 0 ? [latestCardOf(latest, glance), notion] : [latestCardOf(latest, glance), notion, earlierOf(older)];
+  return [latestCardOf(latest, glance), ...yours, notion, ...(older.length === 0 ? [] : [earlierOf(older)])];
 }
 
 /** The home strip's words: the server's one line, or the checks when an older hub sends none. */

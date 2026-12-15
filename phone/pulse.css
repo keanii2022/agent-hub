@@ -35,3 +35,11 @@
 .pulse-groups li + li { border-top: 1px solid var(--hairline); }
 .pulse-times { flex: none; color: var(--mist); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .pulse-card .pulse-words { margin-top: var(--space-3); color: var(--mist); font-size: var(--text-xs); }
+
+/* Your reports (step 123): what the owner sent and where each one stands. */
+.pulse-reports { margin-top: var(--space-3); }
+.pulse-groups li.pulse-report { flex-wrap: wrap; }
+.pulse-report-text { flex: 1; min-width: 0; }
+.pulse-report-note { flex-basis: 100%; color: var(--mist); font-size: var(--text-xs); }
+.pulse-report[data-status="fixed"] .pulse-times { color: var(--win); }
+.pulse-report[data-status="needs you"] .pulse-times { color: var(--alarm); }
