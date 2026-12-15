@@ -330,6 +330,7 @@ export function pulsePushOf(pulse: Pulse): { title: string; body: string; house:
   const skipped = pulse.skipped ?? [];
   const problems = pulse.checks.filter((check) => check.problem).length;
   const title = skipped.length > 0 ? `Crew update: ${skipped.length} skipped` : problems > 0 ? "Crew update: check the Mac" : "Crew update";
-  const lines = [pulse.crew.length === 0 ? "The crew didn't start anything." : pulse.crew.slice(0, 2).join(" · "), ...skipped.slice(0, 1)];
+  const crew = countedOf(pulse.crew.filter((words) => !isPulseItself(words)).map(crewGroupOf)).map((group) => (group.count > 1 ? `${group.words} ×${group.count}` : group.words));
+  const lines = [crew.length === 0 ? "The crew didn't start anything." : crew.slice(0, 2).join(" · "), ...skipped.slice(0, 1).map(skippedWordsOf)];
   return { title, body: lines.join("\n").slice(0, 240), house: "" };
 }
