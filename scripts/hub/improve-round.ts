@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from "no
 import { isAbsolute, join } from "node:path";
 import { CREW_MISSION } from "../../config/crew-mission";
 import { defaultChatRule, type HouseChatRule } from "../../config/houses";
+import { hubDataFolderOf, hubDigestOf, hubLogPlaceOf, hubReportOf } from "../../lib/hub/hub-log";
 import { projectPlanOf } from "../../lib/hub/plans-on-disk";
 import { isForSale } from "../../lib/village/houses/list";
 import { folderGateSettingsOf } from "./folder-gate-settings";
@@ -106,6 +107,13 @@ export function hubDiaryOf(events: readonly HubEvent[]): string {
     "Skipped or stopped:",
     ...counted((event) => (event.kind === "skipped" || event.kind === "run_stopped" ? `${event.project ?? "?"}: ${event.words.slice(0, 160)}` : null)),
   ].join("\n").slice(0, 4000);
+}
+
+/** What agent-hub's rounds work from: the diary, then the training log's strengths and weaknesses and how the owner uses the phone (step 113). */
+export function hubNotesOf(desk: Pick<ChatDesk, "chatsFolder" | "now">, phoneFolder: string = join(process.cwd(), "phone")): string {
+  const diary = hubDiaryOf(hubEventsSince(desk.chatsFolder, new Date(desk.now.getTime() - DIARY_LOOKS_BACK_MS)));
+  const digest = hubDigestOf(hubReportOf(hubDataFolderOf(desk.chatsFolder), phoneFolder, desk.now));
+  return [diary, digest].filter((part) => part !== "").join("\n\n");
 }
 
 export function roundPromptOf(project: string, branch: string, day: string, hubDiary = ""): string {
@@ -263,7 +271,7 @@ export function startRound(desk: ChatDesk, project: string, { git = realGit, mak
     runId,
     folder: realpathSync(made.worktree),
     command: roundArgsOf(
-      roundPromptOf(project, roundBranchOf(project), dayOf(desk.now), project === "agent-hub" ? hubDiaryOf(hubEventsSince(desk.chatsFolder, new Date(desk.now.getTime() - DIARY_LOOKS_BACK_MS))) : ""),
+      roundPromptOf(project, roundBranchOf(project), dayOf(desk.now), project === "agent-hub" ? hubNotesOf(desk) : ""),
       makeId(),
       rule,
       folderGateSettingsOf(process.cwd(), folders.write, folders.read),
@@ -275,6 +283,7 @@ export function startRound(desk: ChatDesk, project: string, { git = realGit, mak
     doneFile: files.done,
     timeoutMs: PARALLEL_TIMEOUT_MS,
     notice: null,
+    hubLog: hubLogPlaceOf(desk.chatsFolder, project, "improve round"),
   });
   const carrier = carrierOf(pid);
   writeWhole(files.started, { runId, startedAt: desk.now.toISOString(), pid, worktree: made.worktree, ...(carrier !== null && { carrier }) } satisfies StartedRound);

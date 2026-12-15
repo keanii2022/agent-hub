@@ -7,6 +7,8 @@ import { setTimeout as wait } from "node:timers/promises";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { defaultChatRule } from "../../config/houses";
+import { hubLogOf } from "../../lib/hub/hub-log";
+import { ownerLogOf } from "../../lib/hub/owner-log";
 import {
   CHAT_TIMEOUT_MS,
   DENIED_WORDS,
@@ -215,6 +217,10 @@ describe("talking to a house's crew, with a fake claude", () => {
       lastAgent: { agent: "hexx", display: "Hexx" },
       ended: null,
     });
+    // Step 113: the owner's words and how the run ended land in the logs.
+    const data = join(desk.chatsFolder, "..");
+    expect(ownerLogOf(data, new Date(0))).toMatchObject([{ kind: "said", where: PROJECT, text: "hello there" }]);
+    expect(hubLogOf(data, new Date(0)).filter((entry) => entry.kind === "run_finished")).toMatchObject([{ project: PROJECT, job: "house chat", outcome: "ok", exitCode: 0 }]);
 
     expect(sendToHouse(desk, PROJECT, "and again")).toMatchObject({ sent: true });
     const later = await untilAnswered(desk);
