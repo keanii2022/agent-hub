@@ -14,6 +14,7 @@ import { CREW_MISSION } from "../../config/crew-mission";
 import { hubDatabasePath } from "../../lib/hub";
 import { entriesOf, trimLibrary } from "../../lib/crew/library";
 import { folderGateSettingsOf } from "../hub/folder-gate-settings";
+import { mirrorToNotion } from "./notion-mirror";
 import { PERMISSION_PROMPT_TOOL, chatsFolderOf, mcpConfigFor } from "../hub/talk-to-house";
 
 const HUB_FOLDER = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -243,7 +244,9 @@ function main(): void {
   renderBlender(folder, result.created);
   trimmedLog(folder);
   trimLibrary(SCHOOL_FOLDER);
-  console.log(schoolWordsOf(member.name, result, learnedLineOf(said), ran.error?.message ?? `exit ${ran.status}`));
+  const words = schoolWordsOf(member.name, result, learnedLineOf(said), ran.error?.message ?? `exit ${ran.status}`);
+  const mirrored = result.logged || result.created.length > 0 ? ` ${mirrorToNotion(dirname(SCHOOL_FOLDER), SCHOOL_FOLDER, member.name, folder)}.` : "";
+  console.log(`${words}${mirrored}`);
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
