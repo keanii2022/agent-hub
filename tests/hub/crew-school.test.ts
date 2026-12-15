@@ -1,0 +1,240 @@
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { CREW_MISSION } from "../../config/crew-mission";
+import { libraryOf, libraryTrimOf, trimLibrary } from "../../lib/crew/library";
+import { libraryPathOf } from "../../lib/money/shelf";
+import { UNATTENDED_WORDS, permissionTool } from "../../mcp/permission-tool";
+import type { HubTools } from "../../mcp/tools";
+import { HELPS_LINE, schoolArgsOf, schoolPromptOf, schoolResultOf, schoolWordsOf, shelfSnapshotOf } from "../../scripts/crew/school";
+import { EMPTY_CLOCK_STATE, SCHOOL_SCRIPT, nextJob, tickClock, type ClockJob, type ClockState, type ClockWorld } from "../../scripts/hub/crew-clock";
+import { CHAT_APPROVALS_VARIABLE, chatApprovalsPlaceFrom, type ChatApprovalsPlace } from "../../scripts/hub/chat-approvals";
+import { PERMISSION_PROMPT_TOOL } from "../../scripts/hub/talk-to-house";
+
+const folders: string[] = [];
+function freshFolder(prefix = "crew-school-"): string {
+  const folder = mkdtempSync(join(tmpdir(), prefix));
+  folders.push(folder);
+  return folder;
+}
+afterEach(() => {
+  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+});
+
+function put(root: string, path: string, text: string, daysAgo = 0): void {
+  const full = join(root, path);
+  mkdirSync(dirname(full), { recursive: true });
+  writeFileSync(full, text);
+  const at = new Date(Date.now() - daysAgo * 86_400_000);
+  utimesSync(full, at, at);
+}
+
+const SORA = { name: "sora", role: "Designer", job: "Sora, the designer." };
+
+describe("a school run can always save its notes", () => {
+  /** The place the school run's permission tool gets, read back the way mcp/server.ts reads it. */
+  function placeOf(args: string[]): ChatApprovalsPlace {
+    const config = JSON.parse(args[args.indexOf("--mcp-config") + 1]) as { mcpServers: Record<string, { env: Record<string, string> }> };
+    const place = chatApprovalsPlaceFrom(Object.values(config.mcpServers)[0].env[CHAT_APPROVALS_VARIABLE]);
+    if (place === null) throw new Error("no place");
+    return place;
+  }
+
+  function hubFor(place: ChatApprovalsPlace): HubTools {
+    return {
+      openStore: () => {
+        throw new Error("not used");
+      },
+      now: () => new Date(),
+      realFeeds: () => [],
+      plans: () => ({ plansFolder: null, hubFolder: "." }),
+      chatApprovals: () => ({ place, timeoutMs: 1_000, checkEveryMs: 10, makeId: () => "id", now: () => new Date() }),
+    };
+  }
+
+  async function decisionOf(place: ChatApprovalsPlace, tool: string, input: Record<string, unknown>) {
+    const answer = await permissionTool.call(hubFor(place), { tool_name: tool, input, tool_use_id: "t" });
+    return JSON.parse(answer.text) as { behavior: string; message?: string };
+  }
+
+  it("answers Claude Code's dot-folder ask: writes inside the member's shelf pass with no prompt, from the clock too", async () => {
+    // Under a folder whose name ends in a dot (like the home folder), Claude Code asks
+    // even after the folder gate's hook allows; before step 113 nobody answered that ask.
+    const home = join(freshFolder(), "someone.");
+    const shelf = join(home, "hub", "data", "crew-school", "sora");
+    mkdirSync(shelf, { recursive: true });
+    const chats = freshFolder();
+    const args = schoolArgsOf(SORA, "learn", shelf, chats, "run-1");
+    expect(args[args.indexOf("--permission-prompt-tool") + 1]).toBe(PERMISSION_PROMPT_TOOL);
+    expect(args[args.indexOf("--permission-mode") + 1]).toBe("manual");
+    const place = placeOf(args);
+    expect(place).toMatchObject({ unattended: true, agent: "sora", folders: { write: [shelf], read: [] } });
+
+    expect(await decisionOf(place, "Write", { file_path: join(shelf, "learned.md"), content: "x" })).toMatchObject({ behavior: "allow" });
+    expect(await decisionOf(place, "Write", { file_path: join(shelf, "creations", "color", "wheel.svg"), content: "x" })).toMatchObject({ behavior: "allow" });
+    expect(await decisionOf(place, "Edit", { file_path: join(shelf, "summaries", "color.md") })).toMatchObject({ behavior: "allow" });
+  });
+
+  it("anything outside the shelf is refused right away, never waited on", async () => {
+    const shelf = join(freshFolder(), "crew-school", "sora");
+    mkdirSync(shelf, { recursive: true });
+    const place = placeOf(schoolArgsOf(SORA, "learn", shelf, freshFolder()));
+    expect(await decisionOf(place, "Write", { file_path: join(shelf, "..", "maya", "learned.md"), content: "x" })).toEqual({ behavior: "deny", message: UNATTENDED_WORDS });
+    expect(await decisionOf(place, "Bash", { command: "rm -rf /" })).toEqual({ behavior: "deny", message: UNATTENDED_WORDS });
+  });
+});
+
+describe("the school prompt", () => {
+  it("is role-driven, asks for a sourced log entry with its Helps line and a creation, and forbids made-up work", () => {
+    const prompt = schoolPromptOf(SORA, freshFolder(), new Date("2026-12-14T10:00:00Z"));
+    expect(prompt).toContain(CREW_MISSION);
+    expect(prompt).toContain("get better at your role");
+    expect(prompt).toContain("## 2026-12-14 <topic>");
+    expect(prompt).toContain("Sources:");
+    expect(prompt).toContain(HELPS_LINE);
+    expect(prompt).toContain("summaries/<topic>.md");
+    expect(prompt).toContain("creations/<topic>/");
+    expect(prompt).toContain("No placeholders, no mock content");
+  });
+});
+
+describe("what a school run left", () => {
+  it("says plainly when a run made nothing", () => {
+    const shelf = freshFolder();
+    const before = shelfSnapshotOf(shelf);
+    const result = schoolResultOf(before, shelfSnapshotOf(shelf), "");
+    expect(result).toEqual({ logged: false, helps: false, created: [] });
+    expect(schoolWordsOf("sora", result, null, "exit 1")).toBe("crew school: sora made nothing this time, so nothing was saved (exit 1).");
+  });
+
+  it("names what was made, and what's missing", () => {
+    const shelf = freshFolder();
+    const before = shelfSnapshotOf(shelf);
+    const log = `## 2026-12-14 color\nWarm next to cool.\nSources: https://example.com\n${HELPS_LINE} covers read better.\n`;
+    put(shelf, "learned.md", log);
+    put(shelf, "creations/color/wheel.svg", "<svg/>");
+    const full = schoolResultOf(before, shelfSnapshotOf(shelf), log);
+    expect(full).toEqual({ logged: true, helps: true, created: ["creations/color/wheel.svg"] });
+    expect(schoolWordsOf("sora", full, "color contrast", "")).toBe("crew school: sora learned color contrast, made creations/color/wheel.svg");
+
+    const logOnly = schoolResultOf(before, new Map([["learned.md", "1:1"]]), "## 2026-12-14 color\nno helps line");
+    expect(schoolWordsOf("sora", logOnly, null, "")).toContain(`missing: no "${HELPS_LINE}" line, no creation`);
+  });
+});
+
+describe("the crew's one library", () => {
+  it("lists each agent's dated entries and files by kind", () => {
+    const school = freshFolder();
+    put(school, "school.json", "{}");
+    put(school, "sora/learned-older.md", "## 2026-12-01 type\nSerifs.\n");
+    put(school, "sora/learned.md", `# Sora\n\n## 2026-12-14 color\nWarm next to cool.\n${HELPS_LINE} covers.\n`);
+    put(school, "sora/research/color/source.md", "abc");
+    put(school, "sora/summaries/color.md", "ab");
+    put(school, "sora/creations/color/wheel.svg", "<svg/>");
+    put(school, "maya/learned.md", "");
+    const library = libraryOf(school);
+    expect(library.map((shelf) => shelf.agent)).toEqual(["maya", "sora"]);
+    expect(library[0]).toEqual({ agent: "maya", entries: [], files: [] });
+    expect(library[1].entries).toEqual([
+      { date: "2026-12-01", text: "type\nSerifs." },
+      { date: "2026-12-14", text: `color\nWarm next to cool.\n${HELPS_LINE} covers.` },
+    ]);
+    expect(library[1].files.map(({ path, kind, bytes }) => ({ path, kind, bytes }))).toEqual([
+      { path: "research/color/source.md", kind: "research", bytes: 3 },
+      { path: "summaries/color.md", kind: "summary", bytes: 2 },
+      { path: "creations/color/wheel.svg", kind: "creation", bytes: 6 },
+    ]);
+    expect(libraryOf(join(school, "nowhere"))).toEqual([]);
+  });
+
+  it("drops summarized research always, then each agent's oldest research past its fair share", () => {
+    const school = freshFolder();
+    put(school, "sora/research/color/a.md", "x".repeat(100), 1);
+    put(school, "sora/summaries/color.md", "x");
+    put(school, "maya/research/calls/old.md", "x".repeat(400), 3);
+    put(school, "maya/research/calls/new.md", "x".repeat(400), 1);
+    put(school, "maya/creations/script.md", "x".repeat(50));
+    // 1000 bytes shared by two agents: 500 each.
+    expect(libraryTrimOf(school, 1000).drop.sort()).toEqual(["maya/research/calls/old.md", "sora/research/color/a.md"]);
+    expect(libraryTrimOf(school, 10_000).drop).toEqual(["sora/research/color/a.md"]);
+
+    const trashed: string[] = [];
+    const kept = trimLibrary(school, 1000, (path) => {
+      trashed.push(path);
+      rmSync(path);
+      return true;
+    });
+    expect(kept).toHaveLength(2);
+    expect(libraryOf(school).flatMap((shelf) => shelf.files.map((file) => `${shelf.agent}/${file.path}`)).sort()).toEqual([
+      "maya/creations/script.md",
+      "maya/research/calls/new.md",
+      "sora/summaries/color.md",
+    ]);
+  });
+
+  it("files the money crew's shelf paths under the member's own shelf", () => {
+    expect(libraryPathOf("maya", "research/calls/a.md")).toBe("maya/research/calls/a.md");
+    expect(libraryPathOf("maya", "learned/calls.md")).toBe("maya/summaries/calls.md");
+    expect(libraryPathOf("sora", "made/scene.py")).toBe("sora/creations/scene.py");
+  });
+});
+
+describe("every crew member gets a daily school slot", () => {
+  const SCRIPTS = new Set(["money:run", SCHOOL_SCRIPT, "crew:pulse", "crew:outreach"]);
+  const busyWorld = (crewCount: number): ClockWorld => ({ buildable: ["boxcutter"], roundable: ["demo-day"], scripts: SCRIPTS, crewCount });
+
+  /** Ticks the clock every 10 minutes from `from`, each job finishing before the next tick. */
+  function day(from: Date, ticks: number, crewCount: number, start: ClockState = EMPTY_CLOCK_STATE, resting: (now: Date) => string | null = () => null) {
+    let state = start;
+    const jobs: ClockJob[] = [];
+    for (let tick = 0; tick < ticks; tick += 1) {
+      const now = new Date(from.getTime() + tick * 10 * 60 * 1000);
+      tickClock({
+        now,
+        state,
+        world: () => busyWorld(crewCount),
+        resting: () => resting(now),
+        stillRunning: () => false,
+        startBuild: () => ({ started: true }),
+        startRound: () => ({ started: true }),
+        startScript: () => 1,
+        save: (next) => {
+          state = next;
+        },
+      });
+      if (state.running !== null && state.running.startedAt === now.toISOString()) jobs.push(state.running.job);
+    }
+    return { jobs, state };
+  }
+  const isSchool = (job: ClockJob) => job.kind === "script" && job.script === SCHOOL_SCRIPT;
+
+  it("jumps the queue once per member per day, never twice in a row, and builds, rounds and outreach keep moving", () => {
+    const { jobs, state } = day(new Date(2026, 11, 14, 10, 0), 16, 3);
+    expect(jobs[0]).toEqual({ kind: "script", script: "crew:pulse" });
+    expect(jobs[1]).toEqual({ kind: "script", script: SCHOOL_SCRIPT });
+    expect(jobs.slice(0, 7).filter(isSchool)).toHaveLength(3);
+    expect(jobs.some((job, at) => isSchool(job) && at > 0 && isSchool(jobs[at - 1]))).toBe(false);
+    expect(jobs.slice(0, 7)).toContainEqual({ kind: "script", script: "crew:outreach" });
+    expect(jobs.slice(0, 7)).toContainEqual({ kind: "build", project: "boxcutter" });
+    expect(state.schoolToday?.runs).toBeGreaterThanOrEqual(3);
+
+    const nextDay = day(new Date(2026, 11, 15, 10, 0), 3, 3, { ...state, lastPulseAt: new Date(2026, 11, 15, 10, 0).toISOString() });
+    expect(nextDay.jobs.slice(0, 2)).toContainEqual({ kind: "script", script: SCHOOL_SCRIPT });
+    expect(nextDay.state.schoolToday?.day).toBe("2026-12-15");
+  });
+
+  it("still waits while the crew rests, and gives no slot when there's no crew", () => {
+    expect(day(new Date(2026, 11, 14, 10, 0), 4, 3, EMPTY_CLOCK_STATE, () => "Resting: the window share is used up.").jobs).toEqual([]);
+    const pulsed = { ...EMPTY_CLOCK_STATE, lastPulseAt: new Date(2026, 11, 14, 10, 0).toISOString(), slotsRan: { "crew:outreach@9": "2026-12-14" } };
+    expect(nextJob(pulsed, new Date(2026, 11, 14, 10, 0), busyWorld(0))).toEqual({ kind: "build", project: "boxcutter" });
+  });
+});
+
+describe("the mission", () => {
+  it("keeps improvements in a worktree and says how training works", () => {
+    expect(CREW_MISSION).toMatch(/git worktree.*never on the copy that works/);
+    expect(CREW_MISSION).toMatch(/Training: .*learning log.*never tied to a project/);
+  });
+});
+

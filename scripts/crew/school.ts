@@ -1,17 +1,20 @@
 // Crew school: one crew member per run studies something that makes them
 // better at their own job, and makes something from it, on their own time.
-// It never touches a project. Each member keeps their own shelf under
-// data/crew-school/<member>/: learned.md (a running log, newest last) and
-// creations/ (stories, papers, designs, drawings as SVG, Blender scenes as
-// Python scripts). The folder gate lets them write only there.
+// It never touches a project. Each member keeps their own shelf in the crew's
+// library (lib/crew/library.ts), data/crew-school/<member>/. The folder gate
+// and the unattended permission tool let them write only there, with no ask.
 
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CREW_MISSION } from "../../config/crew-mission";
+import { hubDatabasePath } from "../../lib/hub";
+import { entriesOf, trimLibrary } from "../../lib/crew/library";
 import { folderGateSettingsOf } from "../hub/folder-gate-settings";
+import { PERMISSION_PROMPT_TOOL, chatsFolderOf, mcpConfigFor } from "../hub/talk-to-house";
 
 const HUB_FOLDER = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const SCHOOL_FOLDER = join(HUB_FOLDER, "data", "crew-school");
@@ -23,6 +26,8 @@ const LOG_TAIL_LETTERS = 4000;
 /** Past this the oldest entries move to learned-older.md, so the log stays readable. */
 const LOG_LETTERS_AT_MOST = 60_000;
 const CREATIONS_LISTED_AT_MOST = 30;
+const RENDER_TIMEOUT_MS = 5 * 60 * 1000;
+export const HELPS_LINE = "Helps the operation:";
 
 export type CrewMember = { name: string; role: string; job: string };
 
@@ -80,15 +85,26 @@ export function schoolPromptOf(member: CrewMember, folder: string, now: Date): s
     "What you've made so far (creations/):",
     creations.length === 0 ? "(nothing yet)" : creations.join(", "),
     "",
-    "Do two things, small:",
-    "1. Learn one thing that makes you better at your job. Search the web, read real sources, and don't repeat what the log already covers unless you go deeper. Add an entry at the end of learned.md: a `## <date> <topic>` heading, what you learned in plain words, the sources as links, and one line on how you'll use it.",
-    "2. Make one thing from it in creations/<topic>/: a short story, a research note or paper, a UX/UI design (HTML or SVG), a drawing of a real-world object (SVG), or a Blender scene as a Python script for `blender -b -P` that renders a still. Pick what fits your role.",
+    "This is your training: get better at your role so you help the team more. You decide what to study: art, language arts, cold calling, design, numbers, whatever makes you better at your job. Don't repeat what the log already covers unless you go deeper.",
+    "Do three things, small:",
+    "1. Study from real sources on the web. Save what you read worth keeping to research/<topic>/, and a short summary in your own words to summaries/<topic>.md (same topic word: raw research is dropped once its summary exists).",
+    `2. Add an entry at the end of learned.md: a \`## ${now.toISOString().slice(0, 10)} <topic>\` heading, what you learned in plain words, a \`Sources:\` list of the links you actually read, and one line \`${HELPS_LINE} <how this makes the team's work better>\`.`,
+    "3. Make one thing that proves you learned it, in creations/<topic>/: a short story or paper (.md), a design or drawing of a real-world object (.svg), or a Blender scene as a .py script that ends by rendering a still to the path in os.environ[\"RENDER_PNG\"] (the hub renders it to a .png next to the script). Pick what fits your role.",
+    "Everything must be real: real sources you read, real work you made. No placeholders, no mock content. If you couldn't learn or make anything, write nothing at all and say so.",
     "Write only inside your shelf. No accounts, no money, nothing public, no projects.",
-    "End your reply with one line: `LEARNED: <one short line for Keani, plain words>`.",
+    "End your reply with one line: `LEARNED: <one short line for Keani, plain words>`, or `LEARNED: nothing` when you made nothing.",
   ].join("\n");
 }
 
-export function schoolArgsOf(member: CrewMember, prompt: string, folder: string): string[] {
+/**
+ * The words that start a school run. Claude Code asks before any write under a
+ * folder whose name ends in a dot (this Mac's home folder), even after the
+ * folder gate's hook allows it, and with no prompt tool nobody answers, so the
+ * notes were never saved. The hub's permission tool, unattended, runs the same
+ * folder check and lets writes inside the member's shelf through; anything
+ * else is refused, never waited on.
+ */
+export function schoolArgsOf(member: CrewMember, prompt: string, folder: string, chatsFolder: string, runId: string = randomUUID()): string[] {
   return [
     "-p",
     "--output-format",
@@ -105,6 +121,10 @@ export function schoolArgsOf(member: CrewMember, prompt: string, folder: string)
     "manual",
     "--settings",
     folderGateSettingsOf(HUB_FOLDER, [folder]),
+    "--mcp-config",
+    mcpConfigFor({ chatsFolder, project: "crew-school", runId, agent: member.name, unattended: true, folders: { write: [folder], read: [] } }),
+    "--permission-prompt-tool",
+    PERMISSION_PROMPT_TOOL,
     "--append-system-prompt",
     `You are ${member.name}, the crew's ${member.role}. This is your own study time.`,
     "--allowedTools",
@@ -141,6 +161,61 @@ export function learnedLineOf(said: string): string | null {
   return match === null ? null : match[1].trim().slice(0, 200);
 }
 
+/** Every file on a member's shelf with its size and time, to tell what a run changed. */
+export function shelfSnapshotOf(folder: string): Map<string, string> {
+  const snapshot = new Map<string, string>();
+  if (!existsSync(folder)) return snapshot;
+  for (const name of readdirSync(folder, { recursive: true, encoding: "utf8" })) {
+    const stats = statSync(join(folder, name));
+    if (stats.isFile()) snapshot.set(name, `${stats.size}:${stats.mtimeMs}`);
+  }
+  return snapshot;
+}
+
+export type SchoolResult = { logged: boolean; helps: boolean; created: string[] };
+
+/** What a run left on the shelf: a new log entry (with its "Helps the operation:" line or not) and new or changed creations. */
+export function schoolResultOf(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>, log: string): SchoolResult {
+  const changed = [...after.keys()].filter((name) => before.get(name) !== after.get(name));
+  const logged = changed.includes("learned.md");
+  const newest = entriesOf(log).at(-1);
+  return {
+    logged,
+    helps: logged && newest !== undefined && newest.text.includes(HELPS_LINE),
+    created: changed.filter((name) => name.startsWith("creations/") && !name.endsWith(".png")),
+  };
+}
+
+export function schoolWordsOf(name: string, result: SchoolResult, learned: string | null, failure: string): string {
+  if (!result.logged && result.created.length === 0) return `crew school: ${name} made nothing this time, so nothing was saved (${failure}).`;
+  const missing = [
+    ...(result.logged ? [] : ["no log entry"]),
+    ...(result.logged && !result.helps ? [`no "${HELPS_LINE}" line`] : []),
+    ...(result.created.length === 0 ? ["no creation"] : []),
+  ];
+  return `crew school: ${name} ${learned === null || learned === "nothing" ? "studied" : `learned ${learned}`}${result.created.length > 0 ? `, made ${result.created.join(", ")}` : ""}${missing.length > 0 ? ` (missing: ${missing.join(", ")})` : ""}`;
+}
+
+/**
+ * Renders each new Blender script to a .png beside it. The script is the
+ * agent's own code, so Blender runs sandboxed: no network, and writes only
+ * inside the script's folder and the system temp folders.
+ */
+function renderBlender(folder: string, scripts: readonly string[]): void {
+  if (spawnSync("which", ["blender"]).status !== 0) return;
+  for (const script of scripts.filter((name) => name.endsWith(".py"))) {
+    const path = join(folder, script);
+    const quote = (word: string) => JSON.stringify(word);
+    const profile = `(version 1)(allow default)(deny network*)(deny file-write*)(allow file-write* (subpath ${quote(dirname(path))}) (subpath "/private/var/folders") (literal "/dev/null"))`;
+    spawnSync("sandbox-exec", ["-p", profile, "blender", "-b", "--factory-startup", "-noaudio", "-P", path], {
+      cwd: dirname(path),
+      env: { ...process.env, RENDER_PNG: path.replace(/\.py$/, ".png") },
+      stdio: "ignore",
+      timeout: RENDER_TIMEOUT_MS,
+    });
+  }
+}
+
 function main(): void {
   const members = crewMembersIn();
   mkdirSync(SCHOOL_FOLDER, { recursive: true });
@@ -152,19 +227,23 @@ function main(): void {
   }
   const now = new Date();
   const folder = join(SCHOOL_FOLDER, member.name);
-  mkdirSync(join(folder, "creations"), { recursive: true });
+  mkdirSync(folder, { recursive: true });
+  const before = shelfSnapshotOf(folder);
   // The turn is taken before the run, so a run that fails doesn't keep the same member stuck at school.
   writeFileSync(join(SCHOOL_FOLDER, "school.json"), JSON.stringify({ runs: state.runs + 1, last: { ...state.last, [member.name]: now.toISOString() } }, null, 2));
-  const ran = spawnSync("claude", schoolArgsOf(member, schoolPromptOf(member, folder, now), folder), { cwd: folder, encoding: "utf8", timeout: RUN_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 });
+  const ran = spawnSync("claude", schoolArgsOf(member, schoolPromptOf(member, folder, now), folder, chatsFolderOf(hubDatabasePath())), { cwd: folder, encoding: "utf8", timeout: RUN_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 });
   let said = "";
   try {
     said = (JSON.parse(ran.stdout ?? "") as { result?: string }).result ?? "";
   } catch {
     said = ran.stdout ?? "";
   }
+  const log = existsSync(join(folder, "learned.md")) ? readFileSync(join(folder, "learned.md"), "utf8") : "";
+  const result = schoolResultOf(before, shelfSnapshotOf(folder), log);
+  renderBlender(folder, result.created);
   trimmedLog(folder);
-  const learned = learnedLineOf(said);
-  console.log(`crew school: ${member.name} ${learned === null ? `didn't finish (${ran.error?.message ?? `exit ${ran.status}`})` : `learned ${learned}`}`);
+  trimLibrary(SCHOOL_FOLDER);
+  console.log(schoolWordsOf(member.name, result, learnedLineOf(said), ran.error?.message ?? `exit ${ran.status}`));
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

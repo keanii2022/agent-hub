@@ -109,11 +109,12 @@ describe("school runs", () => {
     expect(report.shelf.map((saved) => saved.name)).toEqual(["learned/cold-calling.md", "made/scene.py"]);
   });
 
-  it("with no lane to-do, learns onto the shelf, takes turns, and trims the shelf after", () => {
+  it("with no lane to-do, learns into the crew library, takes turns, and trims the library after", () => {
     const folder = idleCrew();
     const shelf = shelfFolderOf(folder);
-    put(shelf, "research/blender/old.md", 2 * MB, 10);
-    put(shelf, "learned/blender.md", 10, 10);
+    const library = join(folder, "library");
+    put(library, "neo/research/blender/old.md", 2 * MB, 10);
+    put(library, "neo/summaries/blender.md", 10, 10);
     writeFileSync(join(shelf, "direction.md"), "Learn cold calling next.\n");
     let seen: readonly string[] = [];
     const claude: ClaudeRun = (_folder, args) => {
@@ -131,17 +132,21 @@ describe("school runs", () => {
       return true;
     };
     const at = new Date("2026-12-14T15:00:00Z");
-    const outcome = runOnce({ folder, claude, powered: () => true, now: () => at, shelfCapBytes: MB, trash });
+    const outcome = runOnce({ folder, claude, powered: () => true, now: () => at, library, libraryCapBytes: MB, trash });
     expect(outcome).toMatchObject({ ran: true, said: "Maya learned how to open a cold call.", move: { lane: "shelf", who: "maya", ok: true } });
     expect(seen.at(-1)).toContain("Learn cold calling next.");
     expect(seen.join(" ")).toContain("never make an account or type a password");
-    expect(readFileSync(join(shelf, "learned", "cold-calling.md"), "utf8")).toContain("Say who you are first.");
-    expect(trashed).toEqual([join(shelf, "research", "blender", "old.md")]);
-    expect(existsSync(join(shelf, "research", "cold-calling", "source.md"))).toBe(true);
+    expect(readFileSync(join(library, "maya", "summaries", "cold-calling.md"), "utf8")).toContain("Say who you are first.");
+    expect(trashed.sort()).toEqual([join(library, "maya", "research", "cold-calling", "source.md"), join(library, "neo", "research", "blender", "old.md")]);
+    expect(readFileSync(join(library, "maya", "learned.md"), "utf8")).toBe(
+      "\n## 2026-12-14 cold-calling\nMaya learned how to open a cold call.\n\nSaved: research/cold-calling/source.md, summaries/cold-calling.md\n",
+    );
+    expect(existsSync(join(shelf, "learned", "cold-calling.md"))).toBe(false);
 
-    runOnce({ folder, claude: () => ({ ok: false, said: "", costUsd: null }), powered: () => true, now: () => new Date(at.getTime() + 1), trash });
+    runOnce({ folder, claude: () => ({ ok: false, said: "", costUsd: null }), powered: () => true, now: () => new Date(at.getTime() + 1), library, trash });
     expect(recentMoves(folder, 2).map((move) => move.who)).toEqual(["neo", "maya"]);
-    expect(schoolPromptOf(folder)).toContain("cold-calling.md");
+    expect(existsSync(join(library, "neo", "learned.md"))).toBe(false);
+    expect(schoolPromptOf(folder, library)).toContain("cold-calling.md");
   });
 });
 

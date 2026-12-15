@@ -101,7 +101,7 @@ describe("crew school", () => {
   });
 
   it("writes only to the member's own shelf and keeps no shell", () => {
-    const args = schoolArgsOf({ name: "sora", role: "Designer", job: "x" }, "learn", "/shelf/sora");
+    const args = schoolArgsOf({ name: "sora", role: "Designer", job: "x" }, "learn", "/shelf/sora", "/chats");
     expect(args[args.indexOf("--settings") + 1]).toContain("/shelf/sora");
     expect(args.slice(args.indexOf("--disallowedTools"))).toContain("Bash");
     expect(args.slice(args.indexOf("--allowedTools"), args.indexOf("--disallowedTools"))).not.toContain("Bash");
