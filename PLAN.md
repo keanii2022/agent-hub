@@ -484,7 +484,8 @@ Still open from before: 39 and 40 (real Big Bro and BoxCutter asks, wait on the 
 - **Goal:** The heart's own lot quietly dropped the 6th house (money-crew). Now the money crew lives next door to the heart, a full street fills the grass by the heart instead of losing a house, and on the phone the hall, the heart and the money crew's hideout share the top row. The approval desk's name is a gold neon APPROVALS board on its front, like the hall's and the hideout's.
 
 ### 112. The crew talks in versions of Keani's voice (Keani 2026-12-14)
-- **Status:** todo
+- **Status:** done
+- **Built:** Chatterbox (local, free) clones Keani's voice from 11 short clips: moods (Hexx excited, Big Bro boss, Neo chill, Mello serious) and Keani's plain voice (everyone else). Accents were tried and cut. Each voice uses the take Keani picked by ear: punchy, calm or plain. In the real voice, questions, hype lines and lists read off their own clips (questions/hype/options) so the tone fits, and "..." and dashes get real pauses. Pitch shifting was dropped; it sounded scary. Clips live in data/voice-models/owner, never in the repo. scripts/hub/voice_clone.py stays loaded and speaks one line at a time; if it fails, that member falls back to their Kokoro voice. First line ~8 s while it loads, then ~3 s a line. The "You: ..." voices show up in the phone's voice picker.
 - **Goal:** Each crew member speaks in their own take on Keani's voice (pitch, pace, tone shifted per agent), built from one short recording Keani makes. Replaces the step 78 Kokoro voices.
 - **Needs from Keani:** a 30 to 60 second recording of them talking normally. The clone stays on this Mac; no voice file goes in the repo.
 - **Depends on:** nothing.
@@ -762,6 +763,22 @@ Decided when each starts. The rules in `RULES.md` stay the same.
 ### 106. Clock builds can edit their own house again (2026-12-14)
 - **Status:** done
 - Claude Code now asks before any write under a folder whose name ends in a dot (this Mac's home folder), even after the folder gate says yes, so every unattended build and polish round skipped its own edits. The hub's permission tool now runs the same folder check and lets those through; anything outside the house still asks (or skips when nobody's watching).
+
+### 113. Training: the crew learns, creates and proves it (Keani 2026-12-15)
+- **Status:** todo (build after step 112 lands; same files as the voice work otherwise)
+- **Why:** building and following orders was 100% of the job; now the crew trains. Each agent studies on its own to get better at its role and help the team (art, language arts, cold calling, whatever they decide helps), keeps a running log, and creates on its own time as proof of learning: Blender builds (3D), stories and research papers (the world, empathy), designs (UX/UI), drawings (real objects). Never tied to a project. The library grows, then gets embedded for RAG.
+- **The six hardwires:**
+  1. Saving can't be blocked: writes inside an agent's own school folder never ask; anything outside still asks.
+  2. One library, by agent: data/crew-school/<agent>/ with learned.md (dated log, sources), research/, summaries/, creations/. The money crew shelf merges in. Size cap; raw sources dropped once summarized. Laid out so it can be embedded later.
+  3. Guaranteed time: every agent gets a daily study + create slot on the clock that doesn't wait behind build/improve/outreach.
+  4. Proof, not claims: a Learning page on the phone shows each agent's real dated log entries, sources and actual creations (open/download, Blender renders). Empty shows as empty. No mock data, ever.
+  5. In their personality files: the training mission goes into all 10 ~/.claude/agents files, so it holds outside the hub too.
+  6. Worktrees: any improvement to working code happens in a worktree, never on what works.
+- **Plus: hub training logs.** The hub logs everything it does (runs, outcomes, failures, approvals, waits, time and cost) to one log the crew reads in its improve rounds to find the hub's strengths and weaknesses and suggest fixes.
+- **Plus: what the owner says and taps.** The hub logs the owner's messages (hall, house chats, phone) and every button tap. A usage report shows which buttons get used and which never do, and which things the owner keeps typing that should become buttons. The crew reads it in improve rounds.
+- **Notion mirror (Keani 2026-12-15):** a read-only "Crew Training" page in Keani's personal Notion (never the employer's), one page per agent with their latest dated log entries, sources, "Helps the operation" lines and a list of creations. The Mac library stays the real source; the mirror updates after each school run and is never edited back.
+- **Each school run also answers:** "how does this help the operation?" in one line, so learning stays tied to the team.
+- **Done when:** a real school run saves a log entry and a creation without anyone answering a prompt, the phone shows it, the clock gives every agent a slot each day, the agent files carry the mission, and the hub log is being written and read by an improve round.
 
 ## Calls to review
 

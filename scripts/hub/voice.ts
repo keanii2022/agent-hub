@@ -3,7 +3,11 @@
 // into text, and a voiceprint tells the owner's voice from anyone else's.
 // The models live in data/voice-models (gitignored); the choices and the
 // voiceprint live in data/voice.json, and never leave the Mac.
+// Step 112: the crew can talk in the owner's own voice instead. Chatterbox
+// clones it from short clips in data/voice-models/owner (one per mood or
+// accent), run by scripts/hub/voice_clone.py; Kokoro stays as the fallback.
 
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -29,7 +33,12 @@ export const ENROLL_PHRASES = [
   "What did we land on last time, and what's the next move?",
 ];
 
-type VoiceChoice = { id: string; sid: number; label: string };
+type VoiceChoice = { id: string; sid: number; label: string; clip?: string; style?: CloneStyle };
+/** Chatterbox's knobs: exaggeration is how much emotion, cfgWeight how tightly it follows the clip's pace. */
+type CloneStyle = { exaggeration: number; cfgWeight: number; temperature: number };
+const PUNCHY: CloneStyle = { exaggeration: 0.8, cfgWeight: 0.3, temperature: 0.8 };
+const CALM: CloneStyle = { exaggeration: 0.3, cfgWeight: 0.5, temperature: 0.6 };
+const PLAIN: CloneStyle = { exaggeration: 0.5, cfgWeight: 0.5, temperature: 0.8 };
 
 // Kokoro v1.0's English speakers, by the id the model was built with.
 const CHOICES: VoiceChoice[] = [
@@ -44,6 +53,33 @@ const CHOICES: VoiceChoice[] = [
   ["bm_george", 26, "George: wise, UK"], ["bm_fable", 25, "Fable: storyteller, UK"], ["bm_daniel", 24, "Daniel: calm, UK"], ["bm_lewis", 27, "Lewis: gravel, UK"],
 ].map(([id, sid, label]) => ({ id: id as string, sid: sid as number, label: label as string }));
 
+/** The owner's own voices: each is a clip in data/voice-models/owner/<clip>-full.wav. */
+// Each style is the take the owner picked by ear (step 112).
+const OWN_CHOICES: VoiceChoice[] = (
+  [
+    ["you_actual", "actual", "You: your real voice", PLAIN],
+    ["you_excited", "excited", "You: excited", PUNCHY],
+    ["you_boss", "boss", "You: boss", CALM],
+    ["you_chill", "chill", "You: chill", CALM],
+    ["you_serious", "serious", "You: serious", PUNCHY],
+  ] as const
+).map(([id, clip, label, style]) => ({ id, clip, label, style, sid: -1 }));
+
+const OWN_STARTING_VOICES: Record<string, string> = {
+  hexx: "you_excited",
+  "big-bro": "you_boss",
+  jig: "you_actual",
+  neo: "you_chill",
+  mello: "you_serious",
+  benjamin: "you_actual",
+  mars: "you_actual",
+  sora: "you_actual",
+  maya: "you_actual",
+  carmina: "you_actual",
+  claude: "you_actual",
+};
+
+/** Each member's Kokoro voice: their voice when the owner's isn't set up, and what an own voice falls back to. */
 const STARTING_VOICES: Record<string, string> = {
   maya: "af_heart",
   carmina: "af_bella",
@@ -144,7 +180,15 @@ export type VoiceOptions = HallOptions & {
   /** The hub's own folder: models in data/voice-models, choices in data/voice.json. */
   voiceFolder?: string;
   loadEngine?: (modelsFolder: string) => VoiceEngine;
+  /** The owner's-voice engine; only started when an own voice is picked and its clip is on the Mac. */
+  loadCloner?: (modelsFolder: string) => Cloner;
   random?: () => number;
+};
+
+/** Speaks in a voice cloned from a clip. */
+export type Cloner = {
+  speak(text: string, clipFile: string, style: CloneStyle): Promise<Spoken>;
+  stop(): void;
 };
 
 export type Voice = {
@@ -165,10 +209,11 @@ const MODEL_FILES = [
   "speaker.onnx",
 ];
 
-export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngineOf, random = Math.random, ...hall }: VoiceOptions = {}): Voice {
+export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngineOf, loadCloner = chatterboxClonerOf, random = Math.random, ...hall }: VoiceOptions = {}): Voice {
   const modelsFolder = join(voiceFolder, "data", "voice-models");
   const settingsFile = join(voiceFolder, "data", "voice.json");
   let engine: VoiceEngine | null = null;
+  let cloner: Cloner | null = null;
   let idleTimer: NodeJS.Timeout | undefined;
   let lastRoast: string[] = [];
   const said = new Map<string, Buffer>();
@@ -183,6 +228,8 @@ export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngine
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
       engine = null;
+      cloner?.stop();
+      cloner = null;
     }, IDLE_UNLOAD_MS);
     idleTimer.unref();
     return engine;
@@ -204,18 +251,43 @@ export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngine
     renameSync(next, settingsFile);
   }
 
+  function clipFileOf(choice: VoiceChoice): string {
+    return join(modelsFolder, "owner", `${choice.clip}-full.wav`);
+  }
+
+  /** An own voice only counts once the cloner and that voice's clip are both on the Mac. */
+  function usable(choice: VoiceChoice): boolean {
+    return choice.clip === undefined || (existsSync(join(modelsFolder, CLONER_PYTHON)) && existsSync(clipFileOf(choice)));
+  }
+
+  function choicesNow(): VoiceChoice[] {
+    return [...OWN_CHOICES.filter(usable), ...CHOICES];
+  }
+
+  function startingOf(agent: string, at: number): string {
+    const own = OWN_CHOICES.find((choice) => choice.id === OWN_STARTING_VOICES[agent]);
+    return own !== undefined && usable(own) ? own.id : startingVoiceOf(agent, at);
+  }
+
   function voicesFor(desk: ChatDesk, file: VoiceFile): Record<string, string> {
     const voices: Record<string, string> = {};
+    const choices = choicesNow();
     hallRosterOf(desk.claudeHome).forEach((member, at) => {
       const picked = file.voices[member.agent];
-      voices[member.agent] = CHOICES.some((choice) => choice.id === picked) ? picked : startingVoiceOf(member.agent, at);
+      voices[member.agent] = choices.some((choice) => choice.id === picked) ? picked : startingOf(member.agent, at);
     });
     return voices;
   }
 
   function voiceFor(agent: string): VoiceChoice {
-    const picked = saved().voices[agent] ?? STARTING_VOICES[agent];
-    return CHOICES.find((choice) => choice.id === picked) ?? CHOICES[0];
+    const choices = choicesNow();
+    const picked = saved().voices[agent];
+    return choices.find((choice) => choice.id === picked) ?? choices.find((choice) => choice.id === startingOf(agent, 0)) ?? CHOICES[0];
+  }
+
+  /** The Kokoro voice a member falls back to when their own-voice line can't be made. */
+  function kokoroFor(agent: string): VoiceChoice {
+    return CHOICES.find((choice) => choice.id === STARTING_VOICES[agent]) ?? CHOICES[0];
   }
 
   function status(desk: ChatDesk): VoiceStatus {
@@ -224,7 +296,7 @@ export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngine
       ready: missing() === null,
       missing: missing(),
       voices: voicesFor(desk, file),
-      choices: CHOICES.map(({ id, label }) => ({ id, label })),
+      choices: choicesNow().map(({ id, label }) => ({ id, label })),
       enrolled: Math.min(file.prints.length, PRINTS_NEEDED),
       needed: PRINTS_NEEDED,
       phrases: ENROLL_PHRASES,
@@ -253,12 +325,52 @@ export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngine
     return lines;
   }
 
+  /**
+   * The clone copies the tone of its clip, so in the owner's real voice a question, a hype line or a list
+   * reads off a clip of the owner saying that kind of line. Moods keep their own clip,
+   * since swapping it would drop the mood.
+   */
+  function toneClipFor(voice: VoiceChoice, tone: Tone | null): string {
+    const own = clipFileOf(voice);
+    if (voice.clip !== "actual" || tone === null) return own;
+    const toneClip = join(modelsFolder, "owner", `${tone}-full.wav`);
+    return existsSync(toneClip) ? toneClip : own;
+  }
+
+  /** Null when the cloner can't make the line, so the member still talks in their Kokoro voice. */
+  async function ownVoiceLine(voice: VoiceChoice, text: string): Promise<Spoken | null> {
+    const words = spokenTextOf(text);
+    if (words === "") return null;
+    try {
+      cloner ??= loadCloner(modelsFolder);
+      const parts: Float32Array[] = [];
+      let sampleRate = 24_000;
+      let loudness: number | null = null;
+      for (const piece of piecesOf(words)) {
+        const spoken = trimmedOf(await cloner.speak(piece.text, toneClipFor(voice, piece.tone), voice.style ?? PLAIN));
+        sampleRate = spoken.sampleRate;
+        loudness ??= loudnessOf(spoken.samples);
+        parts.push(faded(louderTo(spoken.samples, loudness), sampleRate), new Float32Array(Math.round(piece.pauseAfter * sampleRate)));
+      }
+      return { samples: joined(parts), sampleRate };
+    } catch {
+      cloner?.stop();
+      cloner = null;
+      return null;
+    }
+  }
+
+  async function kokoroLine(voiceEngine: VoiceEngine, voice: VoiceChoice, agent: string, text: string): Promise<Spoken> {
+    const words = sayableOf(spokenTextOf(text), (word) => voiceEngine.knows(word));
+    return voiceEngine.speak(words === "" ? "..." : words, voice.sid, speedOf(agent, words));
+  }
+
   return {
     status,
 
     pick(desk, agent, voice) {
       if (!hallRosterOf(desk.claudeHome).some((member) => member.agent === agent)) return null;
-      if (!CHOICES.some((choice) => choice.id === voice)) return null;
+      if (!choicesNow().some((choice) => choice.id === voice)) return null;
       const file = saved();
       save({ ...file, voices: { ...file.voices, [agent]: voice } });
       return status(desk);
@@ -266,12 +378,11 @@ export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngine
 
     async say(agent, text) {
       const voiceEngine = engineNow();
-      const key = `${agent}\n${voiceFor(agent).sid}\n${text}`;
+      const voice = voiceFor(agent);
+      const key = `${agent}\n${voice.id}\n${text}`;
       const kept = said.get(key);
       if (kept !== undefined) return kept;
-      const words = sayableOf(spokenTextOf(text), (word) => voiceEngine.knows(word));
-      const voice = voiceFor(agent);
-      const spoken = await voiceEngine.speak(words === "" ? "..." : words, voice.sid, speedOf(agent, words));
+      const spoken = (voice.clip !== undefined && (await ownVoiceLine(voice, text))) || (await kokoroLine(voiceEngine, voice.clip === undefined ? voice : kokoroFor(agent), agent, text));
       const wav = wavOf(trimmedOf(spoken));
       said.set(key, wav);
       if (said.size > SAID_KEPT_AT_MOST) said.delete(said.keys().next().value as string);
@@ -547,4 +658,132 @@ function sherpaEngineOf(modelsFolder: string): VoiceEngine {
       return dictionary.has(word);
     },
   };
+}
+
+const CLONER_PYTHON = "chatterbox-env/bin/python";
+/** A long line can take the cloner a while; past this the member falls back to Kokoro. */
+const CLONE_WAIT_MS = 60_000;
+
+/** The real cloner: scripts/hub/voice_clone.py, started once and fed one line at a time. */
+function chatterboxClonerOf(modelsFolder: string): Cloner {
+  const child: ChildProcessWithoutNullStreams = spawn(join(modelsFolder, CLONER_PYTHON), [join(import.meta.dirname, "voice_clone.py")], {
+    env: { ...process.env, HF_HOME: join(modelsFolder, "hf"), HF_HUB_OFFLINE: "1" },
+  });
+  const waiting: ((line: string) => void)[] = [];
+  let buffered = "";
+  let queue: Promise<unknown> = Promise.resolve();
+  child.stderr.resume();
+  child.stdout.on("data", (chunk: Buffer) => {
+    buffered += chunk.toString("utf8");
+    let end: number;
+    while ((end = buffered.indexOf("\n")) >= 0) {
+      const line = buffered.slice(0, end);
+      buffered = buffered.slice(end + 1);
+      // The model's own load messages share stdout; only JSON lines are answers.
+      if (line.startsWith("{") && !line.includes('"ready"')) waiting.shift()?.(line);
+    }
+  });
+  const ask = (text: string, clipFile: string, style: CloneStyle) =>
+    new Promise<Spoken>((done, fail) => {
+      const timer = setTimeout(() => fail(new Error("The cloned voice took too long.")), CLONE_WAIT_MS);
+      waiting.push((line) => {
+        clearTimeout(timer);
+        const answer = JSON.parse(line) as { samples?: string; sampleRate?: number; error?: string };
+        if (answer.samples === undefined || answer.sampleRate === undefined) return fail(new Error(answer.error ?? "No audio came back."));
+        const bytes = Buffer.from(answer.samples, "base64");
+        done({ samples: new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4).slice(), sampleRate: answer.sampleRate });
+      });
+      child.stdin.write(`${JSON.stringify({ text, clip: clipFile, exaggeration: style.exaggeration, cfg_weight: style.cfgWeight, temperature: style.temperature })}\n`);
+    });
+  return {
+    speak(text, clipFile, style) {
+      const line = queue.then(() => ask(text, clipFile, style));
+      queue = line.catch(() => undefined);
+      return line;
+    },
+    stop() {
+      child.kill();
+    },
+  };
+}
+
+type Tone = "questions" | "hype" | "options";
+type Piece = { text: string; tone: Tone | null; pauseAfter: number };
+
+/** Seconds of silence after each kind of break; the clone runs sentences together without them. */
+const PAUSES = { trail: 0.6, dash: 0.35, sentence: 0.25 };
+
+/** Cuts a line at sentence ends, "..." and dashes, so each piece gets its own tone and a real pause after it. */
+export function piecesOf(text: string): Piece[] {
+  const pieces: (Piece & { joiner: string })[] = [];
+  for (const [, body, mark] of text.matchAll(/(.+?)(\.{3}|…|\s*[—–]\s*|\s+-\s+|[.!?]+(?=\s|$)|$)/gs)) {
+    const words = body.trim();
+    if (words === "") continue;
+    const trailing = mark === "..." || mark === "…";
+    const dash = /[—–-]/.test(mark);
+    const end = trailing || dash ? "." : mark.trim();
+    pieces.push({ text: words + end, tone: toneOf(words, end), pauseAfter: trailing ? PAUSES.trail : dash ? PAUSES.dash : PAUSES.sentence, joiner: trailing ? "..." : dash ? "," : end });
+  }
+  // Chatterbox babbles or repeats words on a piece of a word or two, so short ones ride along with a neighbor.
+  for (let at = 0; at < pieces.length && pieces.length > 1; ) {
+    const piece = pieces[at];
+    if (piece.text.split(/\s+/).length >= PIECE_WORDS_AT_LEAST) {
+      at += 1;
+      continue;
+    }
+    const next = pieces[at + 1];
+    if (next !== undefined) pieces.splice(at, 2, { ...next, text: `${piece.text.slice(0, -1)}${piece.joiner} ${next.text}`, tone: next.tone ?? piece.tone });
+    else pieces.splice(at - 1, 2, { ...pieces[at - 1], text: `${pieces[at - 1].text} ${piece.text}` });
+  }
+  // One run of the clone flows better than glued sentences, so only cut where the tone changes or a real pause sits.
+  for (let at = 1; at < pieces.length; ) {
+    const before = pieces[at - 1];
+    if (before.tone === pieces[at].tone && before.pauseAfter === PAUSES.sentence) pieces.splice(at - 1, 2, { ...pieces[at], text: `${before.text} ${pieces[at].text}` });
+    else at += 1;
+  }
+  if (pieces.length > 0) pieces[pieces.length - 1].pauseAfter = 0;
+  return pieces.map(({ text, tone, pauseAfter }) => ({ text, tone, pauseAfter }));
+}
+
+const PIECE_WORDS_AT_LEAST = 4;
+
+function toneOf(words: string, end: string): Tone | null {
+  if (end.includes("?")) return "questions";
+  if (end.includes("!")) return "hype";
+  const listed = words.includes(",") && /\b(or|then)\b/i.test(words);
+  return listed || /^either\b/i.test(words) ? "options" : null;
+}
+
+function joined(parts: Float32Array[]): Float32Array {
+  const all = new Float32Array(parts.reduce((total, part) => total + part.length, 0));
+  let at = 0;
+  for (const part of parts) (all.set(part, at), (at += part.length));
+  return all;
+}
+
+function loudnessOf(samples: Float32Array): number {
+  let sum = 0;
+  for (const sample of samples) sum += sample * sample;
+  return Math.sqrt(sum / Math.max(samples.length, 1));
+}
+
+/** Brings a piece to the first piece's loudness, so a line doesn't jump in volume where pieces meet. */
+function louderTo(samples: Float32Array, target: number): Float32Array {
+  const now = loudnessOf(samples);
+  if (now === 0 || target === 0) return samples;
+  const gain = Math.min(target / now, 3);
+  return samples.map((sample) => Math.max(-1, Math.min(1, sample * gain)));
+}
+
+const FADE_SECONDS = 0.02;
+
+/** A short fade at both ends, so a cut between pieces doesn't click. */
+function faded(samples: Float32Array, sampleRate: number): Float32Array {
+  const out = samples.slice();
+  const fade = Math.min(Math.round(FADE_SECONDS * sampleRate), Math.floor(out.length / 2));
+  for (let at = 0; at < fade; at++) {
+    out[at] *= at / fade;
+    out[out.length - 1 - at] *= at / fade;
+  }
+  return out;
 }

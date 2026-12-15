@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { houseListOf } from "../../lib/hub/street-file";
 import { createPhoneServer, tokenOrNew } from "../../scripts/hub/phone-api";
 import type { ChatDesk, ChatToLaunch } from "../../scripts/hub/talk-to-house";
-import { cleanHeard, cosine, ENROLL_PHRASES, ownerScoreFor, pluralLexiconOf, sayableOf, FILLERS, speedOf, spokenTextOf, trimmedOf, VoiceNotReady, voiceOf, wavOf, type VoiceEngine } from "../../scripts/hub/voice";
+import { cleanHeard, cosine, ENROLL_PHRASES, ownerScoreFor, piecesOf, pluralLexiconOf, sayableOf, FILLERS, speedOf, spokenTextOf, trimmedOf, VoiceNotReady, voiceOf, wavOf, type VoiceEngine } from "../../scripts/hub/voice";
 import { writeInventedCrew } from "./crew-fixture";
 import { PHONE_PROJECT, writeFakeHub } from "./phone-fixture";
 
@@ -79,15 +79,25 @@ function inventedRoom({ withModels = true } = {}) {
   };
   const words = { next: "let's build the store" };
   const spoke: { text: string; sid: number; speed: number }[] = [];
+  const cloned: { text: string; clip: string; exaggeration: number }[] = [];
+  const cloner = { broken: false };
   let loads = 0;
   const voice = voiceOf({
     voiceFolder: hubFolder,
     hubFolder,
     makeId: () => `00000000-0000-4000-8000-${String((made += 1)).padStart(12, "0")}`,
     loadEngine: () => ((loads += 1), fakeEngine(words, spoke)),
+    loadCloner: () => ({
+      async speak(text, clipFile, style) {
+        if (cloner.broken) throw new Error("no voice");
+        cloned.push({ text, clip: clipFile.split("/").pop() ?? "", exaggeration: style.exaggeration });
+        return { samples: new Float32Array([0, 0.25, -0.25]), sampleRate: 24_000 };
+      },
+      stop() {},
+    }),
     random: () => 0.3,
   });
-  return { desk, hubFolder, launched, voice, words, spoke, loads: () => loads };
+  return { desk, hubFolder, launched, voice, words, spoke, cloned, cloner, loads: () => loads };
 }
 
 describe("voice in the hall", () => {
@@ -109,6 +119,29 @@ describe("voice in the hall", () => {
     expect(room.voice.status(room.desk).voices.maya).toBe("af_nicole");
     expect(room.voice.pick(room.desk, "nobody", "af_nicole")).toBeNull();
     expect(room.voice.pick(room.desk, "maya", "not-a-voice")).toBeNull();
+  });
+
+  it("talks in the owner's own voice once the cloner and the clips are on the Mac, Kokoro if a line fails", async () => {
+    const room = inventedRoom();
+    const models = join(room.hubFolder, "data", "voice-models");
+    mkdirSync(join(models, "chatterbox-env", "bin"), { recursive: true });
+    writeFileSync(join(models, "chatterbox-env", "bin", "python"), "");
+    mkdirSync(join(models, "owner"), { recursive: true });
+    for (const clip of ["boss", "actual", "questions"]) writeFileSync(join(models, "owner", `${clip}-full.wav`), "");
+    const status = room.voice.status(room.desk);
+    expect(status.voices).toMatchObject({ "big-bro": "you_boss", maya: "you_actual", neo: "bm_george" });
+    expect(status.choices.slice(0, 3)).toEqual([{ id: "you_actual", label: "You: your real voice" }, { id: "you_boss", label: "You: boss" }, { id: "af_heart", label: expect.any(String) }]);
+    await room.voice.say("big-bro", "**Two** emails matter.");
+    expect(room.cloned).toEqual([{ text: "Two emails matter.", clip: "boss-full.wav", exaggeration: 0.3 }]);
+    await room.voice.say("claude", "The build passed on the first try. You want me to run the tests too?");
+    expect(room.cloned.slice(1).map(({ text, clip }) => `${clip} ${text}`)).toEqual(["actual-full.wav The build passed on the first try.", "questions-full.wav You want me to run the tests too?"]);
+    await room.voice.say("big-bro", "Are you ready for the meeting?");
+    expect(room.cloned.at(-1)?.clip).toBe("boss-full.wav");
+    room.cloner.broken = true;
+    await room.voice.say("maya", "Nobody built this yet.");
+    expect(room.spoke).toEqual([expect.objectContaining({ text: "Nobody built this yet.", sid: 3 })]);
+    expect(room.voice.pick(room.desk, "maya", "you_boss")?.voices.maya).toBe("you_boss");
+    expect(room.voice.pick(room.desk, "maya", "you_french")).toBeNull();
   });
 
   it("speaks a reply in the agent's voice as a WAV, without the markdown, and loads the models once", async () => {
@@ -188,6 +221,24 @@ describe("voice in the hall", () => {
 });
 
 describe("voice helpers", () => {
+  it("cuts a line into pieces with a tone and a pause, so questions, hype and lists sound like it", () => {
+    expect(piecesOf("Okay so... are you ready for this? Let's go! Red, blue, or green — it's your call. It costs 3.5 bucks.")).toEqual([
+      { text: "Okay so... are you ready for this?", tone: "questions", pauseAfter: 0.25 },
+      { text: "Let's go! Red, blue, or green.", tone: "options", pauseAfter: 0.35 },
+      { text: "it's your call. It costs 3.5 bucks.", tone: null, pauseAfter: 0 },
+    ]);
+    expect(piecesOf("This finally works on the phone! Okay... now we wait.")).toEqual([
+      { text: "This finally works on the phone!", tone: "hype", pauseAfter: 0.25 },
+      { text: "Okay... now we wait.", tone: null, pauseAfter: 0 },
+    ]);
+    expect(piecesOf("The build passed. The tests passed too. Want me to ship it now?")).toEqual([
+      { text: "The build passed. The tests passed too.", tone: null, pauseAfter: 0.25 },
+      { text: "Want me to ship it now?", tone: "questions", pauseAfter: 0 },
+    ]);
+    expect(piecesOf("You spent how much on that? Bro.")).toEqual([{ text: "You spent how much on that? Bro.", tone: "questions", pauseAfter: 0 }]);
+    expect(piecesOf("Either we ship it")).toEqual([{ text: "Either we ship it", tone: "options", pauseAfter: 0 }]);
+  });
+
   it("cleans Whisper's tags and markdown for speaking", () => {
     expect(cleanHeard("(music) hey crew [BLANK_AUDIO]")).toBe("hey crew");
     expect(spokenTextOf("# Plan\n- one `thing`\n```\ncode\n```\nhttps://a.b ok")).toBe("Plan one thing ok");
