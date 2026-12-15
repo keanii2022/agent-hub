@@ -98,7 +98,7 @@ const GLYPHS = {
   "@": [".#.", "#.#", "###", "#..", ".##"],
 };
 
-function letter(pen, glyph, colour, x, y) {
+export function letter(pen, glyph, colour, x, y) {
   const rows = GLYPHS[glyph] ?? GLYPHS["?"];
   pen.fillStyle = colour;
   rows.forEach((row, down) => {
@@ -491,17 +491,17 @@ const SCRATCH = { width: 40, height: 44, feetX: 20, feetY: 34 };
 let scratch = null;
 
 /** One still pose of an extra robot, drawn once into a canvas of its own. */
-function robotPicture(look, task, ms) {
-  return paintedOf(`robot|${look.stripe}|${task}|${ms}`, SCRATCH.width, SCRATCH.height, (pen) => {
+function robotPicture(look, task, ms, facing = "down") {
+  return paintedOf(`robot|${look.stripe}|${task}|${ms}|${facing}`, SCRATCH.width, SCRATCH.height, (pen) => {
     scratch ??= engine.createSurface(SCRATCH.width, SCRATCH.height);
     scratch.pixels.fill(0);
-    crew.drawCrewFigure(scratch, { name: `extra-${look.stripe}`, facing: "down", stride: null, look, task, msIntoTask: ms, at: { x: SCRATCH.feetX, y: SCRATCH.feetY }, depthY: 0, ladder: null });
+    crew.drawCrewFigure(scratch, { name: `extra-${look.stripe}`, facing, stride: null, look, task, msIntoTask: ms, at: { x: SCRATCH.feetX, y: SCRATCH.feetY }, depthY: 0, ladder: null });
     pen.putImageData(new ImageData(new Uint8ClampedArray(scratch.pixels), SCRATCH.width, SCRATCH.height), 0, 0);
   });
 }
 
-function drawRobot(pen, look, feet, task = null, ms = 0) {
-  pen.drawImage(robotPicture(look, task, ms), Math.round(feet.x) - SCRATCH.feetX, Math.round(feet.y) - SCRATCH.feetY);
+function drawRobot(pen, look, feet, task = null, ms = 0, facing = "down") {
+  pen.drawImage(robotPicture(look, task, ms, facing), Math.round(feet.x) - SCRATCH.feetX, Math.round(feet.y) - SCRATCH.feetY);
 }
 
 /** The cigarette from the app icon, as house-scene.js draws it: [x, y, colour] in the 20x24 agent box, front view. */
@@ -528,11 +528,19 @@ function drawCigarette(pen, feet, now, reduced, offset) {
 /** The coffee-break pose's two frames (raised and held) with a bottle over the mug. The times are picked so its steam sits under the bottle's neck. */
 const SIP_FRAMES = { up: { ms: 300, mug: { x: 10, y: 7 } }, down: { ms: 1200, mug: { x: 13, y: 16 } } };
 
-function drawDrinker(pen, look, feet, now, reduced) {
+function drawDrinker(pen, look, feet, now, reduced, isCan = false) {
   const frame = !reduced && now % 4200 < 1100 ? SIP_FRAMES.up : SIP_FRAMES.down;
   drawRobot(pen, look, feet, "coffee break", frame.ms);
   const x = Math.round(feet.x) - 8 + frame.mug.x;
   const y = Math.round(feet.y) - 23 + frame.mug.y;
+  if (isCan) {
+    // A beer can over the mug: silver rims round a gold body.
+    paint(pen, "#9aa3ad", x, y - 1, 4, 1);
+    paint(pen, "#d9a520", x, y, 4, 4);
+    paint(pen, "#f0d060", x + 1, y + 1, 1, 2);
+    paint(pen, "#9aa3ad", x, y + 4, 4, 1);
+    return;
+  }
   paint(pen, BOTTLE_DARK, x, y, 4, 4);
   paint(pen, BOTTLE, x + 1, y, 2, 3);
   paint(pen, "cream", x + 1, y + 1, 2, 1);
@@ -623,6 +631,67 @@ function drawAsh(pen, plan, now, reduced) {
   pen.globalAlpha = 1;
 }
 
+// ---- the crew round the village whiteboard (step 117)
+
+/** Where each one stands along the board, as a share of its width from the left. */
+const BOARD_SPOTS = { marker: { x: 0.2, y: 0 }, catcher: { x: 0.36, y: 9 }, thrower: { x: 0.62, y: 9 }, beer: { x: 0.8, y: 2 }, smoker: { x: 0.93, y: 0 } };
+const TOSS_MS = 2800;
+const TOSS_FLIES_MS = 650;
+const TOSS_ARC = 12;
+const THROWN = [
+  { rows: [".w.", "www", ".w."], colours: { w: "#e8e4d8" } },
+  { rows: ["rr", "rr", "kk"], colours: { r: "#c62828", k: "#14161b" } },
+  { rows: ["ss", "gg", "gg", "ss"], colours: { s: "#9aa3ad", g: "#d9a520" } },
+];
+const HITS = ["#@!", "OI", "LOL", "!!"];
+
+/**
+ * The idle crew at the big board, their feet on its ground: one writing on it
+ * with a marker, one smoking, one with a beer, and two lobbing scrap at each
+ * other. `board` is { left, width, ground, writeY }. Returns the smoker's ember for the night glow.
+ */
+export function drawBoardCrew(pen, board, now, reduced) {
+  const at = (spot) => ({ x: Math.round(board.left + board.width * spot.x), y: board.ground + 3 + spot.y });
+  // The writer, back to us, hand up at the board drawing a line that grows, then starts over.
+  const writer = at(BOARD_SPOTS.marker);
+  drawRobot(pen, ROBOT_LOOKS[1], writer, null, 0, "up");
+  const stroke = reduced ? 6 : Math.floor((now % 3600) / 300);
+  const reach = Math.min(stroke, 10);
+  const shoulder = { x: writer.x + 4, y: writer.y - 15 };
+  const hand = { x: shoulder.x + 2 + reach, y: board.writeY + 1 + (stroke % 2) };
+  // The fresh line behind the marker, then the arm up to it, then the marker in the hand.
+  for (let step = 0; step < reach; step += 1) paint(pen, "#c62828", shoulder.x + 2 + step, board.writeY + ((step >> 1) % 2), 1, 1);
+  paint(pen, "#4b5260", shoulder.x, shoulder.y, hand.x - shoulder.x + 1, 2);
+  paint(pen, "#9ca3af", hand.x, hand.y + 2, 2, shoulder.y - hand.y - 2);
+  paint(pen, "#1a1d24", hand.x, hand.y - 1, 1, 3);
+  paint(pen, "#c62828", hand.x, hand.y - 2, 1, 1);
+
+  // The tossers: a paper ball, a marker cap, a can, back and forth with a pause to curse in between.
+  const catcher = at(BOARD_SPOTS.catcher);
+  const thrower = at(BOARD_SPOTS.thrower);
+  drawRobot(pen, ROBOT_LOOKS[2], catcher);
+  drawRobot(pen, ROBOT_LOOKS[0], thrower);
+  const lap = Math.floor(now / TOSS_MS);
+  const into = now % TOSS_MS;
+  const thing = THROWN[Math.floor(scatter(lap, 117) * THROWN.length)];
+  const picture = pictureOf(`thrown|${thing.rows.join("")}`, thing.rows, thing.colours);
+  const [from, to] = lap % 2 === 0 ? [thrower, catcher] : [catcher, thrower];
+  if (!reduced && into < TOSS_FLIES_MS) {
+    const t = into / TOSS_FLIES_MS;
+    const x = from.x + (to.x - from.x) * t;
+    const y = from.y - 14 - Math.sin(t * Math.PI) * TOSS_ARC;
+    stand(pen, picture, x - 1, y);
+  } else {
+    stand(pen, picture, (reduced ? thrower : to).x - 1, (reduced ? thrower : to).y);
+    if (!reduced && into < TOSS_FLIES_MS + 1100 && scatter(lap, 118) < 0.6) drawBlip(pen, HITS[Math.floor(scatter(lap, 119) * HITS.length)], to, lap % 2 === 0 ? MAGENTA : AMBER);
+  }
+
+  drawDrinker(pen, ROBOT_LOOKS[1], at(BOARD_SPOTS.beer), now + 1700, reduced, true);
+  const smoker = at(BOARD_SPOTS.smoker);
+  drawRobot(pen, ROBOT_LOOKS[0], smoker);
+  return drawCigarette(pen, smoker, now, reduced, 600);
+}
+
 /** Smog for the sky's clouds: long dirty smears, and a thinner haze low over the block. */
 export function drawSmog(pen, clouds, width, height, time) {
   const colour = time === "night" ? "#3a1838" : time === "dusk" ? "#5a2f3a" : "#a3946a";
@@ -694,7 +763,7 @@ export function drawLifeGlow(pen, plan, glowing, said, now, reduced, time) {
   if (plan === null) return;
   drawPuddles(pen, plan, now, reduced, isDark);
   if (plan.gang !== null) drawFire(pen, plan.gang, now, reduced, isDark);
-  for (const ember of [said.gang?.ember, said.leanerEmber]) {
+  for (const ember of [said.gang?.ember, said.leanerEmber, said.boardEmber]) {
     if (ember === undefined || !isDark) continue;
     pen.globalAlpha = ember.hot ? 0.45 : 0.25;
     paint(pen, AMBER, ember.x - 1, ember.y - 1, 3, 3);
