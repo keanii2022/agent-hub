@@ -59,16 +59,25 @@ test("HTML, emoji and bidi house names show as plain text on the cards and in th
   await expectNoSidewaysOverflow(page);
 });
 
-test("HTML and script in a reply are shown as text, never run", async ({ page }) => {
-  await page.goto(hub.pairLink);
-  await page.locator(".house", { hasText: EMOJI_HOUSE }).tap();
+// Step 125c: the bubble shows the reply's `short`; the whole reply opens in the "Full answer" sheet.
+test("HTML and script in a reply are shown as text, never run, in the bubble and the full-answer sheet", async ({ page }) => {
   const nasty = `<img src=x onerror=window.__xss=1><script>window.__xss=2</script> **<b>bold</b>** \`<i>code</i>\``;
-  await page.getByRole("textbox", { name: "Message to the crew" }).fill(nasty);
-  await page.getByRole("button", { name: "Send", exact: true }).tap();
+  const short = `short <img src=x onerror=window.__xss=3> version`;
+  const full = `${nasty}\n\nThe rest of the long answer lives only in the sheet.`;
+  await mockHub(page, [house("nasty")], { nasty: readOf("nasty", { turns: [{ who: "you", text: "hi" }, { ...agentSaid(full), short, full }] }) });
+  await page.goto(`${hub.origin}/#nasty`);
   const reply = page.locator(".turn.agent").last();
-  await expect(reply).toContainText("<img src=x onerror=window.__xss=1>");
-  await expect(reply).toContainText("<script>");
-  await expect(page.locator("#log img, #log script, #log b, #log i")).toHaveCount(0);
+  await expect(reply.locator(".reply.tldr")).toHaveText(short);
+  await expect(reply).not.toContainText("The rest of the long answer");
+  await reply.getByRole("button", { name: "Hexx's full answer" }).tap();
+  const sheet = page.locator("#full-answer");
+  await expect(sheet).toBeVisible();
+  const body = sheet.locator(".sheet-body");
+  await expect(body).toContainText("<img src=x onerror=window.__xss=1>");
+  await expect(body).toContainText("<script>window.__xss=2</script>");
+  await expect(body).toContainText("The rest of the long answer lives only in the sheet.");
+  await expect(page.locator("#log img, #log script, #log b, #log i, #full-answer img, #full-answer script, #full-answer b, #full-answer i")).toHaveCount(0);
+  await page.waitForTimeout(300);
   expect(await xssRan(page)).toBe(0);
 });
 
