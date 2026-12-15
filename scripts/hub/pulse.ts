@@ -234,7 +234,6 @@ const SKIPPED_LEAD = "Skipped while you were away:";
 export function crewGroupOf(words: string): string {
   const line = words.trim().replace(/\.$/, "");
   if (/^Started crew:school$/.test(line)) return "Studied";
-  if (/^Started crew:pulse$/.test(line)) return "Checked the Mac";
   if (/^Started money:run$/.test(line)) return "Ran the money check";
   if (/used its .* window, so it's resting/.test(line)) return "Rested at its limit";
   const build = /^Started \/parallel in (\S+)$/.exec(line);
@@ -259,13 +258,32 @@ export function skippedWordsOf(line: string): string {
   return plainWordsOf(lead).slice(SKIPPED_LEAD.length).trim().split("\n")[0].replace(/^a (?=[aeiou])/i, "an ");
 }
 
+/** The pulse's own clock line: it logs itself every time, so it's left out of what the crew did. */
+const isPulseItself = (words: string) => /^Started crew:pulse\.?$/.test(words.trim());
+
+/** Skipped lines grouped by kind, most first: "git commands ×4", "edits to 3 files", "new files ×2"; a lone line keeps its own words. */
+export function skippedGroupsOf(lines: readonly string[]): CountedWords[] {
+  const groups = new Map<string, string[]>();
+  for (const words of lines) {
+    const command = /^an? (\S+) command$/.exec(words);
+    const kind = command ? `${command[1]} commands` : words.startsWith("an edit to ") ? "edits" : words.startsWith("a new file, ") ? "new files" : words.startsWith("reading ") ? "files read" : words;
+    groups.set(kind, [...(groups.get(kind) ?? []), words]);
+  }
+  return [...groups]
+    .map(([kind, members]) => {
+      if (members.length === 1) return { words: members[0], count: 1 };
+      return { words: kind === "edits" ? `edits to ${members.length} files` : `${kind} ×${members.length}`, count: members.length };
+    })
+    .sort((one, other) => other.count - one.count);
+}
+
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 /** The home strip's one line and the detail sheet's groups, for the newest pulse. */
 export function pulseGlanceOf(pulse: Pulse | undefined, needYou = 0): PulseGlance {
   const waiting = needYou > 0 ? [`${needYou} need${needYou === 1 ? "s" : ""} you`] : [];
   if (pulse === undefined) return { line: ["No pulse yet", ...waiting].join(" · "), flagged: needYou > 0, needYou, crew: [], skipped: [] };
-  const crew = countedOf(pulse.crew.map(crewGroupOf));
+  const crew = countedOf(pulse.crew.filter((words) => !isPulseItself(words)).map(crewGroupOf));
   const lessons = crew.find((group) => group.words === "Studied")?.count ?? 0;
   const builds = crew.filter((group) => group.words.startsWith("Built in ")).reduce((sum, group) => sum + group.count, 0);
   const problem = pulse.checks.find((check) => check.problem);
@@ -275,7 +293,7 @@ export function pulseGlanceOf(pulse: Pulse | undefined, needYou = 0): PulseGlanc
     ...waiting,
     problem === undefined ? "Mac OK" : `Mac: ${problem.words}`,
   ];
-  return { line: pieces.join(" · "), flagged: problem !== undefined || needYou > 0, needYou, crew, skipped: countedOf((pulse.skipped ?? []).map(skippedWordsOf)) };
+  return { line: pieces.join(" · "), flagged: problem !== undefined || needYou > 0, needYou, crew, skipped: skippedGroupsOf((pulse.skipped ?? []).map(skippedWordsOf)) };
 }
 
 export function pulseWordsOf(pulse: Pulse): string {

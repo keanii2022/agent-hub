@@ -9,6 +9,7 @@ import {
   crewGroupOf,
   crewMovesIn,
   pulseGlanceOf,
+  skippedGroupsOf,
   skippedWordsOf,
   diskCheckOf,
   heatCheckOf,
@@ -215,11 +216,22 @@ describe("the pulse at a glance", () => {
     expect(countedOf(["a", "b", "b"])).toEqual([{ words: "b", count: 2 }, { words: "a", count: 1 }]);
   });
 
+  it("groups skipped lines by kind, a lone line keeping its own words", () => {
+    const lines = ["a git command", "an npm command", "a git command", "an edit to a.ts", "an edit to b.ts", "an edit to c.ts", "a new file, x.md", "a new file, y.md", "a git command", "a git command", "an npm command", "reading z.ts"];
+    expect(skippedGroupsOf(lines)).toEqual([
+      { words: "git commands ×4", count: 4 },
+      { words: "edits to 3 files", count: 3 },
+      { words: "npm commands ×2", count: 2 },
+      { words: "new files ×2", count: 2 },
+      { words: "reading z.ts", count: 1 },
+    ]);
+  });
+
   it("makes one short line for the home strip", () => {
-    const glance = pulseGlanceOf(pulse(["Started crew:school.", "Started /parallel in year-2029.", "Started crew:school."], ["Skipped while you were away: Bash git status", "Skipped while you were away: Bash git log"]), 3);
+    const glance = pulseGlanceOf(pulse(["Started crew:pulse.", "Started crew:school.", "Started /parallel in year-2029.", "Started crew:school."], ["Skipped while you were away: Bash git status", "Skipped while you were away: Bash git log"]), 3);
     expect(glance.line).toBe("2 lessons · 1 build · 3 need you · Mac OK");
     expect(glance.crew).toEqual([{ words: "Studied", count: 2 }, { words: "Built in year-2029", count: 1 }]);
-    expect(glance.skipped).toEqual([{ words: "a git command", count: 2 }]);
+    expect(glance.skipped).toEqual([{ words: "git commands ×2", count: 2 }]);
     expect(glance.flagged).toBe(true);
     expect(pulseGlanceOf(pulse([], [], [{ name: "ram", words: "RAM 95%", problem: true }])).line).toBe("Mac: RAM 95%");
     expect(pulseGlanceOf(undefined).line).toBe("No pulse yet");

@@ -93,7 +93,7 @@ function fileRowOf(agent, file) {
   return row;
 }
 
-function lessonCardOf(entry) {
+function lessonCardOf(agent, entry) {
   const card = element("li", "lesson");
   const top = element("p", "shelf-top");
   top.append(element("span", "shelf-name", entry.topic ?? "Lesson"), element("span", "shelf-when", dayOf(entry.date)));
@@ -104,13 +104,18 @@ function lessonCardOf(entry) {
     why.append(element("b", "", "Why: "), entry.why);
     card.append(why);
   }
+  if ((entry.files ?? []).length > 0) {
+    const files = element("ul", "learning-files");
+    files.append(...entry.files.map((file) => fileRowOf(agent, file)));
+    card.append(files);
+  }
   const more = element("details", "lesson-more");
   more.append(element("summary", "", "more"), linkedTextOf(entry.text.split("\n").slice(1).join("\n").trim()));
   card.append(more);
   return card;
 }
 
-/** One crew member's page: their lessons as cards, then their files. */
+/** One crew member's page: their lessons as cards with the files each made, then any files no lesson claims. */
 export function memberViewOf(member, onBack) {
   const back = element("button", "learning-back");
   back.type = "button";
@@ -122,14 +127,14 @@ export function memberViewOf(member, onBack) {
   if (member.entries.length === 0 && member.files.length === 0) return [...rows, element("p", "sheet-said", "Nothing learned yet.")];
   if (member.entries.length > 0) {
     const list = element("ul", "lesson-list");
-    list.append(...member.entries.map(lessonCardOf));
+    list.append(...member.entries.map((entry) => lessonCardOf(member.agent, entry)));
     rows.push(list);
     if (member.moreEntries > 0) rows.push(element("p", "sheet-said", `${member.moreEntries} older lessons not shown.`));
   }
   if (member.files.length > 0) {
     const list = element("ul", "learning-files");
     list.append(...member.files.map((file) => fileRowOf(member.agent, file)));
-    rows.push(element("p", "learning-kind", `Files (${member.files.length + (member.moreFiles ?? 0)})`), list);
+    rows.push(element("p", "learning-kind", `Other files (${member.files.length + (member.moreFiles ?? 0)})`), list);
   }
   return rows;
 }

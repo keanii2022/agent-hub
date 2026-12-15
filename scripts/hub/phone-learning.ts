@@ -54,20 +54,45 @@ export function lessonOf(text: string): { topic: string; summary: string; why: s
   return { topic: topicLine.trim() || "Lesson", summary: clipped(sentences.slice(0, 2).join("").trim(), SUMMARY_LETTERS_AT_MOST), why: clipped(why.replace(/\s+/g, " "), WHY_LETTERS_AT_MOST) };
 }
 
-/** The library trimmed for the phone: newest entries and files first. */
+/** A lesson topic as the folder and file name the crew saves it under, e.g. "Test Pyramid" -> "test-pyramid". */
+export function topicSlugOf(topic: string): string {
+  return topic.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+/** Whether a file came from this lesson: the lesson's text names it, or a folder or file name in its path is the topic's slug. */
+export function fileIsFromLesson(path: string, lessonText: string, slug: string): boolean {
+  const inPlace = path.slice(path.indexOf("/") + 1);
+  if (lessonText.includes(inPlace)) return true;
+  if (slug === "") return false;
+  return path
+    .split("/")
+    .slice(1)
+    .map((piece) => piece.replace(/\.[^.]+$/, "").toLowerCase())
+    .some((name) => name === slug || name.startsWith(`${slug}-`));
+}
+
+const phoneFileOf = (file: LibraryFile) => ({ path: file.path, kind: file.kind, bytes: file.bytes, at: new Date(file.changedMs).toISOString() });
+
+/** The library trimmed for the phone: newest entries and files first, each file under the lesson it came from, the rest in `files`. */
 export function phoneLearningOf(schoolFolder: string, readLibrary: (schoolFolder: string) => CrewLibrary = libraryOf) {
   return {
     crew: readLibrary(schoolFolder).map(({ agent, entries, files }) => {
-      const newestEntries = [...entries].sort((one, other) => other.date.localeCompare(one.date));
-      const newestFiles = [...files].sort((one, other) => other.changedMs - one.changedMs);
+      const shownEntries = [...entries].sort((one, other) => other.date.localeCompare(one.date)).slice(0, ENTRIES_SHOWN_AT_MOST);
+      const lessons = shownEntries.map((entry) => ({ entry, lesson: lessonOf(entry.text), files: [] as LibraryFile[] }));
+      const other: LibraryFile[] = [];
+      for (const file of [...files].sort((one, other) => other.changedMs - one.changedMs)) {
+        const home = lessons.find(({ entry, lesson }) => fileIsFromLesson(file.path, entry.text, topicSlugOf(lesson.topic)));
+        if (home === undefined) other.push(file);
+        else home.files.push(file);
+      }
       return {
         agent,
         lessons: entries.length,
-        newest: newestEntries[0]?.date ?? null,
-        entries: newestEntries.slice(0, ENTRIES_SHOWN_AT_MOST).map((entry) => ({ date: entry.date, text: entry.text.slice(0, ENTRY_LETTERS_AT_MOST), ...lessonOf(entry.text) })),
+        newest: shownEntries[0]?.date ?? null,
+        entries: lessons.map(({ entry, lesson, files: lessonFiles }) => ({ date: entry.date, text: entry.text.slice(0, ENTRY_LETTERS_AT_MOST), ...lesson, files: lessonFiles.slice(0, FILES_SHOWN_AT_MOST).map(phoneFileOf) })),
         moreEntries: Math.max(0, entries.length - ENTRIES_SHOWN_AT_MOST),
-        files: newestFiles.slice(0, FILES_SHOWN_AT_MOST).map((file) => ({ path: file.path, kind: file.kind, bytes: file.bytes, at: new Date(file.changedMs).toISOString() })),
-        moreFiles: Math.max(0, files.length - FILES_SHOWN_AT_MOST),
+        files: other.slice(0, FILES_SHOWN_AT_MOST).map(phoneFileOf),
+        moreFiles: Math.max(0, other.length - FILES_SHOWN_AT_MOST),
       };
     }),
   };

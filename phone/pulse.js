@@ -8,6 +8,7 @@ import { notionLinkOf } from "./learning.js";
 import { lineIcon } from "./line-icons.js";
 
 const STRIP_READS_EVERY_MS = 60_000;
+const SKIPPED_GROUPS_SHOWN = 3;
 
 const CANT_REACH_WORDS = "The phone couldn't reach the hub. Try again.";
 
@@ -70,7 +71,14 @@ function latestCardOf(pulse, glance) {
   const skipped = glance?.skipped ?? [];
   if (skipped.length > 0) {
     card.append(element("h3", "pulse-heading", "Skipped while you were away"));
-    card.append(countedListOf(skipped, (count) => (count > 1 ? `×${count}` : "")));
+    // The server's group words already carry their counts ("git commands ×4").
+    card.append(countedListOf(skipped.slice(0, SKIPPED_GROUPS_SHOWN), () => ""));
+    const rest = skipped.slice(SKIPPED_GROUPS_SHOWN);
+    if (rest.length > 0) {
+      const more = element("details", "pulse-more");
+      more.append(element("summary", "", `+${rest.length} more`), countedListOf(rest, () => ""));
+      card.append(more);
+    }
   }
   card.append(element("p", "pulse-words", pulseWordsOf(pulse)), element("p", "pulse-commits", commitsWordsOf(pulse.commitsToday)));
   return card;
