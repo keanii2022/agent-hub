@@ -269,6 +269,8 @@ let walkingIn = null;
 let denHouse = null;
 let denLot = null;
 let denItem = null;
+/** 1 while the heart of the hub is on the street: it heads the road on its own, so it takes two lots. */
+let heartExtra = 0;
 const scratch = { surface: null, canvas: null };
 /** Where each house's crew member stands or walks to, by project. */
 const crewOf = new Map();
@@ -303,7 +305,8 @@ function colourNameOf(who) {
 
 /** Everything one house draws from, worked out once each time the list changes. */
 function lotOf(house, at) {
-  const place = layout.lots[at];
+  // The heart stands at the head of the road, centred over it, with nothing across from it.
+  const place = house.build === "heart" && layout.twoSided ? { ...layout.lots[at], x: Math.round(layout.width / 2 - HOUSE_WIDTH / 2) } : layout.lots[at];
   const { stage, flag } = stageNameOf(house);
   const who = house.answering ?? house.lastAgent ?? null;
   const outward = place.side === "left" ? -1 : 1;
@@ -335,7 +338,11 @@ function lotOf(house, at) {
 }
 
 /** The street's lot for the house at `at`: the hall keeps its own lot, so houses after it move one on. */
-const spotOf = (at) => (at < hallAt ? at : at + 1 + denCount());
+const spotOf = (at) => {
+  if (heartExtra === 1 && at === 0) return 0;
+  const lot = at + heartExtra;
+  return lot < hallAt ? lot : lot + 1 + denCount();
+};
 /** The hideout takes the lot after the hall's, across the road from it, while the money crew lives on the street. */
 const denCount = () => (denHouse === null ? 0 : 1);
 
@@ -1044,7 +1051,7 @@ function fit() {
   const height = wrap.clientHeight;
   if (width === 0 || height === 0) return false;
   pixelRatio = Math.max(1, Math.round(devicePixelRatio || 1));
-  const count = shown.length + 1 + denCount() + (hasSaleLot ? 1 : 0);
+  const count = shown.length + heartExtra + 1 + denCount() + (hasSaleLot ? 1 : 0);
   fitted = streetFitOf({ count, cssWidth: width, cssHeight: height, pixelRatio, signHeightOf });
   scale = fitted.scale;
   const worldWidth = Math.floor(width / scale);
@@ -1053,7 +1060,7 @@ function fit() {
   layout = streetLayout(count, worldWidth, fitted.rowHeight);
   // A short street still fills the screen with grass and road.
   layout.height = Math.max(layout.height, viewHeight);
-  hallAt = hallIndexOf(shown.length);
+  hallAt = hallIndexOf(shown.length + heartExtra);
   hallLot = hallLotOf();
   denLot = denHouse === null ? null : denLotOf();
   canvas.width = Math.round(worldWidth * scale * pixelRatio);
@@ -1129,7 +1136,7 @@ function placeButtons() {
     denButton.style.setProperty("--badge-y", `${Math.round(8 * scale)}px`);
   }
   if (hasSaleLot) {
-    const place = layout.lots[shown.length + 1 + denCount()];
+    const place = layout.lots[shown.length + heartExtra + 1 + denCount()];
     placeOnLot(saleItem.firstChild, place.x, place.y + HOUSE_TOP);
   }
   // A street that fits adds no scroll room, so home stays still under the thumb.
@@ -1400,7 +1407,9 @@ export function startStreet(parts) {
  * for-sale lot when `forSale`. Cheap to call on every poll: it redraws only what changed.
  */
 export function showStreet(everyHouse, { forSale = false } = {}) {
-  const sorted = everyHouse.filter((house) => house.project !== DEN_PROJECT);
+  const onStreet = everyHouse.filter((house) => house.project !== DEN_PROJECT);
+  const sorted = [...onStreet.filter((house) => house.build === "heart").slice(0, 1), ...onStreet.filter((house, at) => house.build !== "heart" || onStreet.findIndex((other) => other.build === "heart") !== at)];
+  heartExtra = sorted[0]?.build === "heart" ? 1 : 0;
   denHouse = everyHouse.find((house) => house.project === DEN_PROJECT) ?? null;
   dressDen(denHouse);
   const now = new Date();

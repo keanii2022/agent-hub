@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { APPROVAL_CHECK_EVERY_MS, APPROVAL_TIMEOUT_MS, askOwner, askWordsOf, type AskingClock, type ChatApprovalsPlace } from "../scripts/hub/chat-approvals";
 import { isInsideFolders, realOf } from "../scripts/hub/folder-gate.mjs";
 import { logHubEvent } from "../scripts/hub/hub-events";
+import { isSafeCommand } from "./safe-commands";
 import type { ToolAnswer, WaitingTool } from "./tools";
 
 // The permission prompt tool a house chat's claude runs with (step 55):
@@ -11,7 +12,8 @@ import type { ToolAnswer, WaitingTool } from "./tools";
 // on their click, or a no when they don't answer in time. The one exception is a
 // file tool inside the session's own folders, which the folder gate already
 // allows: Claude Code still asks for any write under a folder whose name ends in
-// a dot (this Mac's home folder does), overriding the gate's hook answer.
+// a dot (this Mac's home folder does), overriding the gate's hook answer. The
+// other is a plainly safe shell command inside those folders (safe-commands.ts).
 //
 // The contract (Claude Code checks it): the input is { tool_name, input,
 // tool_use_id }, and the answer is one text block holding JSON, either
@@ -66,6 +68,9 @@ export const permissionTool: WaitingTool = {
     const toolInput = input.input;
     if (typeof tool !== "string" || tool === "" || !isRecord(toolInput)) return decision({ behavior: "deny", message: NOT_UNDERSTOOD_WORDS });
     if (isInsideOwnFolders(desk.place, tool, toolInput)) return decision({ behavior: "allow", updatedInput: toolInput });
+    if (tool === "Bash" && desk.place.folders !== undefined && typeof toolInput.command === "string" && isSafeCommand(toolInput.command, desk.place.folders)) {
+      return decision({ behavior: "allow", updatedInput: toolInput });
+    }
     if (desk.place.unattended === true) {
       logHubEvent(desk.place.chatsFolder, { kind: "skipped", project: desk.place.project, words: `Skipped while you were away: ${askWordsOf(tool, toolInput)}` });
       return decision({ behavior: "deny", message: UNATTENDED_WORDS });

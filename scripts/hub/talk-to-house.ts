@@ -2,7 +2,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CREW_MISSION } from "../../config/crew-mission";
 import { folderGateSettingsOf } from "./folder-gate-settings";
 import { logHubEvent } from "./hub-events";
@@ -103,6 +103,13 @@ export const PARALLEL_ALLOWED_TOOLS = [
 export const PARALLEL_DISALLOWED_TOOLS = ["Bash(git branch -d:*)", "Bash(git branch -D:*)", "Bash(git branch --delete:*)"] as const;
 /** A message is something typed into a small box; anything far longer is refused, not cut. */
 export const MESSAGE_LETTERS_AT_MOST = HUB_MESSAGE_LETTERS_AT_MOST;
+
+/** Where a run's subagents get their worktrees: Claude Code puts them under the main checkout, even when the house lives in a worktree of its own. */
+export function subagentWorktreesOf(folder: string): string {
+  const marker = `${sep}.claude${sep}worktrees${sep}`;
+  const at = folder.indexOf(marker);
+  return join(at === -1 ? folder : folder.slice(0, at), ".claude", "worktrees");
+}
 
 export const DENIED_WORDS = "Something the crew asked to do wasn't allowed.";
 export const STOPPED_WORDS = "The reply stopped before it finished.";
@@ -954,7 +961,7 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
     writeFileSync(files.stream, "");
     const notifier = desk.notifier ?? null;
     const waitingNotice = notifier === null ? {} : { notice: noticeCommandOf(notifier, waitingWords(answering.display, project)) };
-    const folders = { write: [house.folder], read: kept === null ? [] : [dirname(kept.path)] };
+    const folders = { write: [house.folder, subagentWorktreesOf(house.folder)], read: kept === null ? [] : [dirname(kept.path)] };
     const mcpConfig = mcpConfigFor({ chatsFolder: desk.chatsFolder, project, runId, agent, folders, ...waitingNotice, ...(unattended && { unattended: true }) });
     const sent = kept === null ? text : messageWithScreenshot(text, kept.path);
     const rule = parallel ? parallelRuleOf(house.rule) : kept === null ? house.rule : ruleWithScreenshots(house.rule, kept.path);

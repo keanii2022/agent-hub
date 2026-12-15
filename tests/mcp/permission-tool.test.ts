@@ -112,7 +112,8 @@ describe("the permission tool", () => {
     for (const outside of [join(tmpdir(), "elsewhere.ts"), join(house, ".env"), join(house, ".git", "config")]) {
       expect((await askThroughTheServer(hubFor(place), { tool_name: "Write", input: { file_path: outside, content: "x" } })).decision).toEqual({ behavior: "deny", message: UNATTENDED_WORDS });
     }
-    expect((await askThroughTheServer(hubFor(place), { tool_name: "Bash", input: { command: "ls" } })).decision).toEqual({ behavior: "deny", message: UNATTENDED_WORDS });
+    expect((await askThroughTheServer(hubFor(place), { tool_name: "Bash", input: { command: "rm -rf lib" } })).decision).toEqual({ behavior: "deny", message: UNATTENDED_WORDS });
+    expect((await askThroughTheServer(hubFor(place), { tool_name: "Bash", input: { command: "ls" } })).decision).toEqual({ behavior: "allow", updatedInput: { command: "ls" } });
     expect(chatApprovalsPlaceFrom(JSON.stringify(place))?.folders).toEqual(place.folders);
     expect(chatApprovalsPlaceFrom(JSON.stringify({ ...place, folders: { write: [1], read: [] } }))?.folders).toBeUndefined();
     expect(approvalsOf(place.chatsFolder, PROJECT)).toEqual([]);

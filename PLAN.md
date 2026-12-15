@@ -475,6 +475,17 @@ Still open from before: 39 and 40 (real Big Bro and BoxCutter asks, wait on the 
 - **Status:** done
 - **Goal:** with the heart standing alone the street holds 5, so a full street must still change houses: hold a house on the phone (or right-click it on the widget) to move it out or swap it for a project off the street, on the same lot.
 
+### 110. Crew runs use safe commands, the heart heads the phone's road (Keani 2026-12-14)
+- **Status:** done
+- **Goal:** unattended clock runs stop getting skipped on everyday commands: tests and builds (piped through filters), looking around, moving files inside the house, committing, and pushing the run's own parallel/ branch. Anything reaching outside the house's folders, forced, or onto main still asks. Subagent worktrees under the main checkout count as the house's own. On the phone, the heart stands alone at the head of the road with nothing across from it.
+
+### 104. See what a run built (Keani 2026-12-14)
+- **Status:** current
+- **Goal (Keani 2026-12-14):** after a /parallel run or an improvement round the owner sees a screenshot or render of what changed, on the phone, next to the run's summary, before anything is merged. /parallel now saves one in docs/screenshots/runs/; the hub should show the newest per house.
+- **Scope:** the phone house sheet reads the newest picture in the house's docs/screenshots/runs/ (and the round's worktree) and shows it with the run's last words; tests.
+- **Out of scope:** making the screenshots; anything public.
+- **Depends on:** 103.
+
 ## Later (not now)
 
 Decided when each starts. The rules in `RULES.md` stay the same.
@@ -733,13 +744,6 @@ Decided when each starts. The rules in `RULES.md` stay the same.
 - [x] **Step 103: Builds finish, school, and agent-hub on the clock**
   - **Status:** done
   - **Goal (Keani 2026-12-14):** /parallel's builders died when the main turn ended, so nothing was committed. Builders now run in the foreground and the run waits for every report. Builds and everything else take turns, so the money crew and school always get time. Crew school: one crew member per run learns something for their own job and makes something from it (story, paper, design, drawing, Blender scene), kept in their own shelf (data/crew-school/<name>/), never tied to a project. agent-hub joins the clock through its own worktree on parallel/crew-hub, so the crew improves the hub without touching the copy that runs; its rounds read the hub diary.
-
-- [ ] **Step 104: See what a run built**
-  - **Status:** parked (until the heart test, step 107, has run)
-  - **Goal (Keani 2026-12-14):** after a /parallel run or an improvement round the owner sees a screenshot or render of what changed, on the phone, next to the run's summary, before anything is merged. /parallel now saves one in docs/screenshots/runs/; the hub should show the newest per house.
-  - **Scope:** the phone house sheet reads the newest picture in the house's docs/screenshots/runs/ (and the round's worktree) and shows it with the run's last words; tests.
-  - **Out of scope:** making the screenshots; anything public.
-  - **Depends on:** 103.
 
 ### 105. The street says what each crew is on (Keani 2026-12-14)
 - **Status:** done
