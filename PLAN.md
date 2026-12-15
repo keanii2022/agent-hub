@@ -718,7 +718,7 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Goal (Keani 2026-12-14):** /parallel's builders died when the main turn ended, so nothing was committed. Builders now run in the foreground and the run waits for every report. Builds and everything else take turns, so the money crew and school always get time. Crew school: one crew member per run learns something for their own job and makes something from it (story, paper, design, drawing, Blender scene), kept in their own shelf (data/crew-school/<name>/), never tied to a project. agent-hub joins the clock through its own worktree on parallel/crew-hub, so the crew improves the hub without touching the copy that runs; its rounds read the hub diary.
 
 - [ ] **Step 104: See what a run built**
-  - **Status:** not started
+  - **Status:** parked (until the heart test, step 107, has run)
   - **Goal (Keani 2026-12-14):** after a /parallel run or an improvement round the owner sees a screenshot or render of what changed, on the phone, next to the run's summary, before anything is merged. /parallel now saves one in docs/screenshots/runs/; the hub should show the newest per house.
   - **Scope:** the phone house sheet reads the newest picture in the house's docs/screenshots/runs/ (and the round's worktree) and shows it with the run's last words; tests.
   - **Out of scope:** making the screenshots; anything public.
@@ -727,6 +727,13 @@ Decided when each starts. The rules in `RULES.md` stay the same.
 ### 105. The street says what each crew is on (Keani 2026-12-14)
 - **Status:** done
 - A busy house says what it's on ("Hexx · building steps 62, 64.10", "polishing a side copy"); the road says when the money crew or school is out. A run ending buzzes the phone once: done, stopped, or hit a problem.
+
+- [ ] **Step 107: approval-desk's house is a heart**
+  - **Status:** current
+  - **Goal (Keani 2026-12-14):** approval-desk is the heart of the hub, so its house in the village is a building shaped like a heart. Also the test that the crew clock builds something on its own, start to finish.
+  - **Scope:** lib/village/houses/builds.ts (a new "heart" build: same body size and outline rules, the door in the same place, windows inside the heart), config/houses.ts (approval-desk's looks use the heart), and their tests. Hand-over screenshot of the village into docs/screenshots/runs/.
+  - **Out of scope:** other houses, the phone hub, anything public.
+  - **Depends on:** none.
 
 ## Calls to review
 
