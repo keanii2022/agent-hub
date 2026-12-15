@@ -597,20 +597,21 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
 
   /** From now on, finished crew turns are said out loud; the ones already here stay quiet. */
   function speakFromNow() {
-    spoken = read === null ? null : { topic: read.topic.id, upTo: read.turns.length };
+    spoken = read === null ? null : { topic: read.topic.id, upTo: read.turns.length, said: 0 };
   }
 
   function speakNewTurns(answer) {
     if (call !== null) callHears({ type: "read", answering: answer.answering === true, speaking: voice.speaking, at: Date.now() });
     if (!talksOutLoud() || quiet) return;
     if (spoken === null || spoken.topic !== answer.topic.id) {
-      spoken = { topic: answer.topic.id, upTo: answer.turns.length };
+      spoken = { topic: answer.topic.id, upTo: answer.turns.length, said: 0 };
       return;
     }
-    const { speak, upTo } = turnsToSpeak(answer.turns, answer.answering === true, spoken.upTo);
-    spoken.upTo = upTo;
+    const next = turnsToSpeak(answer.turns, answer.answering === true, spoken.upTo, spoken.said);
+    spoken.upTo = next.upTo;
+    spoken.said = next.said;
     if (voiceStatus?.ready !== true) return;
-    for (const turn of speak) voice.speak(turn.agent, turn.text);
+    for (const turn of next.speak) voice.speak(turn.agent, turn.text);
   }
 
   function setOutLoud(on) {
@@ -774,9 +775,6 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     callHears({ type: "answer", heard, at: Date.now() });
     if (call.state.phase === "crew") {
       speakFromNow();
-      // A short "hmm" so the line isn't dead while the crew thinks; it isn't a hall turn, so it's only said.
-      const filler = heard.filler;
-      if (typeof filler?.agent === "string" && typeof filler.line === "string") voice.speak(filler.agent, filler.line);
       step();
     } else if (call.state.phase === "stranger") {
       hangUp("stranger");

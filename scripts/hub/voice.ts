@@ -133,10 +133,6 @@ const ROASTS: Record<string, string[]> = {
   "big-bro": ["Where Yani at? Get Yani back in here.", "Yeah, no. I'm calling the boss.", "We don't know you like that."],
   benjamin: ["You're not in the budget.", "This one costs us. Shutting it down.", "Not spending a second on you, sorry."],
 };
-// Said the moment a call turn lands, so the line isn't dead air while the crew thinks.
-// A held line, so the wait after it sounds like thinking, not a dropped call.
-// Every word is in the voice's dictionary as said; slang like "aight" comes out as "ite".
-export const FILLERS = ["Hmm, let me think.", "Okay, one sec.", "Ooh, hold up, thinking.", "Yeah yeah, give me a sec.", "Mm, okay, one sec.", "Bet, let me think."];
 const SAID_KEPT_AT_MOST = 64;
 
 const CLOSERS = ["We not talking to you. We shutting down.", "Aight, we going quiet. Bye.", "Nah. Lights out."];
@@ -156,7 +152,7 @@ export type RoastLine = { agent: string; name: string; line: string };
 export type HearRound = "talk" | "call" | "watch" | "enroll";
 export type HearAnswer =
   | { heard: string; nothing: true }
-  | { heard: string; owner: true; sent: boolean; reason?: string; filler?: RoastLine }
+  | { heard: string; owner: true; sent: boolean; reason?: string }
   | { heard: string; owner: false; roast: RoastLine[] }
   | { heard: string; owner: false; lock: true }
   | { enrolled: number; needed: number }
@@ -305,12 +301,6 @@ export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngine
     };
   }
 
-  function fillerOf(desk: ChatDesk): RoastLine {
-    const roster = hallRosterOf(desk.claudeHome);
-    const member = roster[Math.floor(random() * roster.length)];
-    return { agent: member?.agent ?? "claude", name: member?.name ?? "Claude", line: FILLERS[Math.floor(random() * FILLERS.length)] };
-  }
-
   function roastRound(desk: ChatDesk): RoastLine[] {
     const roster = hallRosterOf(desk.claudeHome);
     const named = (agent: string) => roster.find((member) => member.agent === agent)?.name ?? agent;
@@ -448,7 +438,7 @@ export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngine
       const outcome = sendToHall(desk, heard, { ...hall, onCall: round === "call" });
       note("heard", { raw, heard, sent: outcome.sent, reason: outcome.sent ? null : outcome.reason });
       if (!outcome.sent) return { heard, owner: true, sent: false, reason: outcome.reason };
-      return round === "call" ? { heard, owner: true, sent: true, filler: fillerOf(desk) } : { heard, owner: true, sent: true };
+      return { heard, owner: true, sent: true };
     },
 
     forget() {
@@ -776,8 +766,8 @@ function chatterboxClonerOf(modelsFolder: string): Cloner {
 type Tone = "questions" | "hype" | "options";
 type Piece = { text: string; tone: Tone | null; pauseAfter: number };
 
-/** Seconds of silence after each kind of break; the clone runs sentences together without them. */
-const PAUSES = { trail: 0.6, dash: 0.35, sentence: 0.25 };
+/** Seconds of silence after each kind of break; the clone runs sentences together without them. Longer than a breath reads as a dropped line on a call. */
+const PAUSES = { trail: 0.35, dash: 0.2, sentence: 0.15 };
 
 /** Cuts a line at sentence ends, "..." and dashes, so each piece gets its own tone and a real pause after it. */
 export function piecesOf(text: string): Piece[] {

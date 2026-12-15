@@ -89,15 +89,10 @@ export function speechGate({ quietAfterMs = QUIET_AFTER_MS, nothingAfterMs = NOT
   };
 }
 
-/**
- * The crew turns to say out loud, given how many turns were already dealt
- * with (`from`): only agent turns, and only finished ones (a later turn
- * exists, or the crew stopped answering). `upTo` is the next `from`.
- */
-/** Seconds of quiet before a line: a short, slightly uneven beat when the speaker changes, almost none when the same one keeps going. */
+/** Seconds of quiet before a line: a short, slightly uneven beat when the speaker changes, a breath when the same one keeps going. */
 export function turnGapOf(before, agent, random = Math.random) {
   if (before === null) return 0;
-  if (before === agent) return 0.35;
+  if (before === agent) return 0.15;
   return 0.7 + random() * 0.2;
 }
 
@@ -109,11 +104,51 @@ export function sentencesOf(text) {
     .filter((piece) => /[\p{L}\p{N}]/u.test(piece));
 }
 
-export function turnsToSpeak(turns, answering, from) {
-  if (from > turns.length) return { speak: [], upTo: turns.length };
+/** The own voice babbles on a line of a word or two, so the first chunk holds at least this many. */
+const FIRST_CHUNK_WORDS_AT_LEAST = 4;
+
+/**
+ * A line cut into what the Mac makes in one go: the opening sentence alone, so
+ * the first sound comes soon, then the rest as one run. The Mac's voice makes
+ * lines one at a time and a cloned voice is slower than real time, so one
+ * request per sentence left a silence between every one of them.
+ */
+export function speechChunksOf(text) {
+  const sentences = sentencesOf(text);
+  let first = 0;
+  let words = 0;
+  while (first < sentences.length && words < FIRST_CHUNK_WORDS_AT_LEAST) words += sentences[first++].split(/\s+/).length;
+  return [sentences.slice(0, first).join(" "), sentences.slice(first).join(" ")].filter((chunk) => chunk !== "");
+}
+
+/**
+ * The crew words to say out loud, given how far they were already said:
+ * `from` is the first turn not said in full and `said` how many of its
+ * letters were. Finished turns (a later turn exists, or the crew stopped
+ * answering) are said whole; the one still coming is said up to its last
+ * finished sentence, so the first words start while the rest is written.
+ * Only agent turns are said. `upTo` and `said` are the next mark.
+ */
+export function turnsToSpeak(turns, answering, from, said = 0) {
+  if (from > turns.length) return { speak: [], upTo: turns.length, said: 0 };
   const finished = answering ? Math.max(0, turns.length - 1) : turns.length;
-  if (finished <= from) return { speak: [], upTo: from };
-  return { speak: turns.slice(from, finished).filter((turn) => turn.who === "agent"), upTo: finished };
+  const speak = [];
+  const say = (turn, text) => {
+    if (turn.who === "agent" && /[\p{L}\p{N}]/u.test(text)) speak.push(text === turn.text ? turn : { ...turn, text: text.trim() });
+  };
+  let upTo = from;
+  let letters = said;
+  for (; upTo < finished; upTo += 1, letters = 0) say(turns[upTo], turns[upTo].text.slice(letters));
+  const coming = turns[upTo];
+  if (answering && coming?.who === "agent") {
+    const lastEnd = [...coming.text.slice(letters).matchAll(/[.!?…]+(?=\s)/gu)].at(-1);
+    if (lastEnd !== undefined) {
+      const to = letters + lastEnd.index + lastEnd[0].length;
+      say(coming, coming.text.slice(letters, to));
+      letters = to;
+    }
+  }
+  return { speak, upTo, said: letters };
 }
 
 /** The call's ears for a phase: while the crew talks, only a clear cut-in counts; otherwise a short pause ends Keani's turn. Silence never ends a call. */
@@ -403,14 +438,12 @@ export function createVoice({ voiceApi, onSpeaking = () => {} }) {
 
   /** Says a line in the agent's voice after the ones already waiting; answers once it's said (or hushed). */
   function speak(agent, text) {
-    // Said one sentence at a time: the first is ready sooner, and each gets a breath after it instead of running on.
-    const sentences = sentencesOf(text);
     return Promise.all(
-      sentences.map(
-        (sentence) =>
+      speechChunksOf(text).map(
+        (chunk) =>
           new Promise((resolve) => {
-            // Fetched now, so the next one is ready by the time the one before it ends.
-            queue.push({ agent, sound: soundOf(agent, sentence), done: resolve, source: null });
+            // Asked for now, so the rest is being made while the first chunk plays.
+            queue.push({ agent, sound: soundOf(agent, chunk), done: resolve, source: null });
             if (current === null) playNext();
           }),
       ),

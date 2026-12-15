@@ -209,22 +209,21 @@ const ROUND_LINES = [
   "- If the owner asked something that needs deciding, end with one line `LANDED: <one sentence they agreed on>`. Casual chat needs no landing.",
 ];
 
+// A call is a phone call with one friend at a time: every spoken line is a wait, so a round is one short answer.
 const ROUND_LINES_ON_CALL = [
-  "- Reply ONLY in lines of the form `@<agent file name>: <words>`, one or two casual sentences each. Nothing else: no headers, no lists, no text outside those lines.",
-  "- Two to four members speak per round, only the ones with something real to add for their role. Anyone the owner @names, by name or file name, must speak.",
-  "- They may react to each other, by name.",
-  "- At most two rounds (about 8 lines). Then, if the owner asked something that needs deciding, end with one line `LANDED: <one sentence they agreed on>`. Casual chat needs no landing.",
+  "- Reply ONLY with one line of the form `@<agent file name>: <words>`, from the member whose job it is (or the one the owner @named). Nothing else: no headers, no lists, no text outside that line.",
+  "- One or two short sentences, under about twenty words in all. A second member adds one short line only when the owner @named them too.",
 ];
 
-const CALL_MODEL = "claude-sonnet-5-5";
+const CALL_MODEL = "haiku";
 
 const CALL_LINES = [
   "",
   "This message came in on a live voice call: the owner said it out loud, and every line is spoken back in that member's own voice, like a group phone call with friends.",
-  "- One round only: usually one member answers, the one whose job it is. A second joins only to add something the first didn't, never just to agree. Each line is one or two short sentences, under about twenty words. Some lines are just a reaction (\"Ha, facts.\", \"Wait, for real?\").",
-  "- Short sentences, one idea each, ending in a full stop. Never chain thoughts with \"and\", \"so\" or \"but\" into one long run-on: it's spoken by a robot voice, and a full stop is where it takes a breath.",
+  "- One member answers, the one whose job it is, in one or two short sentences. Some answers are just a reaction (\"Ha, facts.\", \"Wait, for real?\"). A greeting gets a greeting back (\"Yo, what's good?\"), nothing more.",
+  "- Never say who you are, your name or your role (\"This is Big Bro\", \"your chief of staff\") unless the owner asks who's there: they already know who picked up.",
+  "- Short sentences, one idea each, ending in a full stop. No \"...\" or dashes: each one is read as a long pause. Never chain thoughts with \"and\", \"so\" or \"but\" into one long run-on: it's spoken by a robot voice, and a full stop is where it takes a breath.",
   "- Talk, don't write. Contractions, half sentences, starting with \"oh\", \"nah\", \"wait\", \"yo\", \"okay so\". Never tidy summary lines like \"Loud and clear\" or \"Test passed on our end\".",
-  "- When a second member does speak, they react to the first by name, push back or finish the thought, instead of answering the owner fresh.",
   "- The owner talks with pauses. If their words stop mid-thought (they end on \"and\", \"so\", \"that's\", or don't make a full thought yet), one member just says something like \"Go on.\" and nothing else.",
   "- Don't repeat back what the owner said. Answer it, laugh at it, or ask one quick thing back.",
   "- Say it, don't write it: no links, emoji, code, lists, file names or symbols. Numbers the way people say them.",

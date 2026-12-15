@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { houseListOf } from "../../lib/hub/street-file";
 import { createPhoneServer, tokenOrNew } from "../../scripts/hub/phone-api";
 import type { ChatDesk, ChatToLaunch } from "../../scripts/hub/talk-to-house";
-import { cleanHeard, cosine, ENROLL_PHRASES, ownerScoreFor, piecesOf, pluralLexiconOf, sayableOf, FILLERS, speedOf, spokenTextOf, trimmedOf, VoiceNotReady, voiceOf, wavOf, type VoiceEngine } from "../../scripts/hub/voice";
+import { cleanHeard, cosine, ENROLL_PHRASES, ownerScoreFor, piecesOf, pluralLexiconOf, sayableOf, speedOf, spokenTextOf, trimmedOf, VoiceNotReady, voiceOf, wavOf, type VoiceEngine } from "../../scripts/hub/voice";
 import { writeInventedCrew } from "./crew-fixture";
 import { PHONE_PROJECT, writeFakeHub } from "./phone-fixture";
 
@@ -182,11 +182,11 @@ describe("voice in the hall", () => {
   it("on a call, tells the crew they're being heard out loud, so they talk short", async () => {
     const room = inventedRoom();
     const answer = await room.voice.hear(room.desk, "call", speech(2, 2));
-    expect(answer).toMatchObject({ heard: "let's build the store", owner: true, sent: true, filler: { line: expect.any(String) } });
+    expect(answer).toMatchObject({ heard: "let's build the store", owner: true, sent: true });
+    expect(answer).not.toHaveProperty("filler");
     expect(room.launched[0].command.join(" ")).toContain("live voice call");
-    expect(room.launched[0].command.join(" ")).toContain("react to the first by name");
-    expect(room.launched[0].command.join(" ")).toContain("usually one member answers");
-    expect(room.launched[0].command).toContain("claude-sonnet-5-5");
+    expect(room.launched[0].command.join(" ")).toContain("One member answers");
+    expect(room.launched[0].command[room.launched[0].command.indexOf("--model") + 1]).toBe("haiku");
     const talk = inventedRoom();
     await talk.voice.hear(talk.desk, "talk", speech(2, 2));
     expect(talk.launched[0].command.join(" ")).not.toContain("live voice call");
@@ -240,16 +240,16 @@ describe("voice in the hall", () => {
 describe("voice helpers", () => {
   it("cuts a line into pieces with a tone and a pause, so questions, hype and lists sound like it", () => {
     expect(piecesOf("Okay so... are you ready for this? Let's go! Red, blue, or green — it's your call. It costs 3.5 bucks.")).toEqual([
-      { text: "Okay so... are you ready for this?", tone: "questions", pauseAfter: 0.25 },
-      { text: "Let's go! Red, blue, or green.", tone: "options", pauseAfter: 0.35 },
+      { text: "Okay so... are you ready for this?", tone: "questions", pauseAfter: 0.15 },
+      { text: "Let's go! Red, blue, or green.", tone: "options", pauseAfter: 0.2 },
       { text: "it's your call. It costs 3.5 bucks.", tone: null, pauseAfter: 0 },
     ]);
     expect(piecesOf("This finally works on the phone! Okay... now we wait.")).toEqual([
-      { text: "This finally works on the phone!", tone: "hype", pauseAfter: 0.25 },
+      { text: "This finally works on the phone!", tone: "hype", pauseAfter: 0.15 },
       { text: "Okay... now we wait.", tone: null, pauseAfter: 0 },
     ]);
     expect(piecesOf("The build passed. The tests passed too. Want me to ship it now?")).toEqual([
-      { text: "The build passed. The tests passed too.", tone: null, pauseAfter: 0.25 },
+      { text: "The build passed. The tests passed too.", tone: null, pauseAfter: 0.15 },
       { text: "Want me to ship it now?", tone: "questions", pauseAfter: 0 },
     ]);
     expect(piecesOf("You spent how much on that? Bro.")).toEqual([{ text: "You spent how much on that? Bro.", tone: "questions", pauseAfter: 0 }]);
@@ -391,14 +391,6 @@ describe("the call sounds like people talking", () => {
     expect(added).toContain("boxes b ˈ ɑ k s ᵻ z");
     expect(added).toContain("parties p ˈ ɑ ɹ t i z");
     expect(added.split("\n").filter((line) => line.startsWith("plans "))).toEqual([]);
-  });
-
-  it("holds the line with words the voice actually knows", () => {
-    const lexicon = join(resolve("data/voice-models"), "kokoro-multi-lang-v1_0", "lexicon-us-en.txt");
-    if (!existsSync(lexicon)) return;
-    const known = new Set(readFileSync(lexicon, "utf8").split("\n").map((line) => line.slice(0, line.indexOf(" "))));
-    for (const line of FILLERS) for (const word of line.toLowerCase().match(/[a-z']+/g) ?? []) expect(known.has(word), word).toBe(true);
-    expect(FILLERS.join(" ")).not.toMatch(/aight/i);
   });
 
   it("cuts the dead air the voice leaves before and after a line, keeping a hair of it", () => {

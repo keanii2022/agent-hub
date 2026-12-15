@@ -6,6 +6,7 @@ import {
   SPEECH_LEVEL,
   turnGapOf,
   sentencesOf,
+  speechChunksOf,
   callGateFor,
   callRefusalOf,
   downsampleTo16k,
@@ -103,17 +104,33 @@ describe("which crew turns to say out loud", () => {
   const landed = { who: "landed", text: "done" };
 
   it("says finished crew turns after the mark, never yours or the landed card", () => {
-    expect(turnsToSpeak([you, hexx, c, landed], false, 0)).toEqual({ speak: [hexx, c], upTo: 4 });
+    expect(turnsToSpeak([you, hexx, c, landed], false, 0)).toEqual({ speak: [hexx, c], upTo: 4, said: 0 });
   });
 
   it("holds the last turn while the crew is still answering", () => {
-    expect(turnsToSpeak([you, hexx, c], true, 1)).toEqual({ speak: [hexx], upTo: 2 });
-    expect(turnsToSpeak([you, hexx], true, 1)).toEqual({ speak: [], upTo: 1 });
+    expect(turnsToSpeak([you, hexx, c], true, 1)).toEqual({ speak: [hexx], upTo: 2, said: 0 });
+    expect(turnsToSpeak([you, hexx], true, 1)).toEqual({ speak: [], upTo: 1, said: 0 });
   });
 
   it("says nothing twice, and starts over when the turns shrink", () => {
-    expect(turnsToSpeak([you, hexx], false, 2)).toEqual({ speak: [], upTo: 2 });
-    expect(turnsToSpeak([you], false, 5)).toEqual({ speak: [], upTo: 1 });
+    expect(turnsToSpeak([you, hexx], false, 2)).toEqual({ speak: [], upTo: 2, said: 0 });
+    expect(turnsToSpeak([you], false, 5)).toEqual({ speak: [], upTo: 1, said: 0 });
+  });
+
+  it("starts saying the line still coming once a sentence of it is finished, then says only the rest", () => {
+    const coming = (text: string) => ({ who: "agent", agent: "big-bro", text });
+    expect(turnsToSpeak([you, coming("Yo, what's")], true, 1)).toEqual({ speak: [], upTo: 1, said: 0 });
+    const first = turnsToSpeak([you, coming("Yo, what's good? You still")], true, 1);
+    expect(first).toEqual({ speak: [coming("Yo, what's good?")], upTo: 1, said: 16 });
+    const second = turnsToSpeak([you, coming("Yo, what's good? You still on the store? Say")], true, first.upTo, first.said);
+    expect(second.speak).toEqual([coming("You still on the store?")]);
+    const done = turnsToSpeak([you, coming("Yo, what's good? You still on the store? Say less.")], false, second.upTo, second.said);
+    expect(done).toEqual({ speak: [coming("Say less.")], upTo: 2, said: 0 });
+  });
+
+  it("finishes a half-said turn when a later one starts", () => {
+    const bro = { who: "agent", agent: "big-bro", text: "Bet. Store it is." };
+    expect(turnsToSpeak([you, bro, c], true, 1, 4)).toEqual({ speak: [{ ...bro, text: "Store it is." }], upTo: 2, said: 0 });
   });
 });
 
@@ -176,9 +193,22 @@ describe("a call, step by step", () => {
 describe("turnGapOf", () => {
   it("leaves a clear beat when the speaker changes and a breath between one speaker's sentences", () => {
     expect(turnGapOf(null, "maya")).toBe(0);
-    expect(turnGapOf("maya", "maya")).toBe(0.35);
+    expect(turnGapOf("maya", "maya")).toBe(0.15);
     expect(turnGapOf("maya", "hexx", () => 0)).toBeCloseTo(0.7);
     expect(turnGapOf("maya", "hexx", () => 1)).toBeCloseTo(0.9);
+  });
+});
+
+describe("speechChunksOf", () => {
+  it("asks for the opening sentence alone and the rest as one run, so there's one join instead of a gap per sentence", () => {
+    expect(speechChunksOf("Okay so the store is live. Ads start Monday. Want the link?")).toEqual(["Okay so the store is live.", "Ads start Monday. Want the link?"]);
+    expect(speechChunksOf("Yo, what's good?")).toEqual(["Yo, what's good?"]);
+  });
+
+  it("keeps a too-short opener with the next sentence, since the own voice babbles on a word or two", () => {
+    expect(speechChunksOf("Yo. What's good with you? You still on the store?")).toEqual(["Yo. What's good with you?", "You still on the store?"]);
+    expect(speechChunksOf("Nah. Facts.")).toEqual(["Nah. Facts."]);
+    expect(speechChunksOf(" ... ")).toEqual([]);
   });
 });
 
