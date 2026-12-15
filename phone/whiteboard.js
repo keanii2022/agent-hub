@@ -24,7 +24,7 @@ export const KINDS = {
   learning: { tag: "Learning", colour: "#2de2e6", ink: "#1c5fd0" },
   money: { tag: "Money", colour: "#39ff88", ink: "#11804a" },
   "for Keani": { tag: "For you", colour: "#ffb020", ink: "#cf5208" },
-  "my own growth": { tag: "Growth", colour: "#ff2bd6", ink: "#b01883" },
+  "my own growth": { tag: "Just for me", colour: "#ff2bd6", ink: "#b01883" },
 };
 const OTHER_KIND = { tag: "Goal", colour: "#9aa3ad", ink: "#3a3f47" };
 export const kindOf = (kind) => KINDS[kind] ?? OTHER_KIND;
@@ -203,7 +203,7 @@ function goalRowOf(goal) {
   const name = element("p", "wb-goal-name", goal.goal ?? "Goal");
   const meta = element("p", "wb-goal-meta");
   const steps = Number(goal.steps) || 0;
-  meta.append(element("span", "wb-kind", kind.tag), element("span", "wb-count", isDone(goal) ? "done" : steps > 0 ? `${Math.min(Number(goal.done) || 0, steps)}/${steps}` : "no steps yet"));
+  meta.append(element("span", "wb-kind", kind.tag), element("span", "wb-count", isDone(goal) ? "done" : steps > 0 ? `${Math.min(Number(goal.done) || 0, steps)} of ${steps}` : "no steps yet"));
   const progress = element("div", "wb-goal-progress");
   progress.append(tallyOf(goal), meta);
   words.append(name, progress);

@@ -66,7 +66,7 @@
 .wb-goal-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-3); }
 .wb-tally { display: block; flex: none; max-width: 100%; height: auto; color: var(--board-ink); }
 .wb-goal-meta { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: var(--text-xs); }
-.wb-kind { color: var(--ink); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; font-size: 10px; }
+.wb-kind { color: var(--board-soft); font-weight: 600; font-size: 11px; }
 .wb-count { color: var(--board-soft); font-variant-numeric: tabular-nums; }
 .wb-goal[data-done="yes"] .wb-count { color: var(--ink); font-weight: 700; }
 .wb-burst { position: absolute; top: -2px; right: 0; width: 18px; height: 18px; }
