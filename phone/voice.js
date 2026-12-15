@@ -149,6 +149,19 @@ export function nextCallState(state, event) {
   return state;
 }
 
+/**
+ * What a call says out loud when the Mac heard Keani but no crew turn is
+ * coming (crew resting, hall busy, voice not set up), or null when the crew
+ * answers or it was a stranger. On a call nobody reads the screen, so a
+ * refusal that is only written down sounds like dead air.
+ */
+export function callRefusalOf(heard, fallback) {
+  if (heard === null || typeof heard !== "object") return fallback;
+  if (heard.owner === false || heard.sent === true) return null;
+  if (typeof heard.reason === "string" && heard.reason !== "") return heard.reason;
+  return heard.owner === true ? fallback : null;
+}
+
 /** The Mac's voice setup in a known shape, or null when the answer isn't one. */
 export function voiceStatusOf(answer) {
   if (answer === null || typeof answer !== "object" || typeof answer.ready !== "boolean") return null;

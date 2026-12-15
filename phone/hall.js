@@ -7,7 +7,7 @@ import { crew, engine, plaza } from "/village/index.js";
 import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
 import { colourNameFor, foldsOf, ideaStartOf, isHallRead, mentionPartsOf, newRepliersOf, turnLookOf, typingWhoOf, withMention } from "/phone/hall-look.js";
 import { shrunkPicture } from "/phone/asks.js";
-import { CALL_START, MOST_HEAR_MS, NOT_READY, NOT_SET_UP_WORDS, callGateFor, createVoice, nextCallState, turnsToSpeak } from "/phone/voice.js";
+import { CALL_START, MOST_HEAR_MS, NOT_READY, NOT_SET_UP_WORDS, callGateFor, callRefusalOf, createVoice, nextCallState, turnsToSpeak } from "/phone/voice.js";
 
 const ANSWERING_EVERY_MS = 1000;
 const QUIET_EVERY_MS = 5000;
@@ -771,7 +771,6 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     }
     if (call !== thisCall) return;
     callNote("heard", { text: typeof heard.heard === "string" ? heard.heard : null, owner: heard.owner ?? null, sent: heard.sent ?? null, nothing: heard.nothing ?? null, reason: heard.reason ?? null, ms: Date.now() - askedAt });
-    if (heard.reason !== undefined && heard.owner === undefined) callSays(heard.reason);
     callHears({ type: "answer", heard, at: Date.now() });
     if (call.state.phase === "crew") {
       speakFromNow();
@@ -782,7 +781,17 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     } else if (call.state.phase === "stranger") {
       hangUp("stranger");
       stranger(Array.isArray(heard.roast) ? heard.roast : []);
-    } else if (heard.owner === true && heard.sent !== true) callSays(heard.reason ?? CANT_REACH_WORDS);
+    } else {
+      const refusal = callRefusalOf(heard, CANT_REACH_WORDS);
+      if (refusal !== null) sayOnCall(refusal);
+    }
+  }
+
+  /** Written on the call screen and said out loud in the first crew voice, so a "no" isn't dead air. */
+  function sayOnCall(words) {
+    callSays(words);
+    const agent = read?.roster[0]?.agent;
+    if (voiceStatus?.ready === true && typeof agent === "string") voice.speak(agent, words);
   }
 
   // The call log (step 114): every step of a call goes to the Mac's data/call-log.jsonl, a few seconds at a time.

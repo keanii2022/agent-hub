@@ -7,6 +7,7 @@ import {
   turnGapOf,
   sentencesOf,
   callGateFor,
+  callRefusalOf,
   downsampleTo16k,
   int16LittleEndianOf,
   levelOf,
@@ -186,5 +187,28 @@ describe("sentencesOf", () => {
     expect(sentencesOf("This is Big Bro, the Chief of Staff. ... Found it. Nine a.m. twenty leads!")).toEqual(["This is Big Bro, the Chief of Staff.", "Found it.", "Nine a.m.", "twenty leads!"]);
     expect(sentencesOf("Wait, for real?")).toEqual(["Wait, for real?"]);
     expect(sentencesOf(" ... ")).toEqual([]);
+  });
+});
+
+describe("callRefusalOf", () => {
+  const CANT_REACH = "The phone couldn't reach the hub.";
+
+  it("says the Mac's reason out loud when it heard Keani but the crew is resting", () => {
+    const resting = "The crew's used its 60% of this 5-hour window, so it's resting. It picks back up at 9:30 AM.";
+    expect(callRefusalOf({ heard: "what's going on", owner: true, sent: false, reason: resting }, CANT_REACH)).toBe(resting);
+  });
+
+  it("says a reason from a hub that couldn't check who spoke", () => {
+    expect(callRefusalOf({ reason: "Voice isn't set up on the Mac yet." }, CANT_REACH)).toBe("Voice isn't set up on the Mac yet.");
+  });
+
+  it("falls back when Keani was heard but no reason came back", () => {
+    expect(callRefusalOf({ owner: true, sent: false }, CANT_REACH)).toBe(CANT_REACH);
+  });
+
+  it("stays quiet when the crew answers, a stranger spoke, or nothing was heard", () => {
+    expect(callRefusalOf({ owner: true, sent: true }, CANT_REACH)).toBeNull();
+    expect(callRefusalOf({ owner: false, sent: false, reason: "not you" }, CANT_REACH)).toBeNull();
+    expect(callRefusalOf({ nothing: true }, CANT_REACH)).toBeNull();
   });
 });
