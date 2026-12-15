@@ -823,7 +823,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     callNote("report", { words });
     await sendCallNotes();
     const answer = await api("report", { text: words, screen: call === null ? "hall" : "hall-call" }).catch(() => null);
-    const thanks = answer?.saved === true ? "Saved. Thanks, that helps." : CANT_REACH_WORDS;
+    const thanks = answer?.saved === true ? "Sent. The crew will look at it — see Pulse › Your reports." : CANT_REACH_WORDS;
     if (call !== null) callSays(thanks);
     else say(thanks);
   }
