@@ -136,7 +136,8 @@ function commandPieceOf(piece: string): string {
 export function plainCommandOf(command: string): string {
   const pieces = command
     .split(/&&|\|\||;|\n|\|/)
-    .map(commandPieceOf)
+    // sudo is dropped to name the command, so the words carry it instead.
+    .map((piece) => (/^\s*sudo\s/.test(piece) ? `${commandPieceOf(piece)} as this Mac's admin` : commandPieceOf(piece)))
     .filter((words) => words !== "");
   const distinct = [...new Set(pieces)];
   if (distinct.length === 0) return "run a command";

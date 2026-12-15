@@ -27,6 +27,12 @@ describe("plain-ask: the pop-up line says what a command really does", () => {
     expect(plainCommandOf("find . -name '*.log' -delete")).not.toBe("look through files");
   });
 
+  it("sudo is never dropped without a word", () => {
+    expect(plainCommandOf("sudo rm -rf build")).toBe("delete a folder as this Mac's admin");
+    expect(plainCommandOf("git -c user.name=x commit -m hi")).toBe("save a commit");
+    expect(plainCommandOf("find . -name '*.ts'")).toBe("look through files");
+  });
+
   it("git -C <folder> push still says it sends code to GitHub", () => {
     expect(plainCommandOf("git -C ../other push --force")).toBe("send code to GitHub");
   });
