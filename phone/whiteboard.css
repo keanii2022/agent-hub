@@ -1,11 +1,11 @@
-/* The Whiteboard sheet (step 117, chalkboard in step 119b, phone/whiteboard.js): green-black slate in a wooden frame
+/* The Whiteboard sheet (step 117, chalkboard in step 119b, one glance row per member in step 130b, phone/whiteboard.js): green-black slate in a wooden frame
    inside the dark sheet, written in chalk. Kind colours are the bright neon ones; the sheet is ledger.css's. */
 .wb-body { --board-ink: #eef1ea; --board-soft: #a9b5ad; --chalk-line: rgba(238, 241, 234, 0.16); padding-top: var(--space-4); min-width: 0; overflow-x: hidden; }
 
 .wb-board {
   position: relative;
   min-width: 0;
-  margin: 8px 8px 0;
+  margin: 8px 8px 14px;
   padding: var(--space-4) var(--space-3) var(--space-2);
   border-radius: 4px;
   color: var(--board-ink);
@@ -22,57 +22,75 @@
     0 14px 30px -14px rgba(0, 0, 0, 0.9);
 }
 
-/* ---- step 130: the whole board in a glance. One sentence, three counts, faces, rings; details open on tap. */
-.wb-headline { margin: 0 0 var(--space-3); color: var(--board-ink); font: 650 var(--text-md)/1.35 var(--font-ui); }
+/* ---- step 130b: a glance, not a read. One line of counts, one row per member, chips for what they did today. */
+.wb-headline { margin: 0 0 var(--space-3); color: var(--board-soft); font: 600 var(--text-sm)/1.35 var(--font-ui); font-variant-numeric: tabular-nums; }
 .wb-headline-bit { white-space: nowrap; }
-.wb-headline-dot { color: var(--board-soft); }
-.wb-title { margin: 0 0 var(--space-2); color: var(--board-soft); font: 700 var(--text-xs)/1 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; }
-.wb-week { padding-bottom: var(--space-3); }
-.wb-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
-.wb-stat { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: var(--space-2); border-radius: 10px; background: rgba(238, 241, 234, 0.04); }
-.wb-stat[data-zero="yes"] { opacity: 0.5; }
-.wb-stat-number { order: -1; margin: 0; color: var(--ink); overflow: hidden; }
-.wb-stat-words { color: var(--board-soft); font: 600 var(--text-xs)/1.2 var(--font-ui); overflow-wrap: anywhere; }
-.wb-school, .wb-team { padding: var(--space-3) 0; border-top: 1.5px dashed var(--chalk-line); }
+.wb-headline-bit:first-child { color: var(--board-ink); }
+.wb-headline-dot { color: rgba(238, 241, 234, 0.3); }
 
-/* Tiles: faces from today's school (two across) and crew rings (three across), each a 44px+ button. */
-.wb-faces, .wb-tiles { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.wb-faces { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.wb-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.wb-tile-spot { min-width: 0; }
-.wb-face, .wb-tile { width: 100%; height: 100%; min-height: 44px; margin: 0; border: 1px solid transparent; border-radius: 10px; background: rgba(238, 241, 234, 0.045); box-shadow: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background 160ms ease, border-color 160ms ease; }
-.wb-face:active, .wb-tile:active { background: rgba(238, 241, 234, 0.1); transform: none; }
-.wb-face:focus-visible, .wb-tile:focus-visible { outline: 2px solid #2de2e6; outline-offset: 1px; }
-.wb-face[aria-expanded="true"], .wb-tile[aria-expanded="true"] { border-color: rgba(45, 226, 230, 0.6); background: rgba(45, 226, 230, 0.08); }
-
-.wb-face { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; column-gap: var(--space-2); padding: 6px var(--space-2) 6px 6px; }
-.wb-face-bot { position: relative; display: grid; place-items: center; width: 30px; height: 36px; }
-.wb-face-bot .wb-robot { position: relative; width: 30px; height: 36px; margin: 0; }
-.wb-face[data-latest="yes"] .wb-face-bot::before { content: ""; position: absolute; inset: 2px -2px -2px; border-radius: 50%; background: radial-gradient(closest-side, rgba(45, 226, 230, 0.45), transparent); }
-.wb-face-words { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.wb-face-name { color: var(--board-ink); }
-.wb-face-headline { display: -webkit-box; overflow: hidden; color: var(--board-soft); font: 500 var(--text-xs)/1.3 var(--font-ui); -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
-
-.wb-tile { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: var(--space-2) 4px; text-align: center; }
-.wb-ring { --ring: #2de2e6; position: relative; display: block; width: 56px; height: 56px; color: var(--board-ink); }
+.wb-rows { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.wb-row { border-top: 1px dashed var(--chalk-line); }
+.wb-row:first-child { border-top: 0; }
+/* Face over two lines: name and the things to tap, then what they learned. The row itself is the goals button. */
+.wb-row-main { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "face name taps" "face learned learned"; align-items: center; gap: 2px var(--space-3); padding: 6px 0; }
+.wb-who { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 10px; background: none; box-shadow: none; cursor: pointer; }
+.wb-who:active { background: rgba(238, 241, 234, 0.06); transform: none; }
+.wb-who:focus-visible, .wb-chip:focus-visible { outline: 2px solid #2de2e6; outline-offset: 1px; }
+.wb-ring { --ring: #2de2e6; position: relative; display: block; grid-area: face; width: 40px; height: 40px; color: var(--board-ink); pointer-events: none; }
 .wb-ring[data-mood="cooking"] { --ring: #ffb020; }
 .wb-ring[data-mood="done"] { --ring: #39ff88; }
 .wb-ring-art { position: absolute; inset: 0; width: 100%; height: 100%; }
-.wb-ring .wb-robot { position: absolute; left: 50%; top: 50%; width: 30px; height: 36px; margin: 0; translate: -50% -52%; }
-.wb-avatar-star { position: absolute; top: -2px; right: -2px; }
-.wb-name { max-width: 100%; overflow: hidden; color: var(--board-ink); }
-.wb-counts { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 6px; color: rgba(238, 241, 234, 0.45); font: 600 11px/1.3 var(--font-ui); font-variant-numeric: tabular-nums; }
-.wb-count-on { color: #2de2e6; }
-.wb-count-on + .wb-count-on { color: #ff2bd6; }
-.wb-name, .wb-face-name, .wb-stat-number { text-shadow: 0 0 1px currentColor; }
+.wb-ring .wb-robot { position: absolute; left: 50%; top: 50%; width: 20px; height: 24px; margin: 0; translate: -50% -54%; image-rendering: pixelated; }
+.wb-avatar-star { position: absolute; top: -4px; right: -4px; width: 13px; height: 13px; }
+.wb-name { grid-area: name; min-width: 0; overflow: hidden; color: var(--board-ink); text-shadow: 0 0 1px currentColor; pointer-events: none; }
+.wb-row[data-open="yes"] .wb-name { color: #2de2e6; }
+.wb-taps { position: relative; z-index: 1; display: flex; grid-area: taps; gap: 6px; }
 
-/* The panel a tap opens, spanning the row right under the tile. */
-.wb-detail { grid-column: 1 / -1; padding: var(--space-3); border: 1.5px dashed rgba(238, 241, 234, 0.25); border-radius: 12px 9px 13px 10px; background: rgba(0, 0, 0, 0.16); }
-.wb-detail-who { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-1); color: var(--board-ink); font: 700 var(--text-sm)/1.3 var(--font-ui); }
-.wb-detail-when { color: var(--board-soft); font-weight: 500; font-size: var(--text-xs); }
-.wb-detail-said { margin: 0; color: var(--board-ink); font: 500 var(--text-sm)/1.45 var(--font-ui); overflow-wrap: anywhere; }
-.wb-detail-side { margin: var(--space-2) 0 0; color: var(--board-soft); font: 500 var(--text-xs)/1.35 var(--font-ui); overflow-wrap: anywhere; }
-.wb-detail .wb-goals { padding: var(--space-1) 0 0; }
+/* Chips: a tiny key word in its marker colour. Tappable ones are filled pills; what they learned is just ink. */
+.wb-chip { --ink: #2de2e6; display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; margin: 0; color: var(--board-ink); font: 500 13px/1.25 var(--font-ui); text-align: left; }
+.wb-chip-key { flex: none; color: var(--ink); font: 700 10px/1.2 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; }
+.wb-chip-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-chip-words:empty { display: none; }
+.wb-chip-learned { grid-area: learned; max-width: 100%; pointer-events: none; }
+button.wb-chip { position: relative; align-items: center; height: auto; min-height: 26px; padding: 4px 10px; border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--ink) 12%, transparent); box-shadow: none; cursor: pointer; }
+/* A 44px tap target around a 26px chip. */
+button.wb-chip::after { content: ""; position: absolute; inset: -9px -3px; }
+button.wb-chip:active { background: color-mix(in srgb, var(--ink) 24%, transparent); transform: none; }
+.wb-chip-made { --ink: #ff2bd6; }
+.wb-chip-made .wb-chip-words { color: var(--ink); font-weight: 700; }
+.wb-chip-rule { --ink: #ffb020; }
+
+/* A member's goals (and a new rule), opened under their row. */
+.wb-detail { margin: 0 0 var(--space-3); padding: var(--space-3); border: 1.5px dashed rgba(238, 241, 234, 0.25); border-radius: 12px 9px 13px 10px; background: rgba(0, 0, 0, 0.16); }
+.wb-detail[hidden] { display: none; }
+.wb-detail-rule { display: flex; flex-direction: column; gap: 4px; margin: 0 0 var(--space-3); color: var(--board-ink); font: 500 var(--text-sm)/1.4 var(--font-ui); }
+.wb-detail-rule-key { color: #ffb020; font: 700 10px/1.2 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; }
+.wb-detail-side { margin: 0; color: var(--board-soft); font: 500 var(--text-xs)/1.35 var(--font-ui); }
+
+.wb-quiet { margin: var(--space-2) 0 0; padding-top: var(--space-2); border-top: 1px dashed var(--chalk-line); color: var(--board-soft); font: 500 var(--text-xs)/1.4 var(--font-ui); }
+.wb-how { margin: var(--space-4) 0 0; color: rgba(238, 241, 234, 0.55); font: 500 var(--text-xs)/1.45 var(--font-ui); }
+
+/* ---- a creation, opened over the board: Back, whose it is, then the drawing or the note itself */
+.wb-card { position: relative; }
+.wb-viewer { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; border-radius: inherit; background: #0f1220; color: var(--cream); }
+.wb-viewer[hidden] { display: none; }
+.wb-viewer-bar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--hairline); }
+.wb-viewer-back { flex: none; min-width: 44px; min-height: 44px; margin: 0; padding: 0 var(--space-3) 0 var(--space-2); border: 0; border-radius: 10px; background: none; box-shadow: none; color: #2de2e6; font: 600 var(--text-md)/1 var(--font-ui); cursor: pointer; }
+.wb-viewer-back::before { content: "\2039"; margin-right: 6px; font-size: 1.3em; }
+.wb-viewer-back:focus-visible { outline: 2px solid #2de2e6; }
+.wb-viewer-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin: 0; }
+.wb-viewer-who { font: 700 var(--text-md)/1.2 var(--font-ui); }
+.wb-viewer-file { overflow: hidden; color: rgba(234, 243, 255, 0.6); font: 500 var(--text-xs)/1.2 var(--font-ui); text-overflow: ellipsis; white-space: nowrap; }
+.wb-viewer-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); -webkit-overflow-scrolling: touch; }
+.wb-viewer-picture { display: block; width: 100%; height: auto; border-radius: 12px; background: #fff; }
+.wb-viewer-open { color: #2de2e6; font: 600 var(--text-md)/1.4 var(--font-ui); }
+.wb-note { max-width: 62ch; margin: 0 auto; }
+.wb-note-head { margin: var(--space-4) 0 var(--space-2); font: 700 var(--text-lg)/1.3 var(--font-ui); }
+.wb-note-head:first-child { margin-top: 0; }
+.wb-note-text { margin: 0 0 var(--space-3); font: 400 var(--text-md)/1.55 var(--font-ui); }
+.wb-note-list { display: flex; flex-direction: column; gap: var(--space-2); margin: 0 0 var(--space-3); padding-left: 1.3em; font: 400 var(--text-md)/1.5 var(--font-ui); }
+.wb-note code { padding: 1px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.08); font-size: 0.9em; }
+.wb-soft { color: rgba(234, 243, 255, 0.6); }
 
 /* ---- a member's goals, opened */
 .wb-goals { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
@@ -99,20 +117,10 @@
 .wb-brain:focus-visible { outline-color: #2de2e6; border-radius: 4px; }
 .wb-blank { margin: var(--space-2) 0 0; color: var(--board-soft); font: 500 var(--text-md)/1.4 var(--font-ui); }
 
-/* ---- the marker tray under the board, which doubles as the colour key */
-.wb-tray { margin: 0 14px; padding: 6px 8px 7px; border-radius: 0 0 6px 6px; background: linear-gradient(#7a5535, #4a3220); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 6px 12px -6px rgba(0, 0, 0, 0.8); }
-.wb-markers { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.wb-marker { display: flex; align-items: center; gap: 5px; height: 18px; padding: 0 8px 0 0; overflow: hidden; border-radius: 3px 9px 9px 3px; background: #2a1d12; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5); color: var(--ink); font: 700 9px/1 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; }
-.wb-marker::before { content: ""; width: 9px; height: 100%; background: var(--ink); }
-
 @media (prefers-reduced-motion: no-preference) {
-  .wb-headline, .wb-stat { animation: wb-in 360ms var(--spring) backwards; }
-  .wb-stat:nth-child(2) { animation-delay: 50ms; }
-  .wb-stat:nth-child(3) { animation-delay: 100ms; }
-  .wb-tile-spot { animation: wb-in 360ms calc(120ms + min(var(--i, 0), 20) * 30ms) var(--spring) backwards; }
-  .wb-detail { animation: wb-in 220ms var(--spring) backwards; }
-  .wb-face[data-latest="yes"] .wb-face-bot::before { animation: wb-pulse 2.2s ease-in-out infinite; }
-  .wb-face[data-latest="yes"] .wb-robot { animation: wb-idle 2.4s steps(1) infinite; }
+  .wb-headline { animation: wb-in 360ms var(--spring) backwards; }
+  .wb-row { animation: wb-in 360ms calc(60ms + min(var(--i, 0), 20) * 30ms) var(--spring) backwards; }
+  .wb-detail:not([hidden]), .wb-viewer:not([hidden]) { animation: wb-in 220ms var(--spring) backwards; }
   .wb-ring-fill { stroke-dashoffset: 0; animation: wb-fill 700ms 300ms ease-out backwards; }
   .wb-tick { stroke-dasharray: 1; animation: wb-draw 420ms 180ms ease-out backwards; }
   .wb-burst { animation: wb-pop 560ms 380ms var(--spring) backwards; }
@@ -122,25 +130,14 @@
   .wb-avatar-star { animation: wb-pop 520ms 160ms var(--spring) backwards; }
 }
 @keyframes wb-in { from { opacity: 0; translate: 0 6px; } }
-@keyframes wb-pulse { 0%, 100% { opacity: 0.35; scale: 0.85; } 50% { opacity: 1; scale: 1.15; } }
 @keyframes wb-fill { from { stroke-dashoffset: 100; } }
 @keyframes wb-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes wb-pop { 0% { scale: 0; rotate: -40deg; } 70% { scale: 1.3; } 100% { scale: 1; rotate: 0deg; } }
 @keyframes wb-sparkle { 0% { opacity: 1; scale: 0.4; } 100% { opacity: 0; scale: 1.6; } }
-@keyframes wb-idle { 0%, 70% { translate: 0 0; } 70.01%, 85% { translate: 0 -2px; } 85.01% { translate: 0 0; } }
 
-/* ---- big screens: the board floats centred instead of hugging the bottom, and the crew splits into two columns */
+/* ---- big screens: the board floats centred */
 @media (min-width: 768px) {
-  .wb-card { align-self: center; max-width: 720px; max-height: 88dvh; border-bottom: 1px solid var(--hairline-strong); border-radius: var(--radius-sheet); }
+  .wb-card { align-self: center; max-width: 640px; max-height: 88dvh; border-bottom: 1px solid var(--hairline-strong); border-radius: var(--radius-sheet); }
   .wb-body { padding: var(--space-4) var(--space-5) var(--space-5); }
-  .wb-board { margin: 8px 8px 0; padding: var(--space-5) var(--space-5) var(--space-3); }
-  .wb-stats { gap: var(--space-4); }
-  .wb-faces { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .wb-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-}
-@media (min-width: 1200px) {
-  .wb-card { max-width: 1040px; }
-  .wb-faces { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .wb-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .wb-stats { max-width: 640px; }
+  .wb-board { margin: 8px 8px 14px; padding: var(--space-5) var(--space-5) var(--space-3); }
 }

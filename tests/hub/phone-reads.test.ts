@@ -250,6 +250,20 @@ describe("the phone's Learning routes (step 113)", () => {
     }
   });
 
+  it("open a whiteboard creation only from creations/, and only for a paired phone (step 130b)", async () => {
+    const hub = await phoneHub();
+    expect((await hub.call("GET", "/api/whiteboard/made/hexx/bridge/bridge.svg")).status).toBe(401);
+    await hub.pair();
+    teach(hub.hub.root);
+    const shown = await hub.call("GET", "/api/whiteboard/made/hexx/bridge/bridge.svg");
+    expect(shown.status).toBe(200);
+    expect(shown.text).toBe("<svg/>");
+    for (const path of ["/api/whiteboard/made/hexx/learned.md", "/api/whiteboard/made/hexx/..%2Flearned.md", "/api/whiteboard/made/hexx/%2E%2E/learned.md", "/api/whiteboard/made/../hexx/learned.md", "/api/whiteboard/made/hexx/"]) {
+      expect((await hub.call("GET", path)).status, path).toBe(404);
+    }
+    expect([400, 404]).toContain((await hub.call("GET", "/api/whiteboard/made/hexx/%E0%A4%A")).status);
+  });
+
   it("log taps and count them in the hub report", async () => {
     const hub = await phoneHub();
     await hub.pair();

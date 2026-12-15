@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { headlineOf, whiteboardOf } from "../../scripts/hub/whiteboard";
+import { headlineOf, madeFileOf, whiteboardOf } from "../../scripts/hub/whiteboard";
 
 const NOW = Date.parse("2026-12-15T12:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
@@ -25,8 +25,8 @@ describe("whiteboardOf", () => {
     mkdirSync(join(school, ".hidden"));
     writeFileSync(join(school, "stray.txt"), "x");
     expect(whiteboardOf(school, NOW).crew).toEqual([
-      { agent: "amy", name: "Amy", goals: [], newestLesson: null, usedThisWeek: 0, learnedThisWeek: 0, madeThisWeek: 0 },
-      { agent: "zed", name: "Zed", goals: [], newestLesson: null, usedThisWeek: 0, learnedThisWeek: 0, madeThisWeek: 0 },
+      { agent: "amy", name: "Amy", goals: [], newestLesson: null, usedThisWeek: 0, learnedThisWeek: 0, madeThisWeek: 0, learnedToday: null, latestMade: null, newRule: null, lastActive: null },
+      { agent: "zed", name: "Zed", goals: [], newestLesson: null, usedThisWeek: 0, learnedThisWeek: 0, madeThisWeek: 0, learnedToday: null, latestMade: null, newRule: null, lastActive: null },
     ]);
   });
 
@@ -191,5 +191,62 @@ describe("the board's at-a-glance bits (step 130)", () => {
     expect(headlineOf("learned Mello now reviews with a labeled checklist (must-fix, nit)", "Mello")).toBe("Reviews with a labeled checklist");
     expect(headlineOf("learned Studied the classic UX rules, like one thing")).toBe("Classic UX rules");
     expect(headlineOf("learned I sort a purchase in a set order (transfer, refund)")).toBe("I sort a purchase…");
+  });
+});
+
+describe("one glance row per member (step 130b)", () => {
+  const at = (ms: number) => new Date(ms).toISOString();
+  function made(agent: string, path: string, changedMs: number): void {
+    const file = join(school, agent, "creations", path);
+    mkdirSync(join(file, ".."), { recursive: true });
+    writeFileSync(file, "x");
+    utimesSync(file, changedMs / 1000, changedMs / 1000);
+  }
+  function rules(agent: string, body: string, changedMs: number): void {
+    put(agent, "rules.md", body);
+    utimesSync(join(school, agent, "rules.md"), changedMs / 1000, changedMs / 1000);
+  }
+
+  it("names the newest creation by its path under creations/, any day", () => {
+    made("hexx", "old/notes.md", NOW - 9 * DAY);
+    made("hexx", "test-pyramid/pyramid.svg", NOW - 2 * DAY);
+    made("hexx", "future/later.md", NOW + DAY);
+    expect(member("hexx").latestMade).toEqual({ path: "test-pyramid/pyramid.svg", at: at(NOW - 2 * DAY) });
+    mkdirSync(join(school, "neo"));
+    expect(member("neo").latestMade).toBeNull();
+  });
+
+  it("shows a rule only when it was promoted today", () => {
+    rules("mello", "- Old rule. (lesson: old; promoted 2026-12-01)\n- Label every note. (lesson: code-review; promoted 2026-12-15)\n", NOW - 60_000);
+    rules("jig", "- Old rule. (lesson: outside-view; promoted 2026-12-10)\n", NOW - 60_000);
+    rules("neo", "- A rule from before rules were earned.\n", NOW - 60_000);
+    expect(member("mello").newRule).toBe("Label every note.");
+    expect(member("jig").newRule).toBeNull();
+    expect(member("neo").newRule).toBeNull();
+  });
+
+  it("gives today's lesson in three words and dates the member by their newest doing", () => {
+    writeFileSync(join(school, "school.json"), JSON.stringify({ last: { maya: at(NOW - 3_600_000), mars: at(NOW - 3 * DAY) } }));
+    const log = join(school, "crew-clock.log");
+    writeFileSync(log, "crew school: maya learned a quick four-step way to check a claim, made creations/card.md\n");
+    mkdirSync(join(school, "mars"));
+    made("maya", "card.md", NOW - 1_800_000);
+    const crew = whiteboardOf(school, NOW, log).crew;
+    const maya = crew.find((m) => m.agent === "maya")!;
+    expect(maya.learnedToday).toBe("Quick four-step way…");
+    expect(maya.lastActive).toBe(at(NOW - 1_800_000));
+    const mars = crew.find((m) => m.agent === "mars")!;
+    expect(mars.learnedToday).toBeNull();
+    expect(mars.lastActive).toBe(at(NOW - 3 * DAY));
+  });
+
+  it("opens only files under creations/, never the log or a way out", () => {
+    made("hexx", "bridge/bridge.svg", NOW);
+    put("hexx", "learned.md", "## 2026-12-15 x");
+    expect(madeFileOf(school, "hexx", ["bridge", "bridge.svg"])?.type).toBe("image/svg+xml");
+    expect(madeFileOf(school, "hexx", [])).toBeNull();
+    expect(madeFileOf(school, "hexx", ["..", "learned.md"])).toBeNull();
+    expect(madeFileOf(school, "hexx", ["../learned.md"])).toBeNull();
+    expect(madeFileOf(school, "..", ["hexx", "learned.md"])).toBeNull();
   });
 });

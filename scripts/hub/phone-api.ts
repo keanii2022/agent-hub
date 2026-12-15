@@ -41,7 +41,7 @@ import { APPROVAL_TIMEOUT_MS, approvalsOf } from "./chat-approvals";
 import { readOfAsync } from "./chat-read";
 import { FILE_BYTES_SERVED_AT_MOST, learningFileOf, phoneLearningCallOf, schoolFolderOf } from "./phone-learning";
 import { phoneReadOf } from "./phone-reads";
-import { whiteboardOf } from "./whiteboard";
+import { madeFileOf, whiteboardOf } from "./whiteboard";
 import { phoneMoneyReadOf } from "./phone-money";
 import { moneyFolderFrom } from "../../lib/money/lanes";
 import { unpinLink } from "./pinned-link";
@@ -618,6 +618,8 @@ function readBody(request: IncomingMessage, atMost = BODY_BYTES_AT_MOST): Promis
 }
 
 const LEARNING_FILE_PREFIX = "/api/learning/file/";
+/** A crew member's creation, opened from the whiteboard: /api/whiteboard/made/<agent>/<path under creations/>. */
+const MADE_FILE_PREFIX = "/api/whiteboard/made/";
 
 const NOT_UNDERSTOOD = { sent: false, reason: "The phone sent something the hub didn't understand." };
 
@@ -646,9 +648,15 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
   }
 
   /** A crew member's file from the school folder: shown in place when the phone can show it safely, else downloaded. */
-  function serveLearningFile(request: IncomingMessage, path: string, response: ServerResponse): void {
-    const [agent = "", ...pieces] = path.slice(LEARNING_FILE_PREFIX.length).split("/").map((piece) => decodeURIComponent(piece));
-    const found = learningFileOf(schoolFolderOf(deskNow().chatsFolder), agent, pieces);
+  function serveLearningFile(request: IncomingMessage, path: string, response: ServerResponse, prefix: string = LEARNING_FILE_PREFIX, fileOf: typeof learningFileOf = learningFileOf): void {
+    let agent = "";
+    let pieces: string[] = [];
+    try {
+      [agent = "", ...pieces] = path.slice(prefix.length).split("/").map((piece) => decodeURIComponent(piece));
+    } catch {
+      return send(response, 404, { reason: "Nothing here." });
+    }
+    const found = fileOf(schoolFolderOf(deskNow().chatsFolder), agent, pieces);
     if (found === null) return send(response, 404, { reason: "Nothing here." });
     if (statSync(found.file).size > FILE_BYTES_SERVED_AT_MOST) return send(response, 413, { reason: "That file is too big for the phone." });
     const download = new URL(request.url ?? "/", "http://phone.invalid").searchParams.has("download") || !found.known;
@@ -919,6 +927,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     const read = phoneReadOf(method, path, deskNow);
     if (read !== null) return send(response, read[0], read[1]);
     if (method === "GET" && path.startsWith(LEARNING_FILE_PREFIX)) return serveLearningFile(request, path, response);
+    if (method === "GET" && path.startsWith(MADE_FILE_PREFIX)) return serveLearningFile(request, path, response, MADE_FILE_PREFIX, madeFileOf);
     const learning = await phoneLearningCallOf(method, path, () => readBody(request), deskNow().chatsFolder, files.phone);
     if (learning !== null) return send(response, ...learning);
     if (method === "GET" && path === "/api/whiteboard") {
