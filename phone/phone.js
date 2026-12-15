@@ -1458,6 +1458,20 @@ function showEnded(read) {
   box.querySelector(".last").textContent = card.lastDone ?? "";
   box.setAttribute("aria-label", card.lastDone === null ? card.words : `${card.words}: ${card.lastDone}`);
 }
+/** The newest screenshot a run or polish round saved, shown only when there is one. */
+function showRunPicture(picture) {
+  const link = $("run-picture");
+  link.hidden = picture === null;
+  if (picture === null) return;
+  const words = picture.from === "round" ? "What the polish round built" : "What the last run built";
+  link.querySelector(".words").textContent = words;
+  link.setAttribute("aria-label", `${words}: open the picture`);
+  // Only a new address reloads the image, so polling doesn't fetch it again.
+  if (link.getAttribute("href") !== picture.url) {
+    link.href = picture.url;
+    link.querySelector("img").src = picture.url;
+  }
+}
 const parallelButton = hotbarButton("parallel", village.PARALLEL_LABEL);
 parallelButton.classList.add("parallel");
 parallelButton.addEventListener("click", () => askFirst(village.parallelConfirmWords(openHouse), "Run it", runParallel));
@@ -1577,6 +1591,7 @@ function showRunning(read) {
   const running = read.running;
   for (const button of [...quickButtons, parallelButton, $("send")]) button.disabled = running;
   showEnded(read);
+  showRunPicture(read.runPicture ?? null);
   resumeButton.hidden = running || (!read.resumable && resumeButton.dataset.parallel !== "yes");
   nextButton.hidden = !resumeButton.hidden;
   if (!running) allowedThisReply = false;

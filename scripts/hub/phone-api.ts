@@ -43,6 +43,7 @@ import { phoneMailCall } from "./phone-mail";
 import { phoneLockOf, type PhoneLock } from "./phone-lock";
 import { HEAR_BYTES_AT_MOST, VoiceNotReady, voiceOf, type HearRound, type Voice } from "./voice";
 import type { Previews } from "./phone-preview";
+import { newestRunPictureOf, runPictureBytesOf } from "./run-picture";
 import { approvalNudger, pushKeeperOf, subscriptionFrom, type PushKeeper, type PushPayload, type WaitingApproval } from "./push";
 
 export const PHONE_PORT = 4180;
@@ -712,7 +713,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
         return phoneApprovalOf(request, raw === undefined ? UNKNOWN_LOOK : riskLookOf(raw.tool, raw.input, folder));
       });
       const plan = read.plan === null ? null : { ...read.plan, lastDone: lastDoneStepOf(project, folder) };
-      return [200, { ...read, plan, approvals, othersNeedYou: othersNeedingYou(housesOf(desk), project) }];
+      return [200, { ...read, plan, approvals, othersNeedYou: othersNeedingYou(housesOf(desk), project), runPicture: newestRunPictureOf(project, folder) }];
     }
     if (method === "GET" && what === "approvals" && extra !== undefined) {
       if (shown.get(project)?.get(extra) === undefined) return [404, { reason: "That request isn't the one on your screen." }];
@@ -749,6 +750,17 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       return [200, allowEverydayAsks(desk, shown, project, body.ids as string[])];
     }
     return [404, NOT_UNDERSTOOD];
+  }
+
+  /** GET /api/houses/<project>/run-picture/<name>?from=main|round: the bytes of one picture a run saved. */
+  function sendRunPicture(method: string, project: string, name: string | undefined, request: IncomingMessage, response: ServerResponse): void {
+    const folder = deskNow().street.find((house) => house.project === project)?.folder;
+    if (method !== "GET" || folder === undefined || name === undefined) return send(response, 404, { reason: "Nothing here." });
+    const from = new URL(request.url ?? "/", "http://phone.invalid").searchParams.get("from");
+    const picture = runPictureBytesOf(project, folder, name, from);
+    if (picture === null) return send(response, 404, { reason: "Nothing here." });
+    response.writeHead(200, { ...SECURITY_HEADERS, "content-type": picture.type, "cache-control": "private, max-age=86400", "content-length": String(picture.bytes.length) });
+    response.end(picture.bytes);
   }
 
   function switched(outcome: HallSwitchOutcome): [number, unknown] {
@@ -913,6 +925,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       send(response, 404, NOT_UNDERSTOOD);
       return;
     }
+    if (what === "run-picture") return sendRunPicture(method, decodeURIComponent(project), extra, request, response);
     const [status, body] = await houseCall(method, decodeURIComponent(project), what, extra, request);
     send(response, status, body);
   }

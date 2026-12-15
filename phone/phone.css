@@ -376,6 +376,10 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .ended[hidden] { display: none; }
 .ended .how { flex: none; color: var(--peach); font-weight: 600; }
 .ended .last { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Step 104: a thumbnail of what the run built, next to its last words; tapping opens the whole picture. */
+.run-picture { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-1); font-size: var(--text-sm); color: var(--mist); text-decoration: none; }
+.run-picture[hidden] { display: none; }
+.run-picture img { flex: none; height: 64px; max-width: 45%; object-fit: cover; object-position: top; border-radius: 6px; border: 1px solid var(--mist); }
 /* Step 62: nothing here is ever cut; the words wrap and git wraps between its parts, so the strip just grows a line. */
 #status-line .words { overflow-wrap: anywhere; color: var(--cloud); }
 #status-line .words:empty { display: none; }

@@ -480,7 +480,7 @@ Still open from before: 39 and 40 (real Big Bro and BoxCutter asks, wait on the 
 - **Goal:** unattended clock runs stop getting skipped on everyday commands: tests and builds (piped through filters), looking around, moving files inside the house, committing, and pushing the run's own parallel/ branch. Anything reaching outside the house's folders, forced, or onto main still asks. Subagent worktrees under the main checkout count as the house's own. On the phone, the heart stands alone at the head of the road with nothing across from it.
 
 ### 104. See what a run built (Keani 2026-12-14)
-- **Status:** current
+- **Status:** done
 - **Goal (Keani 2026-12-14):** after a /parallel run or an improvement round the owner sees a screenshot or render of what changed, on the phone, next to the run's summary, before anything is merged. /parallel now saves one in docs/screenshots/runs/; the hub should show the newest per house.
 - **Scope:** the phone house sheet reads the newest picture in the house's docs/screenshots/runs/ (and the round's worktree) and shows it with the run's last words; tests.
 - **Out of scope:** making the screenshots; anything public.
@@ -906,3 +906,6 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **107:** the heart starts just under the sign and its dip is cut deeper than a true heart's; otherwise the sign hid the lobes and it read as an apple.
 - **107:** a purple door like the cottage's, cream window frames, two small windows in the lobes.
 - **107:** approval-desk gets the green tick sign with a rubber stamp and stamped papers outside. It only shows once you move approval-desk in with the "+"; the starting street was left as it is.
+- **104:** the picture's caption is "What the last run built", or "What the polish round built" when it comes from a round's side copy.
+- **104:** it's a small thumbnail (64px tall, cropped from the top) so the chat keeps its room; a tap opens the full picture.
+- **104:** it sits as its own row just above the run's last words, so it still shows after a round that left no last words.

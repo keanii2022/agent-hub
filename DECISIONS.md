@@ -809,3 +809,15 @@ Template:
 - The crew-clock test: the Hexx copy could not read files in its side copy of the repo (the trailing-dot home folder again), so the main thread built the step itself.
 **Left for later:**
 - Two empty scratch files from the render (`tests/scratch-render.test.ts`, `scripts/hub/scratch-render-run.ts`) could not be deleted in an unwatched run; they are not committed and are safe to delete.
+
+## Step 104: See what a run built (2026-12-15)
+
+**Built:** the phone's house sheet shows the newest picture from the house's `docs/screenshots/runs/` as a thumbnail above the run's last words; a tap opens it full size. It looks in the project's own checkout and in the improvement round's worktree. A browser test opens the sheet on the real phone server and checks the picture loads.
+**Decided:**
+- Newest is by the file's modified time, with the name breaking ties (names start with the date and step).
+- The hub only reads. The picture route sits behind the same sign-in and lock as the rest of the phone, serves only png, jpg and webp files directly inside that runs folder, up to 20 MB, and refuses "..", subfolders and symlinks that lead out (H3).
+- No picture, nothing shown: no placeholder (H10).
+- The picture's address carries its modified time, so the phone fetches it again only when it changes.
+- Hexx's copy could read and build this time but could not commit unattended, so the main thread copied its files over and committed.
+**Left for later:**
+- `e2e/phone.spec.ts` fails on its approval step: the request reads "Jig wants to read /private/var/.../PLAN.md" where the test expects "PLAN.md" (the Mac's temp folder has two names). This step doesn't touch how requests are worded, but it wasn't run without the step to prove that; it needs its own look.
