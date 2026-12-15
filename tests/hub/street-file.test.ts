@@ -6,6 +6,7 @@ import { startingStreet } from "../../config/houses";
 import {
   STREET_IS_FULL_WORDS,
   foldersToMoveIn,
+  foldersToSwapIn,
   houseListOf,
   liveStreet,
   moveIn,
@@ -14,6 +15,7 @@ import {
   projectsFoldersFrom,
   readStreet,
   streetFileOf,
+  swapHouse,
 } from "../../lib/hub/street-file";
 
 let home: string;
@@ -160,6 +162,28 @@ describe("moving houses in and out", () => {
     expect(moveIn(file, pixelBakery, [projects])).toEqual({ moved: false, reason: STREET_IS_FULL_WORDS });
     moveOut(file, "demo-day", [projects]);
     expect(moveIn(file, pixelBakery, [projects])).toMatchObject({ moved: true });
+  });
+
+  it("a full street still swaps a house for one off the street, on the same lot", () => {
+    moveIn(file, project("kite-shop"), [projects]);
+    moveIn(file, project("lamp-post"), [projects]);
+    const pixelBakery = project("pixel-bakery");
+    const street = readStreet(file, [projects]);
+    const lotBefore = houseListOf(street).find((house) => "project" in house && house.project === "kite-shop")?.lot;
+    expect(names(foldersToSwapIn(street, "kite-shop", [projects]))).toEqual(["pixel-bakery"]);
+    expect(swapHouse(file, "kite-shop", pixelBakery, [projects])).toMatchObject({ moved: true });
+    const after = readStreet(file, [projects]);
+    expect(names(after)).toEqual(names(street).map((name) => (name === "kite-shop" ? "pixel-bakery" : name)));
+    expect(houseListOf(after).find((house) => "project" in house && house.project === "pixel-bakery")?.lot).toBe(lotBefore);
+  });
+
+  it("refuses a swap for a house on the street, a project not on it, or a folder it doesn't offer", () => {
+    const boxcutter = project("boxcutter");
+    const kiteShop = project("kite-shop");
+    expect(swapHouse(file, "demo-day", boxcutter, [projects])).toMatchObject({ moved: false });
+    expect(swapHouse(file, "nobody", kiteShop, [projects])).toMatchObject({ moved: false });
+    expect(swapHouse(file, "demo-day", join(home, "elsewhere"), [projects])).toMatchObject({ moved: false });
+    expect(names(readStreet(file, [projects]))).toEqual(startingStreet);
   });
 
   it("the live street reads the settings fresh each time", () => {

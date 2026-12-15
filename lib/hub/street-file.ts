@@ -181,6 +181,30 @@ export function moveOut(file: string, project: string, projectsFolders: readonly
   return { moved: true, street: left };
 }
 
+/** The folders that could take `project`'s lot: projects not on the street whose house the village can build in its place. */
+export function foldersToSwapIn(street: readonly StreetHouse[], project: string, projectsFolders: readonly string[]): StreetHouse[] {
+  if (!street.some((house) => house.project === project)) return [];
+  return projectFoldersUnder(projectsFolders).filter((offered) => {
+    if (street.some((house) => house.project === offered.project)) return false;
+    const swapped = street.map((house) => (house.project === project ? offered : house));
+    // A swap never pushes a house off the end of the street, which bringing a heart onto a full street would.
+    return streetHoldsFor(swapped, houseLooks) >= Math.min(swapped.length, streetHoldsFor(street, houseLooks)) && canStand(swapped);
+  });
+}
+
+/** Puts the project in `folder` on `project`'s lot, in its place on the street: a full street can still change houses. */
+export function swapHouse(file: string, project: string, folder: string, projectsFolders: readonly string[]): Moving {
+  const street = readStreet(file, projectsFolders);
+  const wanted = resolve(folder);
+  const offered = foldersToSwapIn(street, project, projectsFolders).find((candidate) => candidate.folder === wanted);
+  if (offered === undefined) {
+    return { moved: false, reason: `${basename(wanted)} can't take ${project}'s place, so nothing moved.` };
+  }
+  const swapped = street.map((house) => (house.project === project ? offered : house));
+  writeStreet(file, swapped);
+  return { moved: true, street: swapped };
+}
+
 export type LiveStreet = {
   file: string;
   projectsFolders: string[];

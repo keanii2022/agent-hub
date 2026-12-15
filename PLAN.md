@@ -471,6 +471,10 @@ Still open from before: 39 and 40 (real Big Bro and BoxCutter asks, wait on the 
 - **Status:** done
 - **Goal:** the heart is the heart of the hub, so it isn't lined up with the other houses: it gets its own lot at the top middle, above the desk, with open grass either side. The street holds one house fewer while it stands.
 
+### 109. Swap any house, even on a full street (Keani 2026-12-14)
+- **Status:** done
+- **Goal:** with the heart standing alone the street holds 5, so a full street must still change houses: hold a house on the phone (or right-click it on the widget) to move it out or swap it for a project off the street, on the same lot.
+
 ## Later (not now)
 
 Decided when each starts. The rules in `RULES.md` stay the same.

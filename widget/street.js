@@ -68,8 +68,8 @@ function shellQuoted(text) {
 }
 
 /** The whole shell command for one pick: the widget's houses command, what to do, and to which house. */
-export function housesCommandFor(housesCommand, what, which) {
-  return `${housesCommand} ${what} ${shellQuoted(which)}`;
+export function housesCommandFor(housesCommand, what, which, folder) {
+  return `${housesCommand} ${what} ${shellQuoted(which)}${folder === undefined ? "" : ` ${shellQuoted(folder)}`}`;
 }
 
 /** The outcome a houses command printed: its last line, or a refusal when it printed nothing understandable. */
@@ -82,6 +82,13 @@ export function movingFrom(output) {
     // Falls through to the refusal below.
   }
   return { moved: false, reason: MOVE_FAILED_WORDS };
+}
+
+/** The folders that could take `project`'s lot, from the refresh's news. */
+function canSwapInOf(news, project) {
+  const offered = typeof news === "object" && news !== null && typeof news.canSwapIn === "object" && news.canSwapIn !== null ? news.canSwapIn[project] : undefined;
+  if (!Array.isArray(offered)) return [];
+  return offered.filter((folder) => typeof folder?.project === "string" && typeof folder?.folder === "string");
 }
 
 function canMoveInOf(news, houses) {
@@ -165,13 +172,13 @@ export function startStreet(lens, village, { canvas, onVillage }) {
     return item;
   }
 
-  function move(what, which, button) {
+  function move(what, which, button, folder) {
     if (moving || shown.door === null) return;
     moving = true;
     for (const other of box.querySelectorAll("button")) other.setAttribute("aria-disabled", "true");
-    button.textContent = what === "move-in" ? "Moving in..." : "Moving out...";
+    button.textContent = what === "move-in" ? "Moving in..." : what === "swap" ? "Swapping..." : "Moving out...";
     shown.door
-      .run(housesCommandFor(shown.door.housesCommand, what, which))
+      .run(housesCommandFor(shown.door.housesCommand, what, which, folder))
       .then(movingFrom, () => ({ moved: false, reason: MOVE_FAILED_WORDS }))
       .then((outcome) => {
         moving = false;
@@ -215,7 +222,16 @@ export function startStreet(lens, village, { canvas, onVillage }) {
     event.preventDefault();
     const list = page.createElement("ul");
     const keep = choice("Keep", `Keep ${house.project}`, close);
-    list.append(choice("Move out", `Move ${house.project} out`, (button) => move("move-out", house.project, button)), keep);
+    const swaps = canSwapInOf(shown.news, house.project);
+    const swapFor = choice("Swap for...", `Swap ${house.project} for another project`, () => {
+      const others = page.createElement("ul");
+      others.append(
+        ...swaps.map((folder) => choice(folder.project, `Put ${folder.project} in ${house.project}'s place`, (button) => move("swap", house.project, button, folder.folder))),
+        choice("Keep", `Keep ${house.project}`, close),
+      );
+      openNear(house.clickBounds, [words(`SWAP ${house.project} FOR`), others], null);
+    });
+    list.append(choice("Move out", `Move ${house.project} out`, (button) => move("move-out", house.project, button)), ...(swaps.length > 0 ? [swapFor] : []), keep);
     openNear(house.clickBounds, [words(`Move ${house.project} out?`), list], null);
     keep.querySelector("button").focus({ preventScroll: true });
   }

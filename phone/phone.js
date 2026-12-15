@@ -549,7 +549,7 @@ startStreet({
   canvas: $("scene"),
   onOpen: (project) => openChat(project),
   onForSale: () => openForSale(),
-  onMoveOut: (project) => askStreet(`Move ${project} out?`, "Move out", () => moveHouse("move-out", project)),
+  onMoveOut: (project) => openHouseMenu(project),
   labelOf: (house) => `${house.project}: ${LIGHT_WORDS[house.light]}${house.answering ? `, ${house.answering.display} answering` : ""}`,
   crewWordsOf: (house) => crewWords(house, house.answering ?? house.lastAgent),
 });
@@ -637,6 +637,39 @@ async function openForSale() {
     return item;
   });
   openStreetPanel("Move in", { lots });
+}
+
+function lotButton(words, onPick) {
+  const item = document.createElement("li");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = words;
+  button.addEventListener("click", onPick);
+  item.append(button);
+  return item;
+}
+
+/** A held house: move it out, or swap it for a project off the street, which keeps its lot even when the street is full. */
+async function openHouseMenu(project) {
+  askStreet(`Move ${project} out?`, "Move out", () => moveHouse("move-out", project));
+  const answer = await api("street/swaps", { project }).catch(() => null);
+  const candidates = answer?.candidates ?? [];
+  if (streetPanel.hidden || candidates.length === 0) return;
+  const lots = candidates.map(({ project: other }) =>
+    lotButton(`Swap for ${other}`, () => askStreet(`Put ${other} in ${project}'s place?`, "Swap", () => swapHouse(project, other))),
+  );
+  streetAction = () => moveHouse("move-out", project);
+  openStreetPanel(`Move ${project} out, or swap it for another project?`, { lots, yes: "Move out" });
+}
+
+async function swapHouse(project, other) {
+  openStreetPanel(`Swapping ${project} for ${other}…`);
+  const outcome = await api("street/swap", { project, for: other }).catch(() => null);
+  if (outcome?.moved === true) {
+    closeStreetPanel();
+    candidatesFor = null;
+    homeStep();
+  } else openStreetPanel(outcome?.reason ?? TRY_AGAIN_WORDS);
 }
 
 async function moveHouse(what, project) {

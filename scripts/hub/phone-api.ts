@@ -12,7 +12,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { BlockList, isIP } from "node:net";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { PLAN_FILE, projectPlanOf } from "../../lib/hub/plans-on-disk";
-import { foldersToMoveIn, liveStreet, moveIn, moveOut, type Moving } from "../../lib/hub/street-file";
+import { foldersToMoveIn, foldersToSwapIn, liveStreet, moveIn, moveOut, swapHouse, type Moving } from "../../lib/hub/street-file";
 import type { StepName } from "../../lib/village/clipboard";
 import { isForSale, type BuildName } from "../../lib/village/houses";
 import {
@@ -455,6 +455,20 @@ export function waitingApprovalsOf(desk: ChatDesk, now: number): WaitingApproval
     );
 }
 
+/** The projects that could take `project`'s lot, by name only. */
+export function swapCandidatesOf(desk: ChatDesk, project: string): { project: string }[] {
+  const { street, projectsFolders } = liveStreet(desk.environment);
+  return foldersToSwapIn(street, project, projectsFolders).map((offered) => ({ project: offered.project }));
+}
+
+/** Puts the offered project named `incoming` on `project`'s lot; a name not offered moves nothing. */
+export function swapByName(desk: ChatDesk, project: string, incoming: string): Moving {
+  const { file, street, projectsFolders } = liveStreet(desk.environment);
+  const offered = foldersToSwapIn(street, project, projectsFolders).find((candidate) => candidate.project === incoming);
+  if (offered?.folder === undefined) return { moved: false, reason: `${incoming} can't take ${project}'s place, so nothing moved.` };
+  return swapHouse(file, project, offered.folder, projectsFolders);
+}
+
 export function moveOutByName(desk: ChatDesk, project: string): Moving {
   const { file, projectsFolders } = liveStreet(desk.environment);
   return moveOut(file, project, projectsFolders);
@@ -810,9 +824,15 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
   async function streetCall(method: string, what: string | undefined, request: IncomingMessage): Promise<[number, unknown]> {
     const desk = deskNow();
     if (method === "GET" && what === "candidates") return [200, { candidates: streetCandidatesOf(desk) }];
-    if (method !== "POST" || (what !== "move-in" && what !== "move-out")) return [404, NOT_UNDERSTOOD];
+    if (method !== "POST" || (what !== "move-in" && what !== "move-out" && what !== "swaps" && what !== "swap")) return [404, NOT_UNDERSTOOD];
     const body = await readBody(request);
     if (typeof body?.project !== "string" || body.project === "") return [400, NOT_UNDERSTOOD];
+    if (what === "swaps") return [200, { candidates: swapCandidatesOf(desk, body.project) }];
+    if (what === "swap") {
+      if (typeof body.for !== "string" || body.for === "") return [400, NOT_UNDERSTOOD];
+      const swapping = swapByName(desk, body.project, body.for);
+      return [swapping.moved ? 200 : 409, swapping.moved ? { moved: true } : swapping];
+    }
     const moving = what === "move-in" ? moveInByName(desk, body.project) : moveOutByName(desk, body.project);
     return [moving.moved ? 200 : 409, moving.moved ? { moved: true } : moving];
   }

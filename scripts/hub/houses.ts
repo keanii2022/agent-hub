@@ -4,16 +4,19 @@
 // widget shows the new street at once.
 //   npm run hub:houses -- move-in <project folder>
 //   npm run hub:houses -- move-out <project>
+//   npm run hub:houses -- swap <project> <project folder>
 // Only the state file changes; the project's folder is never touched.
 
-import { liveStreet, moveIn, moveOut, type Moving } from "../../lib/hub/street-file";
+import { liveStreet, moveIn, moveOut, swapHouse, type Moving } from "../../lib/hub/street-file";
 import { widgetRefreshAnswer } from "./village-answer";
 
 const NOT_UNDERSTOOD: Moving = { moved: false, reason: "The street didn't understand what was asked, so nothing moved." };
 
 function move([what, which, ...rest]: string[]): Moving {
-  if (which === undefined || which.trim() === "" || rest.length > 0) return NOT_UNDERSTOOD;
+  if (which === undefined || which.trim() === "") return NOT_UNDERSTOOD;
   const { file, projectsFolders } = liveStreet();
+  if (what === "swap") return rest.length === 1 && rest[0].trim() !== "" ? swapHouse(file, which, rest[0], projectsFolders) : NOT_UNDERSTOOD;
+  if (rest.length > 0) return NOT_UNDERSTOOD;
   if (what === "move-in") return moveIn(file, which, projectsFolders);
   if (what === "move-out") return moveOut(file, which, projectsFolders);
   return NOT_UNDERSTOOD;

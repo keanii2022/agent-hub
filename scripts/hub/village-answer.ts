@@ -13,7 +13,7 @@ import { deskDoors } from "../../lib/decisions/desk-doors";
 import { answerableProjects } from "../../lib/decisions/read";
 import { readWhiteboards } from "../../lib/hub/plans-on-disk";
 import { readLedger } from "./ledger";
-import { foldersToMoveIn, liveStreet } from "../../lib/hub/street-file";
+import { foldersToMoveIn, foldersToSwapIn, liveStreet } from "../../lib/hub/street-file";
 import { plansFolderFrom } from "../../lib/village/clipboard";
 import { hubRunsFolder, runStatus } from "./run-house";
 import { showRequestFileOf, takeShowRequest } from "../../lib/hub/show-request";
@@ -42,7 +42,7 @@ export function villageAnswer(
       houses.flatMap((house) => ("forSale" in house ? [] : [house.project])),
       new Date(),
     ),
-    ...(withLedger && { ledger: readLedger(plans), canMoveIn: foldersToMoveIn(street, projectsFolders), crewWindow: crewWindowOf(chatsFolderOf(hubDatabasePath()), new Date(now.asOf)) }),
+    ...(withLedger && { ledger: readLedger(plans), canMoveIn: foldersToMoveIn(street, projectsFolders), canSwapIn: Object.fromEntries(street.map((house) => [house.project, foldersToSwapIn(street, house.project, projectsFolders)])), crewWindow: crewWindowOf(chatsFolderOf(hubDatabasePath()), new Date(now.asOf)) }),
     ...answerableProjects(deskDoors(houses)),
     ...(closeLook && { closeLook: true }),
     approvalsWaiting: projectsWithApprovalWaiting(
