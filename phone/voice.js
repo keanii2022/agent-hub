@@ -316,7 +316,7 @@ export function createVoice({ voiceApi, onSpeaking = () => {} }) {
       if (state === "done" || state === "full") {
         const pcm = pcmOf(chunks, rate);
         restart();
-        onTurn(pcm);
+        onTurn(pcm, state === "done" ? "pause" : "full");
       }
     });
     function restart() {
@@ -326,10 +326,13 @@ export function createVoice({ voiceApi, onSpeaking = () => {} }) {
     }
     return {
       close: () => mic.close(),
+      /** Muting mid-sentence sends what was said so far: Keani taps Mute when they're done, like a walkie-talkie. */
       mute(on) {
         mic.mute(on);
+        const said = on && !paused && gate.heardSpeech ? pcmOf(chunks, context?.sampleRate ?? HEAR_RATE) : null;
         paused = on;
         restart();
+        if (said !== null) onTurn(said, "mute");
       },
       /** Starts a fresh stretch with the gate for the call's phase now, keeping the speech already heard. */
       regate() {

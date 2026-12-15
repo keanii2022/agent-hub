@@ -20,7 +20,8 @@ export function isHallRead(read) {
 
 /** What one turn shows: whose it is, the name and role to print, and its words. */
 export function turnLookOf(turn, roster) {
-  if (turn.who === "landed") return { kind: "landed", name: null, role: null, text: `Landed on: ${turn.text}` };
+  if (turn.who === "landed") return { kind: "landed", label: "Landed on:", name: null, role: null, text: `Landed on: ${turn.text}` };
+  if (turn.who === "noted") return { kind: "landed", label: "Saved to notes:", name: null, role: null, text: `Saved to notes: ${turn.text}` };
   if (turn.who === "you") return { kind: "you", name: null, role: null, text: turn.text };
   const member = roster.find((each) => each.agent === turn.agent);
   return { kind: "agent", name: turn.name ?? member?.name ?? turn.agent, role: member?.role ?? null, text: turn.text };

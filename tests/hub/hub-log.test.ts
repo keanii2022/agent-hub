@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { appendCapped } from "../../lib/hub/capped-log";
 import { hubDigestOf, hubHealthOf, hubLogFileOf, hubLogOf, hubReportOf, type HubLogEntry } from "../../lib/hub/hub-log";
 import { knownButtonsOf, logOwnerSaid, logOwnerTap, ownerLogOf, ownerUsageOf, typedOftenOf, type OwnerSaid } from "../../lib/hub/owner-log";
-import { crewLibraryOf, learnedEntriesOf, learningFileOf, phoneLearningOf } from "../../scripts/hub/phone-learning";
+import { entriesOf, libraryOf } from "../../lib/crew/library";
+import { learningFileOf, phoneLearningOf } from "../../scripts/hub/phone-learning";
 import { tapOf } from "../../phone/learning.js";
 
 const made: string[] = [];
@@ -165,11 +166,11 @@ describe("the Learning sheet's reader (step 113)", () => {
   }
 
   it("reads dated entries and real files per member, and shows an empty member honestly", () => {
-    expect(learnedEntriesOf("# title\n## 2026-12-13 A\nfirst\n## not dated\nstill A\n### 2026-12-14\nsecond")).toEqual([
+    expect(entriesOf("# title\n## 2026-12-13 A\nfirst\n## not dated\nstill A\n## 2026-12-14\nsecond")).toEqual([
       { date: "2026-12-13", text: "A\nfirst\n## not dated\nstill A" },
       { date: "2026-12-14", text: "second" },
     ]);
-    const library = crewLibraryOf(school());
+    const library = libraryOf(school());
     expect(library.map((member) => member.agent)).toEqual(["hexx", "mello"]);
     expect(library[0].entries.map((entry) => entry.date)).toEqual(["2026-12-13", "2026-12-14"]);
     expect(library[0].files.map((file) => [file.path, file.kind]).sort()).toEqual([

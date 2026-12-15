@@ -23,14 +23,15 @@ export const STREET_HOLDS = STREET_LOTS.length;
 export const HEART_LOT = "top of the road";
 export const HEART_BUILD = "heart";
 
+/** With a heart, the upper street is re-cut into five even lots around it, so the row never overlaps. */
+export const HEART_ROW_LOTS = ["far left by the heart", "left of the heart", HEART_LOT, "right of the heart", "far right by the heart"] as const;
 /** The two lots either side of the heart: open grass, until the money crew or a full street needs them. */
-const NEXT_TO_THE_HEART: readonly LotName[] = ["left of the upper street", "right of the upper street"];
-const LOTS_BESIDE_A_HEART: readonly LotName[] = STREET_LOTS.filter((lot) => !NEXT_TO_THE_HEART.includes(lot));
+const NEXT_TO_THE_HEART: readonly string[] = ["left of the heart", "right of the heart"];
+const LOTS_BESIDE_A_HEART: readonly string[] = ["far left by the heart", "far right by the heart", "left of the lower street", "right of the lower street"];
 
 /** Projects that live next door to the heart (Keani 2026-12-14: the money crew, the hall and the approval desk sit together). */
 export const BESIDE_THE_HEART: readonly string[] = ["money-crew"];
 
-type LotName = (typeof STREET_LOTS)[number];
 
 function heartOf(projects: readonly string[], looks: Readonly<Record<string, HouseLooks>>): string | undefined {
   return projects.find((project) => looks[project]?.build === HEART_BUILD);

@@ -780,6 +780,10 @@ Decided when each starts. The rules in `RULES.md` stay the same.
 - **Each school run also answers:** "how does this help the operation?" in one line, so learning stays tied to the team.
 - **Done when:** a real school run saves a log entry and a creation without anyone answering a prompt, the phone shows it, the clock gives every agent a slot each day, the agent files carry the mission, and the hub log is being written and read by an improve round.
 
+### 114. Call fixes, call log, report a problem, village overlap (Keani 2026-12-15)
+- **Status:** done
+- **Built:** From Keani's first real call. Mute now sends what was said so far (walkie-talkie), so lines after the first reply aren't lost. Whisper's stuck repeats ("Hello Hello Hello...") fold to one. Stop is ignored for 2.5 s after Send, so a double tap no longer stops the crew. The crew stops opening with their own name; the screen still shows name and role. "Make a note" works in the hall: the crew writes a NOTED line and the hub saves it to the hall's notes. Every step of a call (mic, turns and why they ended, mutes, phases, what whisper heard raw and cleaned, how long each line took, voice fallbacks) goes to data/call-log.jsonl. "Report a problem" on the call screen and in the hall menu saves Keani's words with the last 10 minutes of logs to data/issues.jsonl. Own-voice lines are heard back by whisper and remade (up to 3 takes) when the clone says the ending again. The village: with the heart up, the upper street is re-cut into five even lots, so the heart no longer sits on the money crew and the "+" lot, and signs stay on screen. Unused voice models and clips zipped and trashed; leftover step 113 work copies removed.
+
 ## Calls to review
 
 Choices made for the owner during the parallel run. Each is a best guess that can be changed.

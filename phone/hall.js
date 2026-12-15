@@ -329,7 +329,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     if (look.kind === "landed") {
       item.className = "hall-landed";
       const label = document.createElement("strong");
-      label.textContent = "Landed on:";
+      label.textContent = look.label;
       const words = document.createElement("p");
       words.append(label, look.text.slice(label.textContent.length));
       item.append(words);
@@ -498,6 +498,10 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     setPictures([...attached, ...read]);
   });
 
+  // Stop shows up where Send was, so a double tap on Send used to stop the crew a second after sending.
+  const STOP_IGNORED_AFTER_SEND_MS = 2500;
+  let sentAt = 0;
+
   async function send() {
     const text = field.value;
     if ((text.trim() === "" && attached.length === 0) || busy) return;
@@ -505,6 +509,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     const outcome = await (attached.length === 0 ? api("hall/send", { text }) : api("hall/attach", { text, images: attached.map(({ base64 }) => base64) })).catch(() => null);
     busy = false;
     if (outcome?.sent === true) {
+      sentAt = Date.now();
       sent();
       setPictures([]);
       field.value = "";
@@ -527,6 +532,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
   });
   field.addEventListener("input", fitField);
   $("hall-stop").addEventListener("click", async () => {
+    if (Date.now() - sentAt < STOP_IGNORED_AFTER_SEND_MS) return;
     voice.hush();
     if (read?.answering !== true) return;
     await api("hall/stop", {}).catch(() => null);
@@ -673,6 +679,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     if (call === null) return;
     const was = call.state.phase;
     call.state = nextCallState(call.state, event);
+    if (call.state.phase !== was) callNote("phase", { from: was, to: call.state.phase, because: event.type });
     if (call.state.phase !== was) {
       if (call.state.phase === "listening") {
         call.you = false;
@@ -686,6 +693,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
   function crewSpeaking(agent) {
     showStop();
     if (call === null) return;
+    if (call.speaker !== agent) callNote(agent === null ? "crew-quiet" : "crew-speaking", agent === null ? {} : { agent });
     call.speaker = agent;
     lightTile(agent);
     if (agent === null) callHears({ type: "read", answering: read?.answering === true, speaking: false, at: Date.now() });
@@ -697,19 +705,25 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     if (call.state.phase === "crew") {
       // Keani cut in: the crew stops out loud here; the Mac stops any still writing when the turn lands.
       voice.hush();
+      callNote("barge");
       callHears({ type: "barge" });
     }
     if (call.state.phase !== "listening") return;
+    callNote("you-start");
     call.you = true;
     lightTile("");
     showCallState();
   }
 
-  async function yourTurn(pcm) {
-    if (call === null || call.state.phase !== "listening") return;
+  async function yourTurn(pcm, why = "pause") {
+    if (call === null) return;
+    const seconds = pcm.length / 2 / 16000;
+    if (call.state.phase !== "listening") return callNote("turn-dropped", { why, seconds });
     const thisCall = call;
+    callNote("turn-sent", { why, seconds });
     callHears({ type: "speech-end" });
     lightTile(null);
+    const askedAt = Date.now();
     let heard;
     try {
       heard = await voice.hear("call", pcm);
@@ -718,6 +732,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
       heard = {};
     }
     if (call !== thisCall) return;
+    callNote("heard", { text: typeof heard.heard === "string" ? heard.heard : null, owner: heard.owner ?? null, sent: heard.sent ?? null, nothing: heard.nothing ?? null, reason: heard.reason ?? null, ms: Date.now() - askedAt });
     if (heard.reason !== undefined && heard.owner === undefined) callSays(heard.reason);
     callHears({ type: "answer", heard, at: Date.now() });
     if (call.state.phase === "crew") {
@@ -727,9 +742,43 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
       if (typeof filler?.agent === "string" && typeof filler.line === "string") voice.speak(filler.agent, filler.line);
       step();
     } else if (call.state.phase === "stranger") {
-      hangUp();
+      hangUp("stranger");
       stranger(Array.isArray(heard.roast) ? heard.roast : []);
     } else if (heard.owner === true && heard.sent !== true) callSays(heard.reason ?? CANT_REACH_WORDS);
+  }
+
+  // The call log (step 114): every step of a call goes to the Mac's data/call-log.jsonl, a few seconds at a time.
+  const CALL_NOTES_EVERY_MS = 3000;
+  let callNotes = [];
+  let callNotesFor = "";
+  let callNotesTimer = 0;
+
+  function callNote(kind, details = {}) {
+    if (call === null) return;
+    callNotesFor = call.id;
+    callNotes.push({ kind, atMs: Date.now(), phase: call.state.phase, muted: call.state.muted, ...details });
+    clearTimeout(callNotesTimer);
+    callNotesTimer = setTimeout(sendCallNotes, CALL_NOTES_EVERY_MS);
+  }
+
+  function sendCallNotes() {
+    clearTimeout(callNotesTimer);
+    if (callNotes.length === 0) return Promise.resolve();
+    const events = callNotes;
+    callNotes = [];
+    return fetch("/api/call-log", { method: "POST", credentials: "same-origin", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ call: callNotesFor, events }) }).catch(() => {});
+  }
+
+  /** "Something's wrong": the owner's words go to the Mac with the last few minutes of the call log. */
+  async function reportProblem() {
+    const words = window.prompt("What went wrong? It's saved with the last few minutes of what happened.");
+    if (words === null || words.trim() === "") return;
+    callNote("report", { words });
+    await sendCallNotes();
+    const answer = await api("report", { text: words, screen: call === null ? "hall" : "hall-call" }).catch(() => null);
+    const thanks = answer?.saved === true ? "Saved. Thanks, that helps." : CANT_REACH_WORDS;
+    if (call !== null) callSays(thanks);
+    else say(thanks);
   }
 
   async function startCall() {
@@ -740,8 +789,9 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     const status = voiceStatus?.ready === true ? voiceStatus : await voiceStatusNow();
     if (status === null) return;
     if (!status.ready) return say(status.missing ?? NOT_SET_UP_WORDS);
-    call = { state: CALL_START, startedAt: Date.now(), clock: 0, ears: null, micProblem: null, speaker: null, you: false };
+    call = { id: Date.now().toString(36), state: CALL_START, startedAt: Date.now(), clock: 0, ears: null, micProblem: null, speaker: null, you: false };
     const thisCall = call;
+    callNote("call-start", { voices: Object.keys(status.voices ?? {}).length });
     setMenu(false);
     closePanel();
     showMentions(false);
@@ -756,16 +806,20 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
       const ears = await voice.openCall({ gateFor: () => callGateFor(thisCall.state.phase), onSpeech: youSpeak, onTurn: yourTurn });
       if (call !== thisCall) return ears.close();
       call.ears = ears;
+      callNote("mic-open");
       showCallState();
     } catch (problem) {
       if (call !== thisCall) return;
       call.micProblem = problem.message === "denied" ? MIC_DENIED_WORDS : NO_MIC_WORDS;
+      callNote("mic-problem", { why: problem.message });
       showCallState();
     }
   }
 
-  function hangUp() {
+  function hangUp(why = "hang-up") {
     if (call === null) return;
+    callNote("call-end", { why, seconds: Math.round((Date.now() - call.startedAt) / 1000) });
+    sendCallNotes();
     clearInterval(call.clock);
     call.ears?.close();
     call = null;
@@ -778,16 +832,18 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
   }
 
   callButton.addEventListener("click", startCall);
-  $("hall-call-end").addEventListener("click", hangUp);
+  $("hall-call-end").addEventListener("click", () => hangUp());
+  $("hall-call-report").addEventListener("click", reportProblem);
   muteButton.addEventListener("click", () => {
     if (call === null) return;
     callHears({ type: "mute" });
+    callNote(call.state.muted ? "mute" : "unmute");
     call.ears?.mute(call.state.muted);
     if (!call.state.muted) call.you = false;
     showCallState();
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) hangUp();
+    if (document.hidden) hangUp("app-hidden");
   });
 
   /** Someone else spoke: the crew roasts them out loud (not saved), goes quiet, and only Keani's voice in 30 s keeps the app open. */
@@ -1082,6 +1138,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     past: offerTopics,
     terminal: openTerminal,
     voices: offerVoices,
+    report: reportProblem,
     "out-loud": () => setOutLoud(!talksOutLoud()),
   };
   menu.addEventListener("click", (event) => {

@@ -3,10 +3,11 @@
 // report (how runs went, which buttons the owner uses). Files are served only
 // from inside the school folder, by member name and a path inside their folder.
 
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import { hubDataFolderOf, hubReportOf } from "../../lib/hub/hub-log";
 import { logOwnerTap } from "../../lib/hub/owner-log";
+import { logPhoneCallEvents, reportIssue } from "../../lib/hub/call-log";
 import { libraryOf } from "../../lib/crew/library";
 
 export type LibraryFileKind = "research" | "summary" | "creation";
@@ -31,51 +32,6 @@ export const FILE_BYTES_SERVED_AT_MOST = 25 * 1024 * 1024;
 
 export function schoolFolderOf(chatsFolder: string): string {
   return join(hubDataFolderOf(chatsFolder), "crew-school");
-}
-
-/** learned.md's entries: each `## <date> <topic>` heading and what follows it. */
-export function learnedEntriesOf(text: string): LibraryEntry[] {
-  const entries: LibraryEntry[] = [];
-  let current: { date: string; lines: string[] } | null = null;
-  const close = () => {
-    if (current !== null) entries.push({ date: current.date, text: current.lines.join("\n").trim() });
-  };
-  for (const line of text.split("\n")) {
-    const heading = DATED_HEADING.exec(line);
-    if (heading !== null) {
-      close();
-      current = { date: heading[1], lines: heading[2] === "" ? [] : [heading[2]] };
-    } else current?.lines.push(line);
-  }
-  close();
-  return entries;
-}
-
-function filesUnder(folder: string, part: string, kind: LibraryFileKind): LibraryFile[] {
-  const root = join(folder, part);
-  if (!existsSync(root)) return [];
-  return (readdirSync(root, { recursive: true, encoding: "utf8" }) as string[]).flatMap((name) => {
-    if (name.split(sep).some((piece) => piece.startsWith("."))) return [];
-    const stats = statSync(join(root, name), { throwIfNoEntry: false });
-    if (stats === undefined || !stats.isFile()) return [];
-    return [{ path: `${part}/${name.split(sep).join("/")}`, kind, bytes: stats.size, changedMs: stats.mtimeMs }];
-  });
-}
-
-/** Every crew member's folder under `schoolFolder`, read as it is: no entries and no files when they haven't learned anything yet. */
-export function crewLibraryOf(schoolFolder: string): CrewLibrary {
-  if (!existsSync(schoolFolder)) return [];
-  return readdirSync(schoolFolder, { withFileTypes: true })
-    .filter((each) => each.isDirectory() && PLAIN_NAME.test(each.name))
-    .map((each) => each.name)
-    .sort()
-    .map((agent) => {
-      const folder = join(schoolFolder, agent);
-      const logs = LOG_FILES.map((name) => join(folder, name)).filter((path) => existsSync(path));
-      const entries = logs.flatMap((path) => learnedEntriesOf(readFileSync(path, "utf8")));
-      const files = KIND_FOLDERS.flatMap(([part, kind]) => filesUnder(folder, part, kind));
-      return { agent, entries, files };
-    });
 }
 
 /** The library trimmed for the phone: newest entries and files first. */
@@ -141,7 +97,7 @@ export function learningFileOf(schoolFolder: string, agent: string, pieces: read
   }
 }
 
-/** The JSON calls this file answers (GET /api/learning, GET /api/hub-report, POST /api/taps), or null when the call is someone else's. Call only after the pairing cookie is checked. */
+/** The JSON calls this file answers (GET /api/learning, GET /api/hub-report, POST /api/taps, POST /api/call-log, POST /api/report), or null when the call is someone else's. Call only after the pairing cookie is checked. */
 export async function phoneLearningCallOf(method: string, path: string, readBody: () => Promise<Record<string, unknown> | null>, chatsFolder: string, phoneFolder: string): Promise<[number, unknown] | null> {
   if (method === "GET" && path === "/api/learning") return [200, phoneLearningOf(schoolFolderOf(chatsFolder))];
   if (method === "GET" && path === "/api/hub-report") return [200, hubReportOf(hubDataFolderOf(chatsFolder), phoneFolder)];
@@ -149,6 +105,16 @@ export async function phoneLearningCallOf(method: string, path: string, readBody
     const body = await readBody();
     if (body === null) return [400, { logged: false }];
     return logOwnerTap(hubDataFolderOf(chatsFolder), { button: body.button, label: body.label, screen: body.screen }) ? [200, { logged: true }] : [400, { logged: false }];
+  }
+  if (method === "POST" && path === "/api/call-log") {
+    const body = await readBody();
+    if (body === null) return [400, { logged: 0 }];
+    return [200, { logged: logPhoneCallEvents(hubDataFolderOf(chatsFolder), body) }];
+  }
+  if (method === "POST" && path === "/api/report") {
+    const body = await readBody();
+    if (body === null) return [400, { saved: false }];
+    return reportIssue(hubDataFolderOf(chatsFolder), { text: body.text, screen: body.screen }) ? [200, { saved: true }] : [400, { saved: false }];
   }
   return null;
 }

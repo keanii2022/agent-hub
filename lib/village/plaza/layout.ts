@@ -107,14 +107,18 @@ export const desk = {
 const LOT_WIDTH = 80;
 const LOT_HEIGHT = 56;
 
-function lot(name: string, left: number, streetY: number): HouseLot {
+function lot(name: string, left: number, streetY: number, width = LOT_WIDTH): HouseLot {
   const streetTop = streetY - (PATH_WIDTH - 1) / 2;
   return {
     name,
-    area: { x: left, y: streetTop - LOT_HEIGHT, width: LOT_WIDTH, height: LOT_HEIGHT },
-    doorstep: { x: left + LOT_WIDTH / 2, y: streetTop },
+    area: { x: left, y: streetTop - LOT_HEIGHT, width, height: LOT_HEIGHT },
+    doorstep: { x: left + width / 2, y: streetTop },
   };
 }
+
+// With the heart up, five houses share the upper street: five narrower lots, evenly spaced, so no house or sign stands on its neighbour.
+const HEART_ROW_LOT_WIDTH = 76;
+const heartRowLot = (name: string, slot: number) => lot(name, MIDDLE_X + (slot - 2) * HEART_ROW_LOT_WIDTH - HEART_ROW_LOT_WIDTH / 2, UPPER_STREET_Y, HEART_ROW_LOT_WIDTH);
 
 const houseLots: readonly HouseLot[] = [
   lot("far left of the upper street", 8, UPPER_STREET_Y),
@@ -123,8 +127,12 @@ const houseLots: readonly HouseLot[] = [
   lot("far right of the upper street", 296, UPPER_STREET_Y),
   lot("left of the lower street", 8, LOWER_STREET_Y),
   lot("right of the lower street", 296, LOWER_STREET_Y),
-  // The heart of the hub stands alone at the top of the walk through the square, with the sun going down behind it.
-  lot("top of the road", MIDDLE_X - LOT_WIDTH / 2, UPPER_STREET_Y),
+  // The heart of the hub stands at the top of the walk through the square, with the sun going down behind it.
+  heartRowLot("far left by the heart", 0),
+  heartRowLot("left of the heart", 1),
+  heartRowLot("top of the road", 2),
+  heartRowLot("right of the heart", 3),
+  heartRowLot("far right by the heart", 4),
 ];
 
 /** One place on Main Street, below the cottages. Its front opens straight onto the street. */
@@ -238,8 +246,9 @@ const trees: readonly Planted<TreeKind>[] = [
 ];
 
 const plants: readonly Planted<PlantKind>[] = [
-  { kind: "bush", at: { x: 93, y: 86 } },
-  { kind: "flowering bush", at: { x: 291, y: 86 } },
+  // Below the upper street, not between its houses: the heart's row leaves no gap there for a bush.
+  { kind: "bush", at: { x: 92, y: 114 } },
+  { kind: "flowering bush", at: { x: 292, y: 114 } },
   { kind: "bush", at: { x: 124, y: 113 } },
   { kind: "fern", at: { x: 98, y: 130 } },
   { kind: "flowering bush", at: { x: 258, y: 170 } },

@@ -121,6 +121,23 @@ describe("voice in the hall", () => {
     expect(room.voice.pick(room.desk, "maya", "not-a-voice")).toBeNull();
   });
 
+  it("remakes an own-voice line whisper hears with its ending said again, keeping the closest take", async () => {
+    const room = inventedRoom();
+    const models = join(room.hubFolder, "data", "voice-models");
+    mkdirSync(join(models, "chatterbox-env", "bin"), { recursive: true });
+    writeFileSync(join(models, "chatterbox-env", "bin", "python"), "");
+    mkdirSync(join(models, "owner"), { recursive: true });
+    writeFileSync(join(models, "owner", "boss-full.wav"), "");
+    room.voice.status(room.desk);
+    room.words.next = "Two emails matter.";
+    await room.voice.say("big-bro", "Two emails matter.");
+    expect(room.cloned).toHaveLength(1);
+    room.words.next = "The deck is ready. Is ready. Is ready.";
+    await room.voice.say("big-bro", "The deck is ready.");
+    expect(room.cloned).toHaveLength(4);
+    expect(readFileSync(join(room.hubFolder, "data", "call-log.jsonl"), "utf8")).toContain('"kind":"line-repeated"');
+  });
+
   it("talks in the owner's own voice once the cloner and the clips are on the Mac, Kokoro if a line fails", async () => {
     const room = inventedRoom();
     const models = join(room.hubFolder, "data", "voice-models");
@@ -241,6 +258,9 @@ describe("voice helpers", () => {
 
   it("cleans Whisper's tags and markdown for speaking", () => {
     expect(cleanHeard("(music) hey crew [BLANK_AUDIO]")).toBe("hey crew");
+    expect(cleanHeard("Hello Hello Hello Hello Hello Hello")).toBe("Hello");
+    expect(cleanHeard("I looked it up. I looked it up. I looked it up.")).toBe("I looked it up");
+    expect(cleanHeard("that's very very good")).toBe("that's very very good");
     expect(spokenTextOf("# Plan\n- one `thing`\n```\ncode\n```\nhttps://a.b ok")).toBe("Plan one thing ok");
     expect(spokenTextOf("a. ".repeat(400)).length).toBeLessThanOrEqual(700);
   });

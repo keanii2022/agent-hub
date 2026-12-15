@@ -37,7 +37,7 @@ import { crewPausedWords, rememberWindowUse } from "./window-budget";
 // The room may only read (across the owner's projects) and search the web.
 // Everything the hall keeps sits in the hub's data folder, under hall/.
 
-export type HallTurn = { who: "you"; text: string; at: string; picture?: string; pictures?: string[] } | { who: "agent"; agent: string; name: string; text: string; at: string } | { who: "landed"; text: string; at: string };
+export type HallTurn = { who: "you"; text: string; at: string; picture?: string; pictures?: string[] } | { who: "agent"; agent: string; name: string; text: string; at: string } | { who: "landed"; text: string; at: string } | { who: "noted"; text: string; at: string };
 
 /** A crew member as the hall shows them: `agent` is the agent file's name, `name` what the bubble says. */
 export type HallMember = { agent: string; name: string; role: string };
@@ -149,6 +149,10 @@ export function roomTurnsOf(text: string, crew: readonly CrewAgent[], at: string
       turns.push({ who: "landed", text: words.trim(), at });
       continue;
     }
+    if (mention === undefined && called.trim() === "NOTED") {
+      turns.push({ who: "noted", text: words.trim(), at });
+      continue;
+    }
     const member = memberCalled(crew, called);
     if (member !== null) {
       const opening = [...before, words.trim()].filter((part) => part !== "").join("\n");
@@ -179,6 +183,8 @@ export function hallVoiceOf(crew: readonly CrewAgent[], onCall = false): string 
     "- The crew can look things up right here: web search, reading pages, reading the owner's files. When the owner says go on a look-into-it move (prices, who's selling what, how something works), do the digging in this reply and bring back what you found with sources. Never tell the owner to go to another chat or type a command somewhere else.",
     "- When a page won't open (a login wall, like LinkedIn), say so in one line, search the web for what's public about it, and ask the owner to send screenshots with the picture button. The hall takes pictures only, so never ask for a PDF, a file or a download.",
     "- A message can come with a picture. Look at it with the Read tool before you answer, and talk about what's actually in it.",
+    "- Never open a line with your own name or role (\"This is Hexx\", \"Hexx here\", \"Neo, the Sensei\"): the screen and the voice already show who's talking.",
+    "- When the owner asks to note, save or remember something, add one line `NOTED: <the note, one or two plain sentences>`. The hub saves it to the hall's notes, so never say writing is off or send them to another chat for it.",
     "- Never claim to have done work you didn't do here: nothing gets built, sent, bought or changed from the hall. When a move needs building or sending, say who'd take it and that the owner can start it from that project's chat when they're ready.",
     "- Plain words, like texting friends.",
     "",
@@ -258,6 +264,7 @@ function hallFiles(chatsFolder: string) {
     folder,
     state: join(folder, "state.json"),
     current: join(folder, "current.md"),
+    notes: join(folder, "notes.md"),
     ideas: join(folder, "ideas.md"),
     kept: join(folder, "kept"),
     started: join(folder, "reply.started.json"),
@@ -405,6 +412,7 @@ function shownTitle(topic: HallTopic): string {
 function speakerOf(turn: HallTurn, roster: readonly HallMember[]): string {
   if (turn.who === "you") return "You";
   if (turn.who === "landed") return "Landed on";
+  if (turn.who === "noted") return "Saved to notes";
   const role = roster.find((member) => member.agent === turn.agent)?.role;
   return role === undefined ? turn.name : `${turn.name} (${role})`;
 }
@@ -421,12 +429,22 @@ function writeIfChanged(path: string, text: string): void {
   writeFileSync(path, text);
 }
 
+/** Adds the room's NOTED lines to hall/notes.md, each once. */
+function saveNotes(notesFile: string, turns: readonly HallTurn[]): void {
+  const saved = readText(notesFile);
+  const fresh = turns.filter((turn) => turn.who === "noted" && turn.text !== "").map((turn) => `- ${turn.at.slice(0, 10)} ${turn.text.replace(/\s+/g, " ")}`).filter((line) => !saved.includes(line));
+  if (fresh.length === 0) return;
+  writeIfChanged(notesFile, `${saved === "" ? "# Hall notes\n\n" : saved.endsWith("\n") ? saved : `${saved}\n`}${fresh.join("\n")}\n`);
+}
+
 /** Rewrites hall/current.md, the topic the desktop's /hall picks up. */
 export function writeCurrentNote(desk: ChatDesk, { hubFolder = HUB_FOLDER, makeId = randomUUID }: HallOptions = {}): void {
   const crew = crewOf(desk.claudeHome);
   const { topic } = currentTopic(desk, makeId);
   const { turns } = topicTurnsOf(desk, hubFolder, topic, crew);
-  writeIfChanged(hallFiles(desk.chatsFolder).current, topicMarkdownOf(shownTitle(topic), topic.startedAt, turns, crew.map(memberOf)));
+  const files = hallFiles(desk.chatsFolder);
+  saveNotes(files.notes, turns);
+  writeIfChanged(files.current, topicMarkdownOf(shownTitle(topic), topic.startedAt, turns, crew.map(memberOf)));
 }
 
 function cardOf(topic: HallTopic): HallTopicCard {
@@ -439,7 +457,11 @@ export function hallNowOf(desk: ChatDesk, { hubFolder = HUB_FOLDER, makeId = ran
   const { state, topic } = currentTopic(desk, makeId);
   const { turns, answering } = topicTurnsOf(desk, hubFolder, topic, crew);
   const roster = crew.map(memberOf);
-  if (!answering) writeIfChanged(hallFiles(desk.chatsFolder).current, topicMarkdownOf(shownTitle(topic), topic.startedAt, turns, roster));
+  if (!answering) {
+    const files = hallFiles(desk.chatsFolder);
+    saveNotes(files.notes, turns);
+    writeIfChanged(files.current, topicMarkdownOf(shownTitle(topic), topic.startedAt, turns, roster));
+  }
   return {
     topic: { id: topic.id, title: shownTitle(topic), startedAt: topic.startedAt },
     turns,

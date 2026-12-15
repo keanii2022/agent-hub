@@ -8,6 +8,7 @@
 // accent), run by scripts/hub/voice_clone.py; Kokoro stays as the fallback.
 
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { logCallEvent } from "../../lib/hub/call-log";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -212,6 +213,7 @@ const MODEL_FILES = [
 export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngineOf, loadCloner = chatterboxClonerOf, random = Math.random, ...hall }: VoiceOptions = {}): Voice {
   const modelsFolder = join(voiceFolder, "data", "voice-models");
   const settingsFile = join(voiceFolder, "data", "voice.json");
+  const dataFolder = join(voiceFolder, "data");
   let engine: VoiceEngine | null = null;
   let cloner: Cloner | null = null;
   let idleTimer: NodeJS.Timeout | undefined;
@@ -347,7 +349,7 @@ export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngine
       let sampleRate = 24_000;
       let loudness: number | null = null;
       for (const piece of piecesOf(words)) {
-        const spoken = trimmedOf(await cloner.speak(piece.text, toneClipFor(voice, piece.tone), voice.style ?? PLAIN));
+        const spoken = await cleanPieceOf(cloner, piece.text, toneClipFor(voice, piece.tone), voice.style ?? PLAIN);
         sampleRate = spoken.sampleRate;
         loudness ??= loudnessOf(spoken.samples);
         parts.push(faded(louderTo(spoken.samples, loudness), sampleRate), new Float32Array(Math.round(piece.pauseAfter * sampleRate)));
@@ -358,6 +360,29 @@ export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngine
       cloner = null;
       return null;
     }
+  }
+
+  /**
+   * One piece in the clone's voice, heard back with whisper: Chatterbox
+   * sometimes runs past the end and says the last words again, so a take with
+   * extra words is made again, and the closest of the takes is kept.
+   */
+  async function cleanPieceOf(voiceCloner: Cloner, text: string, clipFile: string, style: CloneStyle): Promise<Spoken> {
+    const wanted = wordsOf(text).length;
+    let best: { spoken: Spoken; extra: number } | null = null;
+    for (let take = 1; take <= PIECE_TAKES_AT_MOST; take += 1) {
+      const spoken = trimmedOf(await voiceCloner.speak(text, clipFile, style));
+      const heard = await engineNow()
+        .transcribe(at16k(spoken))
+        .catch(() => null);
+      if (heard === null) return spoken;
+      // Not cleanHeard: its repeat folding would hide the very repeat being checked for.
+      const extra = wordsOf(heard.replace(/\[[^\]]*\]|\([^)]*\)/g, " ")).length - wanted;
+      if (extra < EXTRA_WORDS_MEAN_REPEAT) return spoken;
+      logCallEvent(dataFolder, "say", "mac", "line-repeated", { words: text, heard, take });
+      if (best === null || extra < best.extra) best = { spoken, extra };
+    }
+    return (best as { spoken: Spoken }).spoken;
   }
 
   async function kokoroLine(voiceEngine: VoiceEngine, voice: VoiceChoice, agent: string, text: string): Promise<Spoken> {
@@ -382,7 +407,10 @@ export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngine
       const key = `${agent}\n${voice.id}\n${text}`;
       const kept = said.get(key);
       if (kept !== undefined) return kept;
-      const spoken = (voice.clip !== undefined && (await ownVoiceLine(voice, text))) || (await kokoroLine(voiceEngine, voice.clip === undefined ? voice : kokoroFor(agent), agent, text));
+      const startedMs = Date.now();
+      const own = voice.clip !== undefined ? await ownVoiceLine(voice, text) : null;
+      const spoken = own || (await kokoroLine(voiceEngine, voice.clip === undefined ? voice : kokoroFor(agent), agent, text));
+      logCallEvent(dataFolder, "say", "mac", "line-made", { agent, voice: voice.id, words: text, ms: Date.now() - startedMs, seconds: spoken.samples.length / spoken.sampleRate, fellBack: voice.clip !== undefined && !own });
       const wav = wavOf(trimmedOf(spoken));
       said.set(key, wav);
       if (said.size > SAID_KEPT_AT_MOST) said.delete(said.keys().next().value as string);
@@ -400,14 +428,25 @@ export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngine
         save({ ...file, prints });
         return { enrolled: Math.min(prints.length, PRINTS_NEEDED), needed: PRINTS_NEEDED };
       }
-      if (seconds < SPEECH_SECONDS_AT_LEAST) return { heard: "", nothing: true };
-      const heard = cleanHeard(await voiceEngine.transcribe(samples));
-      if (heard === "") return { heard: "", nothing: true };
+      const startedMs = Date.now();
+      const note = (kind: string, details: Record<string, unknown>) => logCallEvent(dataFolder, round, "mac", kind, { seconds, ms: Date.now() - startedMs, ...details });
+      if (seconds < SPEECH_SECONDS_AT_LEAST) {
+        note("heard-too-short", {});
+        return { heard: "", nothing: true };
+      }
+      const raw = await voiceEngine.transcribe(samples);
+      const heard = cleanHeard(raw);
+      if (heard === "") {
+        note("heard-nothing", { raw });
+        return { heard: "", nothing: true };
+      }
       if (!isOwner(voiceEngine.voiceprint(samples), file)) {
+        note("heard-stranger", { raw, heard });
         return round === "watch" ? { heard, owner: false, lock: true } : { heard, owner: false, roast: roastRound(desk) };
       }
       if (round === "call") await cutIn(desk);
       const outcome = sendToHall(desk, heard, { ...hall, onCall: round === "call" });
+      note("heard", { raw, heard, sent: outcome.sent, reason: outcome.sent ? null : outcome.reason });
       if (!outcome.sent) return { heard, owner: true, sent: false, reason: outcome.reason };
       return round === "call" ? { heard, owner: true, sent: true, filler: fillerOf(desk) } : { heard, owner: true, sent: true };
     },
@@ -533,9 +572,36 @@ export function samplesOfPcm(pcm: Buffer): Float32Array {
 }
 
 /** Whisper writes sounds it hears in brackets ("[BLANK_AUDIO]", "(music)"); those aren't words. */
-export function cleanHeard(text: string): string {
-  return text.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g, " ").replace(/\s+/g, " ").trim();
+/** Tries at one piece of an own-voice line before keeping the closest. */
+const PIECE_TAKES_AT_MOST = 3;
+/** Whisper hears a word or so off on a clean take; this many extra words is the clone saying the ending again. */
+const EXTRA_WORDS_MEAN_REPEAT = 2;
+
+function wordsOf(text: string): string[] {
+  return text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
 }
+
+/** A line's sound at whisper's 16 kHz, by straight-line resampling. */
+export function at16k(spoken: Spoken): Float32Array {
+  if (spoken.sampleRate === HEAR_SAMPLE_RATE) return spoken.samples;
+  const step = spoken.sampleRate / HEAR_SAMPLE_RATE;
+  const out = new Float32Array(Math.floor(spoken.samples.length / step));
+  for (let index = 0; index < out.length; index += 1) {
+    const at = index * step;
+    const before = Math.floor(at);
+    const after = Math.min(before + 1, spoken.samples.length - 1);
+    out[index] = spoken.samples[before] + (spoken.samples[after] - spoken.samples[before]) * (at - before);
+  }
+  return out;
+}
+
+export function cleanHeard(text: string): string {
+  const plain = text.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g, " ").replace(/\s+/g, " ").trim();
+  // Whisper can get stuck on a short clip and write one word or phrase over and over ("Hello Hello Hello ..."): three or more in a row become one.
+  return plain.replace(STUCK_REPEAT, "$1");
+}
+
+const STUCK_REPEAT = /\b((?:[\w'’]+[\s,.!?]+){0,5}?[\w'’]+)(?:[\s,.!?]+\1\b){2,}[.!?]?/giu;
 
 /** What a reply sounds like: the words, without markdown, links, code or emoji, cut at a sentence. */
 export function spokenTextOf(text: string): string {

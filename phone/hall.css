@@ -107,6 +107,7 @@ body[data-offline="yes"] .hall-house { opacity: 0.6; }
 .hall-call-mute[aria-pressed="true"] { background-color: var(--cream); color: var(--ink); }
 .hall-call-end { border-color: transparent; background-color: #ff3b30; color: #fff; box-shadow: 0 10px 28px -12px #ff3b30; }
 .hall-call-end .glyph { transform: rotate(135deg); }
+.hall-call-report { align-self: center; border: 0; background: none; color: var(--mist); font: 500 var(--text-sm)/1 var(--font-ui); text-decoration: underline; padding: var(--space-2); }
 
 /* Not saved: what the crew said to a stranger stays on this phone only. */
 .hall-unsaved { opacity: 0.8; }

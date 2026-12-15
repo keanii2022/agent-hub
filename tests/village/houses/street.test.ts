@@ -58,12 +58,12 @@ describe("the heart's neighbours", () => {
     const placed = streetOf(saved, houseLooks, plainHouseLooks).filter((entry) => !isForSale(entry));
     expect(placed).toHaveLength(6);
     expect(lotOf(saved, "approval-desk")).toBe("top of the road");
-    expect(lotOf(saved, "money-crew")).toBe("left of the upper street");
+    expect(lotOf(saved, "money-crew")).toBe("left of the heart");
   });
 
   it("leaves the heart's other side as grass until the street is full", () => {
     const placed = streetOf(saved, houseLooks, plainHouseLooks);
-    expect(placed.find((entry) => !isForSale(entry) && entry.lot === "right of the upper street")).toBeUndefined();
-    expect(placed.at(-1)).toMatchObject({ forSale: true, lot: "right of the upper street" });
+    expect(placed.find((entry) => !isForSale(entry) && entry.lot === "right of the heart")).toBeUndefined();
+    expect(placed.at(-1)).toMatchObject({ forSale: true, lot: "right of the heart" });
   });
 });

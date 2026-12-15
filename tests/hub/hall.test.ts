@@ -129,6 +129,13 @@ describe("the room's reply, split into the crew's bubbles", () => {
     ]);
   });
 
+  it("turns NOTED into a saved-note turn", () => {
+    expect(roomTurnsOf("@neo: Got it.\nNOTED: Next quick project: a study app.", crew, AT)).toEqual([
+      { who: "agent", agent: "neo", name: "Neo", text: "Got it.", at: AT },
+      { who: "noted", text: "Next quick project: a study app.", at: AT },
+    ]);
+  });
+
   it("never shows a name the crew doesn't have: its words go to the nearest real speaker", () => {
     expect(roomTurnsOf("@neo: Here's the idea.\n@ghost: Boo, I'm new.\nNote: plain words stay whole.", crew, AT)).toEqual([
       { who: "agent", agent: "neo", name: "Neo", text: "Here's the idea.\nBoo, I'm new.\nNote: plain words stay whole.", at: AT },
@@ -242,6 +249,18 @@ describe("the hall's topics and turns", () => {
     expect(current).toContain("# what should I build next?");
     expect(current).toContain("**Jig (Skeptic):** Who pays?");
     expect(current).toContain("**Landed on:** Ask three people first.");
+  });
+
+  it("saves the room's NOTED lines to the hall's notes once each", () => {
+    const hall = inventedHall();
+    sendToHall(hall.desk, "note that down", hall.options);
+    endReply(hall.launched[0]);
+    hall.saveSession("00000000-0000-4000-8000-000000000001", [["note that down", "@neo: On it.\nNOTED: Daily five minutes of study."]]);
+    hallNowOf(hall.desk, hall.options);
+    hallNowOf(hall.desk, hall.options);
+    const notes = readFileSync(join(hallFolderOf(hall.desk.chatsFolder), "notes.md"), "utf8");
+    expect(notes.match(/Daily five minutes of study\./g)).toHaveLength(1);
+    expect(notes).toContain("# Hall notes");
   });
 
   it("cuts a topic's title to about 40 letters, starts new topics, and reopens old ones", () => {

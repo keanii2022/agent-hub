@@ -3,6 +3,7 @@ import {
   GLYPH_WIDTH,
   LETTER_GAP,
   LINE_HEIGHT,
+  SCREEN_WIDTH,
   colourAt,
   createSurface,
   drawSprite,
@@ -199,7 +200,8 @@ export function placeSign(
   const width = Math.max(NARROWEST_BOARD, textWidth + 2 * TEXT_INSET_X);
   const height = TEXT_INSET_TOP + textHeight + insetBottom;
   const board: Rect = {
-    x: middleX - (width - 1) / 2,
+    // A long name at the end of a full row would hang off the screen, so the board slides back on.
+    x: Math.min(Math.max(0, middleX - (width - 1) / 2), SCREEN_WIDTH - width),
     y: bottomY - height + 1,
     width,
     height,

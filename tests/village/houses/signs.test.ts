@@ -1,3 +1,4 @@
+import { STREET_HOLDS } from "../../../lib/village/houses/street";
 import { describe, expect, it } from "vitest";
 import { clear, colourAt, createSurface, type Surface } from "../../../lib/village/engine";
 import {
@@ -187,8 +188,9 @@ describe("neon", () => {
     }
   });
 
-  it("has every letter glowing and the topper bright in the saved screenshot's frame, on all six lots", () => {
-    for (let turn = 0; turn < plazaLayout.houseLots.length; turn += 1) {
+  it("has every letter glowing and the topper bright in the saved screenshot's frame, on every house a street can hold", () => {
+    // A street holds one more house when the heart brings its own lot.
+    for (let turn = 0; turn < STREET_HOLDS + 1; turn += 1) {
       const state = signStateAt(SCREENSHOT_MS, turn, 13);
       expect(state, `house ${turn + 1}`).toMatchObject({ isLit: true, letterOut: null, topperIsBright: true });
     }
