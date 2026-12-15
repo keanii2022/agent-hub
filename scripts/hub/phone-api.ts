@@ -6,7 +6,7 @@
 
 import { clockStateFileOf, readClockState, type ClockJob } from "./crew-clock";
 import { runShowOf } from "./run-show";
-import { pulsePushOf, pulsesFileOf, readPulses } from "./pulse";
+import { phonePulseReadOf, pulsePushOf, pulsesFileOf, readPulses } from "./pulse";
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -902,6 +902,10 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       const [status, body] = await pushCall(method, path.slice("/api/push/".length), request);
       send(response, status, body);
       return;
+    }
+    if (method === "GET" && path === "/api/pulse") {
+      const desk = deskNow();
+      return send(response, ...phonePulseReadOf(desk.chatsFolder, waitingApprovalsOf(desk, Date.now()).length));
     }
     const read = phoneReadOf(method, path, deskNow);
     if (read !== null) return send(response, read[0], read[1]);

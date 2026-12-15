@@ -2,7 +2,8 @@
 // its sources, and the files they kept (opened, downloaded, pictures shown in
 // place). Read-only. The server answers /api/learning,
 // /api/learning/file/... and /api/hub-report (scripts/hub/phone-learning.ts).
-// It starts itself on import: a button in the More menu opens the sheet.
+// It starts itself on import: a button in the More menu opens the sheet. The
+// sheet opens on a grid of crew tiles; a tile opens that member's lessons.
 
 import { lineIcon } from "./line-icons.js";
 import { sizeWordsOf } from "./shelf.js";
@@ -55,20 +56,30 @@ export function linkedTextOf(text) {
   return paragraph;
 }
 
+export const NOTION_PROGRESS = "https://app.notion.com/p/437a3f3642db810db3e2fb2797d6cc88";
+
+/** A small link out to the crew's Notion page, in a new tab. */
+export function notionLinkOf(words) {
+  const link = element("a", "notion-link", words);
+  link.href = NOTION_PROGRESS;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  return link;
+}
+
+const dayOf = (date) => (date ? new Date(`${date}T12:00:00`).toLocaleDateString([], { month: "short", day: "numeric" }) : "");
+
 function fileRowOf(agent, file) {
-  const row = element("li", "shelf-item");
-  const top = element("p", "shelf-top");
-  const day = new Date(file.at).toLocaleDateString([], { month: "short", day: "numeric" });
-  top.append(element("span", "shelf-name", file.path.slice(file.path.indexOf("/") + 1)), element("span", "shelf-when", `${sizeWordsOf(file.bytes)} · ${day}`));
-  row.append(top);
+  const row = element("li", "learning-file");
   if (PICTURE.test(file.path)) {
-    const picture = element("img", "learning-picture");
+    const picture = element("img", "learning-thumb");
     picture.src = fileAddressOf(agent, file.path);
-    picture.alt = file.path;
+    picture.alt = "";
     picture.loading = "lazy";
     row.append(picture);
   }
-  const links = element("p", "learning-links");
+  const name = element("span", "learning-file-name", file.path.slice(file.path.indexOf("/") + 1));
+  name.title = `${KIND_HEADINGS[file.kind] ?? ""} · ${sizeWordsOf(file.bytes)}`;
   const open = element("a", "", "Open");
   open.href = fileAddressOf(agent, file.path);
   open.target = "_blank";
@@ -76,38 +87,76 @@ function fileRowOf(agent, file) {
   const save = element("a", "", "Download");
   save.href = fileAddressOf(agent, file.path, true);
   save.download = "";
+  const links = element("span", "learning-links");
   links.append(open, save);
-  row.append(links);
+  row.append(name, links);
   return row;
 }
 
-export function memberRowsOf(member) {
-  const rows = [element("h3", "shelf-heading", member.agent)];
+function lessonCardOf(entry) {
+  const card = element("li", "lesson");
+  const top = element("p", "shelf-top");
+  top.append(element("span", "shelf-name", entry.topic ?? "Lesson"), element("span", "shelf-when", dayOf(entry.date)));
+  card.append(top);
+  if (entry.summary) card.append(element("p", "lesson-summary", entry.summary));
+  if (entry.why) {
+    const why = element("p", "lesson-why");
+    why.append(element("b", "", "Why: "), entry.why);
+    card.append(why);
+  }
+  const more = element("details", "lesson-more");
+  more.append(element("summary", "", "more"), linkedTextOf(entry.text.split("\n").slice(1).join("\n").trim()));
+  card.append(more);
+  return card;
+}
+
+/** One crew member's page: their lessons as cards, then their files. */
+export function memberViewOf(member, onBack) {
+  const back = element("button", "learning-back");
+  back.type = "button";
+  back.append(lineIcon("back"), element("span", "", "Crew"));
+  back.addEventListener("click", onBack);
+  const head = element("div", "learning-head");
+  head.append(back, element("h3", "learning-who", member.agent));
+  const rows = [head];
   if (member.entries.length === 0 && member.files.length === 0) return [...rows, element("p", "sheet-said", "Nothing learned yet.")];
   if (member.entries.length > 0) {
-    const list = element("ul", "shelf-list");
-    for (const entry of member.entries) {
-      const row = element("li", "shelf-item");
-      row.append(element("p", "shelf-when", entry.date), linkedTextOf(entry.text));
-      list.append(row);
-    }
+    const list = element("ul", "lesson-list");
+    list.append(...member.entries.map(lessonCardOf));
     rows.push(list);
-    if (member.moreEntries > 0) rows.push(element("p", "sheet-said", `${member.moreEntries} older entries not shown.`));
+    if (member.moreEntries > 0) rows.push(element("p", "sheet-said", `${member.moreEntries} older lessons not shown.`));
   }
-  for (const [kind, heading] of Object.entries(KIND_HEADINGS)) {
-    const files = member.files.filter((file) => file.kind === kind);
-    if (files.length === 0) continue;
-    const list = element("ul", "shelf-list");
-    list.append(...files.map((file) => fileRowOf(member.agent, file)));
-    rows.push(element("p", "learning-kind", heading), list);
+  if (member.files.length > 0) {
+    const list = element("ul", "learning-files");
+    list.append(...member.files.map((file) => fileRowOf(member.agent, file)));
+    rows.push(element("p", "learning-kind", `Files (${member.files.length + (member.moreFiles ?? 0)})`), list);
   }
-  if (member.moreFiles > 0) rows.push(element("p", "sheet-said", `${member.moreFiles} older files not shown.`));
   return rows;
 }
 
-export function learningRowsOf(learning) {
-  if (learning.crew.length === 0) return [element("p", "sheet-said", "Nothing learned yet.")];
-  return learning.crew.flatMap(memberRowsOf);
+/** The first view: one tile per crew member, newest learner first. */
+export function crewGridOf(learning, onPick) {
+  if (learning.crew.length === 0) return [element("p", "sheet-said", "Nothing learned yet."), notionLinkOf("See it in Notion")];
+  const crew = [...learning.crew].sort((one, other) => (other.newest ?? "").localeCompare(one.newest ?? "") || one.agent.localeCompare(other.agent));
+  const grid = element("ul", "learning-grid");
+  grid.append(
+    ...crew.map((member) => {
+      const tile = element("button", "learning-tile");
+      tile.type = "button";
+      const lessons = member.lessons ?? member.entries.length;
+      tile.append(
+        element("span", "learning-tile-name", member.agent),
+        element("span", "learning-tile-count", lessons === 0 ? "No lessons yet" : `${lessons} lesson${lessons === 1 ? "" : "s"}`),
+        element("span", "learning-tile-when", member.newest ? dayOf(member.newest) : " "),
+      );
+      if (lessons === 0) tile.dataset.empty = "yes";
+      tile.addEventListener("click", () => onPick(member));
+      const item = element("li");
+      item.append(tile);
+      return item;
+    }),
+  );
+  return [grid, notionLinkOf("See it in Notion")];
 }
 
 function makeSheet() {
@@ -158,8 +207,16 @@ function makeSheet() {
     // The hub report (/api/hub-report) is for the crew's improve rounds, not this page.
     const learning = await read("/api/learning");
     if (sheet.hidden) return;
-    body.replaceChildren(...(learning === null ? [element("p", "sheet-said", CANT_REACH_WORDS)] : learningRowsOf(learning)));
-    body.scrollTop = 0;
+    if (learning === null) return body.replaceChildren(element("p", "sheet-said", CANT_REACH_WORDS));
+    const showGrid = () => {
+      body.replaceChildren(...crewGridOf(learning, (member) => {
+        body.replaceChildren(...memberViewOf(member, showGrid));
+        body.scrollTop = 0;
+        body.querySelector(".learning-back")?.focus();
+      }));
+      body.scrollTop = 0;
+    };
+    showGrid();
   };
 }
 

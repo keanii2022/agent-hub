@@ -1,10 +1,13 @@
 // The pulse (step 96): this Mac's check every 2 hours (RAM, heat, disk, failed
 // logins, unknown listeners) and what the crew started since the last one.
 // Read-only. The server answers /api/pulse (scripts/hub/pulse.ts). It starts
-// itself on import: a button in the More menu opens the sheet, and the More
-// button gets an amber dot when the newest pulse flagged something.
+// itself on import: a one-line strip on the home screen (and a button in the
+// More menu) opens the sheet; the strip re-reads every minute while in view.
 
+import { notionLinkOf } from "./learning.js";
 import { lineIcon } from "./line-icons.js";
+
+const STRIP_READS_EVERY_MS = 60_000;
 
 const CANT_REACH_WORDS = "The phone couldn't reach the hub. Try again.";
 
@@ -30,7 +33,26 @@ export function commitsWordsOf(commitsToday) {
   return `Commits today: ${commitsToday.map(({ project, count }) => `${project} ${count}`).join(" · ")}`;
 }
 
-function latestCardOf(pulse) {
+export function timesOf(count) {
+  if (count <= 1) return "";
+  return count === 2 ? "twice" : `${count} times`;
+}
+
+function countedListOf(groups, countWords) {
+  const list = element("ul", "pulse-groups");
+  list.append(
+    ...groups.map(({ words, count }) => {
+      const row = element("li");
+      row.append(element("span", "", words));
+      const times = countWords(count);
+      if (times !== "") row.append(element("span", "pulse-times", times));
+      return row;
+    }),
+  );
+  return list;
+}
+
+function latestCardOf(pulse, glance) {
   const card = element("section", "pulse-card");
   const problems = pulseProblemsOf(pulse);
   if (problems.length > 0) {
@@ -39,29 +61,24 @@ function latestCardOf(pulse) {
     flags.append(...problems.map((words) => element("li", "", words)));
     card.append(flags);
   }
-  card.append(element("p", "pulse-when", pulseWhenOf(pulse.at)), element("p", "pulse-words", pulseWordsOf(pulse)));
-  card.append(element("h3", "pulse-heading", "Crew since last pulse"));
-  if (pulse.crew.length === 0) card.append(element("p", "sheet-said", "The crew didn't start anything."));
-  else {
-    const list = element("ul", "pulse-crew");
-    list.append(...pulse.crew.map((words) => element("li", "", words)));
-    card.append(list);
-    if (pulse.crewMore > 0) card.append(element("p", "sheet-said", `${pulse.crewMore} older not shown.`));
-  }
-  const skipped = pulse.skipped ?? [];
+  card.append(element("p", "pulse-when", `Since the ${pulseWhenOf(pulse.at)} check`));
+  if (glance?.needYou > 0) card.append(element("p", "pulse-need", `${glance.needYou} approval${glance.needYou === 1 ? "" : "s"} waiting on you`));
+  const crew = glance?.crew ?? pulse.crew.map((words) => ({ words, count: 1 }));
+  card.append(element("h3", "pulse-heading", "What the crew did"));
+  if (crew.length === 0) card.append(element("p", "sheet-said", "Nothing. Quiet stretch."));
+  else card.append(countedListOf(crew, timesOf));
+  const skipped = glance?.skipped ?? [];
   if (skipped.length > 0) {
     card.append(element("h3", "pulse-heading", "Skipped while you were away"));
-    const list = element("ul", "pulse-crew");
-    list.append(...skipped.map((words) => element("li", "", words)));
-    card.append(list);
+    card.append(countedListOf(skipped, (count) => (count > 1 ? `×${count}` : "")));
   }
-  card.append(element("p", "pulse-commits", commitsWordsOf(pulse.commitsToday)));
+  card.append(element("p", "pulse-words", pulseWordsOf(pulse)), element("p", "pulse-commits", commitsWordsOf(pulse.commitsToday)));
   return card;
 }
 
 function earlierOf(pulses) {
   const earlier = element("details", "pulse-earlier");
-  earlier.append(element("summary", "", `Earlier (${pulses.length})`));
+  earlier.append(element("summary", "", `Earlier checks (${pulses.length})`));
   const list = element("ul", "pulse-list");
   list.append(
     ...pulses.map((pulse) => {
@@ -75,11 +92,15 @@ function earlierOf(pulses) {
   return earlier;
 }
 
-export function pulseRowsOf({ pulses }) {
-  if (pulses.length === 0) return [element("p", "sheet-said", "No pulse yet. The crew clock takes one every 2 hours.")];
+export function pulseRowsOf({ pulses, glance }) {
+  const notion = notionLinkOf("Progress in Notion");
+  if (pulses.length === 0) return [element("p", "sheet-said", "No pulse yet. The crew clock takes one every 2 hours."), notion];
   const [latest, ...older] = pulses;
-  return older.length === 0 ? [latestCardOf(latest)] : [latestCardOf(latest), earlierOf(older)];
+  return older.length === 0 ? [latestCardOf(latest, glance), notion] : [latestCardOf(latest, glance), notion, earlierOf(older)];
 }
+
+/** The home strip's words: the server's one line, or the checks when an older hub sends none. */
+export const stripWordsOf = (read) => read?.glance?.line ?? (read?.pulses?.[0] ? pulseWordsOf(read.pulses[0]) : "No pulse yet");
 
 async function readPulses() {
   return fetch("/api/pulse", { credentials: "same-origin" })
@@ -150,19 +171,36 @@ function startPulse() {
   button.append(lineIcon("ask"));
   document.getElementById("more-menu")?.append(button);
 
-  const flag = (read) => {
+  const strip = element("button", "pulse-strip");
+  strip.id = "pulse-strip";
+  strip.type = "button";
+  strip.setAttribute("aria-label", "Pulse");
+  const stripWords = element("span", "pulse-strip-words", "Reading the pulse...");
+  strip.append(stripWords, lineIcon("chevron"));
+  document.querySelector("#home > .bar")?.after(strip);
+
+  const show = (read) => {
     if (read === null) return;
     const flagged = pulseProblemsOf(read.pulses[0]).length > 0;
     for (const target of [button, document.getElementById("more")]) {
       if (flagged) target?.setAttribute("data-pulse", "flagged");
       else target?.removeAttribute("data-pulse");
     }
+    stripWords.textContent = stripWordsOf(read);
+    // Amber when the Mac needs a look, magenta when approvals wait on the owner.
+    if (flagged) strip.dataset.flag = "mac";
+    else if ((read.glance?.needYou ?? 0) > 0) strip.dataset.flag = "you";
+    else delete strip.dataset.flag;
   };
-  button.addEventListener("click", makeSheet(flag));
-  readPulses().then(flag);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") readPulses().then(flag);
-  });
+  const open = makeSheet(show);
+  button.addEventListener("click", open);
+  strip.addEventListener("click", open);
+  const refresh = () => {
+    if (document.visibilityState === "visible") readPulses().then(show);
+  };
+  refresh();
+  setInterval(refresh, STRIP_READS_EVERY_MS);
+  document.addEventListener("visibilitychange", refresh);
 }
 
 if (typeof document !== "undefined") startPulse();

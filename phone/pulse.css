@@ -10,7 +10,7 @@
 .pulse-when { color: var(--mist); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .pulse-words { margin-top: var(--space-1); overflow-wrap: anywhere; }
 .pulse-heading { margin: var(--space-3) 0 var(--space-2); font: 600 var(--text-sm)/1.2 var(--font-ui); color: var(--accent); letter-spacing: 0.02em; }
-.pulse-crew { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0 0 0 var(--space-4); font-size: var(--text-sm); color: color-mix(in srgb, var(--cream) 85%, transparent); }
+
 .pulse-card .pulse-commits { margin-top: var(--space-2); color: var(--mist); font-size: var(--text-xs); }
 
 .pulse-earlier { margin-top: var(--space-3); }
@@ -19,3 +19,19 @@
 .pulse-row { display: flex; flex-direction: column; gap: 2px; padding: var(--space-2) var(--space-3); border: 1px solid var(--hairline); border-radius: 12px; font-size: var(--text-sm); }
 .pulse-row[data-flag="yes"] { border-color: color-mix(in srgb, var(--sunset) 55%, transparent); }
 .pulse-row[data-flag="yes"] .pulse-words { color: var(--sunset); }
+
+/* The home strip: one line under the header, tap for the sheet. */
+.pulse-strip { display: flex; flex: none; align-items: center; gap: var(--space-2); width: 100%; min-height: 36px; padding: 0 var(--space-2) 0 var(--space-3); border: 1px solid var(--hairline); border-radius: 999px; background: var(--fill); color: color-mix(in srgb, var(--cream) 85%, transparent); font: 500 var(--text-sm)/1 var(--font-ui); font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; }
+.pulse-strip::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--win); box-shadow: 0 0 6px var(--win); }
+.pulse-strip[data-flag="mac"]::before { background: var(--sunset); box-shadow: 0 0 6px var(--sunset); }
+.pulse-strip[data-flag="you"]::before { background: var(--alarm); box-shadow: 0 0 6px var(--alarm); }
+.pulse-strip:active { background: var(--fill-press); }
+.pulse-strip-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pulse-strip svg { display: block; flex: none; width: 16px; height: 16px; color: var(--mist); }
+
+.pulse-card .pulse-need { margin-top: var(--space-2); color: var(--alarm); font-weight: 600; font-size: var(--text-sm); }
+.pulse-groups { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
+.pulse-groups li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: 6px 0; overflow-wrap: anywhere; }
+.pulse-groups li + li { border-top: 1px solid var(--hairline); }
+.pulse-times { flex: none; color: var(--mist); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.pulse-card .pulse-words { margin-top: var(--space-3); color: var(--mist); font-size: var(--text-xs); }

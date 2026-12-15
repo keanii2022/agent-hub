@@ -34,6 +34,26 @@ export function schoolFolderOf(chatsFolder: string): string {
   return join(hubDataFolderOf(chatsFolder), "crew-school");
 }
 
+const SUMMARY_LETTERS_AT_MOST = 220;
+const WHY_LETTERS_AT_MOST = 200;
+const WHY_LEAD = /^helps the operation:\s*/i;
+
+function clipped(text: string, most: number): string {
+  if (text.length <= most) return text;
+  const cut = text.slice(0, most);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), most - 20)).replace(/[\s,;:.]+$/, "")}...`;
+}
+
+/** One `## <date> <topic>` entry read for a card: its topic, the first two sentences, and its "Helps the operation:" reason. */
+export function lessonOf(text: string): { topic: string; summary: string; why: string } {
+  const [topicLine = "", ...rest] = text.split("\n");
+  const paragraphs = rest.join("\n").split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter((paragraph) => paragraph !== "");
+  const why = paragraphs.find((paragraph) => WHY_LEAD.test(paragraph))?.replace(WHY_LEAD, "") ?? "";
+  const body = paragraphs.find((paragraph) => !WHY_LEAD.test(paragraph) && !/^sources?:/i.test(paragraph) && !paragraph.startsWith("- ")) ?? "";
+  const sentences = body.replace(/\s+/g, " ").match(/[^.!?]+[.!?]+(\s|$)/g) ?? [body.replace(/\s+/g, " ")];
+  return { topic: topicLine.trim() || "Lesson", summary: clipped(sentences.slice(0, 2).join("").trim(), SUMMARY_LETTERS_AT_MOST), why: clipped(why.replace(/\s+/g, " "), WHY_LETTERS_AT_MOST) };
+}
+
 /** The library trimmed for the phone: newest entries and files first. */
 export function phoneLearningOf(schoolFolder: string, readLibrary: (schoolFolder: string) => CrewLibrary = libraryOf) {
   return {
@@ -42,7 +62,9 @@ export function phoneLearningOf(schoolFolder: string, readLibrary: (schoolFolder
       const newestFiles = [...files].sort((one, other) => other.changedMs - one.changedMs);
       return {
         agent,
-        entries: newestEntries.slice(0, ENTRIES_SHOWN_AT_MOST).map((entry) => ({ date: entry.date, text: entry.text.slice(0, ENTRY_LETTERS_AT_MOST) })),
+        lessons: entries.length,
+        newest: newestEntries[0]?.date ?? null,
+        entries: newestEntries.slice(0, ENTRIES_SHOWN_AT_MOST).map((entry) => ({ date: entry.date, text: entry.text.slice(0, ENTRY_LETTERS_AT_MOST), ...lessonOf(entry.text) })),
         moreEntries: Math.max(0, entries.length - ENTRIES_SHOWN_AT_MOST),
         files: newestFiles.slice(0, FILES_SHOWN_AT_MOST).map((file) => ({ path: file.path, kind: file.kind, bytes: file.bytes, at: new Date(file.changedMs).toISOString() })),
         moreFiles: Math.max(0, files.length - FILES_SHOWN_AT_MOST),

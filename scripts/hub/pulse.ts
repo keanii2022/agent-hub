@@ -5,7 +5,7 @@
 // pulses.json next to the chats folder; the phone reads it at /api/pulse.
 
 import { hubEventsSince } from "./hub-events";
-import { syncLogsToNotion } from "./notion-logs";
+import { plainWordsOf, syncLogsToNotion } from "./notion-logs";
 import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -219,9 +219,63 @@ export function takePulse(doors: PulseDoors): Pulse {
   return pulse;
 }
 
-/** The phone's /api/pulse answer: every kept pulse, newest first. */
-export function phonePulseReadOf(chatsFolder: string): [number, unknown] {
-  return [200, { pulses: readPulses(pulsesFileOf(chatsFolder)) }];
+/** The phone's /api/pulse answer: every kept pulse, newest first, and the newest one in plain words. */
+export function phonePulseReadOf(chatsFolder: string, needYou = 0): [number, unknown] {
+  const pulses = readPulses(pulsesFileOf(chatsFolder));
+  return [200, { pulses, glance: pulseGlanceOf(pulses[0], needYou) }];
+}
+
+export type CountedWords = { words: string; count: number };
+export type PulseGlance = { line: string; flagged: boolean; needYou: number; crew: CountedWords[]; skipped: CountedWords[] };
+
+const SKIPPED_LEAD = "Skipped while you were away:";
+
+/** One clock line as a short plain-words group, e.g. "Started /parallel in year-2029." -> "Built in year-2029". */
+export function crewGroupOf(words: string): string {
+  const line = words.trim().replace(/\.$/, "");
+  if (/^Started crew:school$/.test(line)) return "Studied";
+  if (/^Started crew:pulse$/.test(line)) return "Checked the Mac";
+  if (/^Started money:run$/.test(line)) return "Ran the money check";
+  if (/used its .* window, so it's resting/.test(line)) return "Rested at its limit";
+  const build = /^Started \/parallel in (\S+)$/.exec(line);
+  if (build) return `Built in ${build[1]}`;
+  const polish = /^Started an improvement round in (\S+)$/.exec(line);
+  if (polish) return `Polished ${polish[1]}`;
+  const still = /^(\/parallel|an improvement round) in (\S+) is still/.exec(line);
+  if (still) return `Still ${still[1] === "/parallel" ? "building in" : "polishing"} ${still[2]}`;
+  return line.replace(/^Started /, "Ran ");
+}
+
+/** Same words counted once each, the most common first; ties keep first-seen order. */
+export function countedOf(lines: readonly string[]): CountedWords[] {
+  const counts = new Map<string, number>();
+  for (const words of lines) counts.set(words, (counts.get(words) ?? 0) + 1);
+  return [...counts].map(([words, count]) => ({ words, count })).sort((one, other) => other.count - one.count);
+}
+
+/** A skipped tool line in plain words, e.g. "Skipped while you were away: Bash git mv a b" -> "a git command". */
+export function skippedWordsOf(line: string): string {
+  const lead = line.startsWith(SKIPPED_LEAD) ? line : `${SKIPPED_LEAD} ${line}`;
+  return plainWordsOf(lead).slice(SKIPPED_LEAD.length).trim().split("\n")[0].replace(/^a (?=[aeiou])/i, "an ");
+}
+
+const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+/** The home strip's one line and the detail sheet's groups, for the newest pulse. */
+export function pulseGlanceOf(pulse: Pulse | undefined, needYou = 0): PulseGlance {
+  const waiting = needYou > 0 ? [`${needYou} need${needYou === 1 ? "s" : ""} you`] : [];
+  if (pulse === undefined) return { line: ["No pulse yet", ...waiting].join(" · "), flagged: needYou > 0, needYou, crew: [], skipped: [] };
+  const crew = countedOf(pulse.crew.map(crewGroupOf));
+  const lessons = crew.find((group) => group.words === "Studied")?.count ?? 0;
+  const builds = crew.filter((group) => group.words.startsWith("Built in ")).reduce((sum, group) => sum + group.count, 0);
+  const problem = pulse.checks.find((check) => check.problem);
+  const pieces = [
+    ...(lessons > 0 ? [plural(lessons, "lesson")] : []),
+    ...(builds > 0 ? [plural(builds, "build")] : []),
+    ...waiting,
+    problem === undefined ? "Mac OK" : `Mac: ${problem.words}`,
+  ];
+  return { line: pieces.join(" · "), flagged: problem !== undefined || needYou > 0, needYou, crew, skipped: countedOf((pulse.skipped ?? []).map(skippedWordsOf)) };
 }
 
 export function pulseWordsOf(pulse: Pulse): string {
