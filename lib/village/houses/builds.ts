@@ -32,15 +32,10 @@ export const DOOR_LIGHT: Rect = { x: DOOR.x + 2, y: DOOR.y + 2, width: DOOR.widt
 
 type RoofTones = { readonly light: ColourName; readonly base: ColourName; readonly shade: ColourName };
 
-type Build = {
+type BuildFittings = {
   /** Measured from the top left of the body, in the order they light up. */
   readonly windows: readonly Rect[];
   readonly windowTrim: ColourName | null;
-  readonly roof: "tiles" | "sheet metal";
-  readonly roofTones: RoofTones;
-  readonly hasChimney: boolean;
-  wallColourAt(x: number, y: number): ColourName;
-  readonly foundation: ColourName;
   readonly door: {
     readonly paint: ColourName;
     readonly shade: ColourName;
@@ -48,9 +43,48 @@ type Build = {
   };
 };
 
+type RoofedBuild = BuildFittings & {
+  readonly shape: "roof over wall";
+  readonly roof: "tiles" | "sheet metal";
+  readonly roofTones: RoofTones;
+  readonly hasChimney: boolean;
+  wallColourAt(x: number, y: number): ColourName;
+  readonly foundation: ColourName;
+};
+
+type HeartBuild = BuildFittings & {
+  readonly shape: "heart";
+  readonly tones: RoofTones;
+};
+
+type Build = RoofedBuild | HeartBuild;
+
+// The heart is the classic curve (x² + y² − 1)³ = x²y³, as wide as the body
+// and cut off flat at the ground before it reaches its point, so the door
+// every build shares still has a wall to stand in.
+const HEART_PIXELS_PER_UNIT = { across: 26.4, down: 25.8 };
+const HEART_TOP = 1.24;
+/** A house's sign hangs over the top rows of its body, so the lobes start under it or they would not show. */
+const HEART_TOP_ROW = 5;
+/** The curve's own dip is too shallow to read at this size, so the cleft is cut deeper, to this row. */
+const HEART_CLEFT_BOTTOM_ROW = 15;
+
+/** Whether a pixel of the body, measured from its top left, is part of the heart. */
+export function isInHeart(x: number, y: number): boolean {
+  if (x < 0 || x >= BODY_WIDTH || y < HEART_TOP_ROW || y >= BODY_HEIGHT) return false;
+  const fromMiddle = x - (BODY_WIDTH - 1) / 2;
+  if (Math.abs(fromMiddle) * 2 <= HEART_CLEFT_BOTTOM_ROW - y) return false;
+  const across = fromMiddle / HEART_PIXELS_PER_UNIT.across;
+  const up = HEART_TOP - (y - HEART_TOP_ROW + 0.5) / HEART_PIXELS_PER_UNIT.down;
+  return (across * across + up * up - 1) ** 3 <= across * across * up ** 3;
+}
+
 const TALL_WINDOW = { width: 13, height: 14 };
 const leftTallWindow: Rect = { x: 6, y: WALL_TOP + 4, ...TALL_WINDOW };
 const rightTallWindow: Rect = { x: BODY_WIDTH - 6 - TALL_WINDOW.width, y: WALL_TOP + 4, ...TALL_WINDOW };
+
+/** Small enough to sit whole inside one lobe of the heart, above the door. */
+const HEART_WINDOW = { width: 11, height: 11 };
 
 const BRICK_WIDTH = 8;
 const BRICK_COURSE_ROWS = 4;
@@ -58,6 +92,7 @@ const PLANK_WIDTH = 5;
 
 const builds = {
   "brick office": {
+    shape: "roof over wall",
     windows: [leftTallWindow, rightTallWindow],
     windowTrim: "cloud",
     roof: "tiles",
@@ -73,6 +108,7 @@ const builds = {
     door: { paint: "teal", shade: "pine", kind: "panelled" },
   },
   "timber workshop": {
+    shape: "roof over wall",
     windows: [
       { x: 5, y: WALL_TOP + 5, width: 16, height: 12 },
       { x: 39, y: WALL_TOP + 4, width: 8, height: 14 },
@@ -93,6 +129,7 @@ const builds = {
     door: { paint: "wood", shade: "bark", kind: "braced" },
   },
   "plaster cottage": {
+    shape: "roof over wall",
     windows: [leftTallWindow, rightTallWindow],
     windowTrim: "wood",
     roof: "tiles",
@@ -104,6 +141,16 @@ const builds = {
       return grain(x, y, 43) < 0.07 ? "clay" : "sand";
     },
     foundation: "stone",
+    door: { paint: "plum", shade: "dusk", kind: "panelled" },
+  },
+  heart: {
+    shape: "heart",
+    windows: [
+      { x: 9, y: 14, ...HEART_WINDOW },
+      { x: BODY_WIDTH - 9 - HEART_WINDOW.width, y: 14, ...HEART_WINDOW },
+    ],
+    windowTrim: "cream",
+    tones: { light: "sunset", base: "ember", shade: "rose" },
     door: { paint: "plum", shade: "dusk", kind: "panelled" },
   },
 } satisfies Record<string, Build>;
@@ -125,7 +172,21 @@ const TILE_WIDTH = 6;
 const TILE_COURSE_ROWS = 4;
 const CHIMNEY: Rect = { x: 42, y: -5, width: 8, height: 9 };
 
-function paintRoof(surface: Surface, build: Build, top: number): void {
+function paintHeart(surface: Surface, build: HeartBuild, top: number): void {
+  const { light, base, shade } = build.tones;
+  for (let y = 0; y < BODY_HEIGHT; y += 1) {
+    for (let x = 0; x < BODY_WIDTH; x += 1) {
+      if (!isInHeart(x, y)) continue;
+      const onRim = !isInHeart(x - 1, y) || !isInHeart(x + 1, y) || !isInHeart(x, y - 1) || !isInHeart(x, y + 1);
+      // Lit from the upper left like the roofs: a pale edge there, a deeper one down the right and along the ground.
+      const catchesLight = !isInHeart(x, y - 3) || (x < BODY_WIDTH / 2 && !isInHeart(x - 3, y));
+      const inShade = !isInHeart(x + 3, y) || !isInHeart(x, y + 3);
+      setPixel(surface, x, top + y, onRim ? "ink" : inShade ? shade : catchesLight ? light : base);
+    }
+  }
+}
+
+function paintRoof(surface: Surface, build: RoofedBuild, top: number): void {
   const { light, base, shade } = build.roofTones;
   for (let row = 0; row < ROOF_ROWS; row += 1) {
     const inset = build.roof === "tiles" ? roofInsetAt(row) : 0;
@@ -164,7 +225,7 @@ function paintChimney(surface: Surface, top: number): void {
   fillRect(surface, x, y + 1, width, 1, "mist");
 }
 
-function paintWall(surface: Surface, build: Build, top: number): void {
+function paintWall(surface: Surface, build: RoofedBuild, top: number): void {
   for (let row = 0; row < WALL_ROWS; row += 1) {
     for (let x = WALL_LEFT; x <= WALL_RIGHT; x += 1) {
       const onRim = x === WALL_LEFT || x === WALL_RIGHT || row === WALL_ROWS - 1;
@@ -207,7 +268,7 @@ export function paintWindowBars(surface: Surface, glass: Rect, colour: ColourNam
   fillRect(surface, glass.x, glass.y + Math.floor(glass.height / 2), glass.width, 1, colour);
 }
 
-function paintWindow(surface: Surface, build: Build, window: Rect, top: number): void {
+function paintWindow(surface: Surface, build: BuildFittings, window: Rect, top: number): void {
   const frame: Rect = { ...window, y: window.y + top };
   fillRect(surface, frame.x, frame.y, frame.width, frame.height, "ink");
   if (build.windowTrim) {
@@ -218,7 +279,7 @@ function paintWindow(surface: Surface, build: Build, window: Rect, top: number):
   paintWindowBars(surface, glass, "ink");
 }
 
-function paintDoor(surface: Surface, build: Build, top: number): void {
+function paintDoor(surface: Surface, build: BuildFittings, top: number): void {
   const { paint, shade, kind } = build.door;
   const x = DOOR.x;
   const y = DOOR.y + top;
@@ -272,6 +333,7 @@ const unlit: Partial<Record<ColourName, ColourName>> = {
   sunset: "wood",
   peach: "clay",
   lamp: "clay",
+  ember: "mauve",
   teal: "pine",
   pine: "night",
 };
@@ -303,13 +365,17 @@ export function bodySprite(buildName: BuildName, isDark: boolean): Sprite {
     const build: Build = builds[buildName];
     const surface = createSurface(BODY_WIDTH, BODY_HEIGHT + ROWS_ABOVE_ROOF);
     const top = ROWS_ABOVE_ROOF;
-    if (build.hasChimney) paintChimney(surface, top);
-    paintRoof(surface, build, top);
-    paintWall(surface, build, top);
-    // The eave throws a shadow on the top of the wall.
-    for (let x = WALL_LEFT + 1; x < WALL_RIGHT; x += 1) {
-      const colour = colourAt(surface, x, top + WALL_TOP);
-      if (colour) setPixel(surface, x, top + WALL_TOP, unlit[colour] ?? colour);
+    if (build.shape === "heart") {
+      paintHeart(surface, build, top);
+    } else {
+      if (build.hasChimney) paintChimney(surface, top);
+      paintRoof(surface, build, top);
+      paintWall(surface, build, top);
+      // The eave throws a shadow on the top of the wall.
+      for (let x = WALL_LEFT + 1; x < WALL_RIGHT; x += 1) {
+        const colour = colourAt(surface, x, top + WALL_TOP);
+        if (colour) setPixel(surface, x, top + WALL_TOP, unlit[colour] ?? colour);
+      }
     }
     for (const window of build.windows) paintWindow(surface, build, window, top);
     paintDoor(surface, build, top);

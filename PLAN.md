@@ -461,7 +461,7 @@ Still open from before: 39 and 40 (real Big Bro and BoxCutter asks, wait on the 
 ## Now
 
 ### 107. approval-desk's house is a heart (Keani 2026-12-14)
-- **Status:** current
+- **Status:** done
 - **Goal:** approval-desk is the heart of the hub, so its house in the village is a building shaped like a heart. This is also the test that the crew clock builds something on its own, start to finish.
 - **Scope:** lib/village/houses/builds.ts (a new "heart" build: same body size and outline rules, the door in the same place, windows inside the heart), config/houses.ts (approval-desk's looks use the heart), and their tests. Hand-over screenshot of the village into docs/screenshots/runs/.
 - **Out of scope:** other houses, the phone hub, anything public.
@@ -885,3 +885,8 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **67:** rounds can't push, merge, reset or switch branches, and never wait for approval; anything that needs a yes gets noted in IMPROVEMENTS.md instead.
 - **96:** flagged as a problem: RAM 90%+, disk under 10% free, the Mac hot or slowed by heat, any failed login in 2 hours, or an unknown program listening for other devices. Known ones (Tailscale, AirPlay, Spotify, the hub and dev ports) are fine.
 - **96:** the Pulse button sits in the More menu with the circle-! icon; the last week of pulses is kept, older ones fold under "Earlier".
+- **107:** the heart is red with an orange edge where the light hits and a pink one in shade; it fits the village's sunset colours.
+- **107:** the heart stops flat at the ground instead of coming to a point, so the shared door still has wall around it.
+- **107:** the heart starts just under the sign and its dip is cut deeper than a true heart's; otherwise the sign hid the lobes and it read as an apple.
+- **107:** a purple door like the cottage's, cream window frames, two small windows in the lobes.
+- **107:** approval-desk gets the green tick sign with a rubber stamp and stamped papers outside. It only shows once you move approval-desk in with the "+"; the starting street was left as it is.
