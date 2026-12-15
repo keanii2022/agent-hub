@@ -472,7 +472,7 @@ describe("the phone API, with a fake claude", () => {
     await hub.pair();
     await hub.call("POST", `/api/houses/${PHONE_PROJECT}/send`, { message: "read the plan" });
     const asked = await hub.readUntil((read) => read.approvals.length > 0);
-    expect(asked.approvals).toEqual([{ id: expect.stringMatching(/^[0-9a-f-]{36}$/), words: "Jig wants to read PLAN.md", plain: "Jig wants to read your plan", risk: "read" }]);
+    expect(asked.approvals).toEqual([{ id: expect.stringMatching(/^[0-9a-f-]{36}$/), words: expect.stringMatching(/^Jig wants to read \/.+\/shared\/PLAN\.md$/), plain: "Jig wants to read your plan outside this project", risk: "read" }]);
     expect(asked.othersNeedYou).toEqual([]);
     expect((await hub.call("GET", "/api/houses")).body.houses[0]).toMatchObject({ light: "needs-you", answering: { agent: "jig" } });
     const other = "11111111-2222-4333-8444-555555555555";

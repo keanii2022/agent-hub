@@ -138,9 +138,12 @@ describe("a round's rule, words and prompt", () => {
     expect(rule.disallowedTools).toEqual(expect.arrayContaining(["Bash(git push:*)", "Bash(git merge:*)", "Bash(git rebase:*)"]));
   });
 
-  it("starts with no permission tool, so nothing ever waits on the owner", () => {
+  it("never waits on the owner: no permission tool, or only the unattended one it's given", () => {
     const args = roundArgsOf("go", "11111111-1111-1111-1111-111111111111", roundRuleOf(defaultChatRule));
     expect(args.join(" ")).not.toContain("permission-prompt-tool");
+    const withTool = roundArgsOf("go", "11111111-1111-1111-1111-111111111111", roundRuleOf(defaultChatRule), undefined, "{}");
+    expect(withTool).toEqual(expect.arrayContaining(["--mcp-config", "{}", "--permission-prompt-tool"]));
+    expect(withTool.slice(-2)).toEqual(["--", "go"]);
     expect(args).not.toContain("--agent");
     expect(args.slice(-2)).toEqual(["--", "go"]);
   });

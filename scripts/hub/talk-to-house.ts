@@ -954,13 +954,14 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
     writeFileSync(files.stream, "");
     const notifier = desk.notifier ?? null;
     const waitingNotice = notifier === null ? {} : { notice: noticeCommandOf(notifier, waitingWords(answering.display, project)) };
-    const mcpConfig = mcpConfigFor({ chatsFolder: desk.chatsFolder, project, runId, agent, ...waitingNotice, ...(unattended && { unattended: true }) });
+    const folders = { write: [house.folder], read: kept === null ? [] : [dirname(kept.path)] };
+    const mcpConfig = mcpConfigFor({ chatsFolder: desk.chatsFolder, project, runId, agent, folders, ...waitingNotice, ...(unattended && { unattended: true }) });
     const sent = kept === null ? text : messageWithScreenshot(text, kept.path);
     const rule = parallel ? parallelRuleOf(house.rule) : kept === null ? house.rule : ruleWithScreenshots(house.rule, kept.path);
     const pid = desk.launch({
       runId,
       folder: house.folder,
-      command: claudeArgsFor(sent, parallel ? null : agent, sessionId, isFirst, rule, { mcpConfig, houseThread, gateSettings: folderGateSettingsOf(HUB_FOLDER, [house.folder], kept === null ? [] : [dirname(kept.path)]) }),
+      command: claudeArgsFor(sent, parallel ? null : agent, sessionId, isFirst, rule, { mcpConfig, houseThread, gateSettings: folderGateSettingsOf(HUB_FOLDER, folders.write, folders.read) }),
       environment: chatEnvironment(desk.environment),
       streamFile: files.stream,
       logFile: files.log,

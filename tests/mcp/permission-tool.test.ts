@@ -6,9 +6,9 @@ import { setTimeout as wait } from "node:timers/promises";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { answerLine } from "../../mcp/json-rpc";
-import { NO_ANSWER_WORDS, NOT_UNDERSTOOD_WORDS, OWNER_SAID_NO_WORDS, permissionTool } from "../../mcp/permission-tool";
+import { NO_ANSWER_WORDS, NOT_UNDERSTOOD_WORDS, OWNER_SAID_NO_WORDS, UNATTENDED_WORDS, permissionTool } from "../../mcp/permission-tool";
 import type { HubTools } from "../../mcp/tools";
-import { CHAT_APPROVALS_VARIABLE, answerApproval, approvalsOf, type ApprovalRequest, type ChatApprovalsPlace } from "../../scripts/hub/chat-approvals";
+import { CHAT_APPROVALS_VARIABLE, answerApproval, chatApprovalsPlaceFrom, approvalsOf, type ApprovalRequest, type ChatApprovalsPlace } from "../../scripts/hub/chat-approvals";
 import { keepTheNetworkOff } from "../hub/network-off";
 
 keepTheNetworkOff();
@@ -101,6 +101,21 @@ describe("the permission tool", () => {
     expect(answerApproval(place.chatsFolder, PROJECT, request.id, "allow", "another-run")).toMatchObject({ answered: false });
     expect(answerApproval(place.chatsFolder, PROJECT, request.id, "always", RUN)).toMatchObject({ answered: false });
     expect((await asking).decision).toEqual({ behavior: "deny", message: NO_ANSWER_WORDS });
+  });
+
+  it("lets an edit inside the house's own folder through without asking, since Claude Code still asks under a dot-ended home folder", async () => {
+    const house = mkdtempSync(join(tmpdir(), "agent-hub-house."));
+    temporaryFolders.push(house);
+    const place = { ...chatPlace(), folders: { write: [house], read: [] }, unattended: true };
+    const edit = { tool_name: "Write", input: { file_path: join(house, "lib", "rules.ts"), content: "x" } };
+    expect((await askThroughTheServer(hubFor(place), edit)).decision).toEqual({ behavior: "allow", updatedInput: edit.input });
+    for (const outside of [join(tmpdir(), "elsewhere.ts"), join(house, ".env"), join(house, ".git", "config")]) {
+      expect((await askThroughTheServer(hubFor(place), { tool_name: "Write", input: { file_path: outside, content: "x" } })).decision).toEqual({ behavior: "deny", message: UNATTENDED_WORDS });
+    }
+    expect((await askThroughTheServer(hubFor(place), { tool_name: "Bash", input: { command: "ls" } })).decision).toEqual({ behavior: "deny", message: UNATTENDED_WORDS });
+    expect(chatApprovalsPlaceFrom(JSON.stringify(place))?.folders).toEqual(place.folders);
+    expect(chatApprovalsPlaceFrom(JSON.stringify({ ...place, folders: { write: [1], read: [] } }))?.folders).toBeUndefined();
+    expect(approvalsOf(place.chatsFolder, PROJECT)).toEqual([]);
   });
 
   it("denies a request it can't read, and refuses outside a house chat", async () => {

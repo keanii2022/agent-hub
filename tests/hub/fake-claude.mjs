@@ -6,7 +6,7 @@
 //   "/parallel"      is saved as the real CLI saves a slash command (its marker,
 //                    then the command's text as a meta entry), then works slowly
 //   "push"           is refused, as a command the house's rule doesn't allow
-//   "read the plan"  needs a yes to read PLAN.md: like the real CLI, it starts
+//   "read the plan"  needs a yes to read a PLAN.md beside the house: like the real CLI, it starts
 //                    the server in --mcp-config, calls --permission-prompt-tool
 //                    with { tool_name, input, tool_use_id }, and holds the
 //                    answer to the same contract (step 55)
@@ -16,7 +16,7 @@
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const args = process.argv.slice(2);
 const home = process.env.CLAUDE_CONFIG_DIR;
@@ -76,7 +76,8 @@ if (message.includes("slow") || message === "/parallel") {
   setTimeout(() => process.exit(0), 60_000);
 } else if (message.includes("read the plan") || message.includes("read the long plan")) {
   const deep = message.includes("read the long plan") ? "deep/".repeat(50) : "";
-  const tool = { type: "tool_use", id: "tool-1", name: "Read", input: { file_path: join(process.cwd(), `${deep}PLAN.md`) } };
+  // A plan outside the house's own folder: one inside it goes through without asking.
+  const tool = { type: "tool_use", id: "tool-1", name: "Read", input: { file_path: join(dirname(process.cwd()), "shared", `${deep}PLAN.md`) } };
   say({ type: "assistant", message: { role: "assistant", content: [tool] } });
   save({ type: "assistant", message: { role: "assistant", content: [tool] } });
   const decision = await askPermission(tool.name, tool.input);

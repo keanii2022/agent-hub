@@ -22,10 +22,12 @@ import { folderGateSettingsOf } from "./folder-gate-settings";
 import { houseNotePath } from "./house-notes";
 import {
   PARALLEL_TIMEOUT_MS,
+  PERMISSION_PROMPT_TOOL,
   carrierTokenOf,
   chatEnvironment,
   chatOfHouse,
   isRunning,
+  mcpConfigFor,
   parallelRuleOf,
   readJson,
   readText,
@@ -203,10 +205,11 @@ export function roundRuleOf(rule: HouseChatRule): HouseChatRule {
 }
 
 /**
- * The words that start a round: headless main thread in a fresh session, with
- * no MCP server and no permission tool, so nothing ever waits on the owner.
+ * The words that start a round: headless main thread in a fresh session. Its
+ * permission tool (when given) is unattended, so nothing ever waits on the
+ * owner: it only lets through file tools inside the round's own folders.
  */
-export function roundArgsOf(prompt: string, sessionId: string, rule: HouseChatRule, gateSettings?: string): string[] {
+export function roundArgsOf(prompt: string, sessionId: string, rule: HouseChatRule, gateSettings?: string, mcpConfig?: string): string[] {
   return [
     "claude",
     "-p",
@@ -216,6 +219,7 @@ export function roundArgsOf(prompt: string, sessionId: string, rule: HouseChatRu
     "--permission-mode",
     "manual",
     ...(gateSettings === undefined ? [] : ["--settings", gateSettings]),
+    ...(mcpConfig === undefined ? [] : ["--mcp-config", mcpConfig, "--permission-prompt-tool", PERMISSION_PROMPT_TOOL]),
     "--session-id",
     sessionId,
     "--allowedTools",
@@ -252,12 +256,19 @@ export function startRound(desk: ChatDesk, project: string, { git = realGit, mak
   const entry = desk.houses.find((looked) => !isForSale(looked) && looked.project === project);
   const rule = roundRuleOf(entry?.chat ?? defaultChatRule);
   const runId = makeId();
+  const folders = { write: [made.worktree], read: [folder] };
   rememberWindowUse(desk.chatsFolder, readText(files.stream));
   writeFileSync(files.stream, "");
   const pid = desk.launch({
     runId,
     folder: realpathSync(made.worktree),
-    command: roundArgsOf(roundPromptOf(project, roundBranchOf(project), dayOf(desk.now), project === "agent-hub" ? hubDiaryOf(hubEventsSince(desk.chatsFolder, new Date(desk.now.getTime() - DIARY_LOOKS_BACK_MS))) : ""), makeId(), rule, folderGateSettingsOf(process.cwd(), [made.worktree], [folder])),
+    command: roundArgsOf(
+      roundPromptOf(project, roundBranchOf(project), dayOf(desk.now), project === "agent-hub" ? hubDiaryOf(hubEventsSince(desk.chatsFolder, new Date(desk.now.getTime() - DIARY_LOOKS_BACK_MS))) : ""),
+      makeId(),
+      rule,
+      folderGateSettingsOf(process.cwd(), folders.write, folders.read),
+      mcpConfigFor({ chatsFolder: desk.chatsFolder, project, runId, agent: "polish", folders, unattended: true }),
+    ),
     environment: chatEnvironment(desk.environment),
     streamFile: files.stream,
     logFile: files.log,

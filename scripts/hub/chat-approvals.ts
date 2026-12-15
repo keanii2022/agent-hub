@@ -22,7 +22,8 @@ export const CHAT_APPROVALS_VARIABLE = "HUB_CHAT_APPROVALS";
 export type ApprovalChoice = "allow" | "deny";
 
 /** Where one reply's requests go, and the notice posted when one starts waiting (step 60), if any. */
-export type ChatApprovalsPlace = { chatsFolder: string; project: string; runId: string; agent: string; notice?: string[]; unattended?: boolean };
+/** `folders`: the same folders the session's folder gate opens (write) or only lets it read. */
+export type ChatApprovalsPlace = { chatsFolder: string; project: string; runId: string; agent: string; notice?: string[]; unattended?: boolean; folders?: { write: string[]; read: string[] } };
 
 /** One request as the hub keeps it. `answer` is the owner's click, and only that. */
 export type ApprovalRequest = {
@@ -57,10 +58,20 @@ export function chatApprovalsPlaceFrom(setting: string | undefined): ChatApprova
   try {
     const place: unknown = JSON.parse(setting);
     if (!isRecord(place)) return null;
-    const { chatsFolder, project, runId, agent, notice, unattended } = place;
+    const { chatsFolder, project, runId, agent, notice, unattended, folders } = place;
     if (typeof chatsFolder !== "string" || typeof project !== "string" || typeof runId !== "string" || typeof agent !== "string") return null;
     const isCommand = Array.isArray(notice) && notice.length > 0 && notice.every((word) => typeof word === "string");
-    return { chatsFolder, project, runId, agent, ...(isCommand && { notice: notice as string[] }), ...(unattended === true && { unattended: true }) };
+    const paths = (value: unknown) => Array.isArray(value) && value.every((path) => typeof path === "string" && path !== "");
+    const hasFolders = isRecord(folders) && paths(folders.write) && paths(folders.read);
+    return {
+      chatsFolder,
+      project,
+      runId,
+      agent,
+      ...(isCommand && { notice: notice as string[] }),
+      ...(unattended === true && { unattended: true }),
+      ...(hasFolders && { folders: { write: folders.write as string[], read: folders.read as string[] } }),
+    };
   } catch {
     return null;
   }

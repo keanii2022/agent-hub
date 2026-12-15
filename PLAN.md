@@ -728,6 +728,10 @@ Decided when each starts. The rules in `RULES.md` stay the same.
 - **Status:** done
 - A busy house says what it's on ("Hexx · building steps 62, 64.10", "polishing a side copy"); the road says when the money crew or school is out. A run ending buzzes the phone once: done, stopped, or hit a problem.
 
+### 106. Clock builds can edit their own house again (2026-12-14)
+- **Status:** done
+- Claude Code now asks before any write under a folder whose name ends in a dot (this Mac's home folder), even after the folder gate says yes, so every unattended build and polish round skipped its own edits. The hub's permission tool now runs the same folder check and lets those through; anything outside the house still asks (or skips when nobody's watching).
+
 ## Calls to review
 
 Choices made for the owner during the parallel run. Each is a best guess that can be changed.

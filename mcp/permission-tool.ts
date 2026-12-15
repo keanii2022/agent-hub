@@ -1,13 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { APPROVAL_CHECK_EVERY_MS, APPROVAL_TIMEOUT_MS, askOwner, askWordsOf, type AskingClock, type ChatApprovalsPlace } from "../scripts/hub/chat-approvals";
+import { isInsideFolders, realOf } from "../scripts/hub/folder-gate.mjs";
 import { logHubEvent } from "../scripts/hub/hub-events";
 import type { ToolAnswer, WaitingTool } from "./tools";
 
 // The permission prompt tool a house chat's claude runs with (step 55):
 // `--permission-prompt-tool mcp__agent-hub-chat__permission_prompt`. Claude Code
 // calls it, not the agent, whenever something would need a yes. It never says
-// yes itself: it puts the request in front of the owner and passes on their
-// click, or a no when they don't answer in time.
+// yes on its own judgment: it puts the request in front of the owner and passes
+// on their click, or a no when they don't answer in time. The one exception is a
+// file tool inside the session's own folders, which the folder gate already
+// allows: Claude Code still asks for any write under a folder whose name ends in
+// a dot (this Mac's home folder does), overriding the gate's hook answer.
 //
 // The contract (Claude Code checks it): the input is { tool_name, input,
 // tool_use_id }, and the answer is one text block holding JSON, either
@@ -36,6 +40,13 @@ function decision(body: { behavior: "allow"; updatedInput: Record<string, unknow
   return { text: JSON.stringify(body), refused: false };
 }
 
+/** The folder gate's own check (folder-gate.mjs), run here too. The MCP server starts in the house's folder, so relative paths land there. */
+export function isInsideOwnFolders(place: ChatApprovalsPlace, tool: string, toolInput: Record<string, unknown>): boolean {
+  if (place.folders === undefined) return false;
+  const folders = { write: place.folders.write.map(realOf), read: place.folders.read.map(realOf) };
+  return isInsideFolders({ tool_name: tool, tool_input: toolInput, cwd: process.cwd() }, folders);
+}
+
 export const permissionTool: WaitingTool = {
   name: PERMISSION_TOOL_NAME,
   description: "Asks the owner, in the hub's chat panel, whether a house chat may use a tool. Only the owner's own click allows anything.",
@@ -54,6 +65,7 @@ export const permissionTool: WaitingTool = {
     const tool = input.tool_name;
     const toolInput = input.input;
     if (typeof tool !== "string" || tool === "" || !isRecord(toolInput)) return decision({ behavior: "deny", message: NOT_UNDERSTOOD_WORDS });
+    if (isInsideOwnFolders(desk.place, tool, toolInput)) return decision({ behavior: "allow", updatedInput: toolInput });
     if (desk.place.unattended === true) {
       logHubEvent(desk.place.chatsFolder, { kind: "skipped", project: desk.place.project, words: `Skipped while you were away: ${askWordsOf(tool, toolInput)}` });
       return decision({ behavior: "deny", message: UNATTENDED_WORDS });
