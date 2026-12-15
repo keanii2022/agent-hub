@@ -67,8 +67,16 @@ function swapIn(built: string, folder: string): void {
   rmSync(old, { recursive: true, force: true });
 }
 
+// A git worktree has no node_modules of its own; Node finds the main checkout's by looking upward, so this does too.
+function tscPath(): string {
+  for (let folder = repoRoot; ; folder = dirname(folder)) {
+    const tsc = join(folder, "node_modules", ".bin", "tsc");
+    if (existsSync(tsc) || dirname(folder) === folder) return tsc;
+  }
+}
+
 function compileInto(folder: string): void {
-  execFileSync(join(repoRoot, "node_modules", ".bin", "tsc"), ["-p", "scripts/widget-build/tsconfig.json", "--outDir", folder], {
+  execFileSync(tscPath(), ["-p", "scripts/widget-build/tsconfig.json", "--outDir", folder], {
     cwd: repoRoot,
     stdio: "inherit",
   });
