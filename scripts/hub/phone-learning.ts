@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "n
 import { extname, join, resolve, sep } from "node:path";
 import { hubDataFolderOf, hubReportOf } from "../../lib/hub/hub-log";
 import { logOwnerTap } from "../../lib/hub/owner-log";
+import { libraryOf } from "../../lib/crew/library";
 
 export type LibraryFileKind = "research" | "summary" | "creation";
 export type LibraryEntry = { date: string; text: string };
@@ -78,9 +79,9 @@ export function crewLibraryOf(schoolFolder: string): CrewLibrary {
 }
 
 /** The library trimmed for the phone: newest entries and files first. */
-export function phoneLearningOf(schoolFolder: string, libraryOf: (schoolFolder: string) => CrewLibrary = crewLibraryOf) {
+export function phoneLearningOf(schoolFolder: string, readLibrary: (schoolFolder: string) => CrewLibrary = libraryOf) {
   return {
-    crew: libraryOf(schoolFolder).map(({ agent, entries, files }) => {
+    crew: readLibrary(schoolFolder).map(({ agent, entries, files }) => {
       const newestEntries = [...entries].sort((one, other) => other.date.localeCompare(one.date));
       const newestFiles = [...files].sort((one, other) => other.changedMs - one.changedMs);
       return {
