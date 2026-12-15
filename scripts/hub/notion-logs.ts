@@ -1,4 +1,4 @@
-// Adds new hub log lines as rows in the owner's "Agent Hub Log" Notion database,
+// Adds new hub log lines as rows in the owner's "Agent Brain" Notion database (every project, not just the hub),
 // one database tagged by concern (Clock, Runs, You, Education) so each has its
 // own view. The Mac logs and the crew library stay the real copy; Notion is a
 // window, only ever appended to. Runs after each pulse (every 2 hours).
@@ -178,12 +178,12 @@ function dataSourceOf(dataFolder: string): string | null {
 /** Best effort: a failed sync never fails the pulse, and unsent rows wait for the next one. */
 export function syncLogsToNotion(dataFolder: string): string {
   const dataSourceId = dataSourceOf(dataFolder);
-  if (dataSourceId === null) return "Agent Hub Log: no Notion database set";
+  if (dataSourceId === null) return "Agent Brain: no Notion database set";
   const marks = marksOf(dataFolder);
   const rows = unsentRowsOf([...clockRowsOf(dataFolder), ...runRowsOf(dataFolder), ...ownerRowsOf(dataFolder), ...educationRowsOf(dataFolder)], marks);
-  if (rows.length === 0) return "Agent Hub Log: nothing new";
+  if (rows.length === 0) return "Agent Brain: nothing new";
   const ran = spawnSync("claude", syncArgsOf(dataSourceId, rows), { cwd: dataFolder, encoding: "utf8", timeout: SYNC_TIMEOUT_MS });
-  if (ran.status !== 0 || !/DONE/.test(ran.stdout ?? "")) return `Agent Hub Log: Notion not updated (${ran.error?.message ?? `exit ${ran.status}`})`;
+  if (ran.status !== 0 || !/DONE/.test(ran.stdout ?? "")) return `Agent Brain: Notion not updated (${ran.error?.message ?? `exit ${ran.status}`})`;
   writeFileSync(join(dataFolder, MARKS_FILE), JSON.stringify(marksAfter(marks, rows), null, 2));
-  return `Agent Hub Log: ${rows.length} rows added`;
+  return `Agent Brain: ${rows.length} rows added`;
 }
