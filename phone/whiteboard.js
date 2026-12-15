@@ -380,7 +380,7 @@ function makeSheet() {
   sheet.setAttribute("role", "dialog");
   sheet.setAttribute("aria-modal", "true");
   sheet.setAttribute("aria-labelledby", "whiteboard-title");
-  const card = element("div", "sheet-card");
+  const card = element("div", "sheet-card wb-card");
   const bar = element("header", "sheet-bar");
   const title = element("h2", "", "Whiteboard");
   title.id = "whiteboard-title";

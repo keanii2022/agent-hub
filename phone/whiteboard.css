@@ -113,3 +113,19 @@
 @keyframes wb-pop { 0% { scale: 0; rotate: -40deg; } 70% { scale: 1.3; } 100% { scale: 1; rotate: 0deg; } }
 @keyframes wb-sparkle { 0% { opacity: 1; scale: 0.4; } 100% { opacity: 0; scale: 1.6; } }
 @keyframes wb-idle { 0%, 70% { translate: 0 0; } 70.01%, 85% { translate: 0 -2px; } 85.01% { translate: 0 0; } }
+
+/* ---- big screens: the board floats centred instead of hugging the bottom, and the crew splits into two columns */
+@media (min-width: 768px) {
+  .wb-card { align-self: center; max-width: 720px; max-height: 88dvh; border-bottom: 1px solid var(--hairline-strong); border-radius: var(--radius-sheet); }
+  .wb-body { padding: var(--space-4) var(--space-5) var(--space-5); }
+  .wb-board { margin: 8px 8px 0; padding: var(--space-5) var(--space-5) var(--space-3); }
+  .wb-stats { gap: var(--space-4); }
+}
+@media (min-width: 1200px) {
+  .wb-card { max-width: 1040px; }
+  .wb-crew { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-6, 32px); align-items: start; }
+  .wb-member + .wb-member { border-top: 0; }
+  .wb-member { border-top: 1.5px dashed var(--chalk-line); }
+  .wb-member:nth-child(-n + 2) { border-top: 0; }
+  .wb-stats { max-width: 640px; }
+}
