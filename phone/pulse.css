@@ -21,11 +21,13 @@
 .pulse-row[data-flag="yes"] .pulse-words { color: var(--sunset); }
 
 /* The home strip: one line under the header, tap for the sheet. */
-.pulse-strip { display: flex; flex: none; align-items: center; gap: var(--space-2); width: 100%; min-height: 36px; padding: 0 var(--space-2) 0 var(--space-3); border: 1px solid var(--hairline); border-radius: 999px; background: var(--fill); color: color-mix(in srgb, var(--cream) 85%, transparent); font: 500 var(--text-sm)/1 var(--font-ui); font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; }
+.pulse-strip { display: flex; flex: none; align-items: center; gap: var(--space-2); width: 100%; min-height: 44px; padding: 0 var(--space-2) 0 var(--space-3); border: 4px solid transparent; border-radius: 999px; background: var(--fill) padding-box; box-shadow: inset 0 0 0 1px var(--hairline); color: color-mix(in srgb, var(--cream) 85%, transparent); font: 500 var(--text-sm)/1 var(--font-ui); font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; }
 .pulse-strip::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--win); box-shadow: 0 0 6px var(--win); }
 .pulse-strip[data-flag="mac"]::before { background: var(--sunset); box-shadow: 0 0 6px var(--sunset); }
 .pulse-strip[data-flag="you"]::before { background: var(--alarm); box-shadow: 0 0 6px var(--alarm); }
-.pulse-strip:active { background: var(--fill-press); }
+.pulse-strip:active { background: var(--fill-press) padding-box; }
+/* Short landscape: no room for a strip row; the Pulse button in the more menu still opens the sheet. */
+@media (orientation: landscape) and (max-height: 500px) { .pulse-strip { display: none; } }
 .pulse-strip-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pulse-strip svg { display: block; flex: none; width: 16px; height: 16px; color: var(--mist); }
 
