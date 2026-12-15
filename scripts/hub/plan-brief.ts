@@ -20,7 +20,7 @@ const STEP_LINE = (number: string) => {
 };
 const ANY_STEP_OR_HEADING = /^(?:#{1,6}(?: |$)|\s{0,3}[-*+] +\[[ xX]\] +(?:\*\*)?Step +\d)/;
 const STATUS_LINE = /^\s*(?:[-*+] +)?(?:\*\*Status:?\*\*:?|Status:)/;
-const GOAL_LINE = /^\s*(?:[-*+] +)?(?:\*\*)?(?:Goal|Scope)(?:\*\*)?:?(?:\*\*)? */i;
+const GOAL_LINE = /^\s*(?:[-*+] +)?(?:\*\*)?(?:Goals?|Scope)(?:\*\*:|:\*\*|:) */i;
 
 function cut(text: string, letters: number): string {
   return text.length <= letters ? text : `${text.slice(0, letters - 1)}…`;

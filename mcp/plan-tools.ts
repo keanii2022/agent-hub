@@ -133,6 +133,10 @@ export const tickTool = {
       return { text: `${project} has no step ${JSON.stringify(number)}. Steps: ${known}.`, refused: true };
     }
 
+    // "true" as text would otherwise fall through to marking the step done: the opposite of what was asked.
+    if (input.undo !== undefined && typeof input.undo !== "boolean") {
+      return { text: "undo must be true or false, so nothing was changed.", refused: true };
+    }
     const to: TickTo = input.undo === true ? "pending" : "done";
     if (to === "pending" && step.state !== "done") {
       return { text: `Step ${number} of ${project} isn't done, so undo would change nothing. Nothing was changed.`, refused: true };

@@ -1,4 +1,4 @@
-import { basename, isAbsolute, relative } from "node:path";
+import { basename, isAbsolute, relative, resolve } from "node:path";
 
 // The pop-up's one line: what a request does, in words a non-engineer reads at a glance.
 // No commands, paths or flags here; the exact request stays behind "See details".
@@ -18,8 +18,7 @@ function stringIn(input: Record<string, unknown>, key: string): string | null {
 }
 
 function isInside(path: string, folder: string): boolean {
-  if (!isAbsolute(path)) return true;
-  const inside = relative(folder, path);
+  const inside = relative(folder, resolve(folder, path));
   return inside !== "" && !inside.startsWith("..") && !isAbsolute(inside);
 }
 
@@ -54,14 +53,25 @@ function targetsOf(words: string[]): string[] {
 
 const count = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
+/** git's own command, past options that come first: "git -C ../other push" is a push. */
+function gitSubOf(words: string[]): string {
+  for (let at = 1; at < words.length; at++) {
+    const word = words[at]!;
+    if (word === "-C" || word === "-c" || word === "--git-dir" || word === "--work-tree") at++;
+    else if (!word.startsWith("-")) return word;
+  }
+  return "";
+}
+
 /** One piece of a shell command ("rm -rf old"), in plain words. */
 function commandPieceOf(piece: string): string {
   const words = piece.trim().replace(/^(sudo|env\s+\S+=\S+)\s+/, "").split(/\s+/);
-  const [name = "", sub = ""] = words;
+  const name = words[0] ?? "";
+  const sub = name === "git" ? gitSubOf(words) : (words[1] ?? "");
   const rest = words.slice(1).join(" ");
   if (name === "rm" || name === "trash") {
     const targets = targetsOf(words);
-    if (words.some((word) => /^-\w*r/.test(word))) return targets.length > 1 ? `delete ${targets.length} folders` : "delete a folder";
+    if (words.some((word) => /^-[a-zA-Z]*[rR]/.test(word) || word === "--recursive")) return targets.length > 1 ? `delete ${targets.length} folders` : "delete a folder";
     return `delete ${count(targets.length || 1, "file", "files")}`;
   }
   if (name === "git") {
@@ -88,18 +98,24 @@ function commandPieceOf(piece: string): string {
     return git[sub] ?? "use git";
   }
   if (/^(npm|pnpm|yarn|bun|npx)$/.test(name)) {
+    // Before the name checks below: "npm install vitest" installs, it doesn't run the tests.
+    if (/^(install|i|add|ci)$/.test(sub)) return "install packages";
+    if (/^(uninstall|remove|rm)$/.test(sub)) return "remove packages";
     if (/\b(test|vitest|jest|playwright)\b/.test(rest)) return "run the tests";
     if (/\b(tsc|typecheck|lint|eslint)\b/.test(rest)) return "check the code for mistakes";
     if (/\bbuild\b/.test(rest)) return "build the project";
-    if (/^(install|i|add|ci)$/.test(sub)) return "install packages";
-    if (/^(uninstall|remove|rm)$/.test(sub)) return "remove packages";
     if (/\b(dev|start|serve|preview)\b/.test(rest)) return "start the app";
     return "run one of the project's scripts";
   }
   if (/^(vitest|jest|playwright|pytest)$/.test(name)) return "run the tests";
   if (/^(tsc|eslint|prettier)$/.test(name)) return "check the code for mistakes";
-  if (/^(ls|cat|head|tail|less|grep|rg|find|wc|tree|file|stat|pwd|du)$/.test(name)) return "look through files";
-  if (name === "sed") return words.includes("-i") ? "change text in files" : "look through files";
+  if (name === "find") {
+    if (words.includes("-delete")) return "delete the files it finds";
+    if (words.some((word) => /^-(exec|execdir|ok|okdir)$/.test(word))) return "run a command on the files it finds";
+    return "look through files";
+  }
+  if (/^(ls|cat|head|tail|less|grep|rg|wc|tree|file|stat|pwd|du)$/.test(name)) return "look through files";
+  if (name === "sed") return words.some((word) => /^-[a-zA-Z]*i/.test(word) || word.startsWith("--in-place")) ? "change text in files" : "look through files";
   if (name === "mkdir") return "make a folder";
   if (name === "touch") return "make or update a file";
   if (name === "mv") return "move or rename files";
@@ -129,11 +145,15 @@ export function plainCommandOf(command: string): string {
   return `${distinct[0]}, then ${distinct.length - 1} more steps`;
 }
 
-function hostOf(url: string): string | null {
+/** "open a page on example.com"; an address with no site (file://, a broken one) never reads as a page on nothing. */
+function fetchWordsOf(url: string): string {
   try {
-    return new URL(url).hostname.replace(/^www\./, "");
+    const parsed = new URL(url);
+    if (parsed.protocol === "file:") return "read a file on this computer";
+    const host = parsed.hostname.replace(/^www\./, "");
+    return host === "" ? "open a web page" : `open a page on ${host}`;
   } catch {
-    return null;
+    return "open a web page";
   }
 }
 
@@ -151,13 +171,11 @@ export function plainAskOf(display: string, tool: string, input: Record<string, 
     if (/^(Edit|MultiEdit|NotebookEdit)$/.test(tool) && path) return `change ${fileWordsOf(path, folder)}`;
     if (tool === "Bash" && command) return plainCommandOf(command);
     if (tool === "Glob" || tool === "Grep") return "search the project's files";
-    if (tool === "WebFetch" && url) {
-      const host = hostOf(url);
-      return host === null ? "open a web page" : `open a page on ${host}`;
-    }
+    if (tool === "WebFetch" && url) return fetchWordsOf(url);
     if (tool === "WebSearch" && query) {
-      const shortQuery = query.replace(NO_BIDI, "");
-      return `look up "${shortQuery.length > 50 ? `${shortQuery.slice(0, 49)}…` : shortQuery}" online`;
+      // By whole letters, so the cut never splits an emoji in two.
+      const letters = [...query.replace(NO_BIDI, "")];
+      return `look up "${letters.length > 50 ? `${letters.slice(0, 49).join("")}…` : letters.join("")}" online`;
     }
     const connected = /^mcp__.+__([^_][\w-]*)$/.exec(tool);
     if (connected) return `use ${connected[1].replace(/[-_]+/g, " ")}`;

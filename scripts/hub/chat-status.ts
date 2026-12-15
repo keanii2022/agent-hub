@@ -38,7 +38,7 @@ export function gitStateOf(output: string): GitState | null {
   const branch = lines[0];
   if (branch === undefined || !branch.startsWith("## ")) return null;
   const ahead = /\[(?:[^\]]*\s)?ahead (\d+)/.exec(branch);
-  return { changed: lines.length - 1, ahead: ahead === null ? 0 : Number(ahead[1]), hasUpstream: branch.includes("...") };
+  return { changed: lines.length - 1, ahead: ahead === null ? 0 : Number(ahead[1]), hasUpstream: branch.includes("...") && !/\[gone\]\s*$/.test(branch) };
 }
 
 export function gitWordsOf(state: GitState | null): string {
@@ -72,7 +72,11 @@ export function funWordsOf(log: string, now: number): string {
   if (todayCount > 0) parts.push(`${todayCount} ${todayCount === 1 ? "save" : "saves"} today`);
   let streak = 0;
   // A streak still counts when today has no save yet: it runs up to yesterday.
-  for (let at = saved.has(today) ? now : now - DAY_MS; saved.has(localDayOf(at)); at -= DAY_MS) streak++;
+  // Stepped by calendar day from noon: a 23 or 25 hour day (clock change) never skips or repeats a day.
+  const at = new Date(now);
+  at.setHours(12, 0, 0, 0);
+  if (!saved.has(today)) at.setDate(at.getDate() - 1);
+  for (; saved.has(localDayOf(at.getTime())); at.setDate(at.getDate() - 1)) streak++;
   if (streak >= 2) parts.push(`${streak}-day streak`);
   const first = days[days.length - 1]!;
   const age = Math.round((Date.parse(`${today}T12:00:00`) - Date.parse(`${first}T12:00:00`)) / DAY_MS) + 1;
