@@ -5,6 +5,7 @@
 // headers must name the server itself (DNS rebinding and cross-site posts).
 
 import { clockStateFileOf, readClockState, type ClockJob } from "./crew-clock";
+import { runShowOf } from "./run-show";
 import { pulsePushOf, pulsesFileOf, readPulses } from "./pulse";
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -721,6 +722,9 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       const entry = shown.get(project)?.get(extra);
       if (entry !== undefined) entry.opened = true;
       return [200, { id: request.id, fullWords: "fullWords" in request ? request.fullWords : request.words }];
+    }
+    if (method === "GET" && what === "run" && extra === undefined) {
+      return [200, runShowOf(desk.chatsFolder, project, desk.street.find((house) => house.project === project)?.folder ?? "")];
     }
     if (method !== "POST" || extra !== undefined) return [404, NOT_UNDERSTOOD];
     const body = await readBody(request);

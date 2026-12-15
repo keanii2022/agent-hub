@@ -490,7 +490,7 @@ Still open from before: 39 and 40 (real Big Bro and BoxCutter asks, wait on the 
 - **Depends on:** nothing.
 
 ### 104. See what a run built (Keani 2026-12-14)
-- **Status:** current
+- **Status:** done
 - **Goal (Keani 2026-12-14):** after a /parallel run or an improvement round the owner sees a screenshot or render of what changed, on the phone, next to the run's summary, before anything is merged. /parallel now saves one in docs/screenshots/runs/; the hub should show the newest per house.
 - **Scope:** the phone house sheet reads the newest picture in the house's docs/screenshots/runs/ (and the round's worktree) and shows it with the run's last words; tests.
 - **Out of scope:** making the screenshots; anything public.

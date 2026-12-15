@@ -827,6 +827,32 @@ $("status-line").addEventListener("click", () => {
   plan.hidden = !plan.hidden || plan.childElementCount === 0;
   $("status-line").setAttribute("aria-expanded", String(!plan.hidden));
 });
+/** "5m ago", "3h ago", "2d ago": how long since a run's picture or words. */
+function agoOf(iso) {
+  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 60 * 24) return `${Math.round(minutes / 60)}h ago`;
+  return `${Math.round(minutes / (60 * 24))}d ago`;
+}
+
+/** Step 104: the newest picture a run saved and the run's own last words, folded under the plan. */
+async function showLastRun(project) {
+  const box = $("last-run");
+  box.hidden = true;
+  box.open = false;
+  const run = await api(houseApi(project, "run")).catch(() => null);
+  if (run === null || openHouse !== project || (run.picture === null && run.words === null)) return;
+  const img = box.querySelector("img");
+  img.hidden = run.picture === null;
+  if (run.picture !== null) {
+    img.src = run.picture;
+    img.alt = `What the last run built: ${run.pictureName}`;
+  } else img.removeAttribute("src");
+  box.querySelector(".words").textContent = run.words ?? "";
+  const newest = [run.pictureAt, run.wordsAt].filter((at) => at !== null).sort().at(-1);
+  box.querySelector(".when").textContent = newest === undefined ? "" : agoOf(newest);
+  box.hidden = false;
+}
 startLedger({ api, glyph, openHouseNow: () => openHouse });
 const game = startGame({ openHouseNow: () => openHouse });
 const money = startMoney({ api, board: $("money"), glyph });
@@ -1770,6 +1796,7 @@ function openChat(project, { push = true } = {}) {
   $("status").hidden = true;
   $("plan").hidden = true;
   $("status-line").setAttribute("aria-expanded", "false");
+  showLastRun(project);
   $("elsewhere").hidden = true;
   showSwitcher([]);
   // A house opened by link has no street read yet.
