@@ -5,6 +5,7 @@
 // pulses.json next to the chats folder; the phone reads it at /api/pulse.
 
 import { hubEventsSince } from "./hub-events";
+import { syncLogsToNotion } from "./notion-logs";
 import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -242,6 +243,7 @@ async function main(): Promise<void> {
   });
   const problems = pulse.checks.filter((check) => check.problem);
   console.log(`${pulse.at} ${problems.length > 0 ? "flagged" : "ok"}: ${pulseWordsOf(pulse)}`);
+  console.log(syncLogsToNotion(dirname(hubDatabasePath())));
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
