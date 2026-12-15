@@ -92,10 +92,10 @@ export function moodOf(member, now = Date.now()) {
 /** The one small line under a member: newest lesson and lessons used this week; empty when there's neither. */
 export function sideLineOf(member) {
   const bits = [];
-  if (member.newestLesson) bits.push(`Learned ${member.newestLesson}`);
+  if (member.newestLesson) bits.push(`Latest lesson: ${member.newestLesson}`);
   const used = Number(member.usedThisWeek) || 0;
-  if (used > 0) bits.push(`used ${used === 1 ? "once" : `${used}x`} this week`);
-  return bits.join(" · ");
+  if (used > 0) bits.push(`Put a lesson to use ${used}× this week`);
+  return bits.join("\n");
 }
 
 // ---- the robots: each member's own village figure, standing, in their cottage colour
@@ -123,20 +123,32 @@ function robotOf(agent) {
 
 const STAR = "M8 1.5l1.9 4.3 4.6.4-3.5 3 1.1 4.6L8 11.4l-4.1 2.4 1.1-4.6-3.5-3 4.6-.4z";
 
-/** A tiny box per goal on the member's row, filled from the bottom as it gets done. */
+const MOOD_WORDS = { cooking: "Made progress this week", quiet: "No progress in 7+ days", done: "All goals done", new: "" };
+
+/** One readable line per goal on the closed row: a small filled box, the name, and "2 of 5". */
+function goalLineOf(goal) {
+  const line = element("span", "wb-line");
+  line.style.setProperty("--ink", kindOf(goal.kind).colour);
+  const steps = Number(goal.steps) || 0;
+  const count = isDone(goal) ? "done" : steps > 0 ? `${Math.min(Number(goal.done) || 0, steps)} of ${steps}` : "no steps";
+  line.append(gaugeOf(goal), element("span", "wb-line-name", goal.goal ?? "Goal"), element("span", "wb-line-count", count));
+  return line;
+}
+
+/** A tiny box per goal, filled from the bottom as it gets done. */
 function gaugeOf(goal) {
-  const ink = kindOf(goal.kind).ink;
+  const ink = kindOf(goal.kind).colour;
   const share = shareOf(goal);
   const inner = Math.round(share * 10);
   const parts = [["rect", { x: 1, y: 1, width: 12, height: 12, rx: 2, fill: "none", stroke: "currentColor", "stroke-width": 1.6 }]];
   if (inner > 0) parts.push(["rect", { x: 2.5, y: 12.5 - inner, width: 9, height: inner, rx: 1, fill: ink }]);
-  if (share >= 1) parts.push(["path", { d: "M4 7.5l2.2 2.2L10.5 4.6", fill: "none", stroke: "#fff", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round" }]);
+  if (share >= 1) parts.push(["path", { d: "M4 7.5l2.2 2.2L10.5 4.6", fill: "none", stroke: "#14201b", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round" }]);
   return drawing(14, 14, "wb-gauge", parts);
 }
 
 /** The goal's own checkbox: a slightly wonky marker square, ticked once it's done. */
 function checkboxOf(goal) {
-  const ink = kindOf(goal.kind).ink;
+  const ink = kindOf(goal.kind).colour;
   const parts = [["path", { d: "M3 3.4c4.6-.6 9.4-.5 14.2 0 .4 4.4.5 8.9 0 13.3-4.7.5-9.4.4-14 0-.5-4.4-.6-8.9-.2-13.3z", fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linejoin": "round" }]];
   if (isDone(goal)) parts.push(["path", { class: "wb-tick", d: "M5 10.5l3.6 3.8L20 2.5", fill: "none", stroke: ink, "stroke-width": 2.6, "stroke-linecap": "round", "stroke-linejoin": "round", pathLength: 1 }]);
   return drawing(22, 20, "wb-check", parts);
@@ -144,7 +156,7 @@ function checkboxOf(goal) {
 
 /** Steps as tally marks: done ones in the kind's marker, four and a slash a bundle; the rest as ghosts. */
 function tallyOf(goal) {
-  const ink = kindOf(goal.kind).ink;
+  const ink = kindOf(goal.kind).colour;
   const steps = Number(goal.steps) || 0;
   const done = Math.min(Number(goal.done) || 0, steps);
   const words = steps > 0 ? `${done} of ${steps} steps` : "No steps set";
@@ -185,7 +197,7 @@ function starOf(className) {
 function goalRowOf(goal) {
   const kind = kindOf(goal.kind);
   const row = element("li", "wb-goal");
-  row.style.setProperty("--ink", kind.ink);
+  row.style.setProperty("--ink", kind.colour);
   if (isDone(goal)) row.dataset.done = "yes";
   const words = element("div", "wb-goal-words");
   const name = element("p", "wb-goal-name", goal.goal ?? "Goal");
@@ -225,10 +237,11 @@ export function memberRowOf(member, now = Date.now()) {
   if (goals.some(isDone)) avatar.append(starOf("wb-avatar-star"));
   const who = element("span", "wb-who");
   const nameLine = element("span", "wb-name-line");
-  nameLine.append(pixelWords("wb-name", member.agent, 2), element("span", "wb-mood", mood));
+  nameLine.append(pixelWords("wb-name", member.agent, 2));
+  const moodWords = element("span", "wb-mood", MOOD_WORDS[mood]);
   const gauges = element("span", "wb-gauges");
-  gauges.append(...goals.map(gaugeOf));
-  who.append(nameLine, gauges);
+  gauges.append(...goals.map(goalLineOf));
+  who.append(nameLine, moodWords, gauges);
   const side = sideLineOf(member);
   if (side !== "") who.append(element("span", "wb-side", side));
   const open = drawing(14, 14, "wb-open", [["path", { d: "M3.5 5.5l3.5 3.5 3.5-3.5", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" }]]);
@@ -274,9 +287,9 @@ function weekStripOf(board, now) {
   strip.setAttribute("aria-label", "This week");
   strip.append(element("h3", "wb-week-title", "This week"));
   const stats = element("dl", "wb-stats");
-  for (const [count, words, tone] of [[week.used, "lessons used", "learning"], [week.moved, "goals moved", "for Keani"], [week.done, "goals done", "money"]]) {
+  for (const [count, words, tone] of [[week.used, "lessons put to use", "learning"], [week.moved, "goals that moved", "for Keani"], [week.done, "goals finished", "money"]]) {
     const stat = element("div", "wb-stat");
-    stat.style.setProperty("--ink", kindOf(tone).ink);
+    stat.style.setProperty("--ink", kindOf(tone).colour);
     const number = element("dd", "wb-stat-number");
     showPixelText(number, String(count), { scales: [4], roomOf: () => 200 });
     stat.append(element("dt", "wb-stat-words", words), number);
@@ -302,7 +315,7 @@ function trayOf() {
   markers.setAttribute("aria-label", "Marker colours");
   markers.append(...Object.values(KINDS).map((kind) => {
     const marker = element("li", "wb-marker", kind.tag);
-    marker.style.setProperty("--ink", kind.ink);
+    marker.style.setProperty("--ink", kind.colour);
     return marker;
   }));
   tray.append(markers);
