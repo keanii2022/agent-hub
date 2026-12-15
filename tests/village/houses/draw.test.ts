@@ -62,6 +62,7 @@ const looks: Record<BuildName, { roof: ColourName; wall: ColourName; door: Colou
   "brick office": { roof: "plum", wall: "stone", door: "teal" },
   "timber workshop": { roof: "stone", wall: "clay", door: "wood" },
   "plaster cottage": { roof: "clay", wall: "sand", door: "plum" },
+  heart: { roof: "ember", wall: "ember", door: "plum" },
 };
 
 describe("the picture of the village", () => {

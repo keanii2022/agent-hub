@@ -322,7 +322,7 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Out of scope:** reading real Gmail or Notion from the widget.
 
 - [ ] **Step 34: A parking lot for parked projects**
-  - **Status:** folded into step 49 (2026-12-10)
+  - **Status:** dropped: folded into step 49 (2026-12-10)
   - **Goal:** Parked projects (content pipeline and anything else not active) sit as trailers in a parking lot at the edge of the village. The owner drags a building into the lot to park it, or drags a trailer back onto the street to make it active again, like build-board's chest. Only active projects are buildings. The owner asked on 2026-12-08.
   - **Done when:** parking and unparking take one drag, survive a restart, and the street re-flows with no gaps; a test covers both ways.
   - **Scope:** `lib/village/`, `config/houses.ts`, the hub state file, tests.
@@ -362,14 +362,14 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Out of scope:** the projects' own commands (steps 39 and 40); Gmail drafts (Big Bro's mail stays in Gmail, Keani sends it there).
 
 - [ ] **Step 39: Big Bro's job drafts at the desk** (lands in `~/Projects/big-bro-pager`)
-  - **Status:** hub side done (step 39a, 2026-12-09); the big-bro-pager and Notion part waits on the owner's Notion connection
+  - **Status:** parked: hub side done (step 39a, 2026-12-09); the big-bro-pager and Notion part waits on the owner's Notion connection
   - **Goal:** big-bro-pager gets `hub:asks` and `hub:decide`. Asks are Job Leads rows at Draft ready. Choices match the Notion flow: Approve (To apply), Make changes (Needs changes, the owner's note goes in My notes), Reject (Passed). The Notion token is read from the macOS Keychain, never from a file.
   - **Done when:** the post office's pinboard and the desk show real Draft ready jobs; a pick changes the row's Status in Notion; tests mock Notion.
   - **Needs the owner:** a Notion connection with access to Job Leads only, and one Keychain command they run themselves.
   - **Hub side first (found in step 38):** the desk and widget show a note box only for `reject`; they should show one for any choice with `needsNote` ("Make changes"). Main Street places (the post office) need to accept `commands` like houses do.
 
 - [ ] **Step 40: BoxCutter's drafts at the desk** (lands in `~/Projects/boxcutter`)
-  - **Status:** not started
+  - **Status:** parked: waits on the owner's Notion connection, like step 39
   - **Goal:** Same two commands for BoxCutter's Ready for Keani drafts in Notion, using the same Keychain token (the connection also gets that one board).
   - **Done when:** BoxCutter's room and the desk show its real drafts; a pick moves the draft in Notion; tests mock Notion.
 
@@ -457,6 +457,15 @@ Owner, 2026-12-09: "i think i dove too deep". The hub is for the main projects b
 Still open from before: 39 and 40 (real Big Bro and BoxCutter asks, wait on the Notion connection; they now land on the "!" instead of the desk) and 42 (one widget, waits on the settings edit).
 
 ---
+
+## Now
+
+### 107. approval-desk's house is a heart (Keani 2026-12-14)
+- **Status:** done
+- **Goal:** approval-desk is the heart of the hub, so its house in the village is a building shaped like a heart. This is also the test that the crew clock builds something on its own, start to finish.
+- **Scope:** lib/village/houses/builds.ts (a new "heart" build: same body size and outline rules, the door in the same place, windows inside the heart), config/houses.ts (approval-desk's looks use the heart), and their tests. Hand-over screenshot of the village into docs/screenshots/runs/.
+- **Out of scope:** other houses, the phone hub, anything public.
+- **Dependencies:** none.
 
 ## Later (not now)
 
@@ -718,7 +727,7 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Goal (Keani 2026-12-14):** /parallel's builders died when the main turn ended, so nothing was committed. Builders now run in the foreground and the run waits for every report. Builds and everything else take turns, so the money crew and school always get time. Crew school: one crew member per run learns something for their own job and makes something from it (story, paper, design, drawing, Blender scene), kept in their own shelf (data/crew-school/<name>/), never tied to a project. agent-hub joins the clock through its own worktree on parallel/crew-hub, so the crew improves the hub without touching the copy that runs; its rounds read the hub diary.
 
 - [ ] **Step 104: See what a run built**
-  - **Status:** not started
+  - **Status:** parked (until the heart test, step 107, has run)
   - **Goal (Keani 2026-12-14):** after a /parallel run or an improvement round the owner sees a screenshot or render of what changed, on the phone, next to the run's summary, before anything is merged. /parallel now saves one in docs/screenshots/runs/; the hub should show the newest per house.
   - **Scope:** the phone house sheet reads the newest picture in the house's docs/screenshots/runs/ (and the round's worktree) and shows it with the run's last words; tests.
   - **Out of scope:** making the screenshots; anything public.
@@ -880,3 +889,8 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **67:** rounds can't push, merge, reset or switch branches, and never wait for approval; anything that needs a yes gets noted in IMPROVEMENTS.md instead.
 - **96:** flagged as a problem: RAM 90%+, disk under 10% free, the Mac hot or slowed by heat, any failed login in 2 hours, or an unknown program listening for other devices. Known ones (Tailscale, AirPlay, Spotify, the hub and dev ports) are fine.
 - **96:** the Pulse button sits in the More menu with the circle-! icon; the last week of pulses is kept, older ones fold under "Earlier".
+- **107:** the heart is red with an orange edge where the light hits and a pink one in shade; it fits the village's sunset colours.
+- **107:** the heart stops flat at the ground instead of coming to a point, so the shared door still has wall around it.
+- **107:** the heart starts just under the sign and its dip is cut deeper than a true heart's; otherwise the sign hid the lobes and it read as an apple.
+- **107:** a purple door like the cottage's, cream window frames, two small windows in the lobes.
+- **107:** approval-desk gets the green tick sign with a rubber stamp and stamped papers outside. It only shows once you move approval-desk in with the "+"; the starting street was left as it is.

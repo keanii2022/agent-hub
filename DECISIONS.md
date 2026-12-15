@@ -798,3 +798,14 @@ Template:
 - The markdown is read into plain parts by `replyLinesOf` in `widget/chat.js` and built with `textContent` into `strong`, `code` and bullet rows; no raw model text goes through innerHTML. Unclosed marks stay as typed.
 **Left for later:**
 - Reads, edits and writes inside a house still ask the owner on this Mac, the Parallel run's included, since every path has the dot. The real fix is a home folder name without a trailing dot; that is the owner's call.
+
+## Step 107: approval-desk's house is a heart (2026-12-14)
+
+**Built:** a fourth build, "heart": a red heart the size of every other house body, with an ink rim, the shared door in the shared place and two small windows in its lobes. approval-desk's looks use it, with the green tick sign, a rubber stamp and stamped papers. A picture of the village with it is in `docs/screenshots/runs/2026-12-14-step-107-heart-house.png`.
+**Decided:**
+- A build is now one of two shapes, "roof over wall" or "heart"; the three old builds paint exactly as before. The heart is the classic heart curve, cut off flat at the ground so the door has wall around it.
+- The first render read as an apple: a sign hangs over the top five rows of any body and hid the lobes. The heart now starts under the sign and its dip is cut deeper than the curve's own.
+- The starting street is unchanged, so the heart shows once the owner moves approval-desk in.
+- The crew-clock test: the Hexx copy could not read files in its side copy of the repo (the trailing-dot home folder again), so the main thread built the step itself.
+**Left for later:**
+- Two empty scratch files from the render (`tests/scratch-render.test.ts`, `scripts/hub/scratch-render-run.ts`) could not be deleted in an unwatched run; they are not committed and are safe to delete.

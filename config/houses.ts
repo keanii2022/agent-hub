@@ -69,7 +69,7 @@ export type LookedHouseEntry = WakeableHouseEntry & { readonly chat?: HouseChatR
 // in the order picked, with no gaps. A project without an entry here gets the
 // plain look below.
 //
-//   build    "brick office", "timber workshop" or "plaster cottage"
+//   build    "brick office", "timber workshop", "plaster cottage" or "heart"
 //   sign     "green tick marquee", "blue arrow" or "pink star"
 //            (the sign spells the project's folder name; 13 letters fit on a
 //            line, a longer name needs a hyphen or a space)
@@ -116,6 +116,12 @@ export type LookedHouseEntry = WakeableHouseEntry & { readonly chat?: HouseChatR
 export type HouseLooks = Omit<Extract<LookedHouseEntry, { project: string }>, "project" | "lot">;
 
 export const houseLooks: Readonly<Record<string, HouseLooks>> = {
+  // The heart of the hub, so its house is one.
+  "approval-desk": {
+    build: "heart",
+    sign: "green tick marquee",
+    props: ["rubber stamp", "stamped papers"],
+  },
   boxcutter: {
     build: "timber workshop",
     sign: "blue arrow",
