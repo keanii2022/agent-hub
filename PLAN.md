@@ -467,6 +467,10 @@ Still open from before: 39 and 40 (real Big Bro and BoxCutter asks, wait on the 
 - **Out of scope:** other houses, the phone hub, anything public.
 - **Dependencies:** none.
 
+### 108. The heart stands alone (Keani 2026-12-14)
+- **Status:** done
+- **Goal:** the heart is the heart of the hub, so it isn't lined up with the other houses: it gets its own lot at the top middle, above the desk, with open grass either side. The street holds one house fewer while it stands.
+
 ## Later (not now)
 
 Decided when each starts. The rules in `RULES.md` stay the same.

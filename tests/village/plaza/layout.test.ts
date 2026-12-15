@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from "../../../lib/village/engine";
+import { HEART_LOT } from "../../../lib/village/houses/street";
 import {
   HORIZON_Y,
   desk,
@@ -151,8 +152,8 @@ describe("the desk", () => {
 });
 
 describe("room for houses", () => {
-  it("keeps six lots clear around the edges, each on the screen", () => {
-    expect(plazaLayout.houseLots).toHaveLength(6);
+  it("keeps six lots around the edges and the heart's in the middle, each on the screen", () => {
+    expect(plazaLayout.houseLots).toHaveLength(7);
     for (const lot of plazaLayout.houseLots) {
       expect(isOnScreen(lot.area), lot.name).toBe(true);
       expect(
@@ -166,7 +167,9 @@ describe("room for houses", () => {
     plazaLayout.houseLots.forEach((lot, index) => {
       expect(overlap(lot.area, squareBox), lot.name).toBe(false);
       for (const other of plazaLayout.houseLots.slice(index + 1)) {
-        expect(overlap(lot.area, other.area), `${lot.name} and ${other.name}`).toBe(false);
+        // The heart's lot takes in the two lots beside it, which stay empty while it stands.
+        const besideTheHeart = [lot.name, other.name].includes(HEART_LOT) && [lot.name, other.name].some((name) => name === "left of the upper street" || name === "right of the upper street");
+        expect(overlap(lot.area, other.area) && !besideTheHeart, `${lot.name} and ${other.name}`).toBe(false);
       }
     });
   });

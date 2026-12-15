@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { houses } from "../../../config/houses";
 import {
   PROPS_AT_MOST,
+  HEART_LOT,
   STREET_LOTS,
   housesToVisit,
   placeHouses,
@@ -269,6 +270,6 @@ describe("a list that cannot be built", () => {
 
 describe("the plaza's lots", () => {
   it("has a lot for every place on the street, in the order houses take them", () => {
-    expect(plazaLayout.houseLots.map((lot) => lot.name)).toEqual([...STREET_LOTS]);
+    expect(plazaLayout.houseLots.map((lot) => lot.name)).toEqual([...STREET_LOTS, HEART_LOT]);
   });
 });

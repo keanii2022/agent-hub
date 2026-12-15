@@ -5,7 +5,7 @@ import { houseLooks, plainHouseLooks, startingStreet, type LookedHouseEntry } fr
 import { hubDatabasePath } from "./running";
 import { HUB_PLANS_FOLDER_VARIABLE, THIS_HUB } from "../village/clipboard";
 import { placeHouses } from "../village/houses/place";
-import { STREET_HOLDS, streetOf, type StreetHouse } from "../village/houses/street";
+import { STREET_HOLDS, streetHoldsFor, streetOf, type StreetHouse } from "../village/houses/street";
 
 // The owner's pick of houses, kept in the hub's own state file next to its
 // record, so it survives a restart. Moving a house in or out only changes this
@@ -143,9 +143,12 @@ function canStand(street: readonly StreetHouse[]): boolean {
 
 /** The folders the "+" offers: projects not on the street whose house the village can build. Empty when the street is full. */
 export function foldersToMoveIn(street: readonly StreetHouse[], projectsFolders: readonly string[]): StreetHouse[] {
-  if (street.length >= STREET_HOLDS) return [];
+  if (street.length >= streetHoldsFor(street, houseLooks)) return [];
   return projectFoldersUnder(projectsFolders).filter(
-    (offered) => !street.some((house) => house.project === offered.project) && canStand([...street, offered]),
+    (offered) =>
+      !street.some((house) => house.project === offered.project) &&
+      street.length < streetHoldsFor([...street, offered], houseLooks) &&
+      canStand([...street, offered]),
   );
 }
 
@@ -156,7 +159,7 @@ export const STREET_IS_FULL_WORDS = "The street is full. Move a house out first.
 /** Moves the project in `folder` onto the street's next lot. Only a folder the "+" offers can move in. */
 export function moveIn(file: string, folder: string, projectsFolders: readonly string[]): Moving {
   const street = readStreet(file, projectsFolders);
-  if (street.length >= STREET_HOLDS) return { moved: false, reason: STREET_IS_FULL_WORDS };
+  if (street.length >= streetHoldsFor(street, houseLooks)) return { moved: false, reason: STREET_IS_FULL_WORDS };
   const wanted = resolve(folder);
   const offered = foldersToMoveIn(street, projectsFolders).find((candidate) => candidate.folder === wanted);
   if (offered === undefined) {

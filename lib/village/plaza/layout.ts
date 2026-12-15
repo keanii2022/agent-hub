@@ -123,6 +123,8 @@ const houseLots: readonly HouseLot[] = [
   lot("far right of the upper street", 296, UPPER_STREET_Y),
   lot("left of the lower street", 8, LOWER_STREET_Y),
   lot("right of the lower street", 296, LOWER_STREET_Y),
+  // The heart of the hub stands alone at the top of the walk through the square, with the sun going down behind it.
+  lot("top of the road", MIDDLE_X - LOT_WIDTH / 2, UPPER_STREET_Y),
 ];
 
 /** One place on Main Street, below the cottages. Its front opens straight onto the street. */
@@ -173,13 +175,6 @@ if (crew.length > 2 * COTTAGES_EACH_SIDE) {
 const cottages: readonly Cottage[] = crew.map(cottageAt);
 
 const paths: readonly PlazaPath[] = [
-  {
-    name: "road to the hills",
-    points: [
-      { x: MIDDLE_X, y: HORIZON_Y },
-      { x: MIDDLE_X, y: UPPER_STREET_Y },
-    ],
-  },
   {
     name: "upper street",
     points: [
@@ -252,8 +247,8 @@ const plants: readonly Planted<PlantKind>[] = [
   { kind: "fern", at: { x: 290, y: 183 } },
   { kind: "pink flowers", at: { x: 118, y: 168 } },
   { kind: "violet flowers", at: { x: 274, y: 141 } },
-  { kind: "pink flowers", at: { x: 201, y: 76 } },
-  { kind: "violet flowers", at: { x: 182, y: 62 } },
+  { kind: "pink flowers", at: { x: 146, y: 108 } },
+  { kind: "violet flowers", at: { x: 240, y: 108 } },
   { kind: "fern", at: { x: 150, y: 208 } },
   { kind: "bush", at: { x: 228, y: 212 } },
   { kind: "pink flowers", at: { x: 252, y: 206 } },
