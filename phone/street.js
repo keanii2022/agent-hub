@@ -174,6 +174,9 @@ const HALL_WIDTH = 72;
 const HALL_HEIGHT = 64;
 const HALL_TOWER = { left: 21, width: 30, height: 16 };
 const HALL_NEON = "#ff2bd6";
+const HEART_NEON = "#ffd166";
+const HEART_NEON_WORD = "APPROVALS";
+const HEART_NEON_TOP = 7;
 const HALL_GLASS = ["lamp", "#2de2e6", "#ff2bd6", "lamp"];
 /** The walk-in: every robot reaches the hall door within this, the later ones leaving a beat after the first. */
 const HALL_WALK_MS = 1500;
@@ -681,6 +684,11 @@ function bakeHouse(pen, light, lot) {
     fill(pen, "ink", lot.chimney.x - 2, top + 1, 4, 1);
   }
   bakeHouseWear(pen, lot, lot.look, lot.accent, glowing);
+  // The heart's name is a neon board on its front, like the hall's and the hideout's, not a wooden sign.
+  if (house.build === "heart" && stage !== "tent") {
+    const width = HEART_NEON_WORD.length * 4 + 3;
+    glowing.neons.push({ word: HEART_NEON_WORD, style: "board", accent: HEART_NEON, flicker: 4, x: left + Math.floor(HOUSE_WIDTH / 2 - width / 2), y: top + HEART_NEON_TOP, width, height: 9 });
+  }
   bakeScaffold(pen, lot, scaffold.pieces);
   // Lit windows only while an agent is at it, so an idle house reads dark at a glance.
   if (!isTended(house) || stage === "tent") return;
