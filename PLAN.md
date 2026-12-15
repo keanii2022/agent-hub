@@ -765,7 +765,7 @@ Decided when each starts. The rules in `RULES.md` stay the same.
 - Claude Code now asks before any write under a folder whose name ends in a dot (this Mac's home folder), even after the folder gate says yes, so every unattended build and polish round skipped its own edits. The hub's permission tool now runs the same folder check and lets those through; anything outside the house still asks (or skips when nobody's watching).
 
 ### 113. Training: the crew learns, creates and proves it (Keani 2026-12-15)
-- **Status:** todo (build after step 112 lands; same files as the voice work otherwise)
+- **Status:** done (2026-12-14: school + library + logs merged; Learning page shows only crew learning; Notion "Crew Training" mirror updates after each school run, small model, Mac stays the source)
 - **Why:** building and following orders was 100% of the job; now the crew trains. Each agent studies on its own to get better at its role and help the team (art, language arts, cold calling, whatever they decide helps), keeps a running log, and creates on its own time as proof of learning: Blender builds (3D), stories and research papers (the world, empathy), designs (UX/UI), drawings (real objects). Never tied to a project. The library grows, then gets embedded for RAG.
 - **The six hardwires:**
   1. Saving can't be blocked: writes inside an agent's own school folder never ask; anything outside still asks.

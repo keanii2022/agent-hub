@@ -29,7 +29,7 @@ describe("the Notion mirror of the crew library", () => {
     const page = mirrorMarkdownOf(join(data, "crew-school"), "benjamin");
     expect(page.indexOf("Second thing.")).toBeLessThan(page.indexOf("First thing."));
     expect(page).toContain("Helps the operation: yes.");
-    expect(page).toContain("- creations/charges/checklist.md");
+    expect(page).toContain("- `creations/charges/checklist.md`");
   });
 
   it("finds each member's page in the local file and only allows the one Notion edit tool", () => {

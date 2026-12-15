@@ -35,7 +35,7 @@ export function mirrorMarkdownOf(schoolFolder: string, member: string): string {
   return [
     "_Mirror of the Mac library (agent-hub, data/crew-school). Rewritten after each study session; edits here are lost._",
     ...entries.map((entry) => `## ${entry.date}\n\n${entry.text.trim()}`),
-    made.length === 0 ? "## Made\n\nNothing made yet." : `## Made\n\n${made.map((file) => `- ${file.path}`).join("\n")}`,
+    made.length === 0 ? "## Made\n\nNothing made yet." : `## Made\n\n${made.map((file) => `- \`${file.path}\``).join("\n")}`,
   ].join("\n\n");
 }
 
