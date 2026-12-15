@@ -7,7 +7,7 @@ import { libraryOf, libraryTrimOf, trimLibrary } from "../../lib/crew/library";
 import { libraryPathOf } from "../../lib/money/shelf";
 import { UNATTENDED_WORDS, permissionTool } from "../../mcp/permission-tool";
 import type { HubTools } from "../../mcp/tools";
-import { HELPS_LINE, LESSONS_END, LESSONS_START, RULES_AT_MOST, goalPickOf, goalsAfterRun, goalsBumped, goalsIn, jobFileWithLessons, newRuleOf, rulesIn, rulesWith, saveRules, schoolArgsOf, schoolPromptOf, schoolResultOf, schoolWordsOf, shelfSnapshotOf } from "../../scripts/crew/school";
+import { HELPS_LINE, LESSONS_END, LESSONS_START, RULES_AT_MOST, goalPickOf, goalsAfterRun, goalsBumped, goalsIn, candidatesIn, candidatesWith, jobFileWithLessons, newRuleOf, promoteEarned, rulesEarned, rulesIn, rulesMovedToCandidates, saveCandidates, saveRules, schoolArgsOf, schoolPromptOf, schoolResultOf, schoolWordsOf, shelfSnapshotOf } from "../../scripts/crew/school";
 import { EMPTY_CLOCK_STATE, SCHOOL_SCRIPT, nextJob, tickClock, type ClockJob, type ClockState, type ClockWorld } from "../../scripts/hub/crew-clock";
 import { CHAT_APPROVALS_VARIABLE, chatApprovalsPlaceFrom, type ChatApprovalsPlace } from "../../scripts/hub/chat-approvals";
 import { PERMISSION_PROMPT_TOOL } from "../../scripts/hub/talk-to-house";
@@ -239,58 +239,96 @@ describe("the mission", () => {
 });
 
 
-describe("lessons become rules in the job file", () => {
+describe("rules are earned on real work", () => {
   const JOB_FILE = ["---", "name: sora", "crew: \"build\"", "---", "", "# Sora, Designer", "", "## Seasoning", "", "- Keep it calm.", ""].join("\n");
-  const tenRules = Array.from({ length: RULES_AT_MOST }, (_, at) => `Rule number ${at + 1}.`);
+  const HEADER = "Rules you've proven on real work. Lessons in your notebook become rules after they help on two real jobs. When a lesson or rule changes what you do, log it in used.jsonl.";
+  const rule = (name: string, promoted = "2026-12-01") => ({ lesson: name, rule: `Rule for ${name}.`, promoted });
+  const used = (lesson: string, at: string) => ({ at, lesson, rule: "" });
 
   it("puts the block right under the title the first time, leaving the rest as it was", () => {
-    const written = jobFileWithLessons(JOB_FILE, ["Give every screen one thing that stands out."]);
+    const written = jobFileWithLessons(JOB_FILE, [{ lesson: "ux-laws", rule: "Give every screen one thing that stands out." }]);
     expect(written.startsWith("---\nname: sora\ncrew: \"build\"\n---\n\n# Sora, Designer\n\n" + LESSONS_START)).toBe(true);
-    expect(written).toContain("## What I've learned\n\nFollow these on every job. When one changes what you do, log it in used.jsonl.\n\n- Give every screen one thing that stands out.\n" + LESSONS_END);
+    expect(written).toContain(`## What I've learned\n\n${HEADER}\n\n- Give every screen one thing that stands out.\n${LESSONS_END}`);
     expect(written.replace(/\n\n<!-- lessons:start -->[\s\S]*<!-- lessons:end -->/, "")).toBe(JOB_FILE);
   });
 
-  it("rewrites only what sits between the markers", () => {
-    const once = jobFileWithLessons(JOB_FILE, ["Old rule."]);
-    const twice = jobFileWithLessons(once, ["New rule.", "Another rule."]);
-    expect(twice).not.toContain("Old rule.");
-    expect(twice.split(LESSONS_START)[0]).toBe(once.split(LESSONS_START)[0]);
-    expect(twice.split(LESSONS_END)[1]).toBe(once.split(LESSONS_END)[1]);
-    expect(twice.match(/lessons:start/g)).toHaveLength(1);
-    expect(jobFileWithLessons(twice, ["New rule.", "Another rule."])).toBe(twice);
+  it("says none yet when no rule is earned, and rewrites only what sits between the markers", () => {
+    const once = jobFileWithLessons(JOB_FILE, [rule("old")]);
+    const empty = jobFileWithLessons(once, []);
+    expect(empty).toContain(`${HEADER}\n\nNone yet. Your first rule comes after a lesson helps on two real jobs.\n${LESSONS_END}`);
+    expect(empty).not.toContain("Rule for old.");
+    expect(empty.split(LESSONS_START)[0]).toBe(once.split(LESSONS_START)[0]);
+    expect(empty.split(LESSONS_END)[1]).toBe(once.split(LESSONS_END)[1]);
+    expect(jobFileWithLessons(empty, [])).toBe(empty);
   });
 
-  it("keeps at most ten rules: the named one is replaced, else the oldest goes", () => {
-    expect(rulesWith(tenRules, { rule: "Fresh.", replaces: 4 })).toEqual([...tenRules.slice(0, 3), "Fresh.", ...tenRules.slice(4)]);
-    expect(rulesWith(tenRules, { rule: "Fresh.", replaces: null })).toEqual([...tenRules.slice(1), "Fresh."]);
-    expect(rulesWith(tenRules, { rule: "Fresh.", replaces: 99 })).toHaveLength(RULES_AT_MOST);
-    expect(rulesWith(["A."], { rule: "B.", replaces: 1 })).toEqual(["A.", "B."]);
-    expect(rulesWith(["Same rule."], { rule: "same rule.", replaces: null })).toEqual(["Same rule."]);
-    expect(jobFileWithLessons(JOB_FILE, [...tenRules, "Eleven."]).match(/^- Rule number/gm)).toHaveLength(RULES_AT_MOST);
+  it("promotes a candidate only after two separate real uses of its lesson", () => {
+    const candidates = [{ lesson: "recurring-charges", rule: "Flag a repeat charge." }];
+    expect(rulesEarned([], candidates, [used("Recurring charges", "2026-12-15T10:00:00Z")], "2026-12-15")).toEqual({ rules: [], candidates });
+    const doubled = [used("recurring-charges", "2026-12-15T10:00:00Z"), used("recurring-charges", "2026-12-15T10:00:00Z")];
+    expect(rulesEarned([], candidates, doubled, "2026-12-15").rules).toEqual([]);
+    const twice = [used("Recurring charges", "2026-12-15T10:00:00Z"), { at: "2026-12-16T09:00:00Z", lesson: "something else", rule: "Flag a repeat charge." }];
+    expect(rulesEarned([], candidates, twice, "2026-12-16")).toEqual({ rules: [{ ...candidates[0], promoted: "2026-12-16" }], candidates: [] });
   });
 
-  it("reads the Rule: and Replaces: lines from what the member said", () => {
-    expect(newRuleOf("Did it.\nRule: Test both sides of every edge.\nReplaces: 3\nLEARNED: edges")).toEqual({ rule: "Test both sides of every edge.", replaces: 3 });
-    expect(newRuleOf("Rule: `Say why.`")).toEqual({ rule: "Say why.", replaces: null });
+  it("keeps at most five rules: the least-used drops back to candidates, never on a tie", () => {
+    const full = ["a", "b", "c", "d", "e"].map((name) => rule(name));
+    const usesOfEach = (counts: Record<string, number>) => Object.entries(counts).flatMap(([name, count]) => Array.from({ length: count }, (_, at) => used(name, `2026-12-0${at + 1}T00:00:00Z`)));
+    const hits = usesOfEach({ a: 3, b: 2, c: 4, d: 3, e: 3, fresh: 3 });
+    const after = rulesEarned(full, [{ lesson: "fresh", rule: "Rule for fresh." }], hits, "2026-12-15");
+    expect(after.rules.map((each) => each.lesson)).toEqual(["a", "c", "d", "e", "fresh"]);
+    expect(after.rules).toHaveLength(RULES_AT_MOST);
+    expect(after.candidates).toEqual([{ lesson: "b", rule: "Rule for b." }]);
+    expect(rulesEarned(after.rules, after.candidates, hits, "2026-12-16")).toEqual(after);
+    const tied = rulesEarned(full, [{ lesson: "fresh", rule: "Rule for fresh." }], usesOfEach({ a: 3, b: 2, c: 4, d: 3, e: 3, fresh: 2 }), "2026-12-15");
+    expect(tied.rules).toEqual(full);
+  });
+
+  it("reads the Rule: line and keeps candidates without doubles", () => {
+    expect(newRuleOf("Did it.\nRule: Test both sides of every edge.\nLEARNED: edges")).toBe("Test both sides of every edge.");
+    expect(newRuleOf("Rule: `Say why.`")).toBe("Say why.");
     expect(newRuleOf("LEARNED: nothing")).toBeNull();
+    expect(candidatesWith([{ lesson: "x", rule: "Same rule." }], { lesson: "y", rule: "same rule" })).toHaveLength(1);
   });
 
-  it("saves rules.md as the source and redraws the job file from it", () => {
+  it("saves rules with their promotion day and redraws the job file when one is earned", () => {
     const folder = freshFolder();
     const jobFilePath = join(folder, "sora.md");
     writeFileSync(jobFilePath, JOB_FILE);
-    saveRules(folder, jobFilePath, ["One.", "Two."]);
-    expect(rulesIn(folder)).toEqual(["One.", "Two."]);
-    expect(readFileSync(jobFilePath, "utf8")).toContain("- One.\n- Two.\n" + LESSONS_END);
+    saveCandidates(folder, [{ lesson: "ux-laws", rule: "One thing stands out." }, { lesson: "color", rule: "Check contrast." }]);
+    writeFileSync(join(folder, "used.jsonl"), [used("ux-laws", "2026-12-15T10:00:00Z"), used("UX laws", "2026-12-16T10:00:00Z"), used("color", "2026-12-16T11:00:00Z")].map((line) => JSON.stringify(line)).join("\n") + "\nnot json\n");
+    expect(promoteEarned(folder, jobFilePath, "2026-12-16")).toEqual([{ lesson: "ux-laws", rule: "One thing stands out.", promoted: "2026-12-16" }]);
+    expect(readFileSync(join(folder, "rules.md"), "utf8")).toBe("- One thing stands out. (lesson: ux-laws; promoted 2026-12-16)\n");
+    expect(rulesIn(folder)).toEqual([{ lesson: "ux-laws", rule: "One thing stands out.", promoted: "2026-12-16" }]);
+    expect(candidatesIn(folder)).toEqual([{ lesson: "color", rule: "Check contrast." }]);
+    expect(readFileSync(jobFilePath, "utf8")).toContain("- One thing stands out.\n" + LESSONS_END);
+    expect(promoteEarned(folder, jobFilePath, "2026-12-17")).toEqual([]);
   });
 
-  it("shows the member their rules and asks for a Rule: line", () => {
+  it("moves unproven rules back to candidates, each under its lesson's topic", () => {
     const folder = freshFolder();
-    writeFileSync(join(folder, "rules.md"), tenRules.map((rule) => `- ${rule}`).join("\n"));
+    const jobFilePath = join(folder, "jig.md");
+    writeFileSync(jobFilePath, jobFileWithLessons(JOB_FILE, [{ lesson: "", rule: "Old one." }, { lesson: "", rule: "Old two." }]));
+    writeFileSync(join(folder, "rules.md"), "- Old one.\n- Old two.\n");
+    writeFileSync(join(folder, "learned.md"), "## 2026-12-15 premortem\nstuff\n## 2026-12-15 outside-view\nmore\n");
+    rulesMovedToCandidates(folder, jobFilePath);
+    expect(rulesIn(folder)).toEqual([]);
+    expect(candidatesIn(folder)).toEqual([{ lesson: "premortem", rule: "Old one." }, { lesson: "outside-view", rule: "Old two." }]);
+    const jobFile = readFileSync(jobFilePath, "utf8");
+    expect(jobFile).toContain("None yet. Your first rule comes after a lesson helps on two real jobs.\n" + LESSONS_END);
+    expect(jobFile).not.toContain("Old one.");
+    expect(jobFile.split(LESSONS_END)[1]).toBe(jobFileWithLessons(JOB_FILE, []).split(LESSONS_END)[1]);
+  });
+
+  it("shows the member their rules and candidates and asks for a Rule: line", () => {
+    const folder = freshFolder();
+    saveRules(folder, join(folder, "none.md"), [rule("a")]);
+    saveCandidates(folder, [{ lesson: "b", rule: "Rule for b." }]);
     const prompt = schoolPromptOf(SORA, folder, new Date("2026-12-14T10:00:00Z"));
-    expect(prompt).toContain("10. Rule number 10.");
+    expect(prompt).toContain("1. Rule for a.");
+    expect(prompt).toContain("- Rule for b. (lesson: b)");
     expect(prompt).toContain("`Rule: <the rule>`");
-    expect(prompt).toContain("`Replaces: <number>`");
+    expect(prompt).not.toContain("Replaces:");
   });
 });
 
