@@ -49,3 +49,21 @@ describe("the street the owner picks", () => {
     expect(street([])).toEqual([{ forSale: true, lot: STREET_LOTS[0] }]);
   });
 });
+
+describe("the heart's neighbours", () => {
+  const saved = ["boxcutter", "big-bro-pager", "demo-day", "year-2029", "money-crew", "approval-desk"];
+  const lotOf = (street: string[], project: string) => streetOf(street, houseLooks, plainHouseLooks).find((entry) => !isForSale(entry) && entry.project === project)?.lot;
+
+  it("keeps every house on a six-house street with a heart, the money crew next door to it", () => {
+    const placed = streetOf(saved, houseLooks, plainHouseLooks).filter((entry) => !isForSale(entry));
+    expect(placed).toHaveLength(6);
+    expect(lotOf(saved, "approval-desk")).toBe("top of the road");
+    expect(lotOf(saved, "money-crew")).toBe("left of the upper street");
+  });
+
+  it("leaves the heart's other side as grass until the street is full", () => {
+    const placed = streetOf(saved, houseLooks, plainHouseLooks);
+    expect(placed.find((entry) => !isForSale(entry) && entry.lot === "right of the upper street")).toBeUndefined();
+    expect(placed.at(-1)).toMatchObject({ forSale: true, lot: "right of the upper street" });
+  });
+});

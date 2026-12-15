@@ -1060,7 +1060,8 @@ function fit() {
   layout = streetLayout(count, worldWidth, fitted.rowHeight);
   // A short street still fills the screen with grass and road.
   layout.height = Math.max(layout.height, viewHeight);
-  hallAt = hallIndexOf(shown.length + heartExtra);
+  // The hall and the money crew's hideout stand right by the heart: the hub's middle, together.
+  hallAt = heartExtra === 1 ? 2 : hallIndexOf(shown.length);
   hallLot = hallLotOf();
   denLot = denHouse === null ? null : denLotOf();
   canvas.width = Math.round(worldWidth * scale * pixelRatio);
@@ -1356,6 +1357,7 @@ function sidePaddingOf(element) {
 function dressButton(button, house) {
   button.dataset.light = house.light;
   button.dataset.project = house.project;
+  button.dataset.build = house.build ?? "";
   button.setAttribute("aria-label", hooks.labelOf(house));
   button.querySelector(".badge").textContent = house.light === "needs-you" ? "!" : "";
   const sign = button.querySelector(".sign");

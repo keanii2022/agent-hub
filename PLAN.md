@@ -479,6 +479,16 @@ Still open from before: 39 and 40 (real Big Bro and BoxCutter asks, wait on the 
 - **Status:** done
 - **Goal:** unattended clock runs stop getting skipped on everyday commands: tests and builds (piped through filters), looking around, moving files inside the house, committing, and pushing the run's own parallel/ branch. Anything reaching outside the house's folders, forced, or onto main still asks. Subagent worktrees under the main checkout count as the house's own. On the phone, the heart stands alone at the head of the road with nothing across from it.
 
+### 111. Money crew back, the hub's middle sits together (Keani 2026-12-14)
+- **Status:** done
+- **Goal:** The heart's own lot quietly dropped the 6th house (money-crew). Now the money crew lives next door to the heart, a full street fills the grass by the heart instead of losing a house, and on the phone the hall, the heart and the money crew's hideout share the top row. The approval desk's sign is a lit pink marquee in a gold frame with a heart either side.
+
+### 112. The crew talks in versions of Keani's voice (Keani 2026-12-14)
+- **Status:** todo
+- **Goal:** Each crew member speaks in their own take on Keani's voice (pitch, pace, tone shifted per agent), built from one short recording Keani makes. Replaces the step 78 Kokoro voices.
+- **Needs from Keani:** a 30 to 60 second recording of them talking normally. The clone stays on this Mac; no voice file goes in the repo.
+- **Depends on:** nothing.
+
 ### 104. See what a run built (Keani 2026-12-14)
 - **Status:** current
 - **Goal (Keani 2026-12-14):** after a /parallel run or an improvement round the owner sees a screenshot or render of what changed, on the phone, next to the run's summary, before anything is merged. /parallel now saves one in docs/screenshots/runs/; the hub should show the newest per house.
