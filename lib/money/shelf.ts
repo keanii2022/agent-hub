@@ -4,6 +4,8 @@
 // for each topic; made/ holds the crew's own work. The shelf has a byte cap:
 // raw research that already has its summary goes first, then the oldest
 // research. Summaries and made work are never dropped on their own.
+// Since step 113 new learning goes to the crew's library instead
+// (libraryPathOf); this shelf keeps what was saved before and direction.md.
 
 import { existsSync, mkdirSync, readdirSync, renameSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -20,6 +22,14 @@ const MB = 1024 * 1024;
 export const SHELF_PATH = /^(research\/[a-z0-9][a-z0-9-]{0,40}\/|learned\/|made\/)[a-z0-9][a-z0-9._-]{0,60}\.(md|txt|csv|svg|py)$/;
 
 export const shelfFolderOf = (moneyFolder: string) => join(moneyFolder, "shelf");
+
+const LIBRARY_PART_OF: Record<ShelfPart, string> = { research: "research", learned: "summaries", made: "creations" };
+
+/** Where a shelf path (SHELF_PATH) lands in the crew's one library (lib/crew/library.ts): the member's research/, summaries/ or creations/. */
+export function libraryPathOf(member: string, shelfPath: string): string {
+  const [part, ...rest] = shelfPath.split("/");
+  return [member, LIBRARY_PART_OF[part as ShelfPart], ...rest].join("/");
+}
 
 /** The shelf's cap in bytes: the setting in MB, else 500 MB. */
 export function shelfCapFrom(environment: Record<string, string | undefined> = process.env): number {

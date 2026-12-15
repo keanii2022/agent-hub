@@ -11,7 +11,7 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { BlockList, isIP } from "node:net";
-import { dirname, extname, join, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { PLAN_FILE, projectPlanOf } from "../../lib/hub/plans-on-disk";
 import { foldersToMoveIn, foldersToSwapIn, liveStreet, moveIn, moveOut, swapHouse, type Moving } from "../../lib/hub/street-file";
 import type { StepName } from "../../lib/village/clipboard";
@@ -36,6 +36,7 @@ import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
 import { hubActionDoors, phoneActions, type PhoneActionDoors } from "./phone-actions";
 import { APPROVAL_TIMEOUT_MS, approvalsOf } from "./chat-approvals";
 import { readOfAsync } from "./chat-read";
+import { FILE_BYTES_SERVED_AT_MOST, learningFileOf, phoneLearningCallOf, schoolFolderOf } from "./phone-learning";
 import { phoneReadOf } from "./phone-reads";
 import { phoneMoneyReadOf } from "./phone-money";
 import { moneyFolderFrom } from "../../lib/money/lanes";
@@ -612,6 +613,8 @@ function readBody(request: IncomingMessage, atMost = BODY_BYTES_AT_MOST): Promis
   });
 }
 
+const LEARNING_FILE_PREFIX = "/api/learning/file/";
+
 const NOT_UNDERSTOOD = { sent: false, reason: "The phone sent something the hub didn't understand." };
 
 export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions, previews, lock, hall = {}, voice = voiceOf(hall), moneyFolder = moneyFolderFrom() }: PhoneServerOptions): Server {
@@ -636,6 +639,25 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     }
     response.writeHead(200, { ...SECURITY_HEADERS, "content-type": STATIC_TYPES[extname(file as string)], "cache-control": "no-cache" });
     response.end(body);
+  }
+
+  /** A crew member's file from the school folder: shown in place when the phone can show it safely, else downloaded. */
+  function serveLearningFile(request: IncomingMessage, path: string, response: ServerResponse): void {
+    const [agent = "", ...pieces] = path.slice(LEARNING_FILE_PREFIX.length).split("/").map((piece) => decodeURIComponent(piece));
+    const found = learningFileOf(schoolFolderOf(deskNow().chatsFolder), agent, pieces);
+    if (found === null) return send(response, 404, { reason: "Nothing here." });
+    if (statSync(found.file).size > FILE_BYTES_SERVED_AT_MOST) return send(response, 413, { reason: "That file is too big for the phone." });
+    const download = new URL(request.url ?? "/", "http://phone.invalid").searchParams.has("download") || !found.known;
+    const name = basename(found.file).replace(/[^\w.-]/g, "_");
+    response.writeHead(200, {
+      ...SECURITY_HEADERS,
+      // A crew-made page or drawing opens in a sandbox: no scripts, no reach into the hub.
+      "content-security-policy": "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
+      "content-type": found.type,
+      "content-disposition": `${download ? "attachment" : "inline"}; filename="${name}"`,
+      "cache-control": "no-store",
+    });
+    response.end(readFileSync(found.file));
   }
 
   // Starts at the newest pulse already there, so a hub restart doesn't send an old one again.
@@ -883,6 +905,9 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     }
     const read = phoneReadOf(method, path, deskNow);
     if (read !== null) return send(response, read[0], read[1]);
+    if (method === "GET" && path.startsWith(LEARNING_FILE_PREFIX)) return serveLearningFile(request, path, response);
+    const learning = await phoneLearningCallOf(method, path, () => readBody(request), deskNow().chatsFolder, files.phone);
+    if (learning !== null) return send(response, ...learning);
     const money = phoneMoneyReadOf(method, path, moneyFolder);
     if (money !== null) return send(response, money[0], money[1]);
     const mailed = await phoneMailCall(method, path, () => readBody(request), deskNow, { tokenFile });

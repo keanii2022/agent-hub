@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { CREW_MISSION } from "../../config/crew-mission";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
+import { hubDataFolderOf, hubLogPlaceOf } from "../../lib/hub/hub-log";
+import { logOwnerSaid } from "../../lib/hub/owner-log";
 import { projectsFoldersFrom } from "../../lib/hub/street-file";
 import { DEFAULT_AGENT, crewOf, type CrewAgent } from "./crew";
 import {
@@ -466,6 +468,7 @@ function currentNoteCommandOf(desk: ChatDesk, hubFolder: string): string[] {
 export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FOLDER, makeId = randomUUID, onCall = false, picture, pictures = picture === undefined ? [] : [picture] }: HallSendOptions = {}): HallSendOutcome {
   const text = message.trim();
   if (text === "" && pictures.length === 0) return { sent: false, reason: "There was nothing to send." };
+  logOwnerSaid(hubDataFolderOf(desk.chatsFolder), "hall", text);
   if (text.length > MESSAGE_LETTERS_AT_MOST) return { sent: false, reason: "That message is too long for the hall." };
   const resting = crewPausedWords(desk.chatsFolder, desk.now);
   if (resting !== null) return { sent: false, reason: resting };
@@ -495,6 +498,7 @@ export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FO
       doneFile: files.done,
       timeoutMs: HALL_TIMEOUT_MS,
       notice: currentNoteCommandOf(desk, hubFolder),
+      hubLog: hubLogPlaceOf(desk.chatsFolder, "hall", "hall"),
     });
     const carrier = carrierTokenOf(pid);
     writeWhole(files.started, { runId, startedAt: desk.now.toISOString(), pid, topicId: topic.id, message: text, linesBefore, ...(carrier !== null && { carrier }), ...(pictures.length > 0 && { pictures: pictures.map((each) => basename(each)) }) } satisfies HallStarted);

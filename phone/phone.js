@@ -20,6 +20,7 @@ import { startKnocks, swipeToAnswer } from "/phone/knock.js";
 import { startLedger } from "/phone/ledger.js";
 import { startMoney } from "/phone/money.js";
 import "/phone/shelf.js";
+import { tapOf } from "/phone/learning.js";
 import "/phone/pulse.js";
 import { startLock } from "/phone/lock.js";
 import { startMail } from "/phone/mail.js";
@@ -58,6 +59,18 @@ const MASTER_GAIN = 1.8;
 
 const $ = (id) => document.getElementById(id);
 const screens = { pair: $("pair"), home: $("home"), chat: $("chat"), hall: $("hall"), lock: $("lock") };
+
+// Every button tap goes to the owner's log (step 113), so the hub report can say which buttons earn their place.
+document.addEventListener(
+  "click",
+  (event) => {
+    const screen = Object.entries(screens).find(([, element]) => element !== null && !element.hidden)?.[0] ?? "";
+    const tap = tapOf(event.target, screen);
+    if (tap === null) return;
+    fetch("/api/taps", { method: "POST", credentials: "same-origin", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify(tap) }).catch(() => {});
+  },
+  { capture: true },
+);
 /** The community hall's link, #hall. */
 const HALL_HASH = "hall";
 const palette = engine.palette;

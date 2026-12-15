@@ -181,7 +181,7 @@ describe("a money crew run", () => {
       seen = args;
       return { ok: true, said: reply, costUsd: 0.21 };
     };
-    const outcome = runOnce({ folder, claude, powered: () => true, now: () => at });
+    const outcome = runOnce({ folder, claude, powered: () => true, now: () => at, library: join(folder, "library") });
     expect(outcome).toMatchObject({ ran: true, said: "Maya checked prices: kits sell for $9 to $299." });
     expect(seen.at(-1)).toContain("check who already sells AI agent crew kits");
     expect(seen.at(-1)).toContain("## Hard lines");
@@ -207,7 +207,7 @@ describe("a money crew run", () => {
     writeFileSync(join(folder, ".run.lock"), "1");
     expect(runOnce({ folder, claude: never, powered: () => true, now: () => new Date() })).toMatchObject({ ran: false, said: "Another run is still going." });
     const before = readFileSync(join(folder, "lanes", "ai-crew-starter-kit.md"), "utf8");
-    const failed = runOnce({ folder, claude: () => ({ ok: false, said: "", costUsd: null }), powered: () => true, now: () => new Date(Date.now() + 60 * 60 * 1000) });
+    const failed = runOnce({ folder, claude: () => ({ ok: false, said: "", costUsd: null }), powered: () => true, now: () => new Date(Date.now() + 60 * 60 * 1000), library: join(folder, "library") });
     expect(failed).toMatchObject({ ran: true, move: { ok: false } });
     expect(readFileSync(join(folder, "lanes", "ai-crew-starter-kit.md"), "utf8")).toBe(before);
     expect(phoneMoneyOf(folder).moves).toEqual([expect.objectContaining({ ok: false })]);

@@ -6,8 +6,8 @@
 // other file, run anything, buy, post or send. launchd starts it on a schedule
 // (scripts/money/agent.ts); by hand, --any-power skips the charger check.
 // With no lane to-do, the run is school (step 95): one crew member learns
-// something for the team onto the shelf (lib/money/shelf.ts), and every run
-// ends by trimming the shelf under its cap.
+// something for the team into the crew's library (lib/crew/library.ts, step
+// 113), and every run ends by trimming the library under its cap.
 
 import { spawnSync } from "node:child_process";
 import { CREW_MISSION } from "../../config/crew-mission";
@@ -16,7 +16,9 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSyn
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LANE_STATUSES, MONEY_CREW, lanesIn, markMoved, moneyFolderFrom, pickLane, recentMoves, type Lane, type MoneyMember, type Move, type ToDo } from "../../lib/money/lanes";
-import { SHELF_PATH, shelfCapFrom, shelfFolderOf, trimShelf, type Trash } from "../../lib/money/shelf";
+import { SHELF_PATH, libraryPathOf, shelfFolderOf, type Trash } from "../../lib/money/shelf";
+import { libraryCapFrom, trimLibrary } from "../../lib/crew/library";
+import { SCHOOL_FOLDER } from "../crew/school";
 import { folderGateSettingsOf } from "../hub/folder-gate-settings";
 import { ASK_KINDS, withLinesUnder } from "./desk.mjs";
 
@@ -109,15 +111,19 @@ export function runPromptOf(folder: string, lane: Lane, toDo: ToDo): string {
 }
 
 const SHELF_LINE =
-  "SHELF: <research/<topic>/<name> | learned/<topic>.md | made/<name>>   then the file's whole text, then a line END FILE   (saved on the crew's shelf; .md .txt .csv .svg or .py; at most 5)";
+  "SHELF: <research/<topic>/<name> | learned/<topic>.md | made/<name>>   then the file's whole text, then a line END FILE   (saved on your shelf in the crew library; .md .txt .csv .svg or .py; at most 5)";
 
-/** The shelf's summaries by name, newest first, so a school run doesn't learn the same thing twice. */
-function learnedNamesIn(folder: string): string[] {
-  const learned = join(shelfFolderOf(folder), "learned");
-  if (!existsSync(learned)) return [];
-  return readdirSync(learned)
-    .filter((name) => !name.startsWith("."))
-    .sort((a, b) => statSync(join(learned, b)).mtimeMs - statSync(join(learned, a)).mtimeMs)
+/** The money crew's summaries in the library by name, newest first, so a school run doesn't learn the same thing twice. */
+function learnedNamesIn(library: string): string[] {
+  return MONEY_CREW.flatMap((member) => {
+    const summaries = join(library, member, "summaries");
+    if (!existsSync(summaries)) return [];
+    return readdirSync(summaries)
+      .filter((name) => !name.startsWith("."))
+      .map((name) => ({ name, at: statSync(join(summaries, name)).mtimeMs }));
+  })
+    .sort((a, b) => b.at - a.at)
+    .map((summary) => summary.name)
     .slice(0, LEARNED_LISTED_AT_MOST);
 }
 
@@ -127,8 +133,8 @@ export function schoolMemberOf(folder: string): MoneyMember {
   return MONEY_CREW[schoolRuns % MONEY_CREW.length];
 }
 
-export function schoolPromptOf(folder: string): string {
-  const learned = learnedNamesIn(folder);
+export function schoolPromptOf(folder: string, library: string = SCHOOL_FOLDER): string {
+  const learned = learnedNamesIn(library);
   return [
     CREW_MISSION,
     "",
@@ -141,7 +147,7 @@ export function schoolPromptOf(folder: string): string {
     "The lanes right now:",
     ...lanesIn(folder).map((lane) => `- ${lane.name} (${lane.status})`),
     "",
-    "Already learned (shelf/learned/):",
+    "Already learned (the crew library's summaries):",
     learned.length === 0 ? "(nothing yet)" : learned.join(", "),
     "",
     "No lane has a to-do for the crew, so this run is school. Pick one thing worth learning that helps the team earn: art, writing, cold calling, or your own pick. Follow Keani's direction first, and don't repeat what's already learned unless you go deeper.",
@@ -253,7 +259,7 @@ export type PowerCheck = () => boolean;
 
 export const onCharger: PowerCheck = () => /AC Power/.test(spawnSync("pmset", ["-g", "batt"], { encoding: "utf8" }).stdout ?? "");
 
-export type RunDoors = { folder: string; claude: ClaudeRun; powered: PowerCheck; now: () => Date; anyPower?: boolean; shelfCapBytes?: number; trash?: Trash };
+export type RunDoors = { folder: string; claude: ClaudeRun; powered: PowerCheck; now: () => Date; anyPower?: boolean; library?: string; libraryCapBytes?: number; trash?: Trash };
 export type RunOutcome = { ran: boolean; said: string; move?: Move };
 
 function takeLock(folder: string, now: Date): boolean {
@@ -272,15 +278,20 @@ function saveAsks(folder: string, asks: readonly RunAsk[], lane: string, from: s
   }
 }
 
-function saveOnShelf(folder: string, files: readonly RunFile[]): void {
+/** Saves the member's shelf files in their part of the crew library; a school run that saved something also gets a log entry. */
+function saveInLibrary(library: string, who: MoneyMember, files: readonly RunFile[], logged: { at: string; moved: string } | null): void {
   for (const file of files) {
-    const path = join(shelfFolderOf(folder), file.name);
+    const path = join(library, libraryPathOf(who, file.name));
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, file.text);
   }
+  if (logged === null || files.length === 0) return;
+  const topic = files.find((file) => file.name.startsWith("learned/"))?.name.slice("learned/".length).replace(/\.md$/, "") ?? "money crew school";
+  const saved = files.map((file) => libraryPathOf(who, file.name).slice(who.length + 1)).join(", ");
+  appendFileSync(join(library, who, "learned.md"), `\n## ${logged.at.slice(0, 10)} ${topic}\n${logged.moved}\n\nSaved: ${saved}\n`);
 }
 
-function laneRun(folder: string, claude: ClaudeRun, now: () => Date, { lane, toDo }: { lane: Lane; toDo: ToDo & { who: MoneyMember } }): RunOutcome {
+function laneRun(folder: string, library: string, claude: ClaudeRun, now: () => Date, { lane, toDo }: { lane: Lane; toDo: ToDo & { who: MoneyMember } }): RunOutcome {
   const ran = claude(folder, runArgsOf(toDo.who, runPromptOf(folder, lane, toDo), folder));
   const report = runReportOf(ran.said);
   const at = now().toISOString();
@@ -290,7 +301,7 @@ function laneRun(folder: string, claude: ClaudeRun, now: () => Date, { lane, toD
     const drafts = join(folder, "drafts", lane.file);
     mkdirSync(drafts, { recursive: true });
     for (const file of report.files) writeFileSync(join(drafts, file.name), file.text);
-    saveOnShelf(folder, report.shelf);
+    saveInLibrary(library, toDo.who, report.shelf, null);
     const lanePath = join(folder, "lanes", `${lane.file}.md`);
     writeFileSync(lanePath, laneAfterRun(readFileSync(lanePath, "utf8"), toDo, report, at));
     saveAsks(folder, report.asks, lane.file, toDo.who, at);
@@ -300,15 +311,15 @@ function laneRun(folder: string, claude: ClaudeRun, now: () => Date, { lane, toD
   return { ran: true, said: moved, move };
 }
 
-function schoolRun(folder: string, claude: ClaudeRun, now: () => Date): RunOutcome {
+function schoolRun(folder: string, library: string, claude: ClaudeRun, now: () => Date): RunOutcome {
   const who = schoolMemberOf(folder);
-  const ran = claude(folder, runArgsOf(who, schoolPromptOf(folder), folder));
+  const ran = claude(folder, runArgsOf(who, schoolPromptOf(folder, library), folder));
   const report = runReportOf(ran.said);
   const at = now().toISOString();
   const finished = ran.ok && report.moved !== null;
   const moved = finished ? (report.moved as string) : `${who} couldn't finish a school run this time.`;
   if (finished) {
-    saveOnShelf(folder, report.shelf);
+    saveInLibrary(library, who, report.shelf, { at, moved });
     saveAsks(folder, report.asks, SCHOOL_LANE, who, at);
   }
   const move: Move = { at, lane: SCHOOL_LANE, laneName: "Shelf", who, toDo: "school", moved, ok: finished, costUsd: ran.costUsd };
@@ -316,14 +327,14 @@ function schoolRun(folder: string, claude: ClaudeRun, now: () => Date): RunOutco
   return { ran: true, said: moved, move };
 }
 
-export function runOnce({ folder, claude, powered, now, anyPower = false, shelfCapBytes = shelfCapFrom(), trash }: RunDoors): RunOutcome {
+export function runOnce({ folder, claude, powered, now, anyPower = false, library = SCHOOL_FOLDER, libraryCapBytes = libraryCapFrom(), trash }: RunDoors): RunOutcome {
   if (!existsSync(join(folder, "lanes"))) return { ran: false, said: `No money crew at ${folder}. Run npm run money:setup first.` };
   if (!anyPower && !powered()) return { ran: false, said: "The Mac is on battery, so the crew sits this one out." };
   if (!takeLock(folder, now())) return { ran: false, said: "Another run is still going." };
   try {
     const picked = pickLane(lanesIn(folder));
-    const outcome = picked === null ? schoolRun(folder, claude, now) : laneRun(folder, claude, now, picked);
-    trimShelf(shelfFolderOf(folder), shelfCapBytes, trash);
+    const outcome = picked === null ? schoolRun(folder, library, claude, now) : laneRun(folder, library, claude, now, picked);
+    trimLibrary(library, libraryCapBytes, trash);
     return outcome;
   } finally {
     rmSync(join(folder, ".run.lock"), { force: true });

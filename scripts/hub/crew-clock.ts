@@ -19,6 +19,7 @@ import type { StreetHouse } from "../../lib/village/houses/street";
 import { logSkipOnce } from "./hub-events";
 import { chatOfHouse, chatsFolderOf, isParallelRunning, runParallel, type ChatDesk } from "./talk-to-house";
 import { crewPausedWords } from "./window-budget";
+import { crewMembersIn } from "../crew/school";
 
 export const PULSE_EVERY_MS = 2 * 60 * 60 * 1000;
 /** A script the clock started that still looks alive after this long is taken as gone (its pid was reused). */
@@ -57,13 +58,17 @@ export type ClockState = {
   lastSchoolAt?: string | null;
   /** Whether the last work job was a build: builds and everything else take turns, so money and school always get time. */
   lastWasBuild?: boolean;
+  /** School runs started on `day`: every crew member gets one a day ahead of the queue. */
+  schoolToday?: { day: string; runs: number };
+  /** Whether the last job was school, so a school slot never runs twice in a row and the rest keeps moving. */
+  lastWasSchool?: boolean;
 };
 
 /** A run that ends early gets another go only after this, while the other projects have theirs. */
 export const BUILD_AGAIN_AFTER_MS = 6 * 60 * 60 * 1000;
 
-/** What the clock can see right now: the houses /parallel could build, the houses done enough for a round, and package.json's script names. */
-export type ClockWorld = { buildable: readonly string[]; roundable: readonly string[]; scripts: ReadonlySet<string> };
+/** What the clock can see right now: the houses /parallel could build, the houses done enough for a round, package.json's script names, and how many crew members go to school. */
+export type ClockWorld = { buildable: readonly string[]; roundable: readonly string[]; scripts: ReadonlySet<string>; crewCount?: number };
 
 export const EMPTY_CLOCK_STATE: ClockState = { lastPulseAt: null, slotsRan: {}, running: null, lastRoundAt: {}, lastMoneyAt: null };
 
@@ -95,16 +100,20 @@ function buildProjectOf(state: ClockState, now: Date, buildable: readonly string
   return [...buildable].filter((project) => now.getTime() - sentAt(project) >= BUILD_AGAIN_AFTER_MS).sort((one, other) => sentAt(one) - sentAt(other))[0];
 }
 
+function schoolRunsToday(state: ClockState, now: Date): number {
+  return state.schoolToday?.day === dayOf(now) ? state.schoolToday.runs : 0;
+}
+
+/** A member's daily school slot is owed: it goes ahead of builds, rounds and outreach, but never twice in a row. */
+function schoolSlotDue(state: ClockState, now: Date, world: ClockWorld): boolean {
+  return world.scripts.has(SCHOOL_SCRIPT) && state.lastWasSchool !== true && schoolRunsToday(state, now) < (world.crewCount ?? 0);
+}
+
 function lastAnyRoundAt(state: ClockState): number | null {
   const times = Object.values(state.lastRoundAt).map((at) => Date.parse(at));
   return times.length === 0 ? null : Math.max(...times);
 }
 
-/**
- * The one job the clock starts now: pulse when due, then an outreach slot that's
- * due, then build, then an improvement round or the money crew, taking turns
- * (money first when neither has run).
- */
 /** The job that isn't a build whose turn it is: the money crew, crew school or an improvement round, whichever started longest ago (money first, then school, when none has run). */
 function restJobOf(state: ClockState, world: ClockWorld): ClockJob | null {
   const round = roundProjectOf(state, world.roundable);
@@ -116,10 +125,16 @@ function restJobOf(state: ClockState, world: ClockWorld): ClockJob | null {
   return options.sort((one, other) => one.at - other.at || one.order - other.order)[0]?.job ?? null;
 }
 
+/**
+ * The one job the clock starts now: pulse when due, then a crew member's daily
+ * school slot, then an outreach slot that's due, then build, then an
+ * improvement round, school or the money crew, taking turns.
+ */
 export function nextJob(state: ClockState, now: Date, world: ClockWorld): ClockJob | null {
   if (world.scripts.has(PULSE_SCRIPT) && (state.lastPulseAt === null || now.getTime() - Date.parse(state.lastPulseAt) >= PULSE_EVERY_MS)) {
     return { kind: "script", script: PULSE_SCRIPT };
   }
+  if (schoolSlotDue(state, now, world)) return { kind: "script", script: SCHOOL_SCRIPT };
   const slot = dueSlots(state, now, world.scripts)[0];
   if (slot !== undefined) return { kind: "script", script: slot.script };
   const build = buildProjectOf(state, now, world.buildable);
@@ -133,16 +148,22 @@ function roundStamped(state: ClockState, project: string, now: Date): ClockState
 }
 
 /** The state after `job` started: a pulse is stamped, and every due slot of the same script counts as run today. */
-export function startedState(state: ClockState, job: ClockJob, now: Date, pid: number | null, scripts: ReadonlySet<string>): ClockState {
+export function startedState(state: ClockState, job: ClockJob, now: Date, pid: number | null, world: ClockWorld): ClockState {
   const running: ClockRunning = { job, startedAt: now.toISOString(), pid };
-  if (job.kind === "build") return { ...state, lastWasBuild: true, running };
-  if (job.kind === "round") return { ...roundStamped(state, job.project, now), lastWasBuild: false, running };
-  if (job.script === MONEY_SCRIPT) return { ...state, lastMoneyAt: now.toISOString(), lastWasBuild: false, running };
-  if (job.script === SCHOOL_SCRIPT) return { ...state, lastSchoolAt: now.toISOString(), lastWasBuild: false, running };
-  if (job.script === PULSE_SCRIPT) return { ...state, lastPulseAt: now.toISOString(), running };
+  if (job.kind === "script" && job.script === PULSE_SCRIPT) return { ...state, lastPulseAt: now.toISOString(), running };
+  if (job.kind === "script" && job.script === SCHOOL_SCRIPT) {
+    const schoolToday = { day: dayOf(now), runs: schoolRunsToday(state, now) + 1 };
+    // A slot that jumped the queue leaves the build/rest turn where it was.
+    const lastWasBuild = schoolSlotDue(state, now, world) ? state.lastWasBuild : false;
+    return { ...state, lastSchoolAt: now.toISOString(), lastWasBuild, schoolToday, lastWasSchool: true, running };
+  }
+  const notSchool = { ...state, lastWasSchool: false };
+  if (job.kind === "build") return { ...notSchool, lastWasBuild: true, running };
+  if (job.kind === "round") return { ...roundStamped(notSchool, job.project, now), lastWasBuild: false, running };
+  if (job.script === MONEY_SCRIPT) return { ...notSchool, lastMoneyAt: now.toISOString(), lastWasBuild: false, running };
   const slotsRan = { ...state.slotsRan };
-  for (const slot of dueSlots(state, now, scripts)) if (slot.script === job.script) slotsRan[slotKeyOf(slot)] = dayOf(now);
-  return { ...state, slotsRan, running };
+  for (const slot of dueSlots(state, now, world.scripts)) if (slot.script === job.script) slotsRan[slotKeyOf(slot)] = dayOf(now);
+  return { ...notSchool, slotsRan, running };
 }
 
 export type ClockDoors = {
@@ -204,7 +225,7 @@ export function tickClock(doors: ClockDoors): ClockOutcome {
       doors.save(stamped);
       return { outcome: "not_started", words: sent.reason };
     }
-    doors.save(startedState(stamped, job, now, pid, world.scripts));
+    doors.save(startedState(stamped, job, now, pid, world));
     return { outcome: "started", job, words: `Started ${jobWords(job)}.` };
   } else if (job.kind === "round") {
     const sent = doors.startRound(job.project);
@@ -216,7 +237,7 @@ export function tickClock(doors: ClockDoors): ClockOutcome {
   } else {
     pid = doors.startScript(job.script);
   }
-  doors.save(startedState(state, job, now, pid, world.scripts));
+  doors.save(startedState(state, job, now, pid, world));
   return { outcome: "started", job, words: `Started ${jobWords(job)}.` };
 }
 
@@ -319,7 +340,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
     const outcome = tickClock({
       now,
       state: readClockState(stateFile),
-      world: () => ({ buildable: buildableHouses(desk, told), roundable: roundableHouses(desk), scripts: scriptNamesOf(repo) }),
+      world: () => ({ buildable: buildableHouses(desk, told), roundable: roundableHouses(desk), scripts: scriptNamesOf(repo), crewCount: crewMembersIn().length }),
       resting: () => crewPausedWords(chatsFolder, now),
       stillRunning: (running, at) => {
         if (running.job.kind === "build") return isParallelRunning(chatsFolder, running.job.project);

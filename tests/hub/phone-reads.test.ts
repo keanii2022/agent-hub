@@ -211,3 +211,52 @@ describe("the house's sent-picture route", () => {
     for (const file of ["../sessions.json", `${PICTURE}/../../x`, "/etc/passwd"]) expect((await hub.call("POST", path, { file })).body).toEqual({ screenshot: null });
   });
 });
+
+describe("the phone's Learning routes (step 113)", () => {
+  function teach(root: string): void {
+    const member = join(root, "data", "crew-school", "hexx");
+    mkdirSync(join(member, "creations", "bridge"), { recursive: true });
+    writeFileSync(join(member, "learned.md"), "## 2026-12-14 Joints\nBolted beats glued. https://example.org/joints\n");
+    writeFileSync(join(member, "creations", "bridge", "bridge.svg"), "<svg/>");
+  }
+
+  it("refuse a phone without the pairing cookie", async () => {
+    const hub = await phoneHub();
+    expect((await hub.call("GET", "/api/learning")).status).toBe(401);
+    expect((await hub.call("GET", "/api/hub-report")).status).toBe(401);
+    expect((await hub.call("GET", "/api/learning/file/hexx/learned.md")).status).toBe(401);
+    expect((await hub.call("POST", "/api/taps", { button: "shelf", label: "Shelf", screen: "home" })).status).toBe(401);
+  });
+
+  it("show nothing learned honestly, then the real log and files", async () => {
+    const hub = await phoneHub();
+    await hub.pair();
+    expect((await hub.call("GET", "/api/learning")).body).toEqual({ crew: [] });
+    teach(hub.hub.root);
+    const { body } = await hub.call("GET", "/api/learning");
+    expect(body.crew[0]).toMatchObject({ agent: "hexx", entries: [{ date: "2026-12-14", text: "Joints\nBolted beats glued. https://example.org/joints" }], files: [{ path: "creations/bridge/bridge.svg", kind: "creation", bytes: 6 }] });
+    expect(JSON.stringify(body)).not.toContain(hub.hub.root);
+  });
+
+  it("serve a member's file in a sandbox, and nothing outside the school", async () => {
+    const hub = await phoneHub();
+    await hub.pair();
+    teach(hub.hub.root);
+    const shown = await hub.call("GET", "/api/learning/file/hexx/creations/bridge/bridge.svg");
+    expect(shown.status).toBe(200);
+    expect(shown.text).toBe("<svg/>");
+    for (const path of ["/api/learning/file/hexx/..%2F..%2Fstreet.json", "/api/learning/file/../street.json", "/api/learning/file/hexx/%2E%2E/%2E%2E/street.json", "/api/learning/file/hexx/phone-token"]) {
+      expect((await hub.call("GET", path)).status, path).toBe(404);
+    }
+  });
+
+  it("log taps and count them in the hub report", async () => {
+    const hub = await phoneHub();
+    await hub.pair();
+    expect((await hub.call("POST", "/api/taps", { button: "shelf", label: "Shelf", screen: "home" })).body).toEqual({ logged: true });
+    expect((await hub.call("POST", "/api/taps", {})).status).toBe(400);
+    const { body } = await hub.call("GET", "/api/hub-report");
+    expect(body.usage).toMatchObject({ taps: 1, used: [{ button: "shelf", label: "Shelf", count: 1 }] });
+    expect(body.health.jobs).toEqual([]);
+  });
+});
