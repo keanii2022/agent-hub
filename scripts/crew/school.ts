@@ -79,6 +79,8 @@ export function schoolPromptOf(member: CrewMember, folder: string, now: Date): s
   const log = existsSync(join(folder, "learned.md")) ? readFileSync(join(folder, "learned.md"), "utf8") : "";
   const creations = creationsOf(folder);
   const rules = rulesIn(folder);
+  const goals = goalsIn(folder);
+  const liveGoals = goals.flatMap((goal, index) => (goal.done < goal.steps ? [`${index + 1}. ${goal.goal} (${goal.kind}, ${goal.done} of ${goal.steps} done)`] : []));
   return [
     CREW_MISSION,
     "",
@@ -91,7 +93,11 @@ export function schoolPromptOf(member: CrewMember, folder: string, now: Date): s
     "What you've made so far (creations/):",
     creations.length === 0 ? "(nothing yet)" : creations.join(", "),
     "",
+    "Your goals (goals.json, the hub moves them; don't edit it yourself):",
+    liveGoals.length === 0 ? "(none live)" : liveGoals.join("\n"),
+    "",
     "This is your training: get better at your role so you help the team more. You decide what to study: art, language arts, cold calling, design, numbers, whatever makes you better at your job. Don't repeat what the log already covers unless you go deeper.",
+    liveGoals.length === 0 ? "" : "When it fits, pick today's topic so it moves one of your goals forward.",
     "Do three things, small:",
     "1. Study from real sources on the web. Save what you read worth keeping to research/<topic>/, and a short summary in your own words to summaries/<topic>.md (same topic word: raw research is dropped once its summary exists).",
     `2. Add an entry at the end of learned.md: a \`## ${now.toISOString().slice(0, 10)} <topic>\` heading, what you learned in plain words, a \`Sources:\` list of the links you actually read, and one line \`${HELPS_LINE} <how this makes the team's work better>\`.`,
@@ -106,6 +112,7 @@ export function schoolPromptOf(member: CrewMember, folder: string, now: Date): s
     rules.length >= RULES_AT_MOST
       ? `You already have ${RULES_AT_MOST} rules, so also add one line \`Replaces: <number>\` naming the rule the new one replaces (the least useful one). Without it the oldest is dropped.`
       : "",
+    liveGoals.length === 0 ? "" : "Add one line `Goal: <number>` if this session was real progress on that goal, or `Goal: none` if it wasn't. Be honest: it moves the goal on Keani's whiteboard.",
     "End your reply with one line: `LEARNED: <one short line for Keani, plain words>`, or `LEARNED: nothing` when you made nothing.",
   ].join("\n");
 }
@@ -253,6 +260,38 @@ export function saveRules(folder: string, jobFilePath: string, rules: readonly s
   if (existsSync(jobFilePath)) writeFileSync(jobFilePath, jobFileWithLessons(readFileSync(jobFilePath, "utf8"), rules));
 }
 
+/** One goal on the member's whiteboard, as kept in goals.json. */
+export type Goal = { goal: string; kind: string; steps: number; done: number; updated: string };
+
+export function goalsIn(folder: string): Goal[] {
+  try {
+    const list: unknown = JSON.parse(readFileSync(join(folder, "goals.json"), "utf8"));
+    return Array.isArray(list) ? list.filter((item): item is Goal => typeof item?.goal === "string" && Number.isFinite(item?.steps) && Number.isFinite(item?.done)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The goal number from a `Goal: <n>` line, or null for `Goal: none` or no line. */
+export function goalPickOf(said: string): number | null {
+  const pick = /^Goal:\s*`?(\d+)/m.exec(said)?.[1];
+  return pick === undefined ? null : Number(pick);
+}
+
+/** Goal `pick` (1-based) moves one step, never past its steps; an unknown or finished goal leaves the list as it was. */
+export function goalsBumped(goals: readonly Goal[], pick: number, today: string): Goal[] {
+  const at = pick - 1;
+  if (at < 0 || at >= goals.length || goals[at].done >= goals[at].steps) return [...goals];
+  return goals.map((goal, index) => (index === at ? { ...goal, done: Math.min(goal.steps, goal.done + 1), updated: today } : goal));
+}
+
+/** A goal only moves when the run added a real log entry, whatever the member claims. */
+export function goalsAfterRun(goals: readonly Goal[], said: string, logBefore: string, logAfter: string, today: string): Goal[] {
+  const pick = goalPickOf(said);
+  if (pick === null || entriesOf(logAfter).length <= entriesOf(logBefore).length) return [...goals];
+  return goalsBumped(goals, pick, today);
+}
+
 export type SchoolResult = { logged: boolean; helps: boolean; created: string[] };
 
 /** What a run left on the shelf: a new log entry (with its "Helps the operation:" line or not) and new or changed creations. */
@@ -310,6 +349,8 @@ function main(): void {
   const folder = join(SCHOOL_FOLDER, member.name);
   mkdirSync(folder, { recursive: true });
   const before = shelfSnapshotOf(folder);
+  const logPath = join(folder, "learned.md");
+  const logBefore = existsSync(logPath) ? readFileSync(logPath, "utf8") : "";
   // The turn is taken before the run, so a run that fails doesn't keep the same member stuck at school.
   writeFileSync(join(SCHOOL_FOLDER, "school.json"), JSON.stringify({ runs: state.runs + 1, last: { ...state.last, [member.name]: now.toISOString() } }, null, 2));
   const ran = spawnSync("claude", schoolArgsOf(member, schoolPromptOf(member, folder, now), folder, chatsFolderOf(hubDatabasePath())), { cwd: folder, encoding: "utf8", timeout: RUN_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 });
@@ -319,8 +360,11 @@ function main(): void {
   } catch {
     said = ran.stdout ?? "";
   }
-  const log = existsSync(join(folder, "learned.md")) ? readFileSync(join(folder, "learned.md"), "utf8") : "";
+  const log = existsSync(logPath) ? readFileSync(logPath, "utf8") : "";
   const result = schoolResultOf(before, shelfSnapshotOf(folder), log);
+  const goals = goalsIn(folder);
+  const movedGoals = goalsAfterRun(goals, said, logBefore, log, now.toISOString().slice(0, 10));
+  if (movedGoals.some((goal, index) => goal !== goals[index])) writeFileSync(join(folder, "goals.json"), `${JSON.stringify(movedGoals, null, 2)}\n`);
   renderBlender(folder, result.created);
   const newRule = result.logged ? newRuleOf(said) : null;
   if (newRule !== null) saveRules(folder, join(AGENTS_FOLDER, `${member.name}.md`), rulesWith(rulesIn(folder), newRule));
