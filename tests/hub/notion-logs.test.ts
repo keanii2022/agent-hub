@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { clockRowsOf, educationRowsOf, marksAfter, notionPropertiesOf, ownerRowsOf, runRowsOf, unsentRowsOf } from "../../scripts/hub/notion-logs";
+import { clockRowsOf, educationRowsOf, usedRowsOf, marksAfter, notionPropertiesOf, ownerRowsOf, runRowsOf, unsentRowsOf } from "../../scripts/hub/notion-logs";
 
 const folders: string[] = [];
 afterEach(() => folders.splice(0).forEach((folder) => rmSync(folder, { recursive: true, force: true })));
@@ -57,5 +57,13 @@ describe("plainWordsOf", () => {
     expect(plainWordsOf("Skipped while you were away: Edit /Users/x/Projects/boxcutter/lib/agent/rules.ts")).toBe("Skipped while you were away: an edit to rules.ts");
     expect(plainWordsOf("Skipped while you were away: Bash git -C .claude/worktrees/a status -s")).toBe("Skipped while you were away: a git command");
     expect(plainWordsOf("Started /parallel in demo-day.")).toBe("Started /parallel in demo-day.");
+  });
+
+  it("turns a used.jsonl line into a used lesson row", () => {
+    const data = mkdtempSync(join(tmpdir(), "used-"));
+    mkdirSync(join(data, "crew-school", "maya"), { recursive: true });
+    writeFileSync(join(data, "crew-school", "maya", "learned.md"), "## 2026-12-10\nSIFT\n");
+    writeFileSync(join(data, "crew-school", "maya", "used.jsonl"), JSON.stringify({ at: "2026-12-15T10:00:00Z", lesson: "SIFT check", how: "checked a pricing claim" }) + "\n");
+    expect(usedRowsOf(data)).toEqual([expect.objectContaining({ outcome: "used", agent: "maya", what: "Used: SIFT check" })]);
   });
 });

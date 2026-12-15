@@ -16,7 +16,7 @@ export type LogRow = {
   what: string;
   agent?: string;
   project?: string;
-  outcome?: "ok" | "failed" | "skipped" | "tap" | "said";
+  outcome?: "ok" | "failed" | "skipped" | "tap" | "said" | "used";
   cost?: number;
   minutes?: number;
   detail?: string;
@@ -135,6 +135,21 @@ export function educationRowsOf(dataFolder: string): LogRow[] {
   );
 }
 
+// Each agent appends {"at","lesson","how"} to crew-school/<agent>/used.jsonl when a lesson changes what it does.
+export function usedRowsOf(dataFolder: string): LogRow[] {
+  return libraryOf(join(dataFolder, "crew-school")).flatMap((shelf) =>
+    rawRowsOf(join(dataFolder, "crew-school", shelf.agent, "used.jsonl")).map((row): LogRow => ({
+      key: `used:${shelf.agent}:${text(row.at)}:${text(row.lesson)}`,
+      at: text(row.at),
+      concern: "Education",
+      what: `Used: ${text(row.lesson)}`.slice(0, 120),
+      outcome: "used",
+      agent: shelf.agent,
+      detail: text(row.how),
+    })),
+  );
+}
+
 export function marksOf(dataFolder: string): SyncMarks {
   try {
     const read = JSON.parse(readFileSync(join(dataFolder, MARKS_FILE), "utf8")) as Partial<SyncMarks>;
@@ -198,7 +213,7 @@ export function syncLogsToNotion(dataFolder: string): string {
   const dataSourceId = dataSourceOf(dataFolder);
   if (dataSourceId === null) return "Agent Brain: no Notion database set";
   const marks = marksOf(dataFolder);
-  const rows = unsentRowsOf([...clockRowsOf(dataFolder), ...runRowsOf(dataFolder), ...ownerRowsOf(dataFolder), ...educationRowsOf(dataFolder)], marks);
+  const rows = unsentRowsOf([...clockRowsOf(dataFolder), ...runRowsOf(dataFolder), ...ownerRowsOf(dataFolder), ...educationRowsOf(dataFolder), ...usedRowsOf(dataFolder)], marks);
   if (rows.length === 0) return "Agent Brain: nothing new";
   const ran = spawnSync("claude", syncArgsOf(dataSourceId, rows), { cwd: dataFolder, encoding: "utf8", timeout: SYNC_TIMEOUT_MS });
   if (ran.status !== 0 || !/DONE/.test(ran.stdout ?? "")) return `Agent Brain: Notion not updated (${ran.error?.message ?? `exit ${ran.status}`})`;
