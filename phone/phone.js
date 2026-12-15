@@ -1741,11 +1741,12 @@ async function sendMessage(text) {
     // Your own message always brings the chat to the newest, so the reply shows as it lands.
     atNewest = true;
     toNewest();
-    sessionStorage.removeItem(draftKey(project));
-    if (project === openHouse) {
+    // Only clear what was sent: anything typed while the send was in flight stays put.
+    if (project === openHouse && $("field").value === text) {
+      sessionStorage.removeItem(draftKey(project));
       $("field").value = "";
       fitField();
-    }
+    } else if (project !== openHouse) sessionStorage.removeItem(draftKey(project));
   } else if (outcome?.reason) keepSaying(outcome.reason);
   // Not kept: the next poll that reaches the hub shows it's back.
   else chatSaid(CANT_REACH_WORDS);

@@ -772,3 +772,9 @@ body[data-offline="yes"] .for-sale { filter: grayscale(1); opacity: 0.6; }
 .turn.you .sent-picture { display: block; max-width: 200px; max-height: 240px; border-radius: 12px; }
 .turn.you .sent-picture:not(:only-child) { margin-bottom: var(--space-1); }
 .approvals > .allow-all { align-self: stretch; justify-content: center; }
+
+/* Short landscape (phone sideways): the street needs every row it can get, so the bar slims to a still-tappable 48px and the street tucks up under the header's fade. */
+@media (orientation: landscape) and (max-height: 500px) {
+  #home > .street { margin-top: calc(-1 * var(--space-2)); }
+  #home > .road { min-height: 48px; }
+}
