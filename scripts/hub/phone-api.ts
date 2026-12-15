@@ -38,6 +38,7 @@ import { APPROVAL_TIMEOUT_MS, approvalsOf } from "./chat-approvals";
 import { readOfAsync } from "./chat-read";
 import { FILE_BYTES_SERVED_AT_MOST, learningFileOf, phoneLearningCallOf, schoolFolderOf } from "./phone-learning";
 import { phoneReadOf } from "./phone-reads";
+import { whiteboardOf } from "./whiteboard";
 import { phoneMoneyReadOf } from "./phone-money";
 import { moneyFolderFrom } from "../../lib/money/lanes";
 import { unpinLink } from "./pinned-link";
@@ -912,6 +913,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (method === "GET" && path.startsWith(LEARNING_FILE_PREFIX)) return serveLearningFile(request, path, response);
     const learning = await phoneLearningCallOf(method, path, () => readBody(request), deskNow().chatsFolder, files.phone);
     if (learning !== null) return send(response, ...learning);
+    if (method === "GET" && path === "/api/whiteboard") return send(response, 200, whiteboardOf(schoolFolderOf(deskNow().chatsFolder)));
     const money = phoneMoneyReadOf(method, path, moneyFolder);
     if (money !== null) return send(response, money[0], money[1]);
     const mailed = await phoneMailCall(method, path, () => readBody(request), deskNow, { tokenFile });
