@@ -61,9 +61,20 @@ const PLAN_PLACES = [PLAN_FILE, join("docs", PLAN_FILE)];
 // Like build-board, a "Later" or "Parked" list is future ideas, not steps, so nothing counts or ticks it.
 const LATER = /^## (?:Later|Parked)\b/m;
 
-export function stepsBeforeLater(text: string): PlanStep[] {
+// A plan that kept growing after its Later list: a rule line, then steps again straight under it.
+const STEPS_PICK_UP = /^---[ \t]*\r?\n(?:[ \t]*\r?\n)*(?=- \[[ xX]\] \*\*Step [^:*]+:|#{2,3} [A-Za-z]{0,2}[0-9]+[a-z0-9]*(?:\.[0-9]+)?\. )/m;
+
+/** Where the Later list sits: from its heading to the end, or to the rule line that steps pick up after. Null when there is none. */
+export function laterListOf(text: string): { start: number; end: number } | null {
   const later = LATER.exec(text);
-  return stepsOfPlan(later === null ? text : text.slice(0, later.index));
+  if (later === null) return null;
+  const pickUp = STEPS_PICK_UP.exec(text.slice(later.index));
+  return { start: later.index, end: pickUp === null ? text.length : later.index + pickUp.index };
+}
+
+export function stepsBeforeLater(text: string): PlanStep[] {
+  const later = laterListOf(text);
+  return stepsOfPlan(later === null ? text : text.slice(0, later.start) + text.slice(later.end));
 }
 
 /** A project's plan with its steps: its PLAN.md, then docs/PLAN.md, the first with steps in it. */

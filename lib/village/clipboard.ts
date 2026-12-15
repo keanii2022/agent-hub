@@ -72,7 +72,7 @@ const ANY_HEADING = /^#{1,6}(?: |$)/;
 const STATUS_LINE = /^\s*(?:[-*+] +)?(?:\*\*Status:?\*\*:?|Status:) *(\S.*)$/;
 const CODE_FENCE = /^ {0,3}(?:```|~~~)/;
 // Steps the owner took off the plan: never counted, never offered as what's next.
-const SET_ASIDE_STATUS =
+export const SET_ASIDE_STATUS =
   /^(?:dropped|superseded|parked|cancell?ed|cut|skipped|abandoned|replaced|moved|later|deferred|someday|on hold|won'?t do|wontfix)\b/;
 const CURRENT_STATUS = /^(?:current|in[ -]progress|building|started)\b/;
 const WAITING_STATUS = /^built\b|\bwaiting on\b|\bneeds? (?:keani|you|the owner)\b/;

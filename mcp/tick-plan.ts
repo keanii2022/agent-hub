@@ -1,5 +1,7 @@
 import { closeSync, constants, fchmodSync, openSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
+import { laterListOf } from "../lib/hub/plans-on-disk";
+import { SET_ASIDE_STATUS } from "../lib/village/clipboard";
 
 // The owner's tick from chat, carried over from build-board's `tick_plan` so a
 // plan comes out exactly as build-board would leave it. The only change it
@@ -14,7 +16,8 @@ const STEP_HEAD = /^(?:- \[[ xX]\] \*\*Step ([^:*]+):|#{2,3} ([A-Za-z]{0,2}[0-9]
 const STATUS_LINE = /^([ \t]*(?:[-*][ \t]+)?)\**Status(?:\*\*:|:(?:\*\*)?)[ \t]*\**((?:not[ -])?[A-Za-z][A-Za-z-]*)\**/m;
 // A step's status line sits right under its head: before the first blank line or sub-heading.
 const END_OF_STEP_HEAD = /\n[ \t]*(?:\n|#)/;
-const LATER = /^## (?:Later|Parked)\b/m;
+// "blocked" and "waiting" need the owner first, so the baton passes them like a parked step.
+const NOT_NEXT = /^(?:blocked|waiting)\b/;
 const BOX = /^- \[[ xX]\]/;
 const TICKED_BOX = /^- \[[xX]\]/;
 
@@ -39,14 +42,19 @@ function statusOf(block: string): string {
   return TICKED_BOX.test(block) ? "done" : "pending";
 }
 
+function canBeNext(block: string): boolean {
+  const word = statusOf(block).replace(/-/g, " ");
+  return word !== "done" && !SET_ASIDE_STATUS.test(word) && !NOT_NEXT.test(word);
+}
+
 /**
  * The plan with step `number` ticked done (and the next open step made
  * current) or put back (it is current again, later current steps go back to
  * not started). Null when the step isn't there, so nothing gets written.
  */
 export function tickedPlan(text: string, number: string, to: TickTo): string | null {
-  const later = LATER.exec(text);
-  const heads = [...text.matchAll(STEP_HEAD)].filter((head) => later === null || head.index < later.index);
+  const later = laterListOf(text);
+  const heads = [...text.matchAll(STEP_HEAD)].filter((head) => later === null || head.index < later.start || head.index >= later.end);
   const blocks = heads.map((head, i) => ({
     number: (head[1] ?? head[2]).trim(),
     text: text.slice(head.index, i + 1 < heads.length ? heads[i + 1].index : text.length),
@@ -59,7 +67,7 @@ export function tickedPlan(text: string, number: string, to: TickTo): string | n
   if (to === "done") {
     // Hand the baton to the next open step, and only one step is current.
     let next = -1;
-    for (let i = index + 1; i < out.length && next === -1; i += 1) if (statusOf(out[i]) !== "done") next = i;
+    for (let i = index + 1; i < out.length && next === -1; i += 1) if (canBeNext(out[i])) next = i;
     for (let i = 0; i < out.length; i += 1) {
       if (i === index) continue;
       const word = statusOf(out[i]);
