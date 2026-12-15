@@ -151,7 +151,8 @@ export function startGame({ openHouseNow, storage = localStorage }) {
   const today = element("span", "hud-today");
   const warn = element("span", "hud-warn");
   hud.append(streak, today, warn);
-  status.prepend(hud);
+  // Step 125b: the HUD rides in the status line's details, so the top of the chat stays one line.
+  document.getElementById("details").prepend(hud);
 
   const lastStats = new Map();
 

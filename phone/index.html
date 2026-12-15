@@ -90,11 +90,13 @@
       </header>
       <nav id="switcher" class="switcher" aria-label="Other houses" hidden></nav>
       <div id="status" class="status" hidden>
-        <button id="status-line" type="button" aria-label="The plan" aria-expanded="false" aria-controls="plan"><span class="progress" aria-hidden="true"><i></i></span><span class="words"></span><span class="git"></span><span class="fun"></span></button>
-        <a id="server" target="_blank" rel="noopener noreferrer" hidden></a>
+        <button id="status-line" type="button" aria-label="The plan" aria-expanded="false" aria-controls="details"><span class="progress" aria-hidden="true"><i></i></span><span class="words"></span><span class="details-tag" aria-hidden="true">details</span></button>
       </div>
-      <div id="plan" class="plan" hidden></div>
-      <details id="last-run" class="last-run" hidden><summary><span class="label">Last run</span><span class="when"></span></summary><img alt="" hidden><p class="words"></p></details>
+      <div id="details" class="details" hidden>
+        <div id="plan" class="plan"></div>
+        <p class="details-meta"><span class="git"></span><span class="fun"></span><a id="server" target="_blank" rel="noopener noreferrer" hidden></a></p>
+        <details id="last-run" class="last-run" hidden><summary><span class="label">Last run</span><span class="when"></span></summary><img alt="" hidden><p class="words"></p></details>
+      </div>
       <section id="money" class="money" aria-label="Money lanes" hidden></section>
       <div id="workshop" class="workshop" hidden>
         <canvas aria-hidden="true"></canvas>
@@ -197,6 +199,12 @@
         </div>
         <p class="popup-said" role="status"></p>
       </section>
+    </div>
+    <div id="full-answer" class="sheet full-answer" role="dialog" aria-modal="true" aria-labelledby="full-answer-who" hidden>
+      <div class="sheet-card">
+        <header class="sheet-bar"><h2 id="full-answer-who"></h2><button class="icon" type="button" aria-label="Close the full answer" title="Close"></button></header>
+        <div class="sheet-body"></div>
+      </div>
     </div>
     <div id="tune" class="tune" role="dialog" aria-modal="true" aria-labelledby="tune-title" hidden>
       <section class="tune-card"><h2 id="tune-title">Soundtrack</h2></section>

@@ -11,7 +11,7 @@ import { HUB_MESSAGE_LETTERS_AT_MOST } from "/widget/hub-limits.js";
 import { NOTES, loadAmbient, startSounds, volumeGain } from "/widget/sounds.js";
 import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
 import { startTypingPulse } from "/widget/typing-pulse.js";
-import { DONE_NOTES, HOTBAR_LABELS, voiceOf, answerNoteOf, cardTitleOf, isLongReply, logItemsOf, pairLinkIn, planRowsOf, serverLinkOf, statusLineOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
+import { DONE_NOTES, HOTBAR_LABELS, voiceOf, answerNoteOf, cardTitleOf, isNoiseTurn, logItemsOf, pairLinkIn, planRowsOf, serverLinkOf, statusLineOf, tldrOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
 import { hearHouse } from "/phone/crew-activity.js";
 import { startGame, terminalNoteNodes } from "/phone/game.js";
 import { startHall } from "/phone/hall.js";
@@ -735,8 +735,6 @@ let shownApprovals = "";
 let shownStatus = "";
 let keptUntil = 0;
 const openedWhole = new Map();
-/** Older replies opened past their fold in this house, by turn index. */
-const openedReplies = new Set();
 let shownTurns = 0;
 const draftKey = (project) => `draft:${project}`;
 // How long a risky request's Allow is held down before it answers (step 61e).
@@ -774,10 +772,14 @@ for (const kind of ["pointerdown", "keydown"]) document.addEventListener(kind, (
 function showAnswering(read) {
   const who = read.answering ?? read.lastAgent;
   const line = $("answering");
-  line.hidden = who === null;
-  if (who === null) return;
-  line.querySelector(".dot").style.setProperty("--agent-colour", colourOf(who.agent));
   const state = isCheering() ? "done" : workshopStateOf(read);
+  // Step 125b: at rest the title stands alone; "replied last" said what the log already shows.
+  line.hidden = who === null || (state === "idle" && !ownerTyping);
+  if (line.hidden) {
+    line.querySelector(".name").textContent = "";
+    return;
+  }
+  line.querySelector(".dot").style.setProperty("--agent-colour", colourOf(who.agent));
   const idleWords = ownerTyping ? `${who.display} is listening` : `${who.display} replied last`;
   const words = { done: `${who.display} is done`, "needs-you": `${who.display} needs you`, working: `${who.display} is working`, idle: idleWords }[state];
   const name = line.querySelector(".name");
@@ -814,12 +816,13 @@ function showStatus(read) {
   box.hidden = line.progress === null && line.gitWords === "" && line.server === null && line.liveWords === "" && line.funWords === "";
   box.querySelector(".progress").hidden = line.progress === null;
   box.querySelector(".progress i").style.width = line.progress === null || line.progress.total === 0 ? "0" : `${(100 * line.progress.done) / line.progress.total}%`;
-  box.querySelector(".words").textContent = line.liveWords || line.planWords;
-  box.querySelector(".git").textContent = line.gitWords;
-  box.querySelector(".fun").textContent = line.funWords;
+  box.querySelector(".words").textContent = line.liveWords || line.planWords || line.gitWords || (line.server === null ? line.funWords : `Server ${line.server} up`);
+  const details = $("details");
+  details.querySelector(".git").textContent = line.gitWords;
+  details.querySelector(".fun").textContent = line.funWords;
   game.showStats(line);
   const spoken = [line.liveWords || line.planWords, line.gitWords].filter((words) => words !== "").join(", ");
-  $("status-line").setAttribute("aria-label", spoken === "" ? "The plan" : `${spoken}. The plan`);
+  $("status-line").setAttribute("aria-label", spoken === "" ? "Details" : `${spoken}. Details`);
   const server = $("server");
   server.hidden = line.server === null;
   if (line.server !== null) {
@@ -835,10 +838,11 @@ function showStatus(read) {
     }),
   );
 }
+// Step 125b: one status line up top; the plan rows, git, fun stats, server link and last run sit behind it.
 $("status-line").addEventListener("click", () => {
-  const plan = $("plan");
-  plan.hidden = !plan.hidden || plan.childElementCount === 0;
-  $("status-line").setAttribute("aria-expanded", String(!plan.hidden));
+  const details = $("details");
+  details.hidden = !details.hidden;
+  $("status-line").setAttribute("aria-expanded", String(!details.hidden));
 });
 /** "5m ago", "3h ago", "2d ago": how long since a run's picture or words. */
 function agoOf(iso) {
@@ -865,6 +869,11 @@ async function showLastRun(project) {
   const newest = [run.pictureAt, run.wordsAt].filter((at) => at !== null).sort().at(-1);
   box.querySelector(".when").textContent = newest === undefined ? "" : agoOf(newest);
   box.hidden = false;
+  const status = $("status");
+  if (status.hidden) {
+    status.hidden = false;
+    status.querySelector(".words").textContent ||= "Last run";
+  }
 }
 startLedger({ api, glyph, openHouseNow: () => openHouse });
 const game = startGame({ openHouseNow: () => openHouse });
@@ -1001,11 +1010,19 @@ function showLog(read) {
   // Only turns new since the last draw spring in; the ones already there sit still.
   const freshFrom = firstShow ? Infinity : shownTurns;
   shownTurns = read.turns.length;
-  const newestReplyAt = read.turns.findLastIndex((turn) => turn.who === "agent");
   const looks = turnLooksOf(read.turns, read.running);
-  const entries = logItemsOf(read.turns, notes);
+  // The crew's chatter shows only while it's the newest thing, as one quiet line; a real reply after it replaces it.
+  const isNoise = (entry) => "turnAt" in entry && isNoiseTurn(read.turns[entry.turnAt]);
+  const allEntries = logItemsOf(read.turns, notes);
+  const lastReal = allEntries.findLastIndex((entry) => !isNoise(entry));
+  const entries = allEntries.filter((entry, at) => !isNoise(entry) || at === lastReal + 1);
   const items = entries.map((entry) => {
       const item = document.createElement("li");
+      if (isNoise(entry)) {
+        item.className = "crew-noise";
+        item.textContent = "crew working…";
+        return item;
+      }
       if ("note" in entry) {
         item.className = "note";
         item.append(...terminalNoteNodes(entry.note));
@@ -1026,12 +1043,13 @@ function showLog(read) {
       const name = document.createElement("span");
       name.className = "signed";
       name.textContent = signedName(turn.label);
-      const body = document.createElement("div");
-      body.className = "reply";
-      body.append(...replyNodes(turn.text));
+      const tldr = tldrOf(turn);
+      const body = document.createElement("p");
+      body.className = "reply tldr";
+      body.textContent = tldr.short;
       item.append(name, body);
       if (looks[at].live && typingWho !== null) item.append(typingDots());
-      if (at !== newestReplyAt && isLongReply(turn.text)) item.append(foldButton(body, at));
+      if (tldr.hasMore && !looks[at].live) item.append(fullAnswerButton(signedName(turn.label), tldr.full, turn.agent));
       if (looks[at].latestReply && !read.running && turn.agent !== PARALLEL_SESSION) {
         const display = signedName(turn.label);
         const chips = document.createElement("div");
@@ -1083,25 +1101,43 @@ function typingBubble(who) {
   return item;
 }
 
-/** An older long reply shows its first lines and a "more"; which ones are open is kept by turn so polls don't fold them again. */
-function foldButton(body, at) {
+/** "Full answer": the whole reply in its own sheet, so a long one never covers the chat (step 125b). */
+function fullAnswerButton(who, full, agent) {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "more";
-  const show = () => {
-    const open = openedReplies.has(at);
-    body.dataset.folded = open ? "no" : "yes";
-    button.textContent = open ? "less" : "more";
-    button.setAttribute("aria-expanded", String(open));
-  };
-  button.addEventListener("click", () => {
-    if (openedReplies.has(at)) openedReplies.delete(at);
-    else openedReplies.add(at);
-    show();
-  });
-  show();
+  button.className = "full-open";
+  button.textContent = "Full answer";
+  button.setAttribute("aria-label", `${who}'s full answer`);
+  button.addEventListener("click", () => openFullAnswer(who, full, agent));
   return button;
 }
+
+let fullAnswerBackTo = null;
+function openFullAnswer(who, full, agent) {
+  const sheet = $("full-answer");
+  fullAnswerBackTo = document.activeElement;
+  sheet.style.setProperty("--agent-colour", colourOf(agent));
+  sheet.querySelector("h2").textContent = who;
+  const body = sheet.querySelector(".sheet-body");
+  body.replaceChildren(...replyNodes(full));
+  body.scrollTop = 0;
+  sheet.hidden = false;
+  sheet.querySelector(".sheet-bar button").focus();
+}
+function closeFullAnswer() {
+  const sheet = $("full-answer");
+  if (sheet.hidden) return;
+  sheet.hidden = true;
+  fullAnswerBackTo?.focus();
+}
+$("full-answer").addEventListener("click", (event) => {
+  if (event.target === event.currentTarget) closeFullAnswer();
+});
+$("full-answer").querySelector(".sheet-bar button").append(glyph("close"));
+$("full-answer").querySelector(".sheet-bar button").addEventListener("click", closeFullAnswer);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeFullAnswer();
+});
 
 function spacer() {
   const item = document.createElement("li");
@@ -1793,7 +1829,6 @@ function openChat(project, { push = true } = {}) {
   keptUntil = 0;
   allowedThisReply = false;
   openedWhole.clear();
-  openedReplies.clear();
   shownTurns = 0;
   showTray(false);
   $("newer").hidden = true;
@@ -1807,7 +1842,7 @@ function openChat(project, { push = true } = {}) {
   showRoom();
   $("approvals").replaceChildren();
   $("status").hidden = true;
-  $("plan").hidden = true;
+  $("details").hidden = true;
   $("status-line").setAttribute("aria-expanded", "false");
   showLastRun(project);
   $("elsewhere").hidden = true;

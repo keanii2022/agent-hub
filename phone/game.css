@@ -7,7 +7,8 @@
 
 .hud { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) 10px; padding: 6px 0; border-bottom: 1px solid var(--hairline); font: 600 12px/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--cloud); }
 .hud[hidden], .hud [hidden] { display: none; }
-.status[data-hud="yes"] #status-line :is(.git, .fun) { display: none; }
+.status[data-hud="yes"] ~ .details .details-meta :is(.git, .fun) { display: none; }
+.details .hud { padding: 0 var(--space-3); border-bottom: 0; }
 #chat[data-compact="yes"] .hud { display: none; }
 
 .hud-streak, .hud-today { flex: none; display: inline-flex; align-items: center; gap: 5px; }

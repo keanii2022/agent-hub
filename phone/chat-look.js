@@ -107,6 +107,31 @@ export function isLongReply(text, lettersPerLine = 36) {
   return lines > FOLD_LINES;
 }
 
+/** How long a reply's bubble runs when the hub sent no `short` (step 125b). */
+export const TLDR_LETTERS = 140;
+
+/**
+ * A crew reply's bubble words and whole answer (step 125b): the bubble is a
+ * TLDR, the rest opens in its own sheet. The hub's `short` wins; without it the
+ * first TLDR_LETTERS letters, cut at a space, with "…".
+ * @returns {{ short: string, full: string, hasMore: boolean }}
+ */
+export function tldrOf(turn) {
+  const full = typeof turn.full === "string" && turn.full !== "" ? turn.full : String(turn.text ?? "");
+  const given = typeof turn.short === "string" ? turn.short.trim() : "";
+  if (given !== "") return { short: given, full, hasMore: full.trim() !== given };
+  const flat = full.replace(/^\s*(?:[-*#>]+|\d+\.)\s+/gm, "").replace(/[*`]/g, "").replace(/\s+/g, " ").trim();
+  if (flat.length <= TLDR_LETTERS) return { short: flat, full, hasMore: false };
+  const cut = flat.slice(0, TLDR_LETTERS);
+  const atSpace = cut.lastIndexOf(" ");
+  return { short: `${(atSpace > TLDR_LETTERS * 0.6 ? cut.slice(0, atSpace) : cut).replace(/[\s,;:.-]+$/, "")}…`, full, hasMore: true };
+}
+
+/** A turn that's the crew's own chatter (tool calls, system lines), not words for you. */
+export function isNoiseTurn(turn) {
+  return turn.who === "system" || turn.kind === "system" || turn.kind === "tool" || turn.system === true || turn.noise === true;
+}
+
 /**
  * The log in order: each turn, and the answer lines given during an exchange
  * after that exchange's last turn. `afterYou` counts the owner's messages sent

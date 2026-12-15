@@ -349,52 +349,48 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 #answering[data-state="done"] { color: var(--grass); font-weight: 600; }
 
 /* Inside the house (step 61k): the crew at the bench, one canvas, square pixels, framed in glass. */
-.workshop { position: relative; flex: none; height: 160px; overflow: hidden; border: 1px solid var(--hairline); border-radius: var(--radius-panel); background: var(--night); box-shadow: var(--lift); }
+.workshop { position: relative; flex: none; height: 112px; overflow: hidden; border: 1px solid var(--hairline); border-radius: var(--radius-panel); background: var(--night); box-shadow: var(--lift); }
 .workshop[hidden] { display: none; }
 .workshop canvas { display: block; max-width: 100%; image-rendering: pixelated; }
 .workshop .done-tag { position: absolute; top: var(--space-2); right: var(--space-2); padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--grass) 18%, var(--glass-strong)); border: 1px solid color-mix(in srgb, var(--grass) 45%, transparent); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); color: var(--grass); font: 600 var(--text-xs)/1.3 var(--font-ui); animation: rise-in 320ms var(--spring) backwards; }
 .workshop .done-tag[hidden] { display: none; }
 
-/* The one status line (step 61e): a slim progress bar, the plan in cloud, git in amber, the dev server in green. Tapping it opens the plan lines.
-   Step 61g: the plan words get the whole width and wrap to a second line before they're cut; git sits under them. */
-.status { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); flex: none; min-width: 0; padding: 2px var(--space-3); border: 1px solid var(--hairline); border-radius: 14px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shine); }
+/* The one status line (step 61e, cut down in 125b): a slim progress bar, the plan in cloud on one line, and a quiet "details" tap.
+   Git, fun stats, the dev server and the last run sit behind it in #details. */
+.status { display: flex; align-items: center; flex: none; min-width: 0; padding: 0 var(--space-3); border: 1px solid var(--hairline); border-radius: 14px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shine); }
 .status[hidden] { display: none; }
 #status-line {
-  flex: 1; min-width: 0;
-  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-content: stretch;
-  column-gap: var(--space-3); row-gap: 0;
-  padding: var(--space-1) 0; border: 0; border-radius: 0; background: none; box-shadow: none;
+  flex: 1; min-width: 0; min-height: 40px;
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
   font: 500 var(--text-sm)/1.35 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--mist); text-align: left;
 }
-#status-line:has(.progress[hidden]) { grid-template-columns: 0 minmax(0, 1fr); column-gap: 0; }
 #status-line:active { transform: none; box-shadow: none; }
-#status-line .progress { grid-row: 1 / span 2; flex: none; width: 56px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--fill-press); }
+#status-line .progress { flex: none; width: 44px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--fill-press); }
 #status-line .progress[hidden] { display: none; }
 #status-line .progress i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 45%, transparent), var(--accent)); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent); transition: width 400ms var(--spring); }
-#status-line .words, #status-line .git, #status-line .fun { min-width: 0; grid-column: 2; overflow: hidden; }
-#status-line .fun { font-size: 12px; color: color-mix(in srgb, var(--cream) 65%, transparent); white-space: normal; }
-#status-line .fun:empty, #status-line .git:empty { display: none; }
+#status-line .words { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--cloud); }
+#status-line .details-tag { flex: none; font: 600 var(--text-xs)/1 var(--font-ui); letter-spacing: 0.02em; color: color-mix(in srgb, var(--accent) 60%, var(--cream)); }
+#status-line .details-tag::after { content: " \25BE"; }
+#status-line[aria-expanded="true"] .details-tag::after { content: " \25B4"; }
 /* How a reply that didn't end well ended, and the last step it got to, above the Resume button. */
 .ended { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; padding: 0 var(--space-1); font-size: var(--text-sm); color: var(--mist); }
 .ended[hidden] { display: none; }
 .ended .how { flex: none; color: var(--peach); font-weight: 600; }
 .ended .last { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Step 62: nothing here is ever cut; the words wrap and git wraps between its parts, so the strip just grows a line. */
-#status-line .words { overflow-wrap: anywhere; color: var(--cloud); }
-#status-line .words:empty { display: none; }
-#status-line .git { font-size: 12px; color: var(--peach); white-space: normal; }
-#status-line .git:empty { display: none; }
-#server { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font: 600 var(--text-sm)/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--grass); text-decoration: none; }
+
+/* Step 125b: everything the status line used to carry, opened from it. */
+.details { display: flex; flex-direction: column; gap: var(--space-2); flex: none; max-height: 45dvh; overflow-y: auto; padding: var(--space-1) 0; }
+.details[hidden] { display: none; }
+.plan:empty { display: none; }
+.details-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-3); margin: 0; padding: 0 var(--space-3); font-size: 12px; line-height: 1.4; }
+.details-meta:not(:has(.git:not(:empty), .fun:not(:empty), #server:not([hidden]))) { display: none; }
+.details-meta .git { color: var(--peach); }
+.details-meta .fun { color: color-mix(in srgb, var(--cream) 65%, transparent); }
+.details-meta :is(.git, .fun):empty { display: none; }
+#server { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font: 600 var(--text-sm)/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--grass); text-decoration: none; }
 #server::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--grass); box-shadow: 0 0 8px var(--grass); }
 #server[hidden] { display: none; }
-
-/* Step 70: while reading or typing, the status keeps one line; the room picture stays whole (the keyboard still hides it). */
-#chat[data-compact="yes"] #status-line :is(.git, .fun) { display: none; }
-#chat[data-compact="yes"] #status-line .words { white-space: nowrap; text-overflow: ellipsis; }
-/* A house with no plan has no words, so the folded line keeps its fun fact instead of going blank. */
-#chat[data-compact="yes"] #status-line .words:empty ~ .fun { display: revert; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#chat[data-compact="yes"] #status-line .progress { grid-row: auto; }
-#chat[data-compact="yes"] #server { min-height: 0; }
 
 /* Step 70: the opened plan: done in green, now in the accent, next in cream, each wrapping rather than cut. */
 .plan { display: flex; flex-direction: column; gap: 3px; padding: 0 var(--space-3); font-size: var(--text-sm); line-height: 1.4; color: color-mix(in srgb, var(--cream) 65%, transparent); }
@@ -462,10 +458,24 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 .chips-row { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: var(--space-2) 0 -6px; padding-top: 0; border-top: 1px solid var(--hairline); }
 .chips-row button { min-height: 44px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: color-mix(in srgb, var(--agent-colour, var(--cream)) 70%, var(--cream)); font: 600 12px/1 var(--font-ui); letter-spacing: 0.01em; }
 .chips-row button:active { background: none; transform: none; color: var(--cream); }
-/* Older long replies fold to about eight lines with a "more" (step 70). */
-.reply[data-folded="yes"] { max-height: calc(8 * 1.45em); overflow: hidden; mask-image: linear-gradient(180deg, #000 70%, transparent); }
-.turn .more { min-height: 32px; margin: 2px 0 -6px; padding: 0 var(--space-2) 0 0; border: 0; background: none; box-shadow: none; font: 600 var(--text-sm)/1 var(--font-ui); color: color-mix(in srgb, var(--agent-colour, var(--cream)) 45%, var(--cream)); }
-.turn .more:active { transform: none; opacity: 0.6; }
+/* Step 125b: a crew reply is a two-line TLDR; "Full answer" opens the rest in its own sheet, never over the chat. */
+.turn .tldr { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: pre-line; }
+.turn .full-open { display: inline-flex; align-items: center; gap: 3px; min-height: 32px; margin: 2px 0 -6px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: 600 12px/1 var(--font-ui); letter-spacing: 0.01em; color: color-mix(in srgb, var(--agent-colour, var(--cream)) 70%, var(--cream)); }
+.turn .full-open::after { content: "\2197"; font-size: 11px; }
+.turn .full-open:active { transform: none; opacity: 0.6; }
+.turn .full-open + .chips-row { margin-top: var(--space-1); }
+/* The crew's chatter (tool calls, system lines): one quiet line, only while it's the newest thing. */
+.crew-noise { align-self: flex-start; padding: 0 var(--space-2); font: 500 var(--text-xs)/1.4 var(--font-ui); color: var(--mist); opacity: 0.75; }
+/* The full answer: the house's sheet, read like a page, in the speaker's colour. */
+.full-answer .sheet-bar h2 { display: flex; align-items: center; gap: var(--space-2); color: color-mix(in srgb, var(--agent-colour, var(--cream)) 70%, var(--cream)); }
+.full-answer .sheet-bar h2::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--agent-colour, var(--mist)); }
+.full-answer .sheet-body { font: 400 var(--text-chat)/1.55 var(--font-ui); color: var(--cream); overflow-wrap: anywhere; }
+.full-answer .sheet-body p { margin: 0; white-space: pre-wrap; }
+.full-answer .sheet-body p + p, .full-answer .sheet-body p + li, .full-answer .sheet-body li + p { margin-top: var(--space-2); }
+.full-answer .sheet-body li { margin-left: 1.2em; list-style: disc; }
+.full-answer .sheet-body li::marker { color: var(--agent-colour, var(--mist)); }
+.full-answer .sheet-body strong { color: #fff; font-weight: 650; }
+.full-answer .sheet-body code { padding: 1px 5px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: var(--peach); font: 500 12px/1 var(--font-code); }
 /* The "new reply" pill floats over the log's foot; its dock takes no height, so the log never jumps. */
 .newer-dock { position: relative; flex: none; height: 0; margin-top: calc(-1 * var(--space-2)); }
 .newer { position: absolute; bottom: var(--space-2); left: 50%; translate: -50% 0; min-height: 34px; padding: 0 var(--space-4); border-color: transparent; border-radius: 999px; background-color: var(--accent); color: var(--ink); font: 600 var(--text-sm)/1 var(--font-ui); box-shadow: 0 8px 24px -8px var(--accent); animation: rise-in 220ms var(--spring) backwards; }
@@ -582,17 +592,17 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 
 #gone { align-self: flex-start; flex: none; border-radius: 999px; padding: 0 var(--space-4); }
 #gone[hidden] { display: none; }
-#chat[data-gone="yes"] :is(#status, #plan, #pinned, #approvals, #confirm, #quick, #composer, #elsewhere) { display: none; }
+#chat[data-gone="yes"] :is(#status, #details, #pinned, #approvals, #confirm, #quick, #composer, #elsewhere) { display: none; }
 
 /* Short screens (iPhone SE, sideways, page zoom, the keyboard up): the rows that never shrink go, so the request and the composer stay on screen. */
 @media (max-height: 640px) {
   #chat :is(#pinned, #quick) { display: none; }
   #chat:has(.approval:not([data-answered])) #switcher { display: none; }
-  .workshop { height: 128px; }
+  .workshop { height: 96px; }
   .approval pre { max-height: 20dvh; }
 }
 @media (max-height: 420px) {
-  #chat :is(#plan, #status, #answering, #workshop, #switcher) { display: none; }
+  #chat :is(#details, #status, #answering, #workshop, #switcher) { display: none; }
   .approval pre { max-height: 15dvh; }
   /* Sideways, the card's own rows outgrow its 55dvh box and clip Allow; a tighter card without the why line fits. */
   .approval { padding: var(--space-3); }
