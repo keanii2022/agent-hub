@@ -29,6 +29,10 @@ const LOG_LETTERS_AT_MOST = 60_000;
 const CREATIONS_LISTED_AT_MOST = 30;
 const RENDER_TIMEOUT_MS = 5 * 60 * 1000;
 export const HELPS_LINE = "Helps the operation:";
+/** Rules a member carries into every job; past this a new rule replaces an old one. */
+export const RULES_AT_MOST = 10;
+export const LESSONS_START = "<!-- lessons:start -->";
+export const LESSONS_END = "<!-- lessons:end -->";
 
 export type CrewMember = { name: string; role: string; job: string };
 
@@ -74,6 +78,7 @@ function creationsOf(folder: string): string[] {
 export function schoolPromptOf(member: CrewMember, folder: string, now: Date): string {
   const log = existsSync(join(folder, "learned.md")) ? readFileSync(join(folder, "learned.md"), "utf8") : "";
   const creations = creationsOf(folder);
+  const rules = rulesIn(folder);
   return [
     CREW_MISSION,
     "",
@@ -93,6 +98,14 @@ export function schoolPromptOf(member: CrewMember, folder: string, now: Date): s
     "3. Make one thing that proves you learned it, in creations/<topic>/: a short story or paper (.md), a design or drawing of a real-world object (.svg), or a Blender scene as a .py script that ends by rendering a still to the path in os.environ[\"RENDER_PNG\"] (the hub renders it to a .png next to the script). Pick what fits your role.",
     "Everything must be real: real sources you read, real work you made. No placeholders, no mock content. If you couldn't learn or make anything, write nothing at all and say so.",
     "Write only inside your shelf. No accounts, no money, nothing public, no projects.",
+    "",
+    "Your rules (you follow these on every real job):",
+    rules.length === 0 ? "(none yet)" : rules.map((rule, index) => `${index + 1}. ${rule}`).join("\n"),
+    "",
+    "Turn today's lesson into one rule you'll follow on real jobs: a short plain-words order, like `Label every review note must-fix, nit, consider or FYI.` Write it as one line in your reply: `Rule: <the rule>`. Don't edit rules.md yourself; the hub saves it.",
+    rules.length >= RULES_AT_MOST
+      ? `You already have ${RULES_AT_MOST} rules, so also add one line \`Replaces: <number>\` naming the rule the new one replaces (the least useful one). Without it the oldest is dropped.`
+      : "",
     "End your reply with one line: `LEARNED: <one short line for Keani, plain words>`, or `LEARNED: nothing` when you made nothing.",
   ].join("\n");
 }
@@ -173,6 +186,73 @@ export function shelfSnapshotOf(folder: string): Map<string, string> {
   return snapshot;
 }
 
+/** The member's rules, one `- ` line each in rules.md: the source the job file's lessons block is drawn from. */
+export function rulesIn(folder: string): string[] {
+  const path = join(folder, "rules.md");
+  if (!existsSync(path)) return [];
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("- "))
+    .map((line) => line.slice(2).trim())
+    .filter((rule) => rule !== "");
+}
+
+export type NewRule = { rule: string; replaces: number | null };
+
+export function newRuleOf(said: string): NewRule | null {
+  const rule = /^Rule:\s*(.+)$/m.exec(said)?.[1]?.trim().replace(/^`|`$/g, "").slice(0, 200);
+  if (rule === undefined || rule === "") return null;
+  const replaces = /^Replaces:\s*(\d+)/m.exec(said)?.[1];
+  return { rule, replaces: replaces === undefined ? null : Number(replaces) };
+}
+
+/** Adds a rule, keeping at most RULES_AT_MOST: the one the member named goes, or else the oldest. */
+export function rulesWith(rules: readonly string[], added: NewRule): string[] {
+  if (rules.some((rule) => rule.toLowerCase() === added.rule.toLowerCase())) return [...rules];
+  if (rules.length < RULES_AT_MOST) return [...rules, added.rule];
+  const kept = rules.slice(0, RULES_AT_MOST);
+  const replaced = added.replaces;
+  if (replaced !== null && replaced >= 1 && replaced <= kept.length) {
+    return kept.map((rule, at) => (at === replaced - 1 ? added.rule : rule));
+  }
+  return [...kept.slice(1), added.rule];
+}
+
+export function lessonsBlockOf(rules: readonly string[]): string {
+  return [
+    LESSONS_START,
+    "## What I've learned",
+    "",
+    "Follow these on every job. When one changes what you do, log it in used.jsonl.",
+    "",
+    ...rules.slice(0, RULES_AT_MOST).map((rule) => `- ${rule}`),
+    LESSONS_END,
+  ].join("\n");
+}
+
+/**
+ * The job file with its lessons block redrawn. Only the text between the
+ * markers changes; a file without them gets the block right under its title,
+ * so it's the first thing the member reads.
+ */
+export function jobFileWithLessons(jobFile: string, rules: readonly string[]): string {
+  const block = lessonsBlockOf(rules);
+  const start = jobFile.indexOf(LESSONS_START);
+  const end = jobFile.indexOf(LESSONS_END, start);
+  if (start >= 0 && end >= 0) return jobFile.slice(0, start) + block + jobFile.slice(end + LESSONS_END.length);
+  const bodyStart = /^---\n[\s\S]*?\n---\n/.exec(jobFile)?.[0].length ?? 0;
+  const title = /^# .*$/m.exec(jobFile.slice(bodyStart));
+  if (title === null) return `${jobFile.slice(0, bodyStart)}${block}\n\n${jobFile.slice(bodyStart)}`;
+  const afterTitle = bodyStart + title.index + title[0].length;
+  return `${jobFile.slice(0, afterTitle)}\n\n${block}${jobFile.slice(afterTitle)}`;
+}
+
+/** Saves the rules to rules.md and redraws the lessons block in the member's job file, if it has one. */
+export function saveRules(folder: string, jobFilePath: string, rules: readonly string[]): void {
+  writeFileSync(join(folder, "rules.md"), `${rules.map((rule) => `- ${rule}`).join("\n")}\n`);
+  if (existsSync(jobFilePath)) writeFileSync(jobFilePath, jobFileWithLessons(readFileSync(jobFilePath, "utf8"), rules));
+}
+
 export type SchoolResult = { logged: boolean; helps: boolean; created: string[] };
 
 /** What a run left on the shelf: a new log entry (with its "Helps the operation:" line or not) and new or changed creations. */
@@ -242,6 +322,8 @@ function main(): void {
   const log = existsSync(join(folder, "learned.md")) ? readFileSync(join(folder, "learned.md"), "utf8") : "";
   const result = schoolResultOf(before, shelfSnapshotOf(folder), log);
   renderBlender(folder, result.created);
+  const newRule = result.logged ? newRuleOf(said) : null;
+  if (newRule !== null) saveRules(folder, join(AGENTS_FOLDER, `${member.name}.md`), rulesWith(rulesIn(folder), newRule));
   trimmedLog(folder);
   trimLibrary(SCHOOL_FOLDER);
   const words = schoolWordsOf(member.name, result, learnedLineOf(said), ran.error?.message ?? `exit ${ran.status}`);

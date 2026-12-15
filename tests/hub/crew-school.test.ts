@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -7,7 +7,7 @@ import { libraryOf, libraryTrimOf, trimLibrary } from "../../lib/crew/library";
 import { libraryPathOf } from "../../lib/money/shelf";
 import { UNATTENDED_WORDS, permissionTool } from "../../mcp/permission-tool";
 import type { HubTools } from "../../mcp/tools";
-import { HELPS_LINE, schoolArgsOf, schoolPromptOf, schoolResultOf, schoolWordsOf, shelfSnapshotOf } from "../../scripts/crew/school";
+import { HELPS_LINE, LESSONS_END, LESSONS_START, RULES_AT_MOST, jobFileWithLessons, newRuleOf, rulesIn, rulesWith, saveRules, schoolArgsOf, schoolPromptOf, schoolResultOf, schoolWordsOf, shelfSnapshotOf } from "../../scripts/crew/school";
 import { EMPTY_CLOCK_STATE, SCHOOL_SCRIPT, nextJob, tickClock, type ClockJob, type ClockState, type ClockWorld } from "../../scripts/hub/crew-clock";
 import { CHAT_APPROVALS_VARIABLE, chatApprovalsPlaceFrom, type ChatApprovalsPlace } from "../../scripts/hub/chat-approvals";
 import { PERMISSION_PROMPT_TOOL } from "../../scripts/hub/talk-to-house";
@@ -238,3 +238,58 @@ describe("the mission", () => {
   });
 });
 
+
+describe("lessons become rules in the job file", () => {
+  const JOB_FILE = ["---", "name: sora", "crew: \"build\"", "---", "", "# Sora, Designer", "", "## Seasoning", "", "- Keep it calm.", ""].join("\n");
+  const tenRules = Array.from({ length: RULES_AT_MOST }, (_, at) => `Rule number ${at + 1}.`);
+
+  it("puts the block right under the title the first time, leaving the rest as it was", () => {
+    const written = jobFileWithLessons(JOB_FILE, ["Give every screen one thing that stands out."]);
+    expect(written.startsWith("---\nname: sora\ncrew: \"build\"\n---\n\n# Sora, Designer\n\n" + LESSONS_START)).toBe(true);
+    expect(written).toContain("## What I've learned\n\nFollow these on every job. When one changes what you do, log it in used.jsonl.\n\n- Give every screen one thing that stands out.\n" + LESSONS_END);
+    expect(written.replace(/\n\n<!-- lessons:start -->[\s\S]*<!-- lessons:end -->/, "")).toBe(JOB_FILE);
+  });
+
+  it("rewrites only what sits between the markers", () => {
+    const once = jobFileWithLessons(JOB_FILE, ["Old rule."]);
+    const twice = jobFileWithLessons(once, ["New rule.", "Another rule."]);
+    expect(twice).not.toContain("Old rule.");
+    expect(twice.split(LESSONS_START)[0]).toBe(once.split(LESSONS_START)[0]);
+    expect(twice.split(LESSONS_END)[1]).toBe(once.split(LESSONS_END)[1]);
+    expect(twice.match(/lessons:start/g)).toHaveLength(1);
+    expect(jobFileWithLessons(twice, ["New rule.", "Another rule."])).toBe(twice);
+  });
+
+  it("keeps at most ten rules: the named one is replaced, else the oldest goes", () => {
+    expect(rulesWith(tenRules, { rule: "Fresh.", replaces: 4 })).toEqual([...tenRules.slice(0, 3), "Fresh.", ...tenRules.slice(4)]);
+    expect(rulesWith(tenRules, { rule: "Fresh.", replaces: null })).toEqual([...tenRules.slice(1), "Fresh."]);
+    expect(rulesWith(tenRules, { rule: "Fresh.", replaces: 99 })).toHaveLength(RULES_AT_MOST);
+    expect(rulesWith(["A."], { rule: "B.", replaces: 1 })).toEqual(["A.", "B."]);
+    expect(rulesWith(["Same rule."], { rule: "same rule.", replaces: null })).toEqual(["Same rule."]);
+    expect(jobFileWithLessons(JOB_FILE, [...tenRules, "Eleven."]).match(/^- Rule number/gm)).toHaveLength(RULES_AT_MOST);
+  });
+
+  it("reads the Rule: and Replaces: lines from what the member said", () => {
+    expect(newRuleOf("Did it.\nRule: Test both sides of every edge.\nReplaces: 3\nLEARNED: edges")).toEqual({ rule: "Test both sides of every edge.", replaces: 3 });
+    expect(newRuleOf("Rule: `Say why.`")).toEqual({ rule: "Say why.", replaces: null });
+    expect(newRuleOf("LEARNED: nothing")).toBeNull();
+  });
+
+  it("saves rules.md as the source and redraws the job file from it", () => {
+    const folder = freshFolder();
+    const jobFilePath = join(folder, "sora.md");
+    writeFileSync(jobFilePath, JOB_FILE);
+    saveRules(folder, jobFilePath, ["One.", "Two."]);
+    expect(rulesIn(folder)).toEqual(["One.", "Two."]);
+    expect(readFileSync(jobFilePath, "utf8")).toContain("- One.\n- Two.\n" + LESSONS_END);
+  });
+
+  it("shows the member their rules and asks for a Rule: line", () => {
+    const folder = freshFolder();
+    writeFileSync(join(folder, "rules.md"), tenRules.map((rule) => `- ${rule}`).join("\n"));
+    const prompt = schoolPromptOf(SORA, folder, new Date("2026-12-14T10:00:00Z"));
+    expect(prompt).toContain("10. Rule number 10.");
+    expect(prompt).toContain("`Rule: <the rule>`");
+    expect(prompt).toContain("`Replaces: <number>`");
+  });
+});
