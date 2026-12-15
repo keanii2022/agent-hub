@@ -77,16 +77,47 @@ function progressBar(done, total) {
 }
 
 /** The crew's share of this 5-hour window (step 68): a bar with the share marked, and when it picks back up once it's resting. */
-export function crewWindowWordsOf({ used, share, resetsAt, paused }) {
+function clockOf(resetsAt) {
+  return new Date(resetsAt * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+export function crewWindowWordsOf({ used, share, resetsAt, paused, pushed }) {
   const percent = (part) => `${Math.round(part * 100)}%`;
+  if (pushed) return `Pushed past ${percent(share)} · until ${resetsAt === null ? "the window resets" : clockOf(resetsAt)}`;
   if (!paused) return `Crew used ${percent(used)} of this 5-hour window. Its share is ${percent(share)}.`;
-  const back = resetsAt === null ? "when the window resets" : `at ${new Date(resetsAt * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  const back = resetsAt === null ? "when the window resets" : `at ${clockOf(resetsAt)}`;
   return `Crew is resting: it used its ${percent(share)} share. Picks back up ${back}.`;
 }
 
-function crewWindowMeterOf(crewWindow) {
+/** Paused: a button to let the crew run past its share for this window. Pushed: a small way to stop that. */
+function crewWindowPushOf(crewWindow, api, redraw) {
+  const until = crewWindow.resetsAt === null ? "the window resets" : clockOf(crewWindow.resetsAt);
+  const send = async (button, path) => {
+    button.disabled = true;
+    try {
+      await api(path, {});
+      await redraw();
+    } catch {
+      button.disabled = false;
+    }
+  };
+  if (crewWindow.pushed) {
+    const stop = element("button", "crew-window-stop", "Stop");
+    stop.type = "button";
+    stop.addEventListener("click", () => send(stop, "crew-window/unpush"));
+    return [stop];
+  }
+  if (!crewWindow.paused) return [];
+  const push = element("button", "crew-window-push", "Let them keep going");
+  push.type = "button";
+  push.addEventListener("click", () => send(push, "crew-window/push"));
+  return [push, element("p", "crew-window-note", `Uses more of your Claude limit until ${until}.`)];
+}
+
+function crewWindowMeterOf(crewWindow, api) {
   const meter = element("div", "crew-window");
-  if (crewWindow.paused) meter.dataset.resting = "yes";
+  if (crewWindow.pushed) meter.dataset.pushed = "yes";
+  else if (crewWindow.paused) meter.dataset.resting = "yes";
   const bar = element("span", "crew-window-bar");
   bar.setAttribute("aria-hidden", "true");
   const fill = element("i");
@@ -94,7 +125,18 @@ function crewWindowMeterOf(crewWindow) {
   const mark = element("b");
   mark.style.left = `${Math.round(crewWindow.share * 100)}%`;
   bar.append(fill, mark);
-  meter.append(bar, element("p", "crew-window-words", crewWindowWordsOf(crewWindow)));
+  const words = element("p", "crew-window-words", crewWindowWordsOf(crewWindow));
+  const redraw = async () => {
+    const { crewWindow: fresh } = await api("ledger");
+    if (fresh) meter.replaceWith(crewWindowMeterOf(fresh, api));
+    else meter.remove();
+  };
+  const push = crewWindowPushOf(crewWindow, api, redraw);
+  if (crewWindow.pushed) {
+    const line = element("div", "crew-window-line");
+    line.append(words, ...push);
+    meter.append(bar, line);
+  } else meter.append(bar, words, ...push);
   return meter;
 }
 
@@ -168,7 +210,7 @@ function planRowsOf(plan) {
 
 /**
  * Adds the ledger button to the street's header and the whole-plan link under the chat's plan card.
- * @param {{ api: (path: string) => Promise<any>, glyph: (name: string) => HTMLElement, openHouseNow: () => string | null }} hub
+ * @param {{ api: (path: string, body?: object) => Promise<any>, glyph: (name: string) => HTMLElement, openHouseNow: () => string | null }} hub
  */
 export function startLedger({ api, glyph, openHouseNow }) {
   const sheet = makeSheet(glyph);
@@ -183,7 +225,7 @@ export function startLedger({ api, glyph, openHouseNow }) {
   ledgerButton.addEventListener("click", () =>
     sheet.show("Ledger", "Reading the ledger...", async () => {
       const { projects, crewWindow } = await api("ledger");
-      const meter = crewWindow ? [crewWindowMeterOf(crewWindow)] : [];
+      const meter = crewWindow ? [crewWindowMeterOf(crewWindow, api)] : [];
       if (projects.length === 0) return [...meter, element("p", "sheet-said", "No houses on the street yet.")];
       const list = element("ul", "ledger-list");
       list.append(...ledgerOrderOf(projects).map(ledgerRowOf));

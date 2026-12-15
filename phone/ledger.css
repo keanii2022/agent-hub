@@ -83,3 +83,11 @@
 .crew-window[data-resting="yes"] .crew-window-bar i { background: var(--accent); }
 .crew-window-bar b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--cream); }
 .crew-window-words { margin: var(--space-2) 0 0; color: var(--mist); font-size: var(--text-xs); }
+.crew-window[data-pushed="yes"] .crew-window-bar i { background: var(--accent); }
+.crew-window-line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.crew-window-line .crew-window-words { margin-top: var(--space-1); color: var(--cream); }
+.crew-window-push { display: block; width: 100%; min-height: 44px; margin-top: var(--space-2); border: 0; border-radius: 12px; background: var(--accent); color: var(--ink, #111); font: inherit; font-weight: 600; cursor: pointer; }
+.crew-window-push:active { opacity: 0.85; }
+.crew-window-push:disabled, .crew-window-stop:disabled { opacity: 0.5; }
+.crew-window-note { margin: var(--space-1) 0 0; color: var(--mist); font-size: var(--text-xs); text-align: center; }
+.crew-window-stop { flex: none; min-width: 44px; min-height: 44px; margin: 0 calc(-1 * var(--space-2)) 0 0; padding: 0 var(--space-2); border: 0; background: none; color: var(--mist); font: inherit; font-size: var(--text-xs); text-decoration: underline; cursor: pointer; }
