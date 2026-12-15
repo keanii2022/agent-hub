@@ -481,7 +481,7 @@ Still open from before: 39 and 40 (real Big Bro and BoxCutter asks, wait on the 
 
 ### 111. Money crew back, the hub's middle sits together (Keani 2026-12-14)
 - **Status:** done
-- **Goal:** The heart's own lot quietly dropped the 6th house (money-crew). Now the money crew lives next door to the heart, a full street fills the grass by the heart instead of losing a house, and on the phone the hall, the heart and the money crew's hideout share the top row. The approval desk's sign is a lit pink marquee in a gold frame with a heart either side.
+- **Goal:** The heart's own lot quietly dropped the 6th house (money-crew). Now the money crew lives next door to the heart, a full street fills the grass by the heart instead of losing a house, and on the phone the hall, the heart and the money crew's hideout share the top row. The approval desk's sign is the same little sign in rose wood with a thin gold rim.
 
 ### 112. The crew talks in versions of Keani's voice (Keani 2026-12-14)
 - **Status:** todo
