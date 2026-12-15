@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { CREW_SHARE_OF_WINDOW, crewPausedWords, crewWindowOf, rememberWindowUse, windowUseInStream } from "../../scripts/hub/window-budget";
+import { CREW_SHARE_OF_WINDOW, crewPausedWords, crewWindowOf, pushCrewWindow, rememberWindowUse, unpushCrewWindow, windowUseInStream } from "../../scripts/hub/window-budget";
 
 const NOW = new Date("2026-12-14T10:00:00Z");
 const IN_AN_HOUR = NOW.getTime() / 1000 + 3600;
@@ -54,7 +54,7 @@ describe("the crew's share of the window", () => {
     writeFileSync(join(chats, "approval-desk.stream.jsonl"), limitLine(0.3, IN_AN_HOUR));
     mkdirSync(join(chats, "..", "hall"), { recursive: true });
     writeFileSync(join(chats, "..", "hall", "reply.stream.jsonl"), limitLine(0.45, IN_AN_HOUR));
-    expect(crewWindowOf(chats, NOW)).toEqual({ used: 0.45, share: 0.6, resetsAt: IN_AN_HOUR, paused: false });
+    expect(crewWindowOf(chats, NOW)).toEqual({ used: 0.45, share: 0.6, resetsAt: IN_AN_HOUR, paused: false, pushed: false });
     expect(crewPausedWords(chats, NOW)).toBeNull();
   });
 
@@ -68,7 +68,7 @@ describe("the crew's share of the window", () => {
   it("counts a window that has already reset as unused", () => {
     const chats = chatsFolder();
     writeFileSync(join(chats, "approval-desk.stream.jsonl"), limitLine(0.95, NOW.getTime() / 1000 - 1));
-    expect(crewWindowOf(chats, NOW)).toEqual({ used: 0, share: 0.6, resetsAt: null, paused: false });
+    expect(crewWindowOf(chats, NOW)).toEqual({ used: 0, share: 0.6, resetsAt: null, paused: false, pushed: false });
     expect(crewPausedWords(chats, NOW)).toBeNull();
   });
 
@@ -82,6 +82,38 @@ describe("the crew's share of the window", () => {
   });
 
   it("knows nothing yet with no readings, and lets work start", () => {
-    expect(crewWindowOf(chatsFolder(), NOW)).toEqual({ used: 0, share: 0.6, resetsAt: null, paused: false });
+    expect(crewWindowOf(chatsFolder(), NOW)).toEqual({ used: 0, share: 0.6, resetsAt: null, paused: false, pushed: false });
+  });
+});
+
+describe("pushing the crew past its share", () => {
+  it("lets work start past the share for this window, and turns back off", () => {
+    const chats = chatsFolder();
+    writeFileSync(join(chats, "approval-desk.stream.jsonl"), limitLine(0.7, IN_AN_HOUR));
+    expect(pushCrewWindow(chats, NOW)).toEqual({ used: 0.7, share: 0.6, resetsAt: IN_AN_HOUR, paused: false, pushed: true });
+    expect(JSON.parse(readFileSync(join(chats, "window-push.json"), "utf8"))).toEqual({ resetsAt: IN_AN_HOUR });
+    expect(crewPausedWords(chats, NOW)).toBeNull();
+    expect(unpushCrewWindow(chats, NOW)).toEqual({ used: 0.7, share: 0.6, resetsAt: IN_AN_HOUR, paused: true, pushed: false });
+    expect(crewPausedWords(chats, NOW)).not.toBeNull();
+  });
+
+  it("still rests when the account's own window is full or rejected", () => {
+    const chats = chatsFolder();
+    writeFileSync(join(chats, "approval-desk.stream.jsonl"), limitLine(0.5, IN_AN_HOUR, "rejected"));
+    expect(pushCrewWindow(chats, NOW)).toMatchObject({ paused: true, pushed: true });
+    expect(crewPausedWords(chats, NOW)).toMatch(/^This 5-hour window is used up, so the crew's resting\. It picks back up at \d{1,2}:\d{2} [AP]M\.$/);
+  });
+
+  it("ignores a push saved for an earlier window", () => {
+    const chats = chatsFolder();
+    writeFileSync(join(chats, "window-push.json"), JSON.stringify({ resetsAt: IN_AN_HOUR - 18000 }));
+    writeFileSync(join(chats, "approval-desk.stream.jsonl"), limitLine(0.7, IN_AN_HOUR));
+    expect(crewWindowOf(chats, NOW)).toMatchObject({ paused: true, pushed: false });
+  });
+
+  it("can't push with no window reading", () => {
+    const chats = chatsFolder();
+    expect(pushCrewWindow(chats, NOW)).toBeNull();
+    expect(crewWindowOf(chats, NOW).pushed).toBe(false);
   });
 });

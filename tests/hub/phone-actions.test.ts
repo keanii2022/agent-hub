@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { request as httpRequest, type Server } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -154,6 +154,8 @@ describe("the phone's actions need the paired cookie", () => {
       ["GET", "/api/runs"],
       ["POST", `/api/houses/${PROJECT}/run`, { confirm: true }],
       ["POST", `/api/houses/${PROJECT}/attach`, { message: "look", image: PNG.toString("base64") }],
+      ["POST", "/api/crew-window/push"],
+      ["POST", "/api/crew-window/unpush"],
     ] as const) {
       expect((await hub.call(method, path, body)).status, path).toBe(401);
     }
@@ -224,6 +226,25 @@ describe("the run button on the phone", () => {
     expect(noWake.body.outcome).toBe("no_way_to_wake");
     expect((await hub.call("POST", `/api/houses/${PROJECT}/run/now`, { confirm: true })).status).toBe(404);
     expect(hub.launched).toEqual([]);
+  });
+});
+
+describe("pushing the crew past its share from the phone", () => {
+  it("needs a window reading, then lets the crew past its share until unpushed", async () => {
+    const hub = await actionHub();
+    const refused = await hub.call("POST", "/api/crew-window/push");
+    expect(refused.status).toBe(409);
+    expect(refused.body.pushed).toBe(false);
+    const resetsAt = Math.floor(Date.now() / 1000) + 3600;
+    mkdirSync(join(hub.root, "chats"), { recursive: true });
+    writeFileSync(join(hub.root, "chats", "window-use.json"), JSON.stringify({ used: 0.7, resetsAt }));
+    const pushed = await hub.call("POST", "/api/crew-window/push");
+    expect(pushed.status).toBe(200);
+    expect(pushed.body).toEqual({ used: 0.7, share: 0.6, resetsAt, paused: false, pushed: true });
+    expect((await hub.call("GET", "/api/ledger")).body.crewWindow.pushed).toBe(true);
+    const unpushed = await hub.call("POST", "/api/crew-window/unpush");
+    expect(unpushed.status).toBe(200);
+    expect(unpushed.body).toMatchObject({ paused: true, pushed: false });
   });
 });
 

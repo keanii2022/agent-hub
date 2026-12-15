@@ -16,7 +16,7 @@ import { openHubStore } from "../../lib/store";
 import { NOTE_NEEDED, asksFrom, type Ask } from "../../lib/village/asks";
 import { carryingLauncher, hubRunsFolder, runStatus, startRun, type RunLauncher } from "./run-house";
 import { addScreenshotPart, sendToHouse, type ChatDesk } from "./talk-to-house";
-import { crewPausedWords } from "./window-budget";
+import { crewPausedWords, pushCrewWindow, unpushCrewWindow } from "./window-budget";
 
 export type DecisionRequest = { project: string; lineId: string; choice: string; note?: string };
 
@@ -184,6 +184,15 @@ export function phoneActions(doors: PhoneActionDoors) {
     if (path === "/api/runs" && method === "GET") {
       const desk = deskNow();
       return [200, { runs: runStatus(desk.houses, doors.runsFolder).filter((run) => onStreet(desk, run.project)) }];
+    }
+    if (path === "/api/crew-window/push" && method === "POST") {
+      const desk = deskNow();
+      const window = pushCrewWindow(desk.chatsFolder, desk.now);
+      return window === null ? [409, { pushed: false, reason: "There's no reading of this window yet, so there's nothing to push past." }] : [200, window];
+    }
+    if (path === "/api/crew-window/unpush" && method === "POST") {
+      const desk = deskNow();
+      return [200, unpushCrewWindow(desk.chatsFolder, desk.now)];
     }
     const [, , houses, project, what, ...more] = path.split("/");
     if (houses !== "houses" || method !== "POST" || more.length > 0 || (what !== "run" && what !== "attach")) return null;

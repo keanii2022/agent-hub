@@ -4,7 +4,7 @@
 // reading. Past the share, no new crew work starts until the window resets,
 // so the rest stays free for the owner's own Claude use.
 
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 /** How much of each 5-hour window the crew may use. Tweak once it's been lived with. */
@@ -13,9 +13,11 @@ export const CREW_SHARE_OF_WINDOW = 0.6;
 /** `used` runs 0 to 1; `resetsAt` is when the window starts over, in seconds since 1970. */
 export type WindowUse = { used: number; resetsAt: number };
 
-export type CrewWindow = { used: number; share: number; resetsAt: number | null; paused: boolean };
+/** `pushed` is the owner letting the crew past its share for this window only; the account's own limit still stops it. */
+export type CrewWindow = { used: number; share: number; resetsAt: number | null; paused: boolean; pushed: boolean };
 
 const SAVED_FILE = "window-use.json";
+const PUSH_FILE = "window-push.json";
 const STREAM_ENDING = ".stream.jsonl";
 
 function useOfEvent(line: string): WindowUse | null {
@@ -86,8 +88,32 @@ function streamsOf(chatsFolder: string): string[] {
 export function crewWindowOf(chatsFolder: string, now: Date, share = CREW_SHARE_OF_WINDOW): CrewWindow {
   let newest = savedUse(chatsFolder);
   for (const stream of streamsOf(chatsFolder)) newest = newerUse(newest, windowUseInStream(readText(stream)));
-  if (newest === null || newest.resetsAt * 1000 <= now.getTime()) return { used: 0, share, resetsAt: null, paused: false };
-  return { used: newest.used, share, resetsAt: newest.resetsAt, paused: newest.used >= share };
+  if (newest === null || newest.resetsAt * 1000 <= now.getTime()) return { used: 0, share, resetsAt: null, paused: false, pushed: false };
+  const pushed = pushedWindowOf(chatsFolder) === newest.resetsAt;
+  return { used: newest.used, share, resetsAt: newest.resetsAt, paused: newest.used >= (pushed ? 1 : share), pushed };
+}
+
+function pushedWindowOf(chatsFolder: string): number | null {
+  try {
+    const saved = JSON.parse(readText(join(chatsFolder, PUSH_FILE))) as { resetsAt?: unknown };
+    return typeof saved.resetsAt === "number" ? saved.resetsAt : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Lets the crew past its share until the current window resets; null when there's no window reading to push. */
+export function pushCrewWindow(chatsFolder: string, now: Date, share = CREW_SHARE_OF_WINDOW): CrewWindow | null {
+  const window = crewWindowOf(chatsFolder, now, share);
+  if (window.resetsAt === null) return null;
+  mkdirSync(chatsFolder, { recursive: true });
+  writeFileSync(join(chatsFolder, PUSH_FILE), JSON.stringify({ resetsAt: window.resetsAt }));
+  return crewWindowOf(chatsFolder, now, share);
+}
+
+export function unpushCrewWindow(chatsFolder: string, now: Date, share = CREW_SHARE_OF_WINDOW): CrewWindow {
+  rmSync(join(chatsFolder, PUSH_FILE), { force: true });
+  return crewWindowOf(chatsFolder, now, share);
 }
 
 export function clockWordsOf(resetsAt: number): string {
@@ -98,5 +124,6 @@ export function clockWordsOf(resetsAt: number): string {
 export function crewPausedWords(chatsFolder: string, now: Date, share = CREW_SHARE_OF_WINDOW): string | null {
   const window = crewWindowOf(chatsFolder, now, share);
   if (!window.paused || window.resetsAt === null) return null;
+  if (window.pushed) return `This 5-hour window is used up, so the crew's resting. It picks back up at ${clockWordsOf(window.resetsAt)}.`;
   return `The crew's used its ${Math.round(share * 100)}% of this 5-hour window, so it's resting. It picks back up at ${clockWordsOf(window.resetsAt)}.`;
 }
