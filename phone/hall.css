@@ -35,6 +35,17 @@ body[data-offline="yes"] .hall-house { opacity: 0.6; }
 .hall-log .turn.you .mention { color: #fff; font-weight: 650; }
 .hall-log .note { align-self: center; }
 
+/* The rest of a reply round, folded into one quiet chip under the lead answer. */
+.hall-log .hall-turn[hidden] { display: none; }
+.hall-fold { align-self: flex-start; display: flex; align-items: center; gap: 6px; margin-top: -4px; list-style: none; }
+.hall-fold button {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 44px; min-width: 44px; padding: 4px 12px;
+  border: 1px solid color-mix(in srgb, var(--cream) 14%, transparent); border-radius: 999px; background: var(--glass);
+  color: var(--mist); font: 500 var(--text-xs)/1.2 var(--font-ui); cursor: pointer;
+}
+.hall-fold button[aria-expanded="true"] { color: var(--cream); }
+.hall-fold .hall-face { width: 16px; }
+
 /* What the crew landed on: a card of its own across the talk. */
 .hall-landed {
   align-self: stretch; padding: 10px 14px;

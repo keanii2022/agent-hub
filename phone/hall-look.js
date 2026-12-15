@@ -27,6 +27,26 @@ export function turnLookOf(turn, roster) {
   return { kind: "agent", name: turn.name ?? member?.name ?? turn.agent, role: member?.role ?? null, text: turn.text };
 }
 
+/**
+ * The reply rounds that fold: in each round (the turns after one of yours) the
+ * first crew turn leads and the round's other crew turns sit behind a chip
+ * under it. Landed and noted cards always show. Rounds with nothing to fold
+ * are left out.
+ */
+export function foldsOf(turns) {
+  const folds = [];
+  let round = null;
+  turns.forEach((turn, at) => {
+    if (turn.who === "you") round = null;
+    else if (turn.who !== "agent") return;
+    else if (round === null) {
+      round = { lead: at, folded: [] };
+      folds.push(round);
+    } else round.folded.push(at);
+  });
+  return folds.filter((fold) => fold.folded.length > 0);
+}
+
 /** The words "That's a project" starts from: the last thing the crew landed on, else the last thing said. */
 export function ideaStartOf(turns) {
   const landed = turns.findLast((turn) => turn.who === "landed");

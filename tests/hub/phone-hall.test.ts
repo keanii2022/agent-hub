@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { colourNameFor, ideaStartOf, isHallRead, mentionPartsOf, turnLookOf, withMention, newRepliersOf, typingWhoOf } from "../../phone/hall-look.js";
+import { colourNameFor, foldsOf, ideaStartOf, isHallRead, mentionPartsOf, turnLookOf, withMention, newRepliersOf, typingWhoOf } from "../../phone/hall-look.js";
 
 const COTTAGES = [
   { name: "hexx", colour: "orange" },
@@ -57,6 +57,22 @@ describe("hall turns", () => {
     expect(ideaStartOf(talk)).toBe("a tiny pixel game");
     expect(ideaStartOf(talk.filter((turn) => turn.who !== "landed"))).toBe("nice");
     expect(ideaStartOf([])).toBe("");
+  });
+
+  it("folds each reply round under its first crew turn, keeping landed and noted cards out", () => {
+    const talk = [
+      { who: "agent", agent: "hexx", text: "welcome" },
+      { who: "you", text: "what now?" },
+      { who: "agent", agent: "hexx", text: "the lead" },
+      { who: "agent", agent: "c", text: "a reaction" },
+      { who: "landed", text: "ship it" },
+      { who: "agent", agent: "big-bro", text: "another" },
+      { who: "you", text: "ok" },
+      { who: "agent", agent: "c", text: "alone" },
+      { who: "noted", text: "a note" },
+    ];
+    expect(foldsOf(talk)).toEqual([{ lead: 2, folded: [3, 5] }]);
+    expect(foldsOf([])).toEqual([]);
   });
 
   it("knows the hall's answer from anything else", () => {

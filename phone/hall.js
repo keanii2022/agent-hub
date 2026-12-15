@@ -5,7 +5,7 @@
 
 import { crew, engine, plaza } from "/village/index.js";
 import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
-import { colourNameFor, ideaStartOf, isHallRead, mentionPartsOf, newRepliersOf, turnLookOf, typingWhoOf, withMention } from "/phone/hall-look.js";
+import { colourNameFor, foldsOf, ideaStartOf, isHallRead, mentionPartsOf, newRepliersOf, turnLookOf, typingWhoOf, withMention } from "/phone/hall-look.js";
 import { shrunkPicture } from "/phone/asks.js";
 import { CALL_START, MOST_HEAR_MS, NOT_READY, NOT_SET_UP_WORDS, callGateFor, createVoice, nextCallState, turnsToSpeak } from "/phone/voice.js";
 
@@ -113,6 +113,8 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
   let shownTurns = "";
   let shownCount = { topic: null, turns: 0 };
   let shownRoster = "";
+  /** The reply rounds tapped open, as "topic:lead turn"; they stay open across redraws. */
+  const openFolds = new Set();
   let panelYes = null;
   let busy = false;
   /** The pictures waiting to go with the next message, shrunk: { base64, dataUrl } each. */
@@ -408,10 +410,37 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     return item;
   }
 
+  /** The chip under a round's lead answer: "+2 · Sora, Jig" with their faces; a tap shows or hides their turns in place. */
+  function foldChip(key, folded, roster) {
+    const item = document.createElement("li");
+    item.className = "hall-fold";
+    const button = document.createElement("button");
+    button.type = "button";
+    const agents = [...new Set(folded.map(({ turn }) => turn.agent))];
+    const names = agents.map((agent) => turnLookOf({ who: "agent", agent, text: "" }, roster).name);
+    const count = document.createElement("span");
+    count.textContent = `+${folded.length} · ${names.join(", ")}`;
+    button.append(...agents.map(face), count);
+    const setOpen = (open) => {
+      button.setAttribute("aria-expanded", String(open));
+      for (const { item: turnItem } of folded) turnItem.hidden = !open;
+    };
+    setOpen(openFolds.has(key));
+    button.addEventListener("click", () => {
+      const open = !openFolds.has(key);
+      if (open) openFolds.add(key);
+      else openFolds.delete(key);
+      setOpen(open);
+    });
+    item.append(button);
+    return item;
+  }
+
   function showTurns(answer) {
     const ours = strangers.filter((each) => each.topic === answer.topic.id);
     const waitingOn = typingWhoOf(answer);
-    const written = JSON.stringify([answer.topic.id, answer.turns, answer.roster, ours.length, waitingOn]);
+    const onCall = call !== null;
+    const written = JSON.stringify([answer.topic.id, answer.turns, answer.roster, ours.length, waitingOn, onCall]);
     if (written === shownTurns) return;
     const firstShow = shownTurns === "";
     shownTurns = written;
@@ -419,12 +448,13 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     const freshFrom = firstShow || shownCount.topic !== answer.topic.id ? Infinity : shownCount.turns;
     shownCount = { topic: answer.topic.id, turns: answer.turns.length };
     const atNewest = log.scrollHeight - log.scrollTop - log.clientHeight <= NEWEST_SLACK_PX;
-    const items = answer.turns.map((turn, at) => {
+    const answers = answer.turns.map((turn, at) => {
       const item = Object.assign(turnItem(turn, answer.roster), { turnsUpTo: at + 1 });
       if (at >= freshFrom) item.dataset.fresh = "yes";
       if (waitingOn?.live && at === answer.turns.length - 1) item.append(typingDots());
       return item;
     });
+    const items = [...answers];
     if (items.length === 0) {
       const empty = document.createElement("li");
       empty.className = "note";
@@ -432,6 +462,14 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
       items.push(empty);
     }
     for (const each of ours.toReversed()) items.splice(Math.min(each.after, items.length), 0, strangerItem(each.line, answer.roster));
+    // On a call every line stays out, the way it's heard.
+    for (const fold of onCall ? [] : foldsOf(answer.turns)) {
+      const key = `${answer.topic.id}:${fold.lead}`;
+      const folded = fold.folded.map((at) => ({ turn: answer.turns[at], item: answers[at] }));
+      const chip = foldChip(key, folded, answer.roster);
+      if (waitingOn?.live && fold.folded.includes(answer.turns.length - 1) && !openFolds.has(key)) chip.append(typingDots());
+      items.splice(items.indexOf(answers[fold.lead]) + 1, 0, chip);
+    }
     const spaces = spacesOf(localStorage, spaceKeyOf(answer.topic.id), answer.turns.length);
     const shown = withSpaceAfter(items, spaces, spacer, (item) => item.turnsUpTo ?? null);
     if (waitingOn !== null && !waitingOn.live) shown.push(typingBubble(waitingOn));

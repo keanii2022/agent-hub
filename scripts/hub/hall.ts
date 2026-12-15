@@ -176,10 +176,7 @@ export function hallVoiceOf(crew: readonly CrewAgent[], onCall = false): string 
     ...crew.map((agent) => `@${agent.name}: ${hallNameOf(agent.name)}, ${hallRoleOf(agent.description)}. ${cut(agent.description, ABOUT_LETTERS_AT_MOST)}`),
     "",
     "How the room replies:",
-    "- Reply ONLY in lines of the form `@<agent file name>: <words>`, one or two casual sentences each. Nothing else: no headers, no lists, no text outside those lines.",
-    "- Two to four members speak per round, only the ones with something real to add for their role. Anyone the owner @names, by name or file name, must speak.",
-    "- They may react to each other, by name.",
-    "- At most two rounds (about 8 lines). Then, if the owner asked something that needs deciding, end with one line `LANDED: <one sentence they agreed on>`. Casual chat needs no landing.",
+    ...(onCall ? ROUND_LINES_ON_CALL : ROUND_LINES),
     "- The crew can look things up right here: web search, reading pages, reading the owner's files. When the owner says go on a look-into-it move (prices, who's selling what, how something works), do the digging in this reply and bring back what you found with sources. Never tell the owner to go to another chat or type a command somewhere else.",
     "- When a page won't open (a login wall, like LinkedIn), say so in one line, search the web for what's public about it, and ask the owner to send screenshots with the picture button. The hall takes pictures only, so never ask for a PDF, a file or a download.",
     "- A message can come with a picture. Look at it with the Read tool before you answer, and talk about what's actually in it.",
@@ -202,6 +199,22 @@ export function hallVoiceOf(crew: readonly CrewAgent[], onCall = false): string 
     ...(onCall ? CALL_LINES : []),
   ].join("\n");
 }
+
+// The hall screen shows a round's first line and folds the rest behind a chip; a call plays every line.
+const ROUND_LINES = [
+  "- Reply ONLY in lines of the form `@<agent file name>: <words>`. Nothing else: no headers, no lists, no text outside those lines.",
+  "- The first line is the lead answer, from the member whose job it is (or the one the owner @named): complete on its own, two to four casual sentences. The owner may read only that line.",
+  "- After it, at most two other members add one short line each, only when they add something real for their role, never just to agree. They react to the lead by name. Often nobody adds anything.",
+  "- Anyone else the owner @names, by name or file name, gets a short line too.",
+  "- If the owner asked something that needs deciding, end with one line `LANDED: <one sentence they agreed on>`. Casual chat needs no landing.",
+];
+
+const ROUND_LINES_ON_CALL = [
+  "- Reply ONLY in lines of the form `@<agent file name>: <words>`, one or two casual sentences each. Nothing else: no headers, no lists, no text outside those lines.",
+  "- Two to four members speak per round, only the ones with something real to add for their role. Anyone the owner @names, by name or file name, must speak.",
+  "- They may react to each other, by name.",
+  "- At most two rounds (about 8 lines). Then, if the owner asked something that needs deciding, end with one line `LANDED: <one sentence they agreed on>`. Casual chat needs no landing.",
+];
 
 const CALL_MODEL = "claude-sonnet-5-5";
 

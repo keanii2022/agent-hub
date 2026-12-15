@@ -193,6 +193,17 @@ describe("the room's claude run", () => {
     expect(voice).toMatch(/Never tell the owner to go to another chat/);
   });
 
+  it("leads with one answer in the hall and keeps every voice on a call", () => {
+    const typed = hallVoiceOf(inventedCrew());
+    expect(typed).toMatch(/The first line is the lead answer/);
+    expect(typed).toMatch(/at most two other members add one short line/);
+    expect(typed).not.toMatch(/Two to four members speak/);
+    const spoken = hallVoiceOf(inventedCrew(), true);
+    expect(spoken).toMatch(/Two to four members speak/);
+    expect(spoken).not.toMatch(/The first line is the lead answer/);
+    expect(spoken).toMatch(/LANDED: /);
+  });
+
   it("starts one reply per message in the hub's folder, in the topic's session, then resumes it", () => {
     const hall = inventedHall();
     expect(sendToHall(hall.desk, "  should I learn Rust?  ", hall.options)).toEqual({ sent: true });

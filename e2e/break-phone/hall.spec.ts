@@ -135,6 +135,14 @@ test("#hall opens the hall directly; bubbles show face, name and role; the lande
   await expect(hexx.locator("img.hall-face")).toHaveCount(1);
   await expect(hexx.locator("strong", { hasText: "remembers" })).toHaveCount(1);
   await expect(page.locator(".hall-turn", { hasText: "counter." }).locator(".hall-role")).toHaveText("Tester");
+  const reaction = page.locator(".hall-turn", { hasText: "counter." });
+  const fold = page.locator(".hall-fold button");
+  await expect(reaction).toBeHidden();
+  await expect(fold).toHaveText("+1 · C");
+  await fold.click();
+  await expect(reaction).toBeVisible();
+  await fold.click();
+  await expect(reaction).toBeHidden();
   await expect(page.locator(".hall-landed")).toHaveText("Landed on: build a tiny counter to see it");
   const mine = page.locator("#hall-log .turn.you");
   await expect(mine.locator(".mention")).toHaveText("@Hexx");
