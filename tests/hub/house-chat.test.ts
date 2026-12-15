@@ -42,6 +42,7 @@ import {
   sessionIdOf,
   stopHouseChat,
   turnsOfSession,
+  CLOCK_BUILD_WORDS,
   type ChatDesk,
   type ChatNow,
   HOUSE_CHAT_VOICE,
@@ -242,7 +243,7 @@ describe("talking to a house's crew, with a fake claude", () => {
       await untilAnswered(desk);
     }
     const { turns } = chatOfHouse(desk, PROJECT);
-    expect(turns.map((turn) => (turn.who === "you" ? `You: ${turn.text}` : `${turn.label}: ${turn.text}`))).toEqual([
+    expect(turns.map((turn) => (turn.who === "agent" ? `${turn.label}: ${turn.text}` : `You: ${turn.text}`))).toEqual([
       "You: build the login page",
       "Hexx · builder: You said: build the login page",
       "You: is this plan any good",
@@ -724,6 +725,23 @@ describe("the Parallel button (step 60d)", () => {
       { type: "user", isMeta: true, message: { content: [{ type: "text", text: "When this command is invoked" }] } },
     ].map((line) => JSON.stringify(line));
     expect(turnsOfSession(saved)).toEqual([{ who: "you", text: "/parallel", at: "2026-12-10T09:00:00.000Z" }]);
+  });
+
+  it("shows a /parallel the crew clock sent as a quiet clock line, and Keani's own as Keani's", () => {
+    const parallelLine = (timestamp: string) => JSON.stringify({ type: "user", timestamp, message: { content: "<command-message>parallel</command-message>\n<command-name>/parallel</command-name>" } });
+    const reply = (timestamp: string) => JSON.stringify({ type: "assistant", timestamp, message: { content: [{ type: "text", text: "Nothing left to build." }] } });
+    const saved = [parallelLine("2026-12-15T02:59:00.000Z"), reply("2026-12-15T03:00:00.000Z"), parallelLine("2026-12-15T09:00:00.000Z")];
+    expect(turnsOfSession(saved, [0]).map((turn) => turn.who)).toEqual(["clock", "agent", "you"]);
+    expect(turnsOfSession(saved, [0])[0]).toEqual({ who: "clock", text: CLOCK_BUILD_WORDS, at: "2026-12-15T02:59:00.000Z" });
+    expect(turnsOfSession(saved).map((turn) => turn.who)).toEqual(["you", "agent", "you"]);
+  });
+
+  it("writes down where a clock-started Parallel run begins, and shows it as the clock's while it runs", () => {
+    const { desk } = deskThatRecords();
+    expect(runParallel(desk, PROJECT, { unattended: true })).toMatchObject({ sent: true });
+    expect(chatOfHouse(desk, PROJECT).turns.at(-1)).toEqual({ who: "clock", text: CLOCK_BUILD_WORDS });
+    const sessionId = agentSessionsOf(desk.chatsFolder, PROJECT)[PARALLEL_SESSION];
+    expect(JSON.parse(readFileSync(join(desk.chatsFolder, `${PROJECT}.clock-runs.json`), "utf8"))).toEqual([{ sessionId, linesBefore: 0 }]);
   });
 
   it("leaves out the summary the CLI saves when a long session is compacted", () => {

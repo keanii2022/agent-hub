@@ -124,10 +124,13 @@ const AGENT_NAME = /^[a-z0-9][a-z0-9-]*$/i;
 type Environment = Record<string, string | undefined>;
 
 /** One turn as a session saved it; `at` is when it was said, "" when the session didn't say. */
-export type SessionTurn = { who: "you" | "agent"; text: string; at: string };
+export type SessionTurn = { who: "you" | "agent" | "clock"; text: string; at: string };
 
 /** One turn as the chat box shows it: the owner's, or a crew agent's signed "Hexx · builder". */
-export type ChatTurn = { who: "you"; text: string; screenshot?: string } | { who: "agent"; agent: string; label: string; text: string };
+export type ChatTurn = { who: "you"; text: string; screenshot?: string } | { who: "agent"; agent: string; label: string; text: string } | { who: "clock"; text: string };
+
+/** The quiet line in place of a /parallel the crew clock sent: Keani didn't type it. */
+export const CLOCK_BUILD_WORDS = "Crew clock started a build";
 
 /** The crew member answering a reply: "hexx" by file, "Hexx" as the chat calls it. */
 export type Answering = { agent: string; display: string };
@@ -223,6 +226,8 @@ type StartedChat = {
   linesBefore: number;
   /** Set on a reply the Parallel button started. */
   parallel?: true;
+  /** Set on a Parallel run the crew clock started, not Keani. */
+  clock?: true;
   /** A hash of the carrier's command line as it was launched: a pid is only signalled while it still matches. */
   carrier?: string;
 };
@@ -347,6 +352,7 @@ function cut(text: string, letters: number): string {
 
 function threadLineOf(turn: ChatTurn): string {
   if (turn.who === "agent") return `${turn.label}: ${cut(turn.text, THREAD_TURN_LETTERS_AT_MOST)}`;
+  if (turn.who === "clock") return turn.text;
   return `Owner: ${cut(turn.text, THREAD_TURN_LETTERS_AT_MOST)}${turn.screenshot ? " (with a screenshot)" : ""}`.trimEnd();
 }
 
@@ -492,6 +498,7 @@ function chatFiles(chatsFolder: string, project: string) {
     log: houseNotePath(chatsFolder, project, ".log"),
     starting: houseNotePath(chatsFolder, project, ".starting"),
     fullView: houseNotePath(chatsFolder, project, ".command"),
+    clockRuns: houseNotePath(chatsFolder, project, ".clock-runs.json"),
   };
 }
 
@@ -688,9 +695,13 @@ function isOwnerSaid(entry: Record<string, unknown>): boolean {
   return origin === undefined || origin === null || origin.kind === "human";
 }
 
-export function turnsOfSession(lines: readonly string[]): SessionTurn[] {
+export function turnsOfSession(lines: readonly string[], clockFrom: readonly number[] = []): SessionTurn[] {
   let turns: SessionTurn[] = [];
-  for (const line of lines) {
+  const clockStarts = new Set(clockFrom);
+  // A clock run's /parallel is the first one saved at or after the line count the clock wrote down when it started.
+  let clockArmed = false;
+  for (const [lineAt, line] of lines.entries()) {
+    if (clockStarts.has(lineAt)) clockArmed = true;
     const entry = parsed(line);
     // A compacted session's summary is saved as a user message; it's the CLI's own notes, not the owner talking.
     if (entry === null || entry.isSidechain === true || entry.isMeta === true || entry.isCompactSummary === true) continue;
@@ -702,7 +713,10 @@ export function turnsOfSession(lines: readonly string[]): SessionTurn[] {
       if (typeof blocks !== "string" && blocks.some((block) => block.type === "tool_result")) continue;
       const text = (typeof blocks === "string" ? blocks : textOf(blocks)).replace(HARNESS_NOTES, "").trim();
       // The CLI saves a slash command as its own marker; the Parallel button's is the owner talking.
-      if (text.includes(PARALLEL_COMMAND_MARKER)) turns = withTurn(turns, { who: "you", text: PARALLEL_MESSAGE, at });
+      if (text.includes(PARALLEL_COMMAND_MARKER)) {
+        turns = withTurn(turns, clockArmed ? { who: "clock", text: CLOCK_BUILD_WORDS, at } : { who: "you", text: PARALLEL_MESSAGE, at });
+        clockArmed = false;
+      }
       // The CLI's other markers ("<command-name>", "<local-command-stdout>") are not the owner talking.
       else if (text !== "" && !CLI_MARKER.test(text)) turns = withTurn(turns, { who: "you", text, at });
     } else if (entry.type === "assistant" && typeof blocks !== "string") {
@@ -713,20 +727,22 @@ export function turnsOfSession(lines: readonly string[]): SessionTurn[] {
   return turns;
 }
 
-type AgentHistory = { agent: string; lines: readonly string[] };
+/** `clockFrom`: the session's line counts when the crew clock started a run in it. */
+type AgentHistory = { agent: string; lines: readonly string[]; clockFrom?: readonly number[] };
 
 function labelOf(crew: readonly CrewAgent[], agent: string): string {
   return agent === PARALLEL_SESSION ? PARALLEL_LABEL : crewLabelOf(crew, agent);
 }
 
-function shownTurn(crew: readonly CrewAgent[], agent: string, turn: { who: "you" | "agent"; text: string }): ChatTurn {
+function shownTurn(crew: readonly CrewAgent[], agent: string, turn: { who: SessionTurn["who"]; text: string }): ChatTurn {
+  if (turn.who === "clock") return { who: "clock", text: turn.text };
   return turn.who === "you" ? ownerTurnOf(turn.text) : { who: "agent", agent, label: labelOf(crew, agent), text: turn.text };
 }
 
 /** Every agent's conversation in the house, woven into one by when each turn was said. */
 export function houseTurnsOf(crew: readonly CrewAgent[], histories: readonly AgentHistory[]): ChatTurn[] {
   return histories
-    .flatMap(({ agent, lines }) => turnsOfSession(lines).map((turn) => ({ agent, turn })))
+    .flatMap(({ agent, lines, clockFrom }) => turnsOfSession(lines, clockFrom).map((turn) => ({ agent, turn })))
     .sort((a, b) => a.turn.at.localeCompare(b.turn.at))
     .map(({ agent, turn }) => shownTurn(crew, agent, turn));
 }
@@ -852,10 +868,22 @@ function noCrewWords(claudeHome: string): string {
 
 /** Every agent's saved conversation in the house. */
 function historiesOf(desk: ChatDesk, house: ChatHouse): AgentHistory[] {
+  const clockRuns = readJson<ClockRun[]>(chatFiles(desk.chatsFolder, house.project).clockRuns) ?? [];
   return Object.entries(agentSessionsOf(desk.chatsFolder, house.project)).map(([agent, sessionId]) => ({
     agent,
     lines: linesOf(readText(sessionFileOf(desk.claudeHome, house.folder, sessionId))),
+    clockFrom: clockRuns.filter((run) => run.sessionId === sessionId).map((run) => run.linesBefore),
   }));
+}
+
+/** Where in its session a clock-started Parallel run began. */
+type ClockRun = { sessionId: string; linesBefore: number };
+/** Only the newest few matter: older ones scrolled out of any chat long ago. */
+const CLOCK_RUNS_KEPT = 50;
+
+function rememberClockRun(file: string, run: ClockRun): void {
+  const kept = readJson<ClockRun[]>(file) ?? [];
+  writeWhole(file, [...kept, run].slice(-CLOCK_RUNS_KEPT));
 }
 
 /** A Parallel run is "Crew" in the panel, and the builder walks over: his copies do the work. */
@@ -1010,8 +1038,10 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
       message: sent,
       linesBefore,
       ...(parallel && { parallel: true as const }),
+      ...(parallel && unattended && { clock: true as const }),
       ...(carrier !== null && { carrier }),
     } satisfies StartedChat);
+    if (parallel && unattended) rememberClockRun(files.clockRuns, { sessionId, linesBefore });
     return { sent: true, answering };
   } finally {
     // Stop may have cleared the lock meanwhile.
@@ -1049,7 +1079,8 @@ export function chatOfHouse(desk: ChatDesk, project: string): ChatNow {
   const sessionSavedIt = !running && answering.length > started.linesBefore;
   if (sessionSavedIt) return { turns: houseTurnsOf(crew, histories), note, ...resting, ...last };
   const before = histories.map((history) => (history.agent === started.agent ? { ...history, lines: history.lines.slice(0, started.linesBefore) } : history));
-  const pending: ChatTurn[] = [...houseTurnsOf(crew, before), ownerTurnOf(started.message)];
+  const sentTurn: ChatTurn = started.clock === true ? { who: "clock", text: CLOCK_BUILD_WORDS } : ownerTurnOf(started.message);
+  const pending: ChatTurn[] = [...houseTurnsOf(crew, before), sentTurn];
   return {
     turns: live.text === "" ? pending : [...pending, shownTurn(crew, started.agent, { who: "agent", text: live.text })],
     running,

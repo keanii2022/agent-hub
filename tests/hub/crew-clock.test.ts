@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -24,7 +24,11 @@ import {
   type ClockState,
   type ClockWorld,
   clockStreetOf,
+  buildableHouses,
+  planHashOf,
 } from "../../scripts/hub/crew-clock";
+import { houseListOf } from "../../lib/hub/street-file";
+import { carryingChatLauncher, type ChatDesk } from "../../scripts/hub/talk-to-house";
 import type { CommandRun } from "../../scripts/hub/hub-agent";
 
 const REPO = join(__dirname, "..", "..");
@@ -312,5 +316,51 @@ describe("projects take turns building", () => {
     const clock = fakeDoors(now, state, { world: () => world(["boxcutter", "demo-day"]), startBuild: () => ({ started: false, reason: "messy folder" }) });
     tickClock(clock.doors);
     expect(clock.saved.at(-1)?.lastBuildAt?.boxcutter).toBe(now.toISOString());
+  });
+});
+
+describe("a plan whose rest is on the owner (step 126)", () => {
+  const ready = { ...pulsedAt(at(11)), slotsRan: { "crew:outreach@9": "2026-12-14", "crew:email@9": "2026-12-14" } };
+  const buildRun = (head: string): ClockRunning => ({ job: { kind: "build", project: "phone-setup" }, startedAt: at(9).toISOString(), pid: null, headAtStart: head });
+
+  it("remembers the plan when a clock build ends with no new commit", () => {
+    const clock = fakeDoors(at(11), { ...ready, running: buildRun("abc") }, { world: () => world([]), headOf: () => "abc", planHashOf: () => "plan-1" });
+    tickClock(clock.doors);
+    expect(clock.saved.at(-1)?.nothingToBuild).toEqual({ "phone-setup": "plan-1" });
+  });
+
+  it("forgets it once a build commits, and never judges a run that's still going", () => {
+    const built = fakeDoors(at(11), { ...ready, running: buildRun("abc"), nothingToBuild: { "phone-setup": "plan-0" } }, { world: () => world([]), headOf: () => "def", planHashOf: () => "plan-1" });
+    tickClock(built.doors);
+    expect(built.saved.at(-1)?.nothingToBuild).toEqual({});
+    const going = fakeDoors(at(11), { ...ready, running: buildRun("abc") }, { stillRunning: () => true, stuckWords: () => "moved on", headOf: () => "abc", planHashOf: () => "plan-1" });
+    tickClock(going.doors);
+    expect(going.saved.at(-1)?.nothingToBuild).toBeUndefined();
+  });
+
+  it("writes down the house's commit when it starts a build", () => {
+    const clock = fakeDoors(at(11), ready, { headOf: () => "abc" });
+    tickClock(clock.doors);
+    expect(clock.saved.at(-1)?.running).toMatchObject({ job: { kind: "build" }, headAtStart: "abc" });
+  });
+
+  it("skips the house until its PLAN.md changes, and says so plainly", () => {
+    const root = mkdtempSync(join(tmpdir(), "agent-hub-clock-"));
+    try {
+      const folder = join(root, "phone-setup");
+      mkdirSync(folder);
+      const plan = "# Plan\n\n### 1. Pair the phone\n- **Status:** current\n";
+      writeFileSync(join(folder, "PLAN.md"), plan);
+      const street = [{ project: "phone-setup", folder }];
+      const desk: ChatDesk = { street, houses: houseListOf(street), chatsFolder: join(root, "chats"), claudeHome: join(root, "claude"), environment: {}, launch: carryingChatLauncher, now: at(11) };
+      const told: string[] = [];
+      expect(buildableHouses(desk, (_, words) => told.push(words))).toEqual(["phone-setup"]);
+      expect(buildableHouses(desk, (_, words) => told.push(words), { "phone-setup": planHashOf(plan) })).toEqual([]);
+      expect(told).toEqual(["Skipped phone-setup: what's left needs you. The clock tries again once its PLAN.md changes."]);
+      writeFileSync(join(folder, "PLAN.md"), `${plan}\n### 2. Try it\n- **Status:** not yet\n`);
+      expect(buildableHouses(desk, () => {}, { "phone-setup": planHashOf(plan) })).toEqual(["phone-setup"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

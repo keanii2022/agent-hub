@@ -168,6 +168,7 @@ function lookOf(palette) {
 .agent-hub-chat .agent-hub-chat-word { animation: agent-hub-chat-word 350ms ease-out both; }
 .agent-hub-chat li b { display: flex; align-items: center; gap: 0; margin-bottom: 2px; font: 600 11px/1.4 ${MONO}; color: ${named}; white-space: nowrap; }
 .agent-hub-chat li b span { white-space: pre; font-weight: 400; color: ${palette.mist}; }
+.agent-hub-chat li[data-who="clock"] { margin: 2px auto 8px; padding: 0; border: 0; background: none; box-shadow: none; font-size: 11.5px; color: ${palette.cloud}; opacity: 0.75; }
 .agent-hub-chat li[data-who="you"] b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .agent-hub-chat li strong { font-weight: 600; color: ${palette.cream}; }
 .agent-hub-chat li code { padding: 0 4px; border-radius: 4px; background: ${seeThrough("#ffffff", 0.07)}; font: 0.9em ${MONO}; color: ${palette.peach}; }
@@ -428,7 +429,8 @@ export function agentColourOf(agent, cottages, palette) {
  */
 export function turnLooksOf(turns, isRunning) {
   const whos = turns.map((turn) => turn.who);
-  const currentFrom = Math.max(0, whos.lastIndexOf("you"));
+  // A clock-started build opens an exchange the way Keani's own message does.
+  const currentFrom = Math.max(0, whos.lastIndexOf("you"), whos.lastIndexOf("clock"));
   const latestAgentAt = whos.lastIndexOf("agent");
   return turns.map((turn, at) => ({
     age: at >= currentFrom ? "current" : "older",
@@ -1316,6 +1318,10 @@ export function startChat(host, village, { onWorking, onClose, dock, undock }) {
         const item = page.createElement("li");
         shownItems[at] = { key, item };
         item.dataset.who = turn.who;
+        if (turn.who === "clock") {
+          item.textContent = turn.text;
+          return item;
+        }
         dressTurn(item, looks[at]);
         if (before !== null && at >= before) item.dataset.fresh = "yes";
         item.style.setProperty("--agent-colour", turn.who === "you" ? palette[OWNER_COLOUR] : colourOf(turn.agent));

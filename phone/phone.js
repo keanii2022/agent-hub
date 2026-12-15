@@ -1030,6 +1030,11 @@ function showLog(read) {
       }
       const at = entry.turnAt;
       const turn = read.turns[at];
+      if (turn.who === "clock") {
+        item.className = "note";
+        item.textContent = turn.text;
+        return item;
+      }
       item.className = `turn ${turn.who}`;
       item.dataset.age = looks[at].age;
       if (at >= freshFrom) item.dataset.fresh = "yes";

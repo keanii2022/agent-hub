@@ -7,6 +7,7 @@
 // time runs out (chat-approvals.ts), and the clock moves on.
 
 import { execFileSync, spawn as spawnChild } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, openSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,7 +45,8 @@ export const OUTREACH_SLOTS: readonly { script: string; hour: number }[] = [
 
 export type ClockJob = { kind: "build"; project: string } | { kind: "round"; project: string } | { kind: "script"; script: string } | { kind: "fix"; report: string };
 
-export type ClockRunning = { job: ClockJob; startedAt: string; pid: number | null };
+/** `headAtStart`: a build's house commit when it started, so its end can tell whether it built anything. */
+export type ClockRunning = { job: ClockJob; startedAt: string; pid: number | null; headAtStart?: string };
 
 export type ClockState = {
   lastPulseAt: string | null;
@@ -65,6 +67,8 @@ export type ClockState = {
   schoolToday?: { day: string; runs: number };
   /** Whether the last job was school, so a school slot never runs twice in a row and the rest keeps moving. */
   lastWasSchool?: boolean;
+  /** Each project whose last clock build ended with no new commit, by its PLAN.md's hash then: what's left is on the owner, so it waits until the plan changes. */
+  nothingToBuild?: Record<string, string>;
 };
 
 /** A run that ends early gets another go only after this, while the other projects have theirs. */
@@ -188,6 +192,10 @@ export type ClockDoors = {
   startScript: (script: string) => number;
   /** Starts Hexx on a problem report; none when the clock can't fix reports. */
   startFix?: (report: string) => { started: true } | { started: false; reason: string };
+  /** The house's current commit, or null when it can't be read. */
+  headOf?: (project: string) => string | null;
+  /** The hash of the house's PLAN.md now, or null when it has none. */
+  planHashOf?: (project: string) => string | null;
   /** Marks the report of a fix run that ended. */
   fixEnded?: (running: ClockRunning) => void;
   save: (state: ClockState) => void;
@@ -203,17 +211,30 @@ function jobWords(job: ClockJob): string {
   return job.kind === "round" ? `an improvement round in ${job.project}` : job.script;
 }
 
+/** After a clock build ends: no new commit means what's left needs the owner, so the plan as it stands is remembered and skipped. */
+function buildEndedState(state: ClockState, running: ClockRunning, ended: boolean, doors: ClockDoors): ClockState {
+  if (!ended || running.job.kind !== "build" || running.headAtStart === undefined) return state;
+  const project = running.job.project;
+  const { [project]: _forgotten, ...others } = state.nothingToBuild ?? {};
+  const head = doors.headOf?.(project) ?? null;
+  const planHash = doors.planHashOf?.(project) ?? null;
+  if (head === null || head !== running.headAtStart || planHash === null) return { ...state, nothingToBuild: others };
+  return { ...state, nothingToBuild: { ...others, [project]: planHash } };
+}
+
 /** One tick of the clock: starts at most one job. */
 export function tickClock(doors: ClockDoors): ClockOutcome {
   const { now } = doors;
   const running = doors.state.running;
-  if (running !== null && doors.stillRunning(running, now)) {
+  const stillGoing = running !== null && doors.stillRunning(running, now);
+  if (running !== null && stillGoing) {
     const stuck = doors.stuckWords?.(running, now) ?? null;
     if (stuck === null) return { outcome: "busy", words: `${jobWords(running.job)} is still running.` };
     const job = running.job;
     doors.told?.(job.kind === "script" ? job.script : job.kind === "fix" ? "agent-hub" : job.project, stuck);
   }
-  const state = running === null ? doors.state : { ...doors.state, running: null };
+  const ended = running !== null && !stillGoing;
+  const state = running === null ? doors.state : buildEndedState({ ...doors.state, running: null }, running, ended, doors);
   if (running?.job.kind === "fix") doors.fixEnded?.(running);
   // A finished run is forgotten even on a tick that starts nothing.
   const forgetFinished = () => {
@@ -238,7 +259,9 @@ export function tickClock(doors: ClockDoors): ClockOutcome {
       doors.save(stamped);
       return { outcome: "not_started", words: sent.reason };
     }
-    doors.save(startedState(stamped, job, now, pid, world));
+    const started = startedState(stamped, job, now, pid, world);
+    const headAtStart = doors.headOf?.(job.project) ?? null;
+    doors.save(headAtStart === null || started.running === null ? started : { ...started, running: { ...started.running, headAtStart } });
     return { outcome: "started", job, words: `Started ${jobWords(job)}.` };
   } else if (job.kind === "fix") {
     const sent = doors.startFix?.(job.report) ?? { started: false, reason: "The clock can't start report fixes here." };
@@ -282,13 +305,30 @@ export function clockStreetOf(street: readonly StreetHouse[], others: readonly S
   return [...street, ...others.filter((house) => !named.has(house.project))].filter((house) => !frozen.has(house.project));
 }
 
-/** A house /parallel can build now: some step is still to build (one built and waiting for the owner to try doesn't hold up the rest), and its chat is quiet. */
-export function buildableHouses(desk: ChatDesk, told: (project: string, words: string) => void = () => {}): string[] {
+export function planHashOf(text: string): string {
+  return createHash("sha256").update(text).digest("hex").slice(0, 16);
+}
+
+/** Whether the PLAN.md in `folder` still has a step to build (one built and waiting for the owner to try doesn't hold up the rest). */
+export function hasStepToBuild(project: string, folder: string): boolean {
+  const { plan } = projectPlanOf(project, folder);
+  return typeof plan !== "string" && plan.steps.some((step) => step.state === "current" || step.state === "not yet");
+}
+
+/**
+ * A house /parallel can build now: some step is still to build, its chat is quiet, and the clock's last build
+ * there didn't end with nothing built on this same plan (`nothingToBuild`, by plan hash).
+ */
+export function buildableHouses(desk: ChatDesk, told: (project: string, words: string) => void = () => {}, nothingToBuild: Readonly<Record<string, string>> = {}): string[] {
   return desk.street.flatMap((house) => {
     if (house.folder === undefined) return [];
     const { plan } = projectPlanOf(house.project, house.folder);
     if (typeof plan === "string") return [];
     if (!plan.steps.some((step) => step.state === "current" || step.state === "not yet")) return [];
+    if (nothingToBuild[house.project] === planHashOf(plan.text)) {
+      told(house.project, `Skipped ${house.project}: what's left needs you. The clock tries again once its PLAN.md changes.`);
+      return [];
+    }
     const chat = chatOfHouse(desk, house.project);
     if (chat.approvals.length > 0) told(house.project, `Skipped building ${house.project}: its chat is waiting on your answer (${chat.approvals.length} ${chat.approvals.length === 1 ? "ask" : "asks"}). Answer or stop it in the hub and the clock picks it up again.`);
     else if (chat.running) told(house.project, `Skipped building ${house.project} for now: a chat there is still running.`);
@@ -355,11 +395,15 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   const told = (project: string, words: string) => {
     logSkipOnce(chatsFolder, project, words, now, SKIP_TOLD_EVERY_MS);
   };
+  const folderOf = (project: string) => desk.street.find((house) => house.project === project)?.folder;
+  const state = readClockState(stateFile);
+  // The crew builds agent-hub in its own worktree, whose PLAN.md lags the owner's: a step is only buildable if the owner's copy agrees.
+  const buildable = () => buildableHouses(desk, told, state.nothingToBuild).filter((project) => project !== "agent-hub" || hasStepToBuild(project, repo));
   try {
     const outcome = tickClock({
       now,
-      state: readClockState(stateFile),
-      world: () => ({ buildable: buildableHouses(desk, told), roundable: roundableHouses(desk), scripts: scriptNamesOf(repo), crewCount: crewMembersIn().length, newReport: nextNewReportOf(hubDataFolderOf(chatsFolder))?.id }),
+      state,
+      world: () => ({ buildable: buildable(), roundable: roundableHouses(desk), scripts: scriptNamesOf(repo), crewCount: crewMembersIn().length, newReport: nextNewReportOf(hubDataFolderOf(chatsFolder))?.id }),
       resting: () => crewPausedWords(chatsFolder, now),
       stillRunning: (running, at) => {
         if (running.job.kind === "build") return isParallelRunning(chatsFolder, running.job.project);
@@ -369,6 +413,20 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
       },
       stuckWords: (running, at) => stuckWordsOf(running, at, (project) => chatOfHouse(desk, project).approvals.map((ask) => ask.plain)),
       told,
+      headOf: (project) => {
+        const folder = folderOf(project);
+        if (folder === undefined) return null;
+        try {
+          return execFileSync("git", ["rev-parse", "HEAD"], { cwd: folder, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+        } catch {
+          return null;
+        }
+      },
+      planHashOf: (project) => {
+        const folder = folderOf(project);
+        const plan = folder === undefined ? "missing" : projectPlanOf(project, folder).plan;
+        return typeof plan === "string" ? null : planHashOf(plan.text);
+      },
       startBuild: (project) => {
         const sent = runParallel(desk, project, { unattended: true });
         return sent.sent ? { started: true } : { started: false, reason: sent.reason };
