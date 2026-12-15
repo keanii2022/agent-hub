@@ -5,15 +5,19 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { libraryOf } from "../../lib/crew/library";
+import { hallNameOf } from "./hall";
 
 const GOAL_KINDS = ["learning", "money", "for Keani", "my own growth"] as const;
 export type GoalKind = (typeof GOAL_KINDS)[number];
 export type Goal = { goal: string; kind: GoalKind; steps: number; done: number; updated: string };
-export type WhiteboardMember = { agent: string; goals: Goal[]; newestLesson: string | null; usedThisWeek: number };
-/** One school run today: who, and one line on what they learned ("learned …"). */
-export type SchoolRun = { agent: string; line: string };
+/** `learnedThisWeek`: dated learned.md entries from the last 7 days; `madeThisWeek`: creations/ files changed in them. */
+export type WhiteboardMember = { agent: string; name: string; goals: Goal[]; newestLesson: string | null; usedThisWeek: number; learnedThisWeek: number; madeThisWeek: number };
+/** One school run today: who, when, one line on what they learned ("learned …") and a few-word headline of it. */
+export type SchoolRun = { agent: string; name: string; at: string; line: string; headline: string };
 
-const SCHOOL_LINE_LETTERS_AT_MOST = 140;
+const SCHOOL_LINE_LETTERS_AT_MOST = 400;
+const HEADLINE_WORDS_AT_MOST = 5;
+const HEADLINE_LOOSE_ENDS = new Set(["a", "an", "the", "and", "or", "but", "so", "of", "to", "in", "on", "for", "with", "that", "which", "by", "at", "as", "is", "are", "my", "our", "your", "their", "its"]);
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -83,6 +87,25 @@ function schoolLogLineOf(logLines: readonly string[], agent: string): string | n
 }
 
 /**
+ * A few words a glance can take: the lesson's first clause, without "learned"/"studied" or the member's own name
+ * up front, at most five words, never ending on a loose "the" or "with".
+ */
+export function headlineOf(line: string, name: string = ""): string {
+  let said = line.trim().replace(/^(?:learned|studied)\s+/i, "");
+  if (name !== "") said = said.replace(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+(?:learned\\s+|now\\s+)?`, "i"), "");
+  said = said.replace(/^(?:I\s+)?(?:learned|studied)\s+/i, "").replace(/^(?:a|an|the)\s+/i, "");
+  const clause = said.split(/[.:;,!?(—–]|\s-\s|\s(?:so|which|because|then)\s/)[0].trim();
+  let words = clause.split(/\s+/).filter(Boolean);
+  if (words.length === 1 && /^[\w-]+$/.test(words[0]) && words[0].includes("-")) words = words[0].split("-").filter(Boolean);
+  const cut = words.length > HEADLINE_WORDS_AT_MOST;
+  words = words.slice(0, HEADLINE_WORDS_AT_MOST);
+  if (cut) while (words.length > 2 && HEADLINE_LOOSE_ENDS.has(words.at(-1)!.toLowerCase())) words.pop();
+  const short = words.join(" ");
+  if (short === "") return "";
+  return `${short.charAt(0).toUpperCase()}${short.slice(1)}${cut ? "…" : ""}`;
+}
+
+/**
  * Who went to school today (by school.json) and what they learned: the clock log's line for their run,
  * else their newest learned.md topic. The log's lines carry no date, so school.json says whether it was today.
  */
@@ -92,24 +115,31 @@ function schoolTodayOf(schoolFolder: string, clockLog: string | undefined, newes
   return Object.entries(lastSchoolRunsIn(schoolFolder))
     .filter(([, at]) => Number.isFinite(Date.parse(at)) && localDayOf(Date.parse(at)) === today)
     .sort((one, other) => Date.parse(other[1]) - Date.parse(one[1]))
-    .flatMap(([agent]) => {
+    .flatMap(([agent, at]) => {
       const lesson = newestLessons.get(agent) ?? null;
       const line = schoolLogLineOf(logLines, agent) ?? (lesson === null ? null : `studied ${lesson}`);
-      return line === null ? [] : [{ agent, line }];
+      if (line === null) return [];
+      const name = hallNameOf(agent);
+      return [{ agent, name, at, line, headline: headlineOf(line, name) }];
     });
 }
 
 /** `clockLog`: the crew clock's log, where each school run says what was learned. */
 export function whiteboardOf(schoolFolder: string, nowMs: number = Date.now(), clockLog?: string): { crew: WhiteboardMember[]; schoolToday: SchoolRun[] } {
-  const crew = libraryOf(schoolFolder).map(({ agent, entries }): WhiteboardMember => {
+  const weekStart = localDayOf(nowMs - WEEK_MS + 24 * 60 * 60 * 1000);
+  const today = localDayOf(nowMs);
+  const crew = libraryOf(schoolFolder).map(({ agent, entries, files }): WhiteboardMember => {
     const folder = join(schoolFolder, agent);
     // learned-older.md is read first, so on a date tie the later entry is the newer one.
     const newest = entries.reduce<(typeof entries)[number] | null>((best, entry) => (best === null || entry.date >= best.date ? entry : best), null);
     return {
       agent,
+      name: hallNameOf(agent),
       goals: goalsIn(join(folder, "goals.json")),
       newestLesson: newest === null ? null : topicOf(newest.text),
       usedThisWeek: usedSince(join(folder, "used.jsonl"), nowMs - WEEK_MS, nowMs),
+      learnedThisWeek: entries.filter((entry) => entry.date >= weekStart && entry.date <= today).length,
+      madeThisWeek: files.filter((file) => file.kind === "creation" && file.changedMs > nowMs - WEEK_MS && file.changedMs <= nowMs).length,
     };
   });
   const newestLessons = new Map(crew.map((member) => [member.agent, member.newestLesson]));

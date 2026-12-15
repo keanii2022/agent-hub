@@ -2,7 +2,9 @@
 // robots write on): the crew's own goals and how far along each one is, the
 // newest thing they learned, and how often a lesson got used on real work this
 // week. Read-only. The server answers /api/whiteboard
-// ({ crew: [{ agent, goals: [{ goal, kind, steps, done, updated }], newestLesson, usedThisWeek }], schoolToday: [{ agent, line }] }).
+// ({ crew: [{ agent, name, goals: [{ goal, kind, steps, done, updated }], newestLesson, usedThisWeek, learnedThisWeek, madeThisWeek }],
+//   schoolToday: [{ agent, name, at, line, headline }] }). Step 130 made it read in a glance: one sentence, three
+// counts, a face per school run and a ring per member, each tapping open to the details.
 // The village's big board opens it (phone/street.js) and draws its scribbles
 // from the same answer, so it starts reading on import.
 
@@ -70,17 +72,6 @@ export function crewInOrder(board) {
   return [...crew].sort((one, other) => Math.sign((other.goals?.length ?? 0) > 0) - Math.sign((one.goals?.length ?? 0) > 0) || doneOf(other) - doneOf(one) || one.agent.localeCompare(other.agent));
 }
 
-/** The week at a glance: lessons used on real work, goals that moved, goals finished. */
-export function weekOf(board, now = Date.now()) {
-  const crew = Array.isArray(board?.crew) ? board.crew : [];
-  const goals = crew.flatMap((member) => member.goals ?? []);
-  return {
-    used: crew.reduce((sum, member) => sum + (Number(member.usedThisWeek) || 0), 0),
-    moved: goals.filter((goal) => movedLately(goal, now)).length,
-    done: goals.filter(isDone).length,
-  };
-}
-
 /** One word for where a member's at: every goal done, something moved this week, or nothing lately. */
 export function moodOf(member, now = Date.now()) {
   const goals = member.goals ?? [];
@@ -89,13 +80,36 @@ export function moodOf(member, now = Date.now()) {
   return goals.some((goal) => movedLately(goal, now)) ? "cooking" : "quiet";
 }
 
-/** The one small line under a member: newest lesson and lessons used this week; empty when there's neither. */
-export function sideLineOf(member) {
-  const bits = [];
-  if (member.newestLesson) bits.push(`Latest lesson: ${member.newestLesson}`);
-  const used = Number(member.usedThisWeek) || 0;
-  if (used > 0) bits.push(`Put a lesson to use ${used}× this week`);
-  return bits.join("\n");
+/** "big-bro" is "Big Bro" when the hub didn't send a name. */
+export const nameOf = (who) => who?.name || String(who?.agent ?? "").split("-").filter(Boolean).map((part) => part[0].toUpperCase() + part.slice(1)).join(" ");
+
+/** The whole board in one sentence: who studied today and whether goals are moving. */
+export function headlineOf(board, now = Date.now()) {
+  const crew = Array.isArray(board?.crew) ? board.crew : [];
+  const studied = Array.isArray(board?.schoolToday) ? board.schoolToday.length : 0;
+  const goals = crew.flatMap((member) => member.goals ?? []);
+  const moved = goals.filter((goal) => movedLately(goal, now)).length;
+  const bits = [studied > 0 ? `${studied} studied today` : "Nobody's been to school today"];
+  if (goals.length === 0) bits.push("no goals picked yet");
+  else if (moved > 0) bits.push(`${moved} goal${moved === 1 ? "" : "s"} moved this week`);
+  else bits.push("goals haven't moved in a week");
+  return bits.join(" · ");
+}
+
+/** The week's learning, real work first: lessons learned, things made, lessons put to use. */
+export function learningOf(board) {
+  const crew = Array.isArray(board?.crew) ? board.crew : [];
+  const sum = (field) => crew.reduce((total, member) => total + (Number(member[field]) || 0), 0);
+  return { learned: sum("learnedThisWeek"), made: sum("madeThisWeek"), used: sum("usedThisWeek") };
+}
+
+/** "2h ago", "5m ago", "just now". */
+function agoOf(at, now) {
+  const minutes = Math.round((now - Date.parse(at)) / 60_000);
+  if (!Number.isFinite(minutes)) return "";
+  if (minutes < 2) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  return `${Math.round(minutes / 60)}h ago`;
 }
 
 // ---- the robots: each member's own village figure, standing, in their cottage colour
@@ -122,29 +136,6 @@ function robotOf(agent) {
 // ---- the marker work: checkboxes, tally marks, stars
 
 const STAR = "M8 1.5l1.9 4.3 4.6.4-3.5 3 1.1 4.6L8 11.4l-4.1 2.4 1.1-4.6-3.5-3 4.6-.4z";
-
-const MOOD_WORDS = { cooking: "Made progress this week", quiet: "No progress in 7+ days", done: "All goals done", new: "" };
-
-/** One readable line per goal on the closed row: a small filled box, the name, and "2 of 5". */
-function goalLineOf(goal) {
-  const line = element("span", "wb-line");
-  line.style.setProperty("--ink", kindOf(goal.kind).colour);
-  const steps = Number(goal.steps) || 0;
-  const count = isDone(goal) ? "done" : steps > 0 ? `${Math.min(Number(goal.done) || 0, steps)} of ${steps}` : "no steps";
-  line.append(gaugeOf(goal), element("span", "wb-line-name", goal.goal ?? "Goal"), element("span", "wb-line-count", count));
-  return line;
-}
-
-/** A tiny box per goal, filled from the bottom as it gets done. */
-function gaugeOf(goal) {
-  const ink = kindOf(goal.kind).colour;
-  const share = shareOf(goal);
-  const inner = Math.round(share * 10);
-  const parts = [["rect", { x: 1, y: 1, width: 12, height: 12, rx: 2, fill: "none", stroke: "currentColor", "stroke-width": 1.6 }]];
-  if (inner > 0) parts.push(["rect", { x: 2.5, y: 12.5 - inner, width: 9, height: inner, rx: 1, fill: ink }]);
-  if (share >= 1) parts.push(["path", { d: "M4 7.5l2.2 2.2L10.5 4.6", fill: "none", stroke: "#14201b", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round" }]);
-  return drawing(14, 14, "wb-gauge", parts);
-}
 
 /** The goal's own checkbox: a slightly wonky marker square, ticked once it's done. */
 function checkboxOf(goal) {
@@ -223,83 +214,6 @@ function pixelWords(className, text, scale) {
   return holder;
 }
 
-/** One crew member with goals: their robot, name, a word on how it's going and a box per goal; taps open to the goals. */
-export function memberRowOf(member, now = Date.now()) {
-  const goals = member.goals ?? [];
-  const mood = moodOf(member, now);
-  const item = element("li", "wb-member");
-  item.dataset.mood = mood;
-  const head = element("button", "wb-head");
-  head.type = "button";
-  head.setAttribute("aria-expanded", "false");
-  const avatar = element("span", "wb-avatar");
-  avatar.append(robotOf(member.agent));
-  if (goals.some(isDone)) avatar.append(starOf("wb-avatar-star"));
-  const who = element("span", "wb-who");
-  const nameLine = element("span", "wb-name-line");
-  nameLine.append(pixelWords("wb-name", member.agent, 2));
-  const moodWords = element("span", "wb-mood", MOOD_WORDS[mood]);
-  const gauges = element("span", "wb-gauges");
-  gauges.append(...goals.map(goalLineOf));
-  who.append(nameLine, moodWords, gauges);
-  const side = sideLineOf(member);
-  if (side !== "") who.append(element("span", "wb-side", side));
-  const open = drawing(14, 14, "wb-open", [["path", { d: "M3.5 5.5l3.5 3.5 3.5-3.5", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" }]]);
-  head.append(avatar, who, open);
-  const more = element("ul", "wb-goals");
-  more.id = `wb-goals-${member.agent.replace(/[^a-z0-9]/gi, "-")}`;
-  more.hidden = true;
-  more.append(...goals.map(goalRowOf));
-  head.setAttribute("aria-controls", more.id);
-  head.addEventListener("click", () => {
-    more.hidden = !more.hidden;
-    head.setAttribute("aria-expanded", String(!more.hidden));
-  });
-  item.append(head, more);
-  return item;
-}
-
-/** The ones who haven't picked goals: standing about in a corner, not greyed out. */
-function stillPickingOf(members) {
-  const corner = element("section", "wb-picking");
-  const note = element("p", "wb-picking-note");
-  note.append(drawing(26, 22, "wb-doodle", [
-    ["path", { d: "M4 13c-1.5-5 2-9.5 8-9.5s10 3 10 7.5-4.5 7-9.5 6.5L8 20l1-3.8C6.5 15.5 4.6 14.6 4 13z", fill: "none", stroke: "currentColor", "stroke-width": 1.6, "stroke-linejoin": "round" }],
-    ["circle", { cx: 9, cy: 10.5, r: 1.2, fill: "currentColor" }],
-    ["circle", { cx: 13, cy: 10.5, r: 1.2, fill: "currentColor" }],
-    ["circle", { cx: 17, cy: 10.5, r: 1.2, fill: "currentColor" }],
-  ]), element("span", "", "Hasn't picked goals yet"));
-  const row = element("ul", "wb-picking-crew");
-  row.append(...members.map((member) => {
-    const spot = element("li", "wb-picker");
-    spot.append(robotOf(member.agent), pixelWords("wb-picker-name", member.agent, 1));
-    const side = sideLineOf(member);
-    if (side !== "") spot.title = side;
-    return spot;
-  }));
-  corner.append(note, row);
-  return corner;
-}
-
-function weekStripOf(board, now) {
-  const week = weekOf(board, now);
-  const strip = element("section", "wb-week");
-  strip.setAttribute("aria-label", "This week");
-  strip.append(element("h3", "wb-week-title", "This week"));
-  const stats = element("dl", "wb-stats");
-  for (const [count, words, tone] of [[week.used, "lessons put to use", "learning"], [week.moved, "goals that moved", "for Keani"], [week.done, "goals finished", "money"]]) {
-    const stat = element("div", "wb-stat");
-    stat.style.setProperty("--ink", kindOf(tone).colour);
-    const number = element("dd", "wb-stat-number");
-    showPixelText(number, String(count), { scales: [4], roomOf: () => 200 });
-    stat.append(element("dt", "wb-stat-words", words), number);
-    if (tone === "money" && count > 0) stat.append(starOf("wb-stat-star"));
-    stats.append(stat);
-  }
-  strip.append(stats);
-  return strip;
-}
-
 function brainLink() {
   const link = element("a", "wb-brain");
   link.append(element("span", "wb-brain-words", "More in the Brain"));
@@ -322,19 +236,114 @@ function trayOf() {
   return tray;
 }
 
-/** Today's crew school, one line each ("hexx learned …"); empty when nobody went. */
-export function schoolLinesOf(board) {
-  const runs = Array.isArray(board?.schoolToday) ? board.schoolToday : [];
-  return runs.filter((run) => typeof run?.agent === "string" && typeof run?.line === "string").map((run) => `${run.agent} ${run.line}`);
+/** A ring of how far a member's goals are along, the robot standing inside it. */
+function ringOf(member, now) {
+  const goals = member.goals ?? [];
+  const steps = goals.reduce((sum, goal) => sum + (Number(goal.steps) || 0), 0);
+  const done = goals.reduce((sum, goal) => sum + Math.min(Number(goal.done) || 0, Number(goal.steps) || 0), 0);
+  const share = steps > 0 ? done / steps : 0;
+  const ring = element("span", "wb-ring");
+  ring.dataset.mood = moodOf(member, now);
+  const parts = [["circle", { cx: 32, cy: 32, r: 29, fill: "none", stroke: "currentColor", "stroke-opacity": 0.16, "stroke-width": 4, "stroke-dasharray": goals.length === 0 ? "3 5" : "none" }]];
+  if (share > 0) parts.push(["circle", { class: "wb-ring-fill", cx: 32, cy: 32, r: 29, fill: "none", stroke: "var(--ring)", "stroke-width": 4, "stroke-linecap": "round", pathLength: 100, "stroke-dasharray": `${Math.max(2, share * 100)} 100`, transform: "rotate(-90 32 32)" }]);
+  ring.append(drawing(64, 64, "wb-ring-art", parts), robotOf(member.agent));
+  if (goals.some(isDone)) ring.append(starOf("wb-avatar-star"));
+  return { ring, words: goals.length === 0 ? "no goals yet" : `goals ${done} of ${steps} steps` };
 }
 
-function schoolStripOf(lines) {
-  const strip = element("section", "wb-school");
-  strip.setAttribute("aria-label", "School today");
-  strip.append(element("h3", "wb-week-title", "School today"));
-  const list = element("ul", "wb-school-list");
-  list.append(...lines.map((line) => element("li", "wb-school-line", line)));
-  strip.append(list);
+/** Opens one detail panel per grid, right under the row of the tile that was tapped. */
+function openUnder(grid, tile, fill) {
+  const wasOpen = tile.getAttribute("aria-expanded") === "true";
+  grid.querySelector(".wb-detail")?.remove();
+  for (const other of grid.querySelectorAll("[aria-expanded]")) other.setAttribute("aria-expanded", "false");
+  if (wasOpen) return;
+  const items = [...grid.children];
+  const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length || 1;
+  const at = items.indexOf(tile.parentElement);
+  const rowEnd = Math.min(items.length - 1, Math.floor(at / columns) * columns + columns - 1);
+  const panel = element("li", "wb-detail");
+  panel.id = `${grid.id}-detail`;
+  fill(panel);
+  items[rowEnd].after(panel);
+  tile.setAttribute("aria-expanded", "true");
+  tile.setAttribute("aria-controls", panel.id);
+}
+
+/** One crew member: robot in their goal ring, name, this week's lessons and makes; taps open their goals. */
+export function memberTileOf(member, index, grid, now = Date.now()) {
+  const goals = member.goals ?? [];
+  const item = element("li", "wb-tile-spot");
+  item.style.setProperty("--i", String(index));
+  const tile = element("button", "wb-tile");
+  tile.type = "button";
+  tile.setAttribute("aria-expanded", "false");
+  const { ring, words } = ringOf(member, now);
+  const learned = Number(member.learnedThisWeek) || 0;
+  const made = Number(member.madeThisWeek) || 0;
+  const counts = element("span", "wb-counts");
+  counts.append(element("span", learned > 0 ? "wb-count-on" : "", `${learned} learned`), element("span", made > 0 ? "wb-count-on" : "", `${made} made`));
+  tile.append(ring, pixelWords("wb-name", nameOf(member), 1), counts);
+  tile.setAttribute("aria-label", `${nameOf(member)}: ${learned} lessons and ${made} things made this week, ${words}`);
+  tile.addEventListener("click", () => openUnder(grid, tile, (panel) => {
+    panel.append(element("p", "wb-detail-who", nameOf(member)));
+    if (goals.length === 0) panel.append(element("p", "wb-detail-said", "Hasn't picked goals yet."));
+    else {
+      const list = element("ul", "wb-goals");
+      list.append(...goals.map(goalRowOf));
+      panel.append(list);
+    }
+    if (member.newestLesson) panel.append(element("p", "wb-detail-side", `Latest lesson: ${member.newestLesson}`));
+    const used = Number(member.usedThisWeek) || 0;
+    if (used > 0) panel.append(element("p", "wb-detail-side", `Put a lesson to use ${used}× this week`));
+  }));
+  item.append(tile);
+  return item;
+}
+
+/** One face from today's school: robot, name and a few words; tap for the whole lesson. */
+function faceOf(run, index, grid, now) {
+  const item = element("li", "wb-tile-spot");
+  item.style.setProperty("--i", String(index));
+  const face = element("button", "wb-face");
+  face.type = "button";
+  face.setAttribute("aria-expanded", "false");
+  if (index === 0) face.dataset.latest = "yes";
+  const avatar = element("span", "wb-face-bot");
+  avatar.append(robotOf(run.agent));
+  const words = element("span", "wb-face-words");
+  words.append(pixelWords("wb-face-name", nameOf(run), 1), element("span", "wb-face-headline", run.headline || run.line));
+  face.append(avatar, words);
+  const lesson = run.line.replace(/^learned\s+/i, "");
+  face.addEventListener("click", () => openUnder(grid, face, (panel) => {
+    const who = element("p", "wb-detail-who", nameOf(run));
+    if (run.at) who.append(element("span", "wb-detail-when", agoOf(run.at, now)));
+    panel.append(who, element("p", "wb-detail-said", lesson.charAt(0).toUpperCase() + lesson.slice(1)));
+  }));
+  item.append(face);
+  return item;
+}
+
+function sectionOf(title, className) {
+  const section = element("section", className);
+  section.setAttribute("aria-label", title);
+  section.append(element("h3", "wb-title", title));
+  return section;
+}
+
+function learningStripOf(board) {
+  const week = learningOf(board);
+  const strip = sectionOf("This week", "wb-week");
+  const stats = element("dl", "wb-stats");
+  for (const [count, words, tone] of [[week.learned, "lessons learned", "learning"], [week.made, "things made", "my own growth"], [week.used, "put to use", "money"]]) {
+    const stat = element("div", "wb-stat");
+    stat.style.setProperty("--ink", kindOf(tone).colour);
+    if (count === 0) stat.dataset.zero = "yes";
+    const number = element("dd", "wb-stat-number");
+    showPixelText(number, String(count), { scales: [3], roomOf: () => 200 });
+    stat.append(element("dt", "wb-stat-words", words), number);
+    stats.append(stat);
+  }
+  strip.append(stats);
   return strip;
 }
 
@@ -346,18 +355,24 @@ export function boardViewOf(board, now = Date.now()) {
     surface.append(element("p", "wb-blank", "Board's clean. Nobody's picked goals yet."), brainLink());
     return [surface, trayOf()];
   }
-  const busy = crew.filter((member) => (member.goals ?? []).length > 0);
-  const picking = crew.filter((member) => (member.goals ?? []).length === 0);
-  surface.append(weekStripOf(board, now));
-  const school = schoolLinesOf(board);
-  if (school.length > 0) surface.append(schoolStripOf(school));
-  if (busy.length > 0) {
-    const list = element("ul", "wb-crew");
-    list.append(...busy.map((member) => memberRowOf(member, now)));
-    surface.append(list);
+  const headline = element("p", "wb-headline");
+  headline.append(...headlineOf(board, now).split(" · ").flatMap((bit, index) => [...(index > 0 ? [element("span", "wb-headline-dot", " · ")] : []), element("span", "wb-headline-bit", bit)]));
+  surface.append(headline, learningStripOf(board));
+  const runs = (Array.isArray(board?.schoolToday) ? board.schoolToday : []).filter((run) => typeof run?.agent === "string" && typeof run?.line === "string");
+  if (runs.length > 0) {
+    const school = sectionOf("School today", "wb-school");
+    const faces = element("ul", "wb-faces");
+    faces.id = "wb-faces";
+    faces.append(...runs.map((run, index) => faceOf(run, index, faces, now)));
+    school.append(faces);
+    surface.append(school);
   }
-  if (picking.length > 0) surface.append(stillPickingOf(picking));
-  surface.append(brainLink());
+  const team = sectionOf("The crew", "wb-team");
+  const tiles = element("ul", "wb-tiles");
+  tiles.id = "wb-tiles";
+  tiles.append(...crew.map((member, index) => memberTileOf(member, index + runs.length, tiles, now)));
+  team.append(tiles);
+  surface.append(team, brainLink());
   return [surface, trayOf()];
 }
 

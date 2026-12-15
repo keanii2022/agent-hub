@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { whiteboardOf } from "../../scripts/hub/whiteboard";
+import { headlineOf, whiteboardOf } from "../../scripts/hub/whiteboard";
 
 const NOW = Date.parse("2026-12-15T12:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
@@ -25,8 +25,8 @@ describe("whiteboardOf", () => {
     mkdirSync(join(school, ".hidden"));
     writeFileSync(join(school, "stray.txt"), "x");
     expect(whiteboardOf(school, NOW).crew).toEqual([
-      { agent: "amy", goals: [], newestLesson: null, usedThisWeek: 0 },
-      { agent: "zed", goals: [], newestLesson: null, usedThisWeek: 0 },
+      { agent: "amy", name: "Amy", goals: [], newestLesson: null, usedThisWeek: 0, learnedThisWeek: 0, madeThisWeek: 0 },
+      { agent: "zed", name: "Zed", goals: [], newestLesson: null, usedThisWeek: 0, learnedThisWeek: 0, madeThisWeek: 0 },
     ]);
   });
 
@@ -145,8 +145,8 @@ describe("school today on the board (step 127)", () => {
       "crew school: jig learned yesterday's lesson",
     ].join("\n"));
     expect(whiteboardOf(school, NOW, log).schoolToday).toEqual([
-      { agent: "neo", line: "learned Cold calls open with why you called." },
-      { agent: "hexx", line: "learned Give each case its own small type." },
+      { agent: "neo", name: "Neo", at: hourAgo, line: "learned Cold calls open with why you called.", headline: "Cold calls open with why…" },
+      { agent: "hexx", name: "Hexx", at: twoHoursAgo, line: "learned Give each case its own small type.", headline: "Give each case its own…" },
     ]);
   });
 
@@ -154,16 +154,42 @@ describe("school today on the board (step 127)", () => {
     put("hexx", "learned.md", "## 2026-12-15 illegal-states\nLearned small types.\n");
     mkdirSync(join(school, "neo"));
     writeFileSync(join(school, "school.json"), JSON.stringify({ last: { hexx: hourAgo, neo: hourAgo } }));
-    expect(whiteboardOf(school, NOW).schoolToday).toEqual([{ agent: "hexx", line: "studied illegal-states" }]);
+    expect(whiteboardOf(school, NOW).schoolToday).toEqual([{ agent: "hexx", name: "Hexx", at: hourAgo, line: "studied illegal-states", headline: "Illegal states" }]);
   });
 
   it("keeps a long lesson to one line", () => {
     mkdirSync(join(school, "neo"));
     writeFileSync(join(school, "school.json"), JSON.stringify({ last: { neo: hourAgo } }));
     const log = join(school, "crew-clock.log");
-    writeFileSync(log, `crew school: neo learned ${"word ".repeat(60)}`);
+    writeFileSync(log, `crew school: neo learned ${"word ".repeat(120)}`);
     const [run] = whiteboardOf(school, NOW, log).schoolToday;
-    expect(run.line.length).toBeLessThanOrEqual(140);
+    expect(run.line.length).toBeLessThanOrEqual(400);
     expect(run.line.endsWith("…")).toBe(true);
+  });
+});
+
+describe("the board's at-a-glance bits (step 130)", () => {
+  it("counts this week's lessons and creations per member, with crew names", () => {
+    put("big-bro", "learned.md", "## 2026-12-14 replies\nx\n## 2026-12-15 asks\ny\n## 2026-12-01 old\nz\n");
+    mkdirSync(join(school, "big-bro", "creations", "replies"), { recursive: true });
+    for (const [file, ageDays] of [["card.md", 1], ["old.md", 10]] as const) {
+      const path = join(school, "big-bro", "creations", "replies", file);
+      writeFileSync(path, "made");
+      utimesSync(path, (NOW - ageDays * DAY) / 1000, (NOW - ageDays * DAY) / 1000);
+    }
+    const bro = member("big-bro");
+    expect(bro.name).toBe("Big Bro");
+    expect(bro.learnedThisWeek).toBe(2);
+    expect(bro.madeThisWeek).toBe(1);
+  });
+
+  it("cuts a lesson to a few words a glance can take", () => {
+    expect(headlineOf("learned Property-based testing: write a rule that must hold")).toBe("Property-based testing");
+    expect(headlineOf("learned Quizzing beats re-reading. Ask open questions")).toBe("Quizzing beats re-reading");
+    expect(headlineOf("learned Reply drafts should open with the answer and the ask")).toBe("Reply drafts should open…");
+    expect(headlineOf("learned Maya learned a quick four-step way to check a claim: pause", "Maya")).toBe("Quick four-step way to check…");
+    expect(headlineOf("learned Mello now reviews with a labeled checklist (must-fix, nit)", "Mello")).toBe("Reviews with a labeled checklist");
+    expect(headlineOf("learned Studied the classic UX rules, like one thing")).toBe("Classic UX rules");
+    expect(headlineOf("learned I sort a purchase in a set order (transfer, refund)")).toBe("I sort a purchase…");
   });
 });
