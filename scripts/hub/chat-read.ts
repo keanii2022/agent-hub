@@ -19,6 +19,7 @@ import { crewFilePath } from "../../lib/feed/translators/build-board-crew";
 import { pinnedLinkOf } from "./pinned-link";
 import { crewOf } from "./crew";
 import { stepsLeftOf } from "./plan-brief";
+import { shortOf } from "./reply-short";
 
 export function deskNow(): ChatDesk {
   const { street, houses } = liveStreet();
@@ -61,7 +62,9 @@ function readWith<Status>(desk: ChatDesk, project: string, statusOf: (place: Sta
   // The crew for the "send to…" picker, and the steps a Parallel run would build, for its confirm (step 65).
   const crew = crewOf(desk.claudeHome).map((member) => ({ agent: member.name, display: member.display }));
   const stepsLeft = steps === null ? null : stepsLeftOf(steps);
-  return { project, plan, ...chat, status, pinned: pinnedLinkOf(desk.chatsFolder, project, chat.turns, chat.running), crew, stepsLeft };
+  // The phone shows each reply's short version and opens `text`, the whole reply, on a tap (step 125).
+  const turns = chat.turns.map((turn) => (turn.who === "agent" ? { ...turn, short: shortOf(turn.text) } : turn));
+  return { project, plan, ...chat, turns, status, pinned: pinnedLinkOf(desk.chatsFolder, project, chat.turns, chat.running), crew, stepsLeft };
 }
 
 export function readOf(desk: ChatDesk, project: string) {

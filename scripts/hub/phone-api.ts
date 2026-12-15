@@ -22,6 +22,7 @@ import {
   answerHouseApproval,
   chatOfHouse,
   houseRunOf,
+  lastReplyShortOf,
   type HouseRun,
   runParallel,
   screenshotOf,
@@ -373,12 +374,12 @@ function currentStepsOf(project: string, folder: string): string[] {
 }
 
 /** The buzz when a house's run ends: one per run, never for the run that was already over when the hub started. */
-export function donePushOf(project: string, run: HouseRun): PushPayload {
+export function donePushOf(project: string, run: HouseRun, short: string | null = null): PushPayload {
   const who = run.parallel ? "The build" : `${run.agent.charAt(0).toUpperCase()}${run.agent.slice(1)}`;
   const ended = run.ended;
   if (ended?.stopped !== undefined) return { title: `${project}: ${who} stopped`, body: ended.stopped === "timeout" ? "It ran out of time. Tap to see how far it got." : "Stopped. Tap to see how far it got.", house: project };
   if (ended !== null && ended.exitCode !== 0) return { title: `${project}: ${who} hit a problem`, body: "Tap to see what happened.", house: project };
-  return { title: `${project}: ${who} is done`, body: run.parallel ? "Tap to see what got built." : "Tap to read the reply.", house: project };
+  return { title: `${project}: ${who} is done`, body: short ?? (run.parallel ? "Tap to see what got built." : "Tap to read the reply."), house: project };
 }
 
 const readSteps = new Map<string, { stamp: string; steps: PlanSteps }>();
@@ -680,7 +681,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       if (run?.ended == null || endedRuns.get(house.project) === run.runId) continue;
       const firstLook = !endedRuns.has(house.project) && !lookedOnce;
       endedRuns.set(house.project, run.runId);
-      if (!firstLook) void pushes.sendToAll(donePushOf(house.project, run));
+      if (!firstLook) void pushes.sendToAll(donePushOf(house.project, run, lastReplyShortOf(desk.chatsFolder, house.project)));
     }
     lookedOnce = true;
     const newest = readPulses(pulsesFileOf(desk.chatsFolder))[0];

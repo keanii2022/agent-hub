@@ -17,6 +17,7 @@ import { DEFAULT_AGENT, agentsFolderOf, crewLabelOf, crewOf, routeMessage, type 
 import { PERMISSION_TOOL_NAME } from "../../mcp/permission-tool";
 import { HUB_MESSAGE_LETTERS_AT_MOST } from "../../widget/hub-limits.js";
 import { answeredWords, noticeCommandOf, waitingWords } from "./notices";
+import { shortOf } from "./reply-short";
 import { planBriefOf } from "./plan-brief";
 import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
 import { houseNotePath } from "./house-notes";
@@ -678,6 +679,15 @@ const PARALLEL_COMMAND_MARKER = `<command-name>${PARALLEL_MESSAGE}</command-name
  */
 const CLI_MARKER = /^<(command-(name|message|args)|local-command-(stdout|stderr|caveat)|bash-(input|stdout|stderr)|system-reminder|user-prompt-submit-hook)>/;
 
+// The harness's own notes folded into a message's text; they are never the owner talking.
+const HARNESS_NOTES = /<(system-reminder|task-notification)>[\s\S]*?<\/\1>/g;
+
+/** Only the owner's words count as "you": a finished subagent's notice or hand-back comes in as a user message too. Older sessions carry no origin. */
+function isOwnerSaid(entry: Record<string, unknown>): boolean {
+  const origin = entry.origin as { kind?: unknown } | null | undefined;
+  return origin === undefined || origin === null || origin.kind === "human";
+}
+
 export function turnsOfSession(lines: readonly string[]): SessionTurn[] {
   let turns: SessionTurn[] = [];
   for (const line of lines) {
@@ -688,8 +698,9 @@ export function turnsOfSession(lines: readonly string[]): SessionTurn[] {
     if (blocks === null) continue;
     const at = typeof entry.timestamp === "string" ? entry.timestamp : "";
     if (entry.type === "user") {
+      if (!isOwnerSaid(entry)) continue;
       if (typeof blocks !== "string" && blocks.some((block) => block.type === "tool_result")) continue;
-      const text = typeof blocks === "string" ? blocks.trim() : textOf(blocks);
+      const text = (typeof blocks === "string" ? blocks : textOf(blocks)).replace(HARNESS_NOTES, "").trim();
       // The CLI saves a slash command as its own marker; the Parallel button's is the owner talking.
       if (text.includes(PARALLEL_COMMAND_MARKER)) turns = withTurn(turns, { who: "you", text: PARALLEL_MESSAGE, at });
       // The CLI's other markers ("<command-name>", "<local-command-stdout>") are not the owner talking.
@@ -819,6 +830,12 @@ export function houseRunOf(chatsFolder: string, project: string): HouseRun | nul
   if (started === null) return null;
   const ended = readJson<EndedChat>(files.done);
   return { runId: started.runId, agent: started.agent, parallel: started.parallel === true, ended: ended?.runId === started.runId ? ended : null };
+}
+
+/** The last reply's short version, for the "done" buzz (step 125); null when it said nothing. */
+export function lastReplyShortOf(chatsFolder: string, project: string): string | null {
+  const short = shortOf(liveReplyOf(linesOf(readText(chatFiles(chatsFolder, project).stream))).text);
+  return short === "" ? null : short;
 }
 
 function startedOf(files: ReturnType<typeof chatFiles>): StartedChat | null {
