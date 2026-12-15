@@ -27,7 +27,7 @@ import {
   type EndedChat,
   type FullViewOpener,
 } from "./talk-to-house";
-import { crewPausedWords, rememberWindowUse } from "./window-budget";
+import { ownerPausedWords, rememberWindowUse } from "./window-budget";
 
 // The community hall (step 77): one group chat with the whole crew, tied to no
 // project. Each owner message starts one headless `claude -p` reply that plays
@@ -505,7 +505,7 @@ export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FO
   if (text === "" && pictures.length === 0) return { sent: false, reason: "There was nothing to send." };
   logOwnerSaid(hubDataFolderOf(desk.chatsFolder), "hall", text);
   if (text.length > MESSAGE_LETTERS_AT_MOST) return { sent: false, reason: "That message is too long for the hall." };
-  const resting = crewPausedWords(desk.chatsFolder, desk.now);
+  const resting = ownerPausedWords(desk.chatsFolder, desk.now);
   if (resting !== null) return { sent: false, reason: resting };
   const crew = crewOf(desk.claudeHome);
   if (crew.length === 0) return { sent: false, reason: "There's nobody in the hall: no agent files in Claude Code's agents folder." };

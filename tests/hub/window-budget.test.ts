@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { CREW_SHARE_OF_WINDOW, crewPausedWords, crewWindowOf, pushCrewWindow, rememberWindowUse, unpushCrewWindow, windowUseInStream } from "../../scripts/hub/window-budget";
+import { CREW_SHARE_OF_WINDOW, crewPausedWords, ownerPausedWords, crewWindowOf, pushCrewWindow, rememberWindowUse, unpushCrewWindow, windowUseInStream } from "../../scripts/hub/window-budget";
 
 const NOW = new Date("2026-12-14T10:00:00Z");
 const IN_AN_HOUR = NOW.getTime() / 1000 + 3600;
@@ -115,5 +115,16 @@ describe("pushing the crew past its share", () => {
     const chats = chatsFolder();
     expect(pushCrewWindow(chats, NOW)).toBeNull();
     expect(crewWindowOf(chats, NOW).pushed).toBe(false);
+  });
+});
+
+describe("Keani's own use of the window", () => {
+  it("goes past the crew's share and stops only when the window is used up or rejected", () => {
+    const chats = chatsFolder();
+    writeFileSync(join(chats, "approval-desk.stream.jsonl"), limitLine(0.95, IN_AN_HOUR));
+    expect(crewPausedWords(chats, NOW)).not.toBeNull();
+    expect(ownerPausedWords(chats, NOW)).toBeNull();
+    writeFileSync(join(chats, "approval-desk.stream.jsonl"), limitLine(0.95, IN_AN_HOUR, "rejected"));
+    expect(ownerPausedWords(chats, NOW)).toMatch(/^This 5-hour window is used up\. It picks back up at \d{1,2}:\d{2} [AP]M\.$/);
   });
 });

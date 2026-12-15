@@ -800,6 +800,17 @@ describe("the crew's share of the 5-hour window (step 68)", () => {
     expect(readFileSync(join(desk.chatsFolder, `${PROJECT}.stream.jsonl`), "utf8")).toBe("");
     expect(JSON.parse(readFileSync(join(desk.chatsFolder, "window-use.json"), "utf8"))).toEqual({ used: 0.4, resetsAt });
     writeFileSync(join(desk.chatsFolder, "window-use.json"), JSON.stringify({ used: 0.6, resetsAt }));
-    expect(sendToHouse(desk, "another-house", "over the share")).toMatchObject({ sent: false, reason: expect.stringMatching(/resting\. It picks back up at/) });
+    expect(sendToHouse(desk, "another-house", "crew work over the share", { unattended: true })).toMatchObject({ sent: false, reason: expect.stringMatching(/resting\. It picks back up at/) });
+  });
+
+  it("lets Keani's own message past the crew's share, and stops it only once the whole window is used", () => {
+    const { desk } = placeWithFakeClaude();
+    const resetsAt = desk.now.getTime() / 1000 + 3600;
+    mkdirSync(desk.chatsFolder, { recursive: true });
+    writeFileSync(join(desk.chatsFolder, "window-use.json"), JSON.stringify({ used: 0.8, resetsAt }));
+    const recorded = { ...desk, launch: () => process.pid };
+    expect(sendToHouse(recorded, PROJECT, "my own question")).toMatchObject({ sent: true });
+    writeFileSync(join(desk.chatsFolder, "window-use.json"), JSON.stringify({ used: 1, resetsAt }));
+    expect(sendToHouse(recorded, PROJECT, "and another")).toMatchObject({ sent: false, reason: expect.stringMatching(/^This 5-hour window is used up\. It picks back up at/) });
   });
 });

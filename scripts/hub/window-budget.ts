@@ -127,3 +127,14 @@ export function crewPausedWords(chatsFolder: string, now: Date, share = CREW_SHA
   if (window.pushed) return `This 5-hour window is used up, so the crew's resting. It picks back up at ${clockWordsOf(window.resetsAt)}.`;
   return `The crew's used its ${Math.round(share * 100)}% of this 5-hour window, so it's resting. It picks back up at ${clockWordsOf(window.resetsAt)}.`;
 }
+
+/**
+ * Why Keani's own hall or house message can't start now, or null when it can.
+ * The crew's share only saves room for Keani's own use, so this stops only
+ * when the whole window is used up.
+ */
+export function ownerPausedWords(chatsFolder: string, now: Date): string | null {
+  const window = crewWindowOf(chatsFolder, now, 1);
+  if (!window.paused || window.resetsAt === null) return null;
+  return `This 5-hour window is used up. It picks back up at ${clockWordsOf(window.resetsAt)}.`;
+}

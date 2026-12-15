@@ -503,14 +503,24 @@ describe("the hall's routes on the phone hub", () => {
 });
 
 describe("the crew's share of the 5-hour window (step 68)", () => {
-  it("starts no hall reply once the crew has used its share, and says when it picks back up", () => {
-    const hall = inventedHall();
+  const windowUsed = (hall: ReturnType<typeof inventedHall>, utilization: number, status = "allowed") => {
     mkdirSync(join(dirname(hall.desk.chatsFolder), "hall"), { recursive: true });
     const resetsAt = new Date(AT).getTime() / 1000 + 3600;
-    const used = { type: "rate_limit_event", rate_limit_info: { unifiedWindows: { five_hour: { utilization: 0.61, resetsAt, status: "allowed" } } } };
+    const used = { type: "rate_limit_event", rate_limit_info: { unifiedWindows: { five_hour: { utilization, resetsAt, status } } } };
     writeFileSync(join(dirname(hall.desk.chatsFolder), "hall", "reply.stream.jsonl"), JSON.stringify(used) + "\n");
-    const outcome = sendToHall(hall.desk, "anything new?", hall.options);
-    expect(outcome).toMatchObject({ sent: false, reason: expect.stringMatching(/used its 60% of this 5-hour window.*picks back up at/) });
+  };
+
+  it("answers Keani past the crew's share: talking in the hall is the use the share saves room for", () => {
+    const hall = inventedHall();
+    windowUsed(hall, 0.61);
+    expect(sendToHall(hall.desk, "anything new?", hall.options)).toEqual({ sent: true });
+    expect(hall.launched).toHaveLength(1);
+  });
+
+  it("starts no hall reply once the whole window is used, and says when it picks back up", () => {
+    const hall = inventedHall();
+    windowUsed(hall, 0.9, "rejected");
+    expect(sendToHall(hall.desk, "anything new?", hall.options)).toMatchObject({ sent: false, reason: expect.stringMatching(/^This 5-hour window is used up\. It picks back up at/) });
     expect(hall.launched).toEqual([]);
   });
 });

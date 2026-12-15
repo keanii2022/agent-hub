@@ -21,7 +21,7 @@ import { planBriefOf } from "./plan-brief";
 import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
 import { houseNotePath } from "./house-notes";
 import { plainAskOf } from "./plain-ask";
-import { crewPausedWords, rememberWindowUse } from "./window-budget";
+import { crewPausedWords, ownerPausedWords, rememberWindowUse } from "./window-budget";
 
 // Talking to a house's crew from the widget (steps 50, 54 and 55). Each message
 // goes to one crew agent (crew.ts picks who), and each agent keeps one ongoing
@@ -932,7 +932,8 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
   if (parallel && (text !== PARALLEL_MESSAGE || screenshot !== undefined)) return { sent: false, reason: "A Parallel run takes no other words or screenshot." };
   if (text === "" && screenshot === undefined) return { sent: false, reason: "There was nothing to send." };
   if (text.length > MESSAGE_LETTERS_AT_MOST) return { sent: false, reason: "That message is too long for the chat box. Open the full view for it." };
-  const resting = crewPausedWords(desk.chatsFolder, desk.now);
+  // Keani typing in a house chat is the use the crew share saves room for; Parallel runs and the clock stay on the share.
+  const resting = parallel || unattended ? crewPausedWords(desk.chatsFolder, desk.now) : ownerPausedWords(desk.chatsFolder, desk.now);
   if (resting !== null) return { sent: false, reason: resting };
   const house = chatHouseOf(desk, project);
   if (typeof house === "string") return { sent: false, reason: house };
