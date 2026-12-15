@@ -87,7 +87,7 @@ function emptyStore(): HubStore {
 
 /** One catch-up with fresh feeds, as the widget's refresh does it: every asks command is run to the end first. */
 async function catchUp(store: HubStore, list: readonly WakeableHouseEntry[], at: Date = NOW): Promise<RealFeedReport[]> {
-  return catchUpWith(store, configuredRealFeeds(NO_SETTINGS, { houses: list, now: () => at }), at);
+  return catchUpWith(store, configuredRealFeeds(NO_SETTINGS, { houses: list, places: [], now: () => at }), at);
 }
 
 async function catchUpWith(store: HubStore, feeds: readonly RealFeed[], at: Date = NOW): Promise<RealFeedReport[]> {
@@ -104,7 +104,7 @@ const linesOf = (store: HubStore, project: string) => store.readLines({ project 
 const openOf = (store: HubStore, project: string) => openRequestsFrom(linesOf(store, project));
 
 function deskOf(store: HubStore, list: readonly WakeableHouseEntry[]): DecisionDesk {
-  return { store, doors: deskDoors(list), now: NOW };
+  return { store, doors: deskDoors(list, []), now: NOW };
 }
 
 function pick(store: HubStore, list: readonly WakeableHouseEntry[], request: string, choice: string, note?: string) {
@@ -240,7 +240,7 @@ describe("a project's asks command", () => {
         { project: "post" },
       ],
       now: NOW,
-      realFeeds: await freshLook(configuredRealFeeds(NO_SETTINGS, { houses: list })),
+      realFeeds: await freshLook(configuredRealFeeds(NO_SETTINGS, { houses: list, places: [] })),
     });
     expect(village.projects.map((state) => [state.project, state.whyDark])).toEqual([
       ["pager", "feed_failed"],
@@ -267,7 +267,7 @@ describe("a project's asks command", () => {
       store,
       projects: [{ project: "pager" }],
       now: NOW,
-      realFeeds: await freshLook(configuredRealFeeds(NO_SETTINGS, { houses: list })),
+      realFeeds: await freshLook(configuredRealFeeds(NO_SETTINGS, { houses: list, places: [] })),
     });
 
     expect(village.projects[0]).toMatchObject({ isDark: false });
@@ -496,11 +496,11 @@ describe("a Main Street place that names commands (step 39)", () => {
 });
 
 describe("the house list", () => {
-  it("H10: every house that names its own commands says it is real", () => {
-    for (const entry of housesWithCommands(houses)) expect(entry, entry.project).toMatchObject({ data: "real" });
+  it("H10: every house that names its own commands runs them in one of its own folders", () => {
+    for (const entry of housesWithCommands(houses)) expect(entry.folders, entry.project).toContain(entry.commands.folder);
   });
 
-  it("no Main Street place names commands of its own yet", () => {
-    expect(projectsWithCommands([], mainStreet)).toEqual([]);
+  it("the post office brings Big Bro's job drafts to the desk", () => {
+    expect(projectsWithCommands([], mainStreet).map((each) => each.project)).toEqual(["big-bro-pager"]);
   });
 });

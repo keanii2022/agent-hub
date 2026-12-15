@@ -127,6 +127,8 @@ export const houseLooks: Readonly<Record<string, HouseLooks>> = {
     sign: "blue arrow",
     props: ["cardboard box", "box cutter"],
     folders: ["~/Projects/boxcutter", "~/Ventures/boxcutter-business"],
+    // Step 40: outreach drafts at "email drafted" in Notion. A yes never sends anything.
+    commands: { folder: "~/Projects/boxcutter", asks: ["node", "hub/desk.mjs", "asks"], decide: ["node", "hub/desk.mjs", "decide"] },
   },
   // The money crew (step 79): its folder is private and lives outside this
   // repo. Its desk brings the crew's asks (accounts, money, publishing,
@@ -215,6 +217,8 @@ export const mainStreet: readonly MainStreetEntry[] = [
     sign: "Post office",
     crew: ["big-bro"],
     backRoom: "big-bro-pager",
+    // Step 39: job drafts at "Draft ready" in Notion.
+    commands: { folder: "~/Projects/big-bro-pager", asks: ["node", "hub/desk.mjs", "asks"], decide: ["node", "hub/desk.mjs", "decide"] },
   },
   { place: "notice board", sign: "Notices", crew: ["mars"] },
   { place: "library", sign: "Library", crew: ["maya"] },

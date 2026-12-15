@@ -102,7 +102,7 @@ describe("where the crew file is", () => {
     expect(crewFilePath({})).toBe("data/crew.json");
     expect(crewFilePath({ HUB_CREW_FILE: " somewhere/.crew.json " })).toBe("somewhere/.crew.json");
     expect(crewFilePath({ HUB_CREW_FILE: "" })).toBeNull();
-    expect(configuredRealFeeds({ HUB_CREW_FILE: "somewhere/.crew.json" }).map((feed) => feed.project)).toEqual([
+    expect(configuredRealFeeds({ HUB_CREW_FILE: "somewhere/.crew.json" }, { houses: [], places: [] }).map((feed) => feed.project)).toEqual([
       CREW_FEED_NAME,
     ]);
   });

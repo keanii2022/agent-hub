@@ -362,14 +362,14 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Out of scope:** the projects' own commands (steps 39 and 40); Gmail drafts (Big Bro's mail stays in Gmail, Keani sends it there).
 
 - [ ] **Step 39: Big Bro's job drafts at the desk** (lands in `~/Projects/big-bro-pager`)
-  - **Status:** parked: hub side done (step 39a, 2026-12-09); the big-bro-pager and Notion part waits on the owner's Notion connection
+  - **Status:** built 2026-12-15 (big-bro-pager `hub/desk.mjs`, the post office names it); the live run waits on the owner's Notion key in the Keychain (`agent-hub-notion-desk`)
   - **Goal:** big-bro-pager gets `hub:asks` and `hub:decide`. Asks are Job Leads rows at Draft ready. Choices match the Notion flow: Approve (To apply), Make changes (Needs changes, the owner's note goes in My notes), Reject (Passed). The Notion token is read from the macOS Keychain, never from a file.
   - **Done when:** the post office's pinboard and the desk show real Draft ready jobs; a pick changes the row's Status in Notion; tests mock Notion.
   - **Needs the owner:** a Notion connection with access to Job Leads only, and one Keychain command they run themselves.
   - **Hub side first (found in step 38):** the desk and widget show a note box only for `reject`; they should show one for any choice with `needsNote` ("Make changes"). Main Street places (the post office) need to accept `commands` like houses do.
 
 - [ ] **Step 40: BoxCutter's drafts at the desk** (lands in `~/Projects/boxcutter`)
-  - **Status:** parked: waits on the owner's Notion connection, like step 39
+  - **Status:** built 2026-12-15 (boxcutter `hub/desk.mjs`, the BoxCutter house names it); the live run waits on the same Notion key
   - **Goal:** Same two commands for BoxCutter's Ready for Keani drafts in Notion, using the same Keychain token (the connection also gets that one board).
   - **Done when:** BoxCutter's room and the desk show its real drafts; a pick moves the draft in Notion; tests mock Notion.
 
@@ -937,3 +937,4 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **107:** the heart starts just under the sign and its dip is cut deeper than a true heart's; otherwise the sign hid the lobes and it read as an apple.
 - **107:** a purple door like the cottage's, cream window frames, two small windows in the lobes.
 - **107:** approval-desk gets the green tick sign with a rubber stamp and stamped papers outside. It only shows once you move approval-desk in with the "+"; the starting street was left as it is.
+- **Step 40:** BoxCutter has no "approved" status, so a pick adds one: "I'll send it" sets `ready to send`, "Make changes" sets `needs changes` with the note in My notes, "Skip" sets `skipped`. Nothing is ever sent.
