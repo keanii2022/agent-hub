@@ -322,7 +322,7 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Out of scope:** reading real Gmail or Notion from the widget.
 
 - [ ] **Step 34: A parking lot for parked projects**
-  - **Status:** folded into step 49 (2026-12-10)
+  - **Status:** dropped: folded into step 49 (2026-12-10)
   - **Goal:** Parked projects (content pipeline and anything else not active) sit as trailers in a parking lot at the edge of the village. The owner drags a building into the lot to park it, or drags a trailer back onto the street to make it active again, like build-board's chest. Only active projects are buildings. The owner asked on 2026-12-08.
   - **Done when:** parking and unparking take one drag, survive a restart, and the street re-flows with no gaps; a test covers both ways.
   - **Scope:** `lib/village/`, `config/houses.ts`, the hub state file, tests.
@@ -362,14 +362,14 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Out of scope:** the projects' own commands (steps 39 and 40); Gmail drafts (Big Bro's mail stays in Gmail, Keani sends it there).
 
 - [ ] **Step 39: Big Bro's job drafts at the desk** (lands in `~/Projects/big-bro-pager`)
-  - **Status:** hub side done (step 39a, 2026-12-09); the big-bro-pager and Notion part waits on the owner's Notion connection
+  - **Status:** parked: hub side done (step 39a, 2026-12-09); the big-bro-pager and Notion part waits on the owner's Notion connection
   - **Goal:** big-bro-pager gets `hub:asks` and `hub:decide`. Asks are Job Leads rows at Draft ready. Choices match the Notion flow: Approve (To apply), Make changes (Needs changes, the owner's note goes in My notes), Reject (Passed). The Notion token is read from the macOS Keychain, never from a file.
   - **Done when:** the post office's pinboard and the desk show real Draft ready jobs; a pick changes the row's Status in Notion; tests mock Notion.
   - **Needs the owner:** a Notion connection with access to Job Leads only, and one Keychain command they run themselves.
   - **Hub side first (found in step 38):** the desk and widget show a note box only for `reject`; they should show one for any choice with `needsNote` ("Make changes"). Main Street places (the post office) need to accept `commands` like houses do.
 
 - [ ] **Step 40: BoxCutter's drafts at the desk** (lands in `~/Projects/boxcutter`)
-  - **Status:** not started
+  - **Status:** parked: waits on the owner's Notion connection, like step 39
   - **Goal:** Same two commands for BoxCutter's Ready for Keani drafts in Notion, using the same Keychain token (the connection also gets that one board).
   - **Done when:** BoxCutter's room and the desk show its real drafts; a pick moves the draft in Notion; tests mock Notion.
 
@@ -457,6 +457,15 @@ Owner, 2026-12-09: "i think i dove too deep". The hub is for the main projects b
 Still open from before: 39 and 40 (real Big Bro and BoxCutter asks, wait on the Notion connection; they now land on the "!" instead of the desk) and 42 (one widget, waits on the settings edit).
 
 ---
+
+## Now
+
+### 107. approval-desk's house is a heart (Keani 2026-12-14)
+- **Status:** current
+- **Goal:** approval-desk is the heart of the hub, so its house in the village is a building shaped like a heart. This is also the test that the crew clock builds something on its own, start to finish.
+- **Scope:** lib/village/houses/builds.ts (a new "heart" build: same body size and outline rules, the door in the same place, windows inside the heart), config/houses.ts (approval-desk's looks use the heart), and their tests. Hand-over screenshot of the village into docs/screenshots/runs/.
+- **Out of scope:** other houses, the phone hub, anything public.
+- **Dependencies:** none.
 
 ## Later (not now)
 
@@ -727,13 +736,6 @@ Decided when each starts. The rules in `RULES.md` stay the same.
 ### 105. The street says what each crew is on (Keani 2026-12-14)
 - **Status:** done
 - A busy house says what it's on ("Hexx · building steps 62, 64.10", "polishing a side copy"); the road says when the money crew or school is out. A run ending buzzes the phone once: done, stopped, or hit a problem.
-
-- [ ] **Step 107: approval-desk's house is a heart**
-  - **Status:** current
-  - **Goal (Keani 2026-12-14):** approval-desk is the heart of the hub, so its house in the village is a building shaped like a heart. Also the test that the crew clock builds something on its own, start to finish.
-  - **Scope:** lib/village/houses/builds.ts (a new "heart" build: same body size and outline rules, the door in the same place, windows inside the heart), config/houses.ts (approval-desk's looks use the heart), and their tests. Hand-over screenshot of the village into docs/screenshots/runs/.
-  - **Out of scope:** other houses, the phone hub, anything public.
-  - **Depends on:** none.
 
 ## Calls to review
 
