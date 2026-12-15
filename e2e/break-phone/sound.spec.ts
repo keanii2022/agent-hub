@@ -109,6 +109,9 @@ test("with sounds off, a reply after a tap plays nothing", async ({ page }) => {
   await tapVolume(page);
   await tapVolume(page);
   await expect(page.locator("#volume")).toHaveAttribute("aria-label", "Sounds off");
+  // The open "⋯" menu now covers the street's houses; shut it before tapping one.
+  await page.locator("#more").tap();
+  await expect(page.locator("#more-menu")).toBeHidden();
   await page.locator(".house", { hasText: "muted" }).tap();
   const before = (await audio(page)).started;
   await sendWithoutTouching(page, "muted", "shh");

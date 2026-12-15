@@ -134,12 +134,18 @@ test("long unbroken words and URLs wrap instead of pushing the page sideways", a
 
 test("markdown edge cases render without breaking or injecting", async ({ page }) => {
   const text = ["**bold** and `code`", "- a bullet", "-not a bullet", "**unclosed bold", "`unclosed code", "``", "****", "* star bullet", "", "   ", "<!-- comment -->", "# heading?", "```\nfenced\n```"].join("\n");
-  await mockHub(page, [house("md")], { md: readOf("md", { turns: [agentSaid(text)] }) });
+  await mockHub(page, [house("md")], { md: readOf("md", { turns: [{ ...agentSaid(text), short: "**bold** and more" }] }) });
   await page.goto(`${hub.origin}/#md`);
+  // Step 125b: the bubble is the plain short version; the markdown renders in the full-answer sheet.
   const reply = page.locator(".turn.agent");
-  await expect(reply).toContainText("bold");
-  await expect(reply.locator("strong").first()).toHaveText("bold");
-  await expect(reply).toContainText("<!-- comment -->");
+  // The short version stays plain text, markdown and all.
+  await expect(reply.locator(".reply.tldr")).toHaveText("**bold** and more");
+  await expect(reply.locator(".reply.tldr strong")).toHaveCount(0);
+  await reply.getByRole("button", { name: "Hexx's full answer" }).tap();
+  const body = page.locator("#full-answer .sheet-body");
+  await expect(body.locator("strong").first()).toHaveText("bold");
+  await expect(body).toContainText("<!-- comment -->");
+  await expect(page.locator("#full-answer script, #full-answer img")).toHaveCount(0);
   await expectNoSidewaysOverflow(page);
 });
 
@@ -155,9 +161,18 @@ test("a very long reply scrolls inside the log and keeps the composer on screen"
   const long = Array.from({ length: 2000 }, (_, at) => `line ${at} ${"words ".repeat(8)}`).join("\n");
   await mockHub(page, [house("long")], { long: readOf("long", { turns: [{ who: "you", text: "go" }, agentSaid(long)] }) });
   await page.goto(`${hub.origin}/#long`);
-  await expect(page.locator(".turn.agent")).toContainText("line 1999");
+  // Step 125b: the bubble holds the short cut; all 2000 lines live in the full-answer sheet.
+  const reply = page.locator(".turn.agent");
+  await expect(reply.locator(".reply.tldr")).toContainText("line 0");
+  await expect(reply).not.toContainText("line 1999");
   await expect(page.locator("#composer")).toBeInViewport();
   const scrolled = await page.locator("#log").evaluate((log) => log.scrollTop + log.clientHeight >= log.scrollHeight - 2);
   expect(scrolled).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true);
+  await reply.getByRole("button", { name: "Hexx's full answer" }).tap();
+  const body = page.locator("#full-answer .sheet-body");
+  await expect(body).toContainText("line 1999");
+  await body.getByText("line 1999", { exact: false }).last().scrollIntoViewIfNeeded();
+  await expect(body.getByText("line 1999", { exact: false }).last()).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true);
 });

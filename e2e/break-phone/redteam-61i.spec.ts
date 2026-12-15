@@ -23,6 +23,10 @@ type Posted = { path: string; body: unknown };
 async function liveMock(page: Page, houses: ReturnType<typeof house>[], reads: Record<string, ReturnType<typeof readOf>>, reply: (path: string) => unknown = () => ({ sent: true, answered: true })) {
   const posts: Posted[] = [];
   await mockHub(page, houses, reads, (path, body) => {
+    // mockHub sends deep GETs (the last-run read) here with a null body, and every tap posts to the owner's
+    // tap log (step 113); neither answers anything, so only real answers and sends are kept.
+    if (path.endsWith("/run")) return { picture: null, words: null };
+    if (body === null || path === "/api/taps") return reply(path);
     posts.push({ path, body });
     return reply(path);
   });
@@ -354,15 +358,15 @@ test("pasted HTML and script in the composer, a turn, a request and its whole vi
     solo: waitingRead("solo", [asking("h1", { words: `Hexx wants to run ${evil}`, truncated: true, risk: "risky", why: evil })]),
   };
   reads.solo.turns = [{ who: "you", text: evil }];
-  await mockHub(page, [house("solo", "needs-you")], reads, (path) => (path.includes("/approvals/") ? { id: "h1", fullWords: evil } : { sent: true }));
+  await mockHub(page, [house("solo", "needs-you")], reads, (path) => (path.includes("/approvals/") ? { id: "h1", fullWords: evil } : path.endsWith("/run") ? { picture: null, words: null } : { sent: true }));
   await page.goto(`${hub.origin}/#solo`);
   await page.getByRole("textbox", { name: "Message to the crew" }).fill(evil);
   await page.getByRole("button", { name: "Show the whole request" }).click();
   await expect(page.locator(".approval pre")).toHaveText(evil);
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => (window as unknown as { __ran?: number }).__ran)).toBeUndefined();
-  // The attach preview's own empty <img> is the app's, not pasted.
-  expect(await page.locator("main :not(.attached) > img, main script, main svg[onload], #log svg").count()).toBe(0);
+  // The attach preview's and the last-run fold's own empty <img>s are the app's, not pasted.
+  expect(await page.locator("main :not(.attached, .last-run) > img, main script, main svg[onload], #log svg").count()).toBe(0);
 });
 
 // ---- history and reloads

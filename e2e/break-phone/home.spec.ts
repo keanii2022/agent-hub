@@ -43,7 +43,7 @@ test("the bottom bar opens the house that needs you in one tap", async ({ page }
 test("the bottom bar says how quiet the street is", async ({ page }) => {
   await mockHub(page, [house("calm"), house("busy-a", "working"), house("busy-b", "working")]);
   await page.goto(hub.origin);
-  await expect(page.locator("#road")).toHaveText("All quiet. 2 crews on it.");
+  await expect(page.locator("#road")).toHaveText("2 crews on it.");
   await expect(page.locator("#road")).toBeDisabled();
 });
 
