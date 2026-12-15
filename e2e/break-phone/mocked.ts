@@ -37,6 +37,7 @@ export async function mockHub(page: Page, houses: ReturnType<typeof house>[], re
     const path = decodeURIComponent(new URL(route.request().url()).pathname);
     if (route.request().method() === "POST") return route.fulfill({ json: posted(path, route.request().postDataJSON()) });
     if (path === "/api/houses") return route.fulfill({ json: { houses } });
+    if (path === "/api/pulse") return route.fulfill({ json: { pulses: [], glance: null, reports: [] } });
     const project = path.split("/")[3];
     if (path.split("/").length > 4) return route.fulfill({ json: posted(path, null) });
     return route.fulfill({ json: reads[project] ?? readOf(project) });
