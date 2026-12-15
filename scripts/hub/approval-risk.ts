@@ -9,7 +9,7 @@ export type ApprovalRisk = "read" | "change" | "risky";
 
 const READ_ONLY_TOOLS = new Set(["Read", "Glob", "Grep", "LS", "NotebookRead", "WebSearch"]);
 const EDITING_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
-const READ_ONLY_COMMANDS = new Set(["ls", "cat", "head", "tail", "wc", "pwd", "echo", "grep", "rg", "which", "file", "stat", "du", "df", "tree", "date", "whoami", "sort", "uniq", "diff", "cut"]);
+const READ_ONLY_COMMANDS = new Set(["ls", "cat", "head", "tail", "wc", "pwd", "echo", "grep", "rg", "find","which", "file", "stat", "du", "df", "tree", "date", "whoami", "sort", "uniq", "diff", "cut"]);
 const READ_ONLY_GIT = new Set(["status", "log", "diff", "show", "rev-parse", "ls-files", "blame", "describe"]);
 // Redirects and substitutions can write or run anything, whatever the command's first word.
 const SHELL_TRICKS = /[>`]|\$\(|<\(/;
@@ -20,14 +20,33 @@ function stringIn(input: Record<string, unknown>, key: string): string | null {
   return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
 }
 
-/** Whether every command in the line only looks: no redirect, no substitution, and each one on the read-only list. */
+// Flags that make a looking command write a file or run another program.
+const WRITES_ANYWAY: Record<string, RegExp> = {
+  sort: /\s(?:-[A-Za-z]*o|--output|--compress-program)/,
+  tree: /\s(?:-o|--output)/,
+  file: /\s(?:-[A-Za-z]*C|--compile)/,
+  rg: /\s--(?:pre|hostname-bin)\b/,
+  find: /\s-(?:delete|exec|execdir|ok|fprint|fls)/,
+  git: /\s--(?:output|ext-diff)\b/,
+};
+// Keys and passwords: looking at one hands it to the agent, so it is never "only looks".
+const SECRET_PLACE =
+  /(?:^|[/\s"'=])(?:\.env(?:\.(?!example\b)[\w.-]*)?|\.ssh|\.aws|\.gnupg|\.netrc|\.npmrc|id_(?:rsa|ed25519|ecdsa)[\w.-]*|[\w.-]*\.(?:pem|key|p12|keychain(?:-db)?)|credentials(?:\.json)?)(?=$|[/\s"'])/i;
+
+export function looksAtSecrets(words: string): boolean {
+  return SECRET_PLACE.test(words);
+}
+
+/** Whether every command in the line only looks: no redirect, no substitution, no keys, and each one on the read-only list. */
 export function isReadOnlyCommand(command: string): boolean {
-  if (SHELL_TRICKS.test(command)) return false;
+  if (SHELL_TRICKS.test(command) || looksAtSecrets(command)) return false;
   const parts = command.split(COMMAND_BREAKS).map((part) => part.trim()).filter((part) => part !== "");
   return parts.length > 0 && parts.every((part) => {
     const [name, sub] = part.split(/\s+/);
+    if (WRITES_ANYWAY[name]?.test(part)) return false;
     if (name === "git") return READ_ONLY_GIT.has(sub ?? "");
-    if (name === "find") return !/\s-(?:delete|exec|execdir|ok|fprint)/.test(part);
+    // uniq's second file name is where it writes.
+    if (name === "uniq") return part.split(/\s+/).slice(1).filter((word) => !word.startsWith("-")).length < 2;
     return READ_ONLY_COMMANDS.has(name);
   });
 }
@@ -47,5 +66,6 @@ export function approvalRiskOf(tool: string, input: Record<string, unknown>, fol
     const path = stringIn(input, "file_path") ?? stringIn(input, "notebook_path");
     return path !== null && isInside(path, folder) ? "change" : "risky";
   }
-  return READ_ONLY_TOOLS.has(tool) ? "read" : "change";
+  if (!READ_ONLY_TOOLS.has(tool)) return "change";
+  return ["file_path", "path", "glob"].some((key) => looksAtSecrets(stringIn(input, key) ?? "")) ? "risky" : "read";
 }
