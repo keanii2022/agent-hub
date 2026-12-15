@@ -49,7 +49,7 @@ export function crewMembersIn(agentsFolder: string = AGENTS_FOLDER): CrewMember[
 
 type SchoolState = { runs: number; last: Record<string, string> };
 
-function stateOf(schoolFolder: string): SchoolState {
+export function stateOf(schoolFolder: string): SchoolState {
   try {
     return JSON.parse(readFileSync(join(schoolFolder, "school.json"), "utf8")) as SchoolState;
   } catch {

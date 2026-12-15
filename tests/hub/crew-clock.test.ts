@@ -364,3 +364,28 @@ describe("a plan whose rest is on the owner (step 126)", () => {
     }
   });
 });
+
+describe("the crew studies when there's no work (step 128)", () => {
+  const scripts = new Set([...ALL_SCRIPTS, "crew:school"]);
+  const ready = { ...pulsedAt(at(11)), slotsRan: { "crew:outreach@9": "2026-12-14", "crew:email@9": "2026-12-14" }, schoolToday: { day: "2026-12-14", runs: 3 }, lastSchoolAt: at(10).toISOString(), lastMoneyAt: at(2).toISOString() };
+  const idleWorld = (buildable: string[] = [], roundable: string[] = []): ClockWorld => ({ buildable, roundable, scripts, crewCount: 3 });
+
+  it("goes to school past the daily slots when nothing is buildable or roundable, but never twice in a row", () => {
+    expect(nextJob(ready, at(11), idleWorld())).toEqual({ kind: "script", script: "crew:school" });
+    expect(nextJob({ ...ready, lastWasSchool: true }, at(11), idleWorld())).toEqual({ kind: "script", script: "money:run" });
+  });
+
+  it("leaves the usual turns alone when there's a build or a round", () => {
+    expect(nextJob(ready, at(11), idleWorld(["boxcutter"]))).toEqual({ kind: "build", project: "boxcutter" });
+    expect(nextJob(ready, at(11), idleWorld([], ["boxcutter"]))).toEqual({ kind: "round", project: "boxcutter" });
+  });
+
+  it("says in plain words who's studying, and starts nothing while the crew rests", () => {
+    const clock = fakeDoors(at(11), ready, { world: () => idleWorld(), nextStudent: () => "Neo" });
+    expect(tickClock(clock.doors)).toMatchObject({ outcome: "started", words: "Nothing to build, so Neo's studying." });
+    expect(clock.scripts).toEqual(["crew:school"]);
+    const resting = fakeDoors(at(11), ready, { world: () => idleWorld(), resting: () => "The crew's used its 60% of this 5-hour window." });
+    expect(tickClock(resting.doors).outcome).toBe("resting");
+    expect(resting.scripts).toEqual([]);
+  });
+});

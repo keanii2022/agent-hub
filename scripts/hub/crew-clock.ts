@@ -20,7 +20,7 @@ import type { StreetHouse } from "../../lib/village/houses/street";
 import { logSkipOnce } from "./hub-events";
 import { chatOfHouse, chatsFolderOf, isParallelRunning, runParallel, type ChatDesk } from "./talk-to-house";
 import { crewPausedWords } from "./window-budget";
-import { crewMembersIn } from "../crew/school";
+import { SCHOOL_FOLDER, crewMembersIn, nextMemberOf, stateOf as schoolStateOf } from "../crew/school";
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { nextNewReportOf } from "../../lib/hub/issue-status";
 import { finishFix, isFixRunning, startFix } from "./fix-report";
@@ -135,7 +135,8 @@ function restJobOf(state: ClockState, world: ClockWorld): ClockJob | null {
 /**
  * The one job the clock starts now: pulse when due, then the owner's oldest
  * new problem report, then a crew member's daily school slot, then an outreach slot that's due, then build, then an
- * improvement round, school or the money crew, taking turns.
+ * improvement round, school or the money crew, taking turns. With nothing to build and no round, the crew studies
+ * past its daily slots (never twice in a row; the window share still caps it all).
  */
 export function nextJob(state: ClockState, now: Date, world: ClockWorld): ClockJob | null {
   if (world.scripts.has(PULSE_SCRIPT) && (state.lastPulseAt === null || now.getTime() - Date.parse(state.lastPulseAt) >= PULSE_EVERY_MS)) {
@@ -146,9 +147,14 @@ export function nextJob(state: ClockState, now: Date, world: ClockWorld): ClockJ
   const slot = dueSlots(state, now, world.scripts)[0];
   if (slot !== undefined) return { kind: "script", script: slot.script };
   const build = buildProjectOf(state, now, world.buildable);
+  if (nothingToWorkOn(world, build) && world.scripts.has(SCHOOL_SCRIPT) && state.lastWasSchool !== true) return { kind: "script", script: SCHOOL_SCRIPT };
   const rest = restJobOf(state, world);
   if (build !== undefined && (state.lastWasBuild !== true || rest === null)) return { kind: "build", project: build };
   return rest;
+}
+
+function nothingToWorkOn(world: ClockWorld, build: string | undefined): boolean {
+  return build === undefined && world.roundable.length === 0;
 }
 
 function roundStamped(state: ClockState, project: string, now: Date): ClockState {
@@ -196,6 +202,8 @@ export type ClockDoors = {
   headOf?: (project: string) => string | null;
   /** The hash of the house's PLAN.md now, or null when it has none. */
   planHashOf?: (project: string) => string | null;
+  /** The crew member whose school turn is next (who studied longest ago), for the clock's words. */
+  nextStudent?: () => string | null;
   /** Marks the report of a fix run that ended. */
   fixEnded?: (running: ClockRunning) => void;
   save: (state: ClockState) => void;
@@ -251,6 +259,9 @@ export function tickClock(doors: ClockDoors): ClockOutcome {
     forgetFinished();
     return { outcome: "idle", words: "Nothing to start: no house has a step ready or is done enough for a round, and no crew script is set up." };
   }
+  const extraStudy = job.kind === "script" && job.script === SCHOOL_SCRIPT && !schoolSlotDue(state, now, world) && nothingToWorkOn(world, buildProjectOf(state, now, world.buildable));
+  // Asked before the run starts: school takes its turn first thing.
+  const student = extraStudy ? (doors.nextStudent?.() ?? null) : null;
   let pid: number | null = null;
   if (job.kind === "build") {
     const sent = doors.startBuild(job.project);
@@ -280,7 +291,7 @@ export function tickClock(doors: ClockDoors): ClockOutcome {
     pid = doors.startScript(job.script);
   }
   doors.save(startedState(state, job, now, pid, world));
-  return { outcome: "started", job, words: `Started ${jobWords(job)}.` };
+  return { outcome: "started", job, words: extraStudy ? `Nothing to build, so ${student ?? "the crew"}'s studying.` : `Started ${jobWords(job)}.` };
 }
 
 export function clockStateFileOf(chatsFolder: string): string {
@@ -413,6 +424,10 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
       },
       stuckWords: (running, at) => stuckWordsOf(running, at, (project) => chatOfHouse(desk, project).approvals.map((ask) => ask.plain)),
       told,
+      nextStudent: () => {
+        const member = nextMemberOf(crewMembersIn(), schoolStateOf(SCHOOL_FOLDER));
+        return member === undefined ? null : member.name.charAt(0).toUpperCase() + member.name.slice(1);
+      },
       headOf: (project) => {
         const folder = folderOf(project);
         if (folder === undefined) return null;
