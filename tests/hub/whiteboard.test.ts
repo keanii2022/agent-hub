@@ -31,7 +31,7 @@ describe("whiteboardOf", () => {
   });
 
   it("returns no crew when the school folder is missing", () => {
-    expect(whiteboardOf(join(school, "nope"), NOW)).toEqual({ crew: [] });
+    expect(whiteboardOf(join(school, "nope"), NOW)).toEqual({ crew: [], schoolToday: [] });
   });
 
   it("missing, broken, or non-array goals.json gives []", () => {
@@ -124,5 +124,46 @@ describe("whiteboardOf", () => {
     const line = JSON.stringify({ at: new Date(NOW - DAY).toISOString(), lesson: "l", how: "h" });
     put("a", "used.jsonl", Array(20000).fill(line).join("\n"));
     expect(member("a").usedThisWeek).toBe(20000);
+  });
+});
+
+describe("school today on the board (step 127)", () => {
+  const hourAgo = new Date(NOW - 60 * 60 * 1000).toISOString();
+  const twoHoursAgo = new Date(NOW - 2 * 60 * 60 * 1000).toISOString();
+  const yesterday = new Date(NOW - DAY).toISOString();
+
+  it("lists who went to school today, newest first, with the clock log's line on what they learned", () => {
+    put("hexx", "learned.md", "## 2026-12-15 illegal-states\nLearned small types.\n");
+    mkdirSync(join(school, "neo"));
+    mkdirSync(join(school, "jig"));
+    writeFileSync(join(school, "school.json"), JSON.stringify({ runs: 3, last: { hexx: twoHoursAgo, neo: hourAgo, jig: yesterday } }));
+    const log = join(school, "crew-clock.log");
+    writeFileSync(log, [
+      "crew school: neo learned an old thing, made creations/old.md",
+      "crew school: hexx learned Give each case its own small type., made creations/illegal-states/agent-state.md Notion updated.",
+      "crew school: neo learned Cold calls open with why you called. (missing: summaries)",
+      "crew school: jig learned yesterday's lesson",
+    ].join("\n"));
+    expect(whiteboardOf(school, NOW, log).schoolToday).toEqual([
+      { agent: "neo", line: "learned Cold calls open with why you called." },
+      { agent: "hexx", line: "learned Give each case its own small type." },
+    ]);
+  });
+
+  it("falls back to the newest lesson's topic when the log has no line, and skips members with neither", () => {
+    put("hexx", "learned.md", "## 2026-12-15 illegal-states\nLearned small types.\n");
+    mkdirSync(join(school, "neo"));
+    writeFileSync(join(school, "school.json"), JSON.stringify({ last: { hexx: hourAgo, neo: hourAgo } }));
+    expect(whiteboardOf(school, NOW).schoolToday).toEqual([{ agent: "hexx", line: "studied illegal-states" }]);
+  });
+
+  it("keeps a long lesson to one line", () => {
+    mkdirSync(join(school, "neo"));
+    writeFileSync(join(school, "school.json"), JSON.stringify({ last: { neo: hourAgo } }));
+    const log = join(school, "crew-clock.log");
+    writeFileSync(log, `crew school: neo learned ${"word ".repeat(60)}`);
+    const [run] = whiteboardOf(school, NOW, log).schoolToday;
+    expect(run.line.length).toBeLessThanOrEqual(140);
+    expect(run.line.endsWith("…")).toBe(true);
   });
 });

@@ -2,7 +2,7 @@
 // robots write on): the crew's own goals and how far along each one is, the
 // newest thing they learned, and how often a lesson got used on real work this
 // week. Read-only. The server answers /api/whiteboard
-// ({ crew: [{ agent, goals: [{ goal, kind, steps, done, updated }], newestLesson, usedThisWeek }] }).
+// ({ crew: [{ agent, goals: [{ goal, kind, steps, done, updated }], newestLesson, usedThisWeek }], schoolToday: [{ agent, line }] }).
 // The village's big board opens it (phone/street.js) and draws its scribbles
 // from the same answer, so it starts reading on import.
 
@@ -322,6 +322,22 @@ function trayOf() {
   return tray;
 }
 
+/** Today's crew school, one line each ("hexx learned …"); empty when nobody went. */
+export function schoolLinesOf(board) {
+  const runs = Array.isArray(board?.schoolToday) ? board.schoolToday : [];
+  return runs.filter((run) => typeof run?.agent === "string" && typeof run?.line === "string").map((run) => `${run.agent} ${run.line}`);
+}
+
+function schoolStripOf(lines) {
+  const strip = element("section", "wb-school");
+  strip.setAttribute("aria-label", "School today");
+  strip.append(element("h3", "wb-week-title", "School today"));
+  const list = element("ul", "wb-school-list");
+  list.append(...lines.map((line) => element("li", "wb-school-line", line)));
+  strip.append(list);
+  return strip;
+}
+
 /** The sheet's insides for one answer from the hub: the board itself, with its tray. */
 export function boardViewOf(board, now = Date.now()) {
   const crew = crewInOrder(board);
@@ -333,6 +349,8 @@ export function boardViewOf(board, now = Date.now()) {
   const busy = crew.filter((member) => (member.goals ?? []).length > 0);
   const picking = crew.filter((member) => (member.goals ?? []).length === 0);
   surface.append(weekStripOf(board, now));
+  const school = schoolLinesOf(board);
+  if (school.length > 0) surface.append(schoolStripOf(school));
   if (busy.length > 0) {
     const list = element("ul", "wb-crew");
     list.append(...busy.map((member) => memberRowOf(member, now)));

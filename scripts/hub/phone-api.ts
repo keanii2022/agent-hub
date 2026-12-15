@@ -921,7 +921,10 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (method === "GET" && path.startsWith(LEARNING_FILE_PREFIX)) return serveLearningFile(request, path, response);
     const learning = await phoneLearningCallOf(method, path, () => readBody(request), deskNow().chatsFolder, files.phone);
     if (learning !== null) return send(response, ...learning);
-    if (method === "GET" && path === "/api/whiteboard") return send(response, 200, whiteboardOf(schoolFolderOf(deskNow().chatsFolder)));
+    if (method === "GET" && path === "/api/whiteboard") {
+      const { chatsFolder } = deskNow();
+      return send(response, 200, whiteboardOf(schoolFolderOf(chatsFolder), Date.now(), join(hubDataFolderOf(chatsFolder), "crew-clock.log")));
+    }
     const money = phoneMoneyReadOf(method, path, moneyFolder);
     if (money !== null) return send(response, money[0], money[1]);
     const mailed = await phoneMailCall(method, path, () => readBody(request), deskNow, { tokenFile });

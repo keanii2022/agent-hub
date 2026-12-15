@@ -24,6 +24,9 @@
 
 /* ---- this week, the at-a-glance answer */
 .wb-week { padding-bottom: var(--space-3); border-bottom: 1.5px dashed var(--chalk-line); }
+.wb-school { padding: var(--space-2) 0 var(--space-3); border-bottom: 1.5px dashed var(--chalk-line); }
+.wb-school-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); }
+.wb-school-line { color: var(--board-soft); font: 500 var(--text-xs)/1.35 var(--font-ui); overflow-wrap: anywhere; }
 .wb-week-title { margin: 0 0 var(--space-2); color: var(--board-soft); font: 700 var(--text-xs)/1 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; }
 .wb-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
 .wb-stat { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
