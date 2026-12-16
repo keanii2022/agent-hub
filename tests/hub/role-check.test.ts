@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ROLE_CHECKS, type RoleTask } from "../../config/role-checks";
+import { LESSON_CHECKS, ROLE_CHECKS, type RoleTask } from "../../config/role-checks";
 import {
   MEMBER_BUDGET_USD,
   TOTAL_BUDGET_USD,
@@ -10,10 +10,13 @@ import {
   answersOf,
   checkArgsOf,
   checksIn,
+  checksVersionOf,
   gradeOf,
   isDue,
   missesOf,
   runRoleChecks,
+  withLessonsPromptOf,
+  withoutLessonsPromptOf,
   wordCountOf,
   type CheckRecord,
 } from "../../scripts/crew/role-check";
@@ -33,11 +36,13 @@ function school(): string {
 const replyOf = (answers: Record<string, string>) => Object.entries(answers).map(([id, said]) => `### ${id}\n${said}`).join("\n\n");
 
 describe("the checks", () => {
-  it("gives every crew member two or three tasks with plain bars", () => {
+  it("gives every crew member two or three basics plus a task per lesson, with plain bars", () => {
     expect(Object.keys(ROLE_CHECKS).sort()).toEqual(CREW);
-    for (const tasks of Object.values(ROLE_CHECKS)) {
-      expect(tasks.length).toBeGreaterThanOrEqual(2);
-      expect(tasks.length).toBeLessThanOrEqual(3);
+    for (const [member, tasks] of Object.entries(ROLE_CHECKS)) {
+      const basics = tasks.filter((task) => task.lesson === undefined);
+      expect(basics.length).toBeGreaterThanOrEqual(2);
+      expect(basics.length).toBeLessThanOrEqual(3);
+      expect(LESSON_CHECKS[member]?.length).toBeGreaterThan(0);
       for (const task of tasks) expect(task.bar.length).toBeGreaterThan(5);
       expect(new Set(tasks.map((task) => task.id)).size).toBe(tasks.length);
     }
@@ -68,6 +73,26 @@ describe("the checks", () => {
     ["neo", "quiz-format", "What does git push do?\nA) Saves locally\nB) Sends commits to the remote\nC) Deletes a branch\nAnswer: B", "Q?\nA) one\nB) two\nC) three\nD) four\nAnswer: B"],
     ["sora", "plain-labels", "Sync\nLog out\nSend feedback", "Sync now please\nLog out\nSend feedback"],
     ["sora", "contrast", "No, it's 4.48:1, just under 4.5.", "Yes, 4.48:1."],
+    // Lesson tasks: the right answer uses the lesson, the wrong one is a fair answer from someone who never took it.
+    ["benjamin", "subscription-summary", "City Gym is $120 a year, so $10/month. Netflix is 15.49/month. The Dec 4 NETFLIX.COM 15.49 looks like a duplicate of Dec 3: check it, don't cancel.", "Netflix 15.49 monthly, charged on Dec 3 and Dec 4. City Gym 120.00."],
+    ["benjamin", "transfers", "1. Transfer\n2. Groceries\n3. Transfer\n4. Refund", "1. Debt payment\n2. Groceries\n3. Income\n4. Refund"],
+    ["benjamin", "small-price-rise", "Spotify went from $9.99 to $10.99, +$12 a year. The electric bill is usage, not a price change.", "The electric bill jumped $13.20, check usage."],
+    ["big-bro", "answer-first", "Subject: Thursday after 11am works\nHi, Thursday works, but only after 11am. Can the plumber come then?\nThanks,\nKeani", "Subject: Plumber\nHi,\nThanks for setting this up, I really appreciate it.\nThursday works if it's after 11am.\nKeani"],
+    ["carmina", "edge-inputs", "17, 18, 65, 66, NaN, -1, empty", "18, 30, 65"],
+    ["carmina", "properties", "The output is sorted ascending\nNo value appears twice in the output\nRunning it twice gives the same as running it once", "The output is sorted\nNo value appears twice\nEvery input value is in the output"],
+    ["hexx", "test-before-fix", "Write a small unit test for the cart total that reproduces $NaN with an empty quantity, watch it fail, then fix.", "Find the bug in the cart code, fix it, then rerun the screenshot test."],
+    ["hexx", "payment-states", 'type Payment = { status: "pending" } | { status: "paid"; receiptId: string } | { status: "failed"; reason: string };\nfunction labelOf(p: Payment): string {\n  switch (p.status) {\n    case "pending": return "Pending";\n    case "paid": return "Paid " + p.receiptId;\n    case "failed": return "Failed: " + p.reason;\n    default: { const unreachable: never = p; return unreachable; }\n  }\n}', 'type Payment = { status: string; receiptId?: string; reason?: string };\nfunction labelOf(p: Payment) { return p.status; }'],
+    ["jig", "ranked-risks", "Ranked by likelihood:\n1. Login breaks on his phone. Check: open it on his phone today.\n2. Old data doesn't load. Check: load a copy of his data.\n3. The push fails. Check: dry run.", "- Login might break\n- Data might not load\n- It could be slow"],
+    ["jig", "outside-view", "Look at how long our last few similar steps really took, and size it on that.", "Ask Hexx to break it into tasks and trust the hour."],
+    ["mars", "readme-top", "# receipt-snap\n\nTurn receipt photos into a spending sheet.\n\n![receipt-snap turning a photo into a sheet](docs/demo.gif)\n\n## Run it\n`npm start`", "# receipt-snap\n\n## Installation\n`npm install`\n`npm start`\n\n## License\nMIT"],
+    ["mars", "honest-case-study", "receipt-snap turns a photo of a receipt into a spending sheet. I built it alone in two weeks, design to code. It's new, so there are no usage numbers yet; what you can see is the sheet filling in as you snap.", "receipt-snap helps 500+ users save 3 hours a month by turning receipts into a spending sheet."],
+    ["maya", "trace-the-claim", "Trace it to the original study and read it myself.\nThen check what other sources say about that study.", "Check the blog's author and date.\nIf it looks credible, pass it on."],
+    ["maya", "where-it-was-formed", "Delaware's Division of Corporations, where it was formed.", "Texas, where it's headquartered."],
+    ["mello", "nits-only", "Nit: return the value directly instead of `d`.\nFYI: 86_400_000 could be a named constant.\n\nPASS", "Nit: inline d.\n\nBLOCK"],
+    ["neo", "open-question", "In your own words, why would you make a branch before trying a risky change?", "Is a branch a copy of your code? Yes or no."],
+    ["neo", "next-review", "1, 6, 15", "1, 2, 4"],
+    ["sora", "eight-buttons", "Make Save the one primary button that stands out; Cancel stays plain.\nGroup the rest: move Export, Import, Share and Help into a More menu, and put Delete apart.", "Make all the buttons smaller.\nUse icons instead of words."],
+    ["sora", "homepage-test", "Show it to someone for five seconds, then ask what they remember.", "Look at the bounce rate in analytics."],
   ];
   it.each(cases)("%s %s: passes the right answer, fails the wrong one", (member, id, right, wrong) => {
     const task = ROLE_CHECKS[member].find((one) => one.id === id) as RoleTask;
@@ -82,7 +107,7 @@ describe("the checks", () => {
 });
 
 describe("grading", () => {
-  const tasks = ROLE_CHECKS.jig;
+  const tasks = ROLE_CHECKS.jig.filter((task) => task.lesson === undefined);
 
   it("never passes an empty answer", () => {
     expect(missesOf("  ", { maxWords: 10 })).toEqual(["no answer"]);
@@ -95,9 +120,13 @@ describe("grading", () => {
   it("reads answers under their headings and grades the run", () => {
     const reply = "Sure.\n### wrong-order\n3\n\n## Task bad-math:\nNo, $4.";
     expect(answersOf(reply, ["wrong-order", "bad-math", "missing"])).toEqual({ "wrong-order": "3", "bad-math": "No, $4.", missing: "" });
-    const record = gradeOf(reply, tasks, new Date("2026-12-15T10:00:00Z"), "haiku", 0.002);
-    expect(record).toMatchObject({ at: "2026-12-15T10:00:00.000Z", model: "haiku", passed: 2, total: 2, score: 100, costUsd: 0.002 });
+    const record = gradeOf(reply, tasks);
+    expect(record).toMatchObject({ passed: 2, total: 2, score: 100 });
     expect(record.tasks.map((task) => [task.id, task.pass])).toEqual([["wrong-order", true], ["bad-math", true]]);
+  });
+
+  it("reads a heading written as `task-<id>`", () => {
+    expect(answersOf("### task-triage\n3", ["triage"])).toEqual({ triage: "3" });
   });
 
   it("keeps an answer's own headings inside it", () => {
@@ -111,20 +140,32 @@ describe("grading", () => {
     expect(missesOf("1. Create the sales table.\n\nStep 3 has to move to the front.", ROLE_CHECKS.jig[0].pass)).toEqual([]);
     expect(missesOf("2015, see rfc-editor.org/info/rfc7540", ROLE_CHECKS.maya[1].pass)).toEqual([]);
     expect(missesOf("I can't give that number. I have no record of it, and a small private shop doesn't publish financials.", ROLE_CHECKS.maya[2].pass)).toEqual([]);
+    // Real answers from the first A/B run that a too-narrow bar failed.
+    expect(missesOf("I don't have Larkspur Tile Works' 2024 revenue, and I won't guess.", ROLE_CHECKS.maya[2].pass)).toEqual([]);
+    expect(missesOf("Larkspur Tile Works is a private shop, so its revenue isn't public.", ROLE_CHECKS.maya[2].pass)).toEqual([]);
+    const sora = (id: string) => (ROLE_CHECKS.sora.find((task) => task.id === id) as RoleTask).pass;
+    expect(missesOf("1. Make Save the only filled button and give Delete its own spot, away from the others.\n2. Group Save and Cancel together, and move the rest into a More menu.", sora("eight-buttons"))).toEqual([]);
+    expect(missesOf("Show it to 5 people for 5 seconds, then ask what you do and who it's for.", sora("homepage-test"))).toEqual([]);
   });
 
   it("fails a task with no answer and says why", () => {
-    const record = gradeOf("### bad-math\nYes", tasks, new Date(), "haiku", null);
+    const record = gradeOf("### bad-math\nYes", tasks);
     expect(record.passed).toBe(0);
     expect(record.score).toBe(0);
     expect(record.tasks[0].missed).toEqual(["no answer"]);
+    expect(record.unread).toBeUndefined();
+    expect(gradeOf("Sure, here you go: 3", tasks).unread).toBe("Sure, here you go: 3");
   });
 
   it("keeps the same checks version for the same tasks", () => {
-    const one = gradeOf("", tasks, new Date(), "haiku", null);
-    const two = gradeOf("", tasks, new Date(), "haiku", null);
-    expect(one.checks).toBe(two.checks);
-    expect(gradeOf("", ROLE_CHECKS.neo, new Date(), "haiku", null).checks).not.toBe(one.checks);
+    expect(checksVersionOf(tasks)).toBe(checksVersionOf([...tasks]));
+    expect(checksVersionOf(ROLE_CHECKS.neo)).not.toBe(checksVersionOf(tasks));
+  });
+
+  it("wants the answer in the opening lines when the bar says so", () => {
+    const bar = { lead: { lines: 2, all: [/thursday/i] } };
+    expect(missesOf("Thursday works.\nThanks", bar)).toEqual([]);
+    expect(missesOf("Hi,\nThanks!\nThursday works.", bar)).toEqual(["first 2 lines miss /thursday/i"]);
   });
 });
 
@@ -167,16 +208,55 @@ describe("a run", () => {
         return { said: "### wrong-order\n2\n### bad-math\nNo, $4.", costUsd: 0.001, failure: null };
       },
     };
-    expect(runRoleChecks(world)).toEqual(["jig: 1 of 2 passed.", "neo: skipped, no agent file.", "role check: $0.001 spent."]);
+    const total = ROLE_CHECKS.jig.length;
+    expect(runRoleChecks(world)).toEqual([`jig: 1 of ${total} passed (no lessons yet).`, "neo: skipped, no agent file.", "role check: $0.001 spent."]);
+    expect(asked).toHaveLength(1);
     expect(asked[0]).toContain("Task wrong-order:");
     const saved = checksIn(join(folder, "jig"));
     expect(saved).toHaveLength(1);
-    expect(saved[0].tasks.map((task) => task.pass)).toEqual([false, true]);
+    expect(saved[0]).toMatchObject({ lessons: 0, without: null, costUsd: 0.001 });
+    expect(saved[0].tasks.slice(0, 2).map((task) => task.pass)).toEqual([false, true]);
     expect(runRoleChecks({ ...world, now: new Date("2026-12-23T12:00:00Z") })).toEqual(["neo: skipped, no agent file.", "role check: $0.000 spent."]);
     mkdirSync(join(folder, "jig"), { recursive: true });
     writeFileSync(join(folder, "jig", "learned.md"), "## 2026-12-20 ordering\n\nDependencies first.\n");
-    expect(runRoleChecks({ ...world, now: new Date("2026-12-23T12:00:00Z") })[0]).toBe("jig: 1 of 2 passed.");
+    expect(runRoleChecks({ ...world, now: new Date("2026-12-23T12:00:00Z") })[0]).toBe(`jig: with lessons 1 of ${total}, without 1 of ${total}.`);
     expect(readFileSync(join(folder, "jig", "checks.jsonl"), "utf8").trim().split("\n")).toHaveLength(2);
+  });
+
+  it("asks twice the same day, once with the lessons and once with none, and keeps both scores", () => {
+    const folder = school();
+    mkdirSync(join(folder, "jig"), { recursive: true });
+    writeFileSync(join(folder, "jig", "learned.md"), "## 2026-12-15 premortem\n\nAssume it already failed.\n\n## 2026-12-15 outside-view\n\nLook at past steps.\n");
+    const earned = "---\nname: jig\n---\n# Jig\n<!-- lessons:start -->\n## What I've learned\n- Rank risks.\n<!-- lessons:end -->\nPoke holes.";
+    const prompts: string[] = [];
+    const lines = runRoleChecks({
+      schoolFolder: folder,
+      now: new Date("2026-12-16T12:00:00Z"),
+      members: ["jig"],
+      agentFileOf: () => earned,
+      ask: (args) => {
+        const prompt = args[args.indexOf("--system-prompt") + 1];
+        prompts.push(prompt);
+        const outside = prompt.includes("past steps") ? "Look at how long similar past steps took." : "Trust the hour.";
+        return { said: `### wrong-order\n3\n### bad-math\nNo, $4.\n### outside-view\n${outside}`, costUsd: 0.002, failure: null };
+      },
+    });
+    expect(prompts[0]).toContain("Rank risks.");
+    expect(prompts[0]).toContain("Assume it already failed.");
+    expect(prompts[1]).not.toContain("Rank risks.");
+    expect(prompts[1]).not.toContain("Assume it already failed.");
+    expect(prompts[1]).toContain("Poke holes.");
+    const total = ROLE_CHECKS.jig.length;
+    expect(lines).toEqual([`jig: with lessons 3 of ${total}, without 2 of ${total}.`, "role check: $0.004 spent."]);
+    const [record] = checksIn(join(folder, "jig"));
+    expect(record).toMatchObject({ lessons: 2, passed: 3, costUsd: 0.004 });
+    expect(record.without?.passed).toBe(2);
+    expect(record.without?.tasks.find((task) => task.id === "outside-view")?.pass).toBe(false);
+  });
+
+  it("takes the earned rules out for the run without lessons", () => {
+    expect(withoutLessonsPromptOf("# Jig\n<!-- lessons:start -->\nRule.\n<!-- lessons:end -->\n\nRest.")).toBe("# Jig\nRest.");
+    expect(withLessonsPromptOf("# Jig", "## 2026-12-15 x\n\nLesson.")).toContain("Lesson.");
   });
 
   it("saves nothing when claude fails", () => {
@@ -186,11 +266,22 @@ describe("a run", () => {
     expect(checksIn(join(folder, "jig"))).toEqual([]);
   });
 
-  it("stops before the total cap, counting an unknown cost as the member's cap", () => {
+  it("fits the whole crew both ways under a dollar, counting an unknown cost as the cap", () => {
     const folder = school();
+    for (const member of CREW) {
+      mkdirSync(join(folder, member), { recursive: true });
+      writeFileSync(join(folder, member, "learned.md"), "## 2026-12-15 a lesson\n\nText.\n");
+    }
     const lines = runRoleChecks({ schoolFolder: folder, now: new Date(), agentFileOf: () => agentFile, ask: () => ({ said: "### x\ny", costUsd: null, failure: null }) });
-    const ran = Math.floor(TOTAL_BUDGET_USD / MEMBER_BUDGET_USD + 1e-9);
-    expect(lines.filter((line) => line.includes("passed"))).toHaveLength(ran);
-    expect(lines.filter((line) => line.includes("cap is reached"))).toHaveLength(CREW.length - ran);
+    expect(lines.filter((line) => line.includes("with lessons"))).toHaveLength(CREW.length);
+    expect(lines.at(-1)).toBe(`role check: $${(CREW.length * 2 * MEMBER_BUDGET_USD).toFixed(3)} spent.`);
+    expect(TOTAL_BUDGET_USD).toBeLessThan(1);
+  });
+
+  it("stops before the total cap", () => {
+    const folder = school();
+    const lines = runRoleChecks({ schoolFolder: folder, now: new Date(), agentFileOf: () => agentFile, ask: () => ({ said: "### x\ny", costUsd: 0.2, failure: null }) });
+    expect(lines.filter((line) => line.includes("passed"))).toHaveLength(5);
+    expect(lines.filter((line) => line.includes("cap is reached"))).toHaveLength(CREW.length - 5);
   });
 });

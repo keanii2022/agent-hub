@@ -57,7 +57,7 @@ export function lessonOf(text: string): { topic: string; summary: string; why: s
   const [topicLine = "", ...rest] = text.split("\n");
   const paragraphs = rest.join("\n").split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter((paragraph) => paragraph !== "");
   const why = paragraphs.find((paragraph) => WHY_LEAD.test(paragraph))?.replace(WHY_LEAD, "") ?? "";
-  const body = paragraphs.find((paragraph) => !WHY_LEAD.test(paragraph) && !/^sources?:/i.test(paragraph) && !paragraph.startsWith("- ")) ?? "";
+  const body = paragraphs.find((paragraph) => !WHY_LEAD.test(paragraph) && !/^(sources?|title):/i.test(paragraph) && !paragraph.startsWith("- ")) ?? "";
   const sentences = body.replace(/\s+/g, " ").match(/[^.!?]+[.!?]+(\s|$)/g) ?? [body.replace(/\s+/g, " ")];
   return { topic: topicLine.trim() || "Lesson", summary: clipped(sentences.slice(0, 2).join("").trim(), SUMMARY_LETTERS_AT_MOST), why: clipped(why.replace(/\s+/g, " "), WHY_LETTERS_AT_MOST) };
 }
@@ -83,49 +83,58 @@ export const RUNS_SHOWN_AT_MOST = 12;
 export const FLIPS_SHOWN_AT_MOST = 6;
 export const NOTES_SHOWN_AT_MOST = 5;
 
+export type ProofLesson = { date: string; topic: string; summary: string };
 export type CheckProof = {
   runs: { date: string; passed: number; total: number }[];
-  latest: { date: string; passed: number; total: number; tasks: { id: string; title: string; bar: string; pass: boolean; said: string }[] } | null;
-  /** Tasks passed in the latest run minus the run before it; null with fewer than two runs. */
+  latest: {
+    date: string;
+    passed: number;
+    total: number;
+    /** The same tasks answered the same day without lessons; null when there were none to take away. */
+    without: number | null;
+    tasks: { id: string; title: string; bar: string; pass: boolean; passWithout: boolean | null; said: string; lesson: ProofLesson | null }[];
+  } | null;
+  /** Tasks passed with lessons in the latest run minus the run before it; null with fewer than two runs. */
   change: number | null;
-  flips: { date: string; title: string; to: "pass" | "fail"; lesson: { date: string; topic: string; summary: string } | null }[];
+  /** Tasks where having the lessons changed the answer: `to` is how it went with them. */
+  flips: { title: string; to: "pass" | "fail"; lesson: ProofLesson | null }[];
 };
 
 /**
- * A member's check history read as proof. Only runs of the same tasks as the
- * latest are compared. Each flip names the newest lesson logged between the
- * run before and the run where it flipped, or none when nothing was logged.
+ * A member's check history read as proof. The headline is the latest run's
+ * same-day A/B: with lessons against without. A flip names the lesson its task
+ * was written to test. Only runs of the same tasks as the latest go in the bars.
  */
 export function checkProofOf(checks: readonly CheckRecord[], entries: readonly LibraryEntry[], tasks: readonly RoleTask[] = []): CheckProof {
   const newest = checks.at(-1);
   if (newest === undefined) return { runs: [], latest: null, change: null, flips: [] };
   const same = checks.filter((record) => record.checks === newest.checks);
-  const titleOf = (id: string) => tasks.find((task) => task.id === id)?.title ?? id;
-  const flips: CheckProof["flips"] = [];
-  for (let index = 1; index < same.length; index++) {
-    const before = same[index - 1];
-    const run = same[index];
-    const from = localDayOf(before.at);
-    const to = localDayOf(run.at);
-    const lessonEntry = [...entries].filter((entry) => entry.date >= from && entry.date <= to).sort((one, other) => other.date.localeCompare(one.date))[0];
-    const lesson = lessonEntry === undefined ? null : { date: lessonEntry.date, topic: lessonOf(lessonEntry.text).topic, summary: lessonOf(lessonEntry.text).summary };
-    for (const task of run.tasks) {
-      const was = before.tasks.find((earlier) => earlier.id === task.id);
-      if (was === undefined || was.pass === task.pass) continue;
-      flips.push({ date: to, title: titleOf(task.id), to: task.pass ? "pass" : "fail", lesson });
-    }
-  }
+  const taskOf = (id: string) => tasks.find((task) => task.id === id);
+  const lessonFor = (id: string): ProofLesson | null => {
+    const topic = taskOf(id)?.lesson?.toLowerCase();
+    if (topic === undefined) return null;
+    const entry = [...entries].sort((one, other) => other.date.localeCompare(one.date)).find((one) => lessonOf(one.text).topic.toLowerCase() === topic);
+    return entry === undefined ? null : { date: entry.date, topic: lessonOf(entry.text).topic, summary: lessonOf(entry.text).summary };
+  };
+  const without = newest.without ?? null;
+  const latestTasks = newest.tasks.map((task) => ({
+    id: task.id,
+    title: taskOf(task.id)?.title ?? task.id,
+    bar: taskOf(task.id)?.bar ?? "",
+    pass: task.pass,
+    passWithout: without?.tasks.find((other) => other.id === task.id)?.pass ?? null,
+    said: task.said,
+    lesson: lessonFor(task.id),
+  }));
+  const flips = latestTasks
+    .filter((task) => task.passWithout !== null && task.passWithout !== task.pass)
+    .map((task) => ({ title: task.title, to: task.pass ? ("pass" as const) : ("fail" as const), lesson: task.lesson }));
   const previous = same.at(-2);
   return {
     runs: same.slice(-RUNS_SHOWN_AT_MOST).map((record) => ({ date: localDayOf(record.at), passed: record.passed, total: record.total })),
-    latest: {
-      date: localDayOf(newest.at),
-      passed: newest.passed,
-      total: newest.total,
-      tasks: newest.tasks.map((task) => ({ id: task.id, title: titleOf(task.id), bar: tasks.find((one) => one.id === task.id)?.bar ?? "", pass: task.pass, said: task.said })),
-    },
+    latest: { date: localDayOf(newest.at), passed: newest.passed, total: newest.total, without: without?.passed ?? null, tasks: latestTasks },
     change: previous === undefined ? null : newest.passed - previous.passed,
-    flips: flips.reverse().slice(0, FLIPS_SHOWN_AT_MOST),
+    flips: flips.slice(0, FLIPS_SHOWN_AT_MOST),
   };
 }
 

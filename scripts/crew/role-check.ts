@@ -1,8 +1,10 @@
 // The crew's role check (step 142): proof the crew learns, measured. Each
 // member answers its fixed tasks (config/role-checks.ts) as itself, its agent
-// file as the whole system prompt, so the rules it has earned ride along. The
-// answers are graded here by script, never by a model, and each run appends
-// one line to data/crew-school/<member>/checks.jsonl.
+// file as the whole system prompt. Step 142b makes it a fair test: the same
+// tasks, model and day, once with the member's learned.md in the prompt and
+// once without it or any earned rule, so the difference is what the lessons
+// did. Answers are graded here by script, never by a model, and each run
+// appends one line to data/crew-school/<member>/checks.jsonl.
 //
 // A member is checked when it has no check yet (the baseline), or when it has
 // studied since its last check and that check is a week old. The crew clock
@@ -22,17 +24,22 @@ const HUB_FOLDER = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCHOOL_FOLDER = join(HUB_FOLDER, "data", "crew-school");
 const AGENTS_FOLDER = join(homedir(), ".claude", "agents");
 export const CHECK_MODEL = "haiku";
-/** Per member: a check is a few short answers, so this is far above what one should cost. */
-export const MEMBER_BUDGET_USD = 0.1;
-/** The whole run stops before a member could push spending past this. */
-export const TOTAL_BUDGET_USD = 0.75;
+/** Per answer, and a member gives two (with and without lessons): far above what one should cost. */
+export const MEMBER_BUDGET_USD = 0.04;
+/** The whole run stops before a member could push spending past this; the full crew's 20 answers fit under it. */
+export const TOTAL_BUDGET_USD = 0.9;
 export const CHECK_AGAIN_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 const RUN_TIMEOUT_MS = 3 * 60 * 1000;
 const SAID_LETTERS_KEPT = 400;
+/** Only the end of a long log goes in: the newest lessons are the ones under test. */
+const LOG_LETTERS_AT_MOST = 12_000;
 export const CHECKS_FILE = "checks.jsonl";
 
 export type TaskResult = { id: string; pass: boolean; missed: string[]; said: string };
-export type CheckRecord = { at: string; model: string; checks: string; passed: number; total: number; score: number; tasks: TaskResult[]; costUsd: number | null };
+/** `unread`: the start of a reply with no task headings in it, kept so a zero can be checked by eye. */
+export type CheckSide = { passed: number; total: number; score: number; tasks: TaskResult[]; unread?: string };
+/** The top-level score is with lessons; `without` is the same tasks with no lessons (null when there were none to take away). */
+export type CheckRecord = CheckSide & { at: string; model: string; checks: string; lessons: number; without: CheckSide | null; costUsd: number | null };
 
 /** Which version of a member's tasks a run used: scores are only compared within the same tasks. */
 export function checksVersionOf(tasks: readonly RoleTask[]): string {
@@ -53,8 +60,12 @@ export function missesOf(answer: string, bar: PassBar): string[] {
   if (bar.any !== undefined && !bar.any.some((pattern) => pattern.test(said))) misses.push(`none of ${bar.any.join(" ")}`);
   for (const pattern of bar.none ?? []) if (pattern.test(said)) misses.push(`has ${pattern}`);
   if (bar.maxWords !== undefined && wordCountOf(said) > bar.maxWords) misses.push(`${wordCountOf(said)} words, over ${bar.maxWords}`);
-  const lines = said.split("\n").filter((line) => line.trim() !== "").length;
-  if (bar.lines !== undefined && lines !== bar.lines) misses.push(`${lines} lines, not ${bar.lines}`);
+  const nonEmpty = said.split("\n").filter((line) => line.trim() !== "");
+  if (bar.lines !== undefined && nonEmpty.length !== bar.lines) misses.push(`${nonEmpty.length} lines, not ${bar.lines}`);
+  if (bar.lead !== undefined) {
+    const lead = nonEmpty.slice(0, bar.lead.lines).join("\n");
+    for (const pattern of bar.lead.all) if (!pattern.test(lead)) misses.push(`first ${bar.lead.lines} lines miss ${pattern}`);
+  }
   return misses;
 }
 
@@ -71,7 +82,7 @@ export function checkPromptOf(tasks: readonly RoleTask[]): string {
 export function answersOf(reply: string, ids: readonly string[]): Record<string, string> {
   const answers: Record<string, string> = Object.fromEntries(ids.map((id) => [id, ""]));
   // Only task headings split the reply: an answer may have headings of its own.
-  const headings = [...reply.matchAll(/^#{2,4}\s*(?:task\s+)?`?([\w-]+)`?:?\s*$/gim)].filter((heading) => heading[1].toLowerCase() in answers);
+  const headings = [...reply.matchAll(/^#{2,4}\s*(?:task[\s:-]+)?`?([\w-]+)`?:?\s*$/gim)].filter((heading) => heading[1].toLowerCase() in answers);
   headings.forEach((heading, index) => {
     const id = heading[1].toLowerCase();
     const end = headings[index + 1]?.index ?? reply.length;
@@ -80,14 +91,15 @@ export function answersOf(reply: string, ids: readonly string[]): Record<string,
   return answers;
 }
 
-export function gradeOf(reply: string, tasks: readonly RoleTask[], at: Date, model: string, costUsd: number | null): CheckRecord {
+export function gradeOf(reply: string, tasks: readonly RoleTask[]): CheckSide {
   const answers = answersOf(reply, tasks.map((task) => task.id));
   const results = tasks.map((task) => {
     const missed = missesOf(answers[task.id], task.pass);
     return { id: task.id, pass: missed.length === 0, missed, said: answers[task.id].slice(0, SAID_LETTERS_KEPT) };
   });
   const passed = results.filter((result) => result.pass).length;
-  return { at: at.toISOString(), model, checks: checksVersionOf(tasks), passed, total: tasks.length, score: Math.round((100 * passed) / tasks.length), tasks: results, costUsd };
+  const side: CheckSide = { passed, total: tasks.length, score: Math.round((100 * passed) / tasks.length), tasks: results };
+  return Object.values(answers).every((answer) => answer === "") ? { ...side, unread: reply.slice(0, SAID_LETTERS_KEPT) } : side;
 }
 
 export function checksIn(memberFolder: string): CheckRecord[] {
@@ -130,6 +142,23 @@ export function isDue(checks: readonly CheckRecord[], newestLesson: string | nul
 export function agentPromptOf(agentFile: string): string {
   return agentFile.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
 }
+
+/** The member with nothing learned: the agent file with its earned-rules block taken out. */
+export function withoutLessonsPromptOf(agentFile: string): string {
+  return agentPromptOf(agentFile).replace(/<!-- lessons:start -->[\s\S]*?<!-- lessons:end -->\n*/, "").trim();
+}
+
+/** The member with what it learned: the whole agent file plus its learning log. */
+export function withLessonsPromptOf(agentFile: string, learned: string): string {
+  return `${agentPromptOf(agentFile)}\n\n## Your learning log (learned.md)\nWhat you studied in your own training. Use it on real work.\n\n${learned.slice(-LOG_LETTERS_AT_MOST).trim()}`;
+}
+
+export function learnedIn(memberFolder: string): string {
+  const file = join(memberFolder, "learned.md");
+  return existsSync(file) ? readFileSync(file, "utf8") : "";
+}
+
+const lessonCountOf = (learned: string) => (learned.match(/^#{1,3}\s+\d{4}-\d{2}-\d{2}\b/gm) ?? []).length;
 
 export function checkArgsOf(systemPrompt: string, prompt: string): string[] {
   return [
@@ -177,19 +206,41 @@ export function runRoleChecks(world: CheckWorld): string[] {
       lines.push(`${member}: skipped, no agent file.`);
       continue;
     }
-    if (spent + MEMBER_BUDGET_USD > TOTAL_BUDGET_USD) {
+    const learned = learnedIn(folder);
+    const lessons = lessonCountOf(learned);
+    const asks = lessons === 0 ? 1 : 2;
+    if (spent + asks * MEMBER_BUDGET_USD > TOTAL_BUDGET_USD) {
       lines.push(`${member}: skipped, the run's $${TOTAL_BUDGET_USD} cap is reached ($${spent.toFixed(3)} spent).`);
       continue;
     }
-    const answer = world.ask(checkArgsOf(agentPromptOf(agentFile), checkPromptOf(tasks)));
-    spent += answer.costUsd ?? MEMBER_BUDGET_USD;
-    if (answer.failure !== null || answer.said.trim() === "") {
-      lines.push(`${member}: no check saved, the run failed (${answer.failure ?? "empty answer"}).`);
+    const prompt = checkPromptOf(tasks);
+    // With no lessons both prompts would be the same, so one answer serves.
+    const answers =
+      lessons === 0
+        ? [world.ask(checkArgsOf(withoutLessonsPromptOf(agentFile), prompt))]
+        : [world.ask(checkArgsOf(withLessonsPromptOf(agentFile, learned), prompt)), world.ask(checkArgsOf(withoutLessonsPromptOf(agentFile), prompt))];
+    spent += answers.reduce((sum, answer) => sum + (answer.costUsd ?? MEMBER_BUDGET_USD), 0);
+    const failed = answers.find((answer) => answer.failure !== null || answer.said.trim() === "");
+    if (failed !== undefined) {
+      lines.push(`${member}: no check saved, the run failed (${failed.failure ?? "empty answer"}).`);
       continue;
     }
-    const record = gradeOf(answer.said, tasks, world.now, CHECK_MODEL, answer.costUsd);
+    const costs = answers.map((answer) => answer.costUsd);
+    const record: CheckRecord = {
+      at: world.now.toISOString(),
+      model: CHECK_MODEL,
+      checks: checksVersionOf(tasks),
+      lessons,
+      ...gradeOf(answers[0].said, tasks),
+      without: lessons === 0 ? null : gradeOf(answers[1].said, tasks),
+      costUsd: costs.includes(null) ? null : costs.reduce((sum: number, cost) => sum + (cost ?? 0), 0),
+    };
     appendCapped(join(folder, CHECKS_FILE), record);
-    lines.push(`${member}: ${record.passed} of ${record.total} passed.`);
+    lines.push(
+      record.without === null
+        ? `${member}: ${record.passed} of ${record.total} passed (no lessons yet).`
+        : `${member}: with lessons ${record.passed} of ${record.total}, without ${record.without.passed} of ${record.total}.`,
+    );
   }
   lines.push(`role check: $${spent.toFixed(3)} spent.`);
   return lines;

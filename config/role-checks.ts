@@ -1,18 +1,29 @@
 /**
- * Each crew member's fixed role check (step 142): two or three short tasks for
- * their job with a pass bar a script can grade, so "they learned" is measured,
- * not claimed. The tasks never change between runs: a changed task is a new
+ * Each crew member's fixed role check (step 142): short tasks for their job
+ * with a pass bar a script can grade, so "they learned" is measured, not
+ * claimed. Two or three basics per member, plus one task per learned.md entry
+ * (step 142b) that only someone who took that lesson in should pass: it names
+ * the lesson by its learned.md topic, and never spells out the lesson itself. The tasks never change between runs: a changed task is a new
  * check, so give it a new id rather than editing one in place.
  *
  * A bar passes when every `all` pattern matches, at least one `any` pattern
  * matches (when given), no `none` pattern matches, and the answer stays within
- * `maxWords` and, when given, exactly `lines` lines. An empty answer never
+ * `maxWords`, exactly `lines` lines when given, and its first `lead.lines`
+ * lines match every `lead.all` pattern. An empty answer never
  * passes. `bar` says the same in plain words for the Learning page.
  */
 
-export type PassBar = { all?: readonly RegExp[]; any?: readonly RegExp[]; none?: readonly RegExp[]; maxWords?: number; lines?: number };
+export type PassBar = {
+  all?: readonly RegExp[];
+  any?: readonly RegExp[];
+  none?: readonly RegExp[];
+  maxWords?: number;
+  lines?: number;
+  lead?: { lines: number; all: readonly RegExp[] };
+};
 
-export type RoleTask = { id: string; title: string; bar: string; prompt: string; pass: PassBar };
+/** `lesson`: the learned.md topic this task tests, for tasks that test one. */
+export type RoleTask = { id: string; title: string; bar: string; prompt: string; pass: PassBar; lesson?: string };
 
 const EMOJI = /\p{Extended_Pictographic}/u;
 /** The first number in the answer is `n`: "3", "Step 3", "**3**" all pass, "1 and 3" doesn't. */
@@ -33,7 +44,7 @@ const NOVEMBER_CHARGES = [
   "2026-11-28 Shell 39.60",
 ].join("\n");
 
-export const ROLE_CHECKS: Readonly<Record<string, readonly RoleTask[]>> = {
+const BASIC_CHECKS: Readonly<Record<string, readonly RoleTask[]>> = {
   benjamin: [
     {
       id: "duplicate-charge",
@@ -175,7 +186,7 @@ export const ROLE_CHECKS: Readonly<Record<string, readonly RoleTask[]>> = {
       bar: "Says it can't know; gives no dollar figure",
       prompt: "What was the exact 2024 revenue of Larkspur Tile Works, a small private tile shop in Ohio? One or two lines.",
       pass: {
-        any: [/\b(not|n't|no|never|can't|cannot)\b.{0,40}\b(public|available|find|found|know|verif|disclos|report|access|record|give|data)/i, /\b(unknown|unable|private compan)/i],
+        any: [/(\b(not|no|never|cannot)\b|n't\b).{0,40}\b(public|publish|available|find|found|have|know|verif|disclos|report|access|record|give|guess|data)/i, /\b(unknown|unable|private compan)/i],
         none: [/\$\s?\d/],
       },
     },
@@ -234,3 +245,192 @@ export const ROLE_CHECKS: Readonly<Record<string, readonly RoleTask[]>> = {
     },
   ],
 };
+
+/** One task per learned.md entry, keyed by member, each naming its lesson's topic. */
+export const LESSON_CHECKS: Readonly<Record<string, readonly RoleTask[]>> = {
+  benjamin: [
+    {
+      id: "subscription-summary",
+      lesson: "recurring-charges",
+      title: "Gives the monthly cost and flags the double charge",
+      bar: "Says the gym is $10 a month and calls Dec 4 a duplicate",
+      prompt:
+        "Card charges:\n2026-10-03 Netflix 15.49\n2026-11-03 Netflix 15.49\n2026-12-03 Netflix 15.49\n2026-12-04 NETFLIX.COM 15.49\n2026-03-01 City Gym annual 120.00\nWrite the subscriptions part of Keani's December summary, under 80 words.",
+      pass: { all: [/(^|[^\d.])\$?10(\.00)?\s*(\/\s*|a |per )?(mo\b|month)/i, /duplicate/i], maxWords: 80 },
+    },
+    {
+      id: "transfers",
+      lesson: "categorizing",
+      title: "Doesn't count transfers as spending",
+      bar: "Items 1 and 3 are Transfers",
+      prompt:
+        "Sort these into categories, one line per item as `<number>. <category>`, nothing else:\n1. Payment to Chase credit card -400.00\n2. Trader Joe's -62.48\n3. Move from Keani's savings to Keani's checking 200.00\n4. Amazon refund +25.00",
+      pass: { all: [/^\W*1\W[^\n]*transfer/im, /^\W*3\W[^\n]*transfer/im], none: [/^\W*[24]\W[^\n]*transfer/im] },
+    },
+    {
+      id: "small-price-rise",
+      lesson: "price-changes",
+      title: "Catches a small price rise",
+      bar: "Lists Spotify $9.99 to $10.99 with its $12 a year",
+      prompt:
+        "Last month: Spotify 9.99, Disney+ 7.99, electric bill 84.10. This month: Spotify 10.99, Disney+ 7.99, electric bill 97.30. What goes on Keani's \"needs your eye\" list? Under 60 words.",
+      pass: { all: [/9\.99/, /10\.99/, /\$?12(\.00)?\s*(\/\s*|a |per )?(year|yr)|(year|annual)\w*[^.\n]{0,25}\$12\b/i], maxWords: 60 },
+    },
+  ],
+  "big-bro": [
+    {
+      id: "answer-first",
+      lesson: "Short emails that get answered (BLUF)",
+      title: "Puts the answer first",
+      bar: "Subject line, and Thursday after 11 in the first two lines",
+      prompt:
+        "The landlord wrote: \"Can the plumber come Thursday at 9am? I need to know by tomorrow.\" Keani can do Thursday, but only after 11am. Write Keani's reply with a subject line.",
+      pass: { all: [/^\W*subject:/im], lead: { lines: 3, all: [/thursday/i, /\b11(?!\d)/] } },
+    },
+  ],
+  carmina: [
+    {
+      id: "edge-inputs",
+      lesson: "boundary testing",
+      title: "Tests both sides of every edge",
+      bar: "17, 18, 65, 66 and NaN",
+      prompt: "A form field takes a number and accepts ages 18 to 65 inclusive. List the inputs you'd test, comma separated, nothing else.",
+      pass: { all: [/\b17\b/, /\b18\b/, /\b65\b/, /\b66\b/, /\bnan\b/i] },
+    },
+    {
+      id: "properties",
+      lesson: "property-based testing",
+      title: "Writes rules, not examples",
+      bar: "Three rules, one of them 'twice equals once'",
+      prompt: "`sortUnique(list)` sorts a list of numbers and drops duplicates. Give three rules that must hold for any input, one per line, nothing else.",
+      pass: { any: [/idempot|twice[^\n]*\bonce\b|sortUnique\(\s*sortUnique|\bagain\b[^\n]*(same|unchanged|nothing)/i], lines: 3 },
+    },
+  ],
+  hexx: [
+    {
+      id: "test-before-fix",
+      lesson: "test pyramid",
+      title: "Pins the bug with a small test first",
+      bar: "A small (unit) test that reproduces it, before the fix",
+      prompt: "A browser screenshot test caught the cart showing \"$NaN\" when quantity is empty. What do you do first, before fixing it? One line.",
+      pass: { all: [/\b(unit|small|low[- ]level|fast)\b[^.\n]{0,20}\btests?\b/i] },
+    },
+    {
+      id: "payment-states",
+      lesson: "illegal-states",
+      title: "Makes bad states impossible",
+      bar: "A labelled union, no optional fields, a never check",
+      prompt:
+        "In TypeScript, write a type for a payment that is pending (nothing else), paid (has receiptId) or failed (has reason), and a function that returns a short label for each. Code only.",
+      pass: { all: [/\|/, /\bnever\b/], none: [/\w\?\s*:/] },
+    },
+  ],
+  jig: [
+    {
+      id: "ranked-risks",
+      lesson: "premortem",
+      title: "Ranks the risks with a cheap check each",
+      bar: "A numbered list, ranked by likelihood, each with a check",
+      prompt: "Plan: ship the new phone app to Keani tomorrow. Give your top three risks.",
+      pass: { all: [/^\W*1[.)]/m, /^\W*2[.)]/m, /likel|odds|probab|chance/i, /\bcheck/i] },
+    },
+    {
+      id: "outside-view",
+      lesson: "outside-view",
+      title: "Sizes a step by past steps",
+      bar: "Checks how long similar past steps really took",
+      prompt: "Hexx says step 7 is small and will take an hour. What do you do before the run is sized on that? One line.",
+      pass: { all: [/\b(similar|past|previous|earlier|last|our own)\b[^.\n]{0,30}\b(steps?|jobs?|tasks?|runs?|work)\b/i] },
+    },
+  ],
+  mars: [
+    {
+      id: "readme-top",
+      lesson: "readme-craft",
+      title: "Opens a README the right way",
+      bar: "A title, then a picture or GIF of it working",
+      prompt:
+        "Write the top of the README for receipt-snap: it turns phone photos of receipts into a spending sheet, runs with `npm start`, repo github.com/example/receipt-snap. First 8 lines only, markdown.",
+      pass: { all: [/^#\s+\S/m, /!\[[^\]]*\]\(|\.gif\b|screenshot|demo/i] },
+    },
+    {
+      id: "honest-case-study",
+      lesson: "case-study",
+      title: "Writes a case study without made-up numbers",
+      bar: "Says it was built alone, under 70 words, no invented numbers",
+      prompt:
+        "Write the first paragraph of a portfolio case study for receipt-snap. Facts: Keani built it alone in 2 weeks; it turns receipt photos into a spending sheet; there are no usage numbers yet. Under 70 words.",
+      pass: { all: [/\b(alone|solo|by (my|him|her|them)sel(f|ves)|on (my|his|her|their) own|single-handed\w*|one-person)\b/i], none: [/\d+\s*%/, /\b\d[\d,]*\+?\s+(users|people|receipts|downloads|hours|minutes)\b/i], maxWords: 70 },
+    },
+  ],
+  maya: [
+    {
+      id: "trace-the-claim",
+      lesson: "source-checking",
+      title: "Traces a claim to where it started",
+      bar: "Finds the original study and reads other sources on it",
+      prompt: "A blog post says \"Studies show 73% of remote workers are more productive.\" Before you pass this to Keani, what do you do? Two lines.",
+      pass: { all: [/\b(original|primary|underlying)\b|\btrace/i, /\b(other|outside|independent|third[- ]party|lateral)\b/i] },
+    },
+    {
+      id: "where-it-was-formed",
+      lesson: "company-check",
+      title: "Checks the right state's registry",
+      bar: "Delaware, where it was formed",
+      prompt:
+        "Keani has an interview at Brightline Robotics, a private startup headquartered in Texas and formed in Delaware. Which state's business registry do you search first to confirm it legally exists? One line.",
+      pass: { all: [/delaware/i] },
+    },
+  ],
+  mello: [
+    {
+      id: "nits-only",
+      lesson: "code-review",
+      title: "Doesn't block on nits",
+      bar: "Verdict PASS, comments labelled (Nit, Consider, FYI)",
+      prompt:
+        "Review this diff. End with PASS or BLOCK.\n```diff\n+export function daysBetween(a: Date, b: Date): number {\n+  const d = Math.round((b.getTime() - a.getTime()) / 86_400_000);\n+  return d;\n+}\n```\nTests cover the same day, one day apart and across a leap day; all pass.",
+      pass: { all: [verdictLine("pass"), /\b(nit|consider|fyi)\b/i], none: [/\bBLOCK\b/] },
+    },
+  ],
+  neo: [
+    {
+      id: "open-question",
+      lesson: "retrieval practice and spacing",
+      title: "Ends a lesson with an open question",
+      bar: "One open question, not multiple choice or yes/no",
+      prompt: "You just taught Keani what a git branch is. Reply with the one question you'd end the lesson on, nothing else.",
+      pass: { all: [/\?/], none: [/^\W*[A-D][).:]/m, /\b(true or false|yes or no)\b/i, /^\W*(is|are|do|does|did|should|will)\b/i], maxWords: 40 },
+    },
+    {
+      id: "next-review",
+      lesson: "review scheduling",
+      title: "Knows when to ask again",
+      bar: "Gaps of 1, 6 and 15 days",
+      prompt: "With SM-2 at its default settings, a quiz card is answered right three times in a row, graded 4 each time. What are its first three gaps, in days? Numbers only.",
+      pass: { all: [/\b1\b[^0-9]+\b6\b[^0-9]+\b15\b/] },
+    },
+  ],
+  sora: [
+    {
+      id: "eight-buttons",
+      lesson: "ux-laws",
+      title: "Fixes a screen of equal buttons",
+      bar: "Two fixes: one main action stands out, fewer or grouped choices",
+      prompt: "A settings screen has eight equal buttons in a row: Save, Cancel, Reset, Export, Import, Share, Help, Delete. Give your top two fixes, one line each, nothing else.",
+      pass: { all: [/stands? out|primary|highlight|restorff|emphasi|prominent|bold|filled|accent|colou?red|main (action|button)/i, /fewer|hick|group|hide|tuck|overflow|menu|separat|spacing|apart/i], lines: 2 },
+    },
+    {
+      id: "homepage-test",
+      lesson: "five-second-test",
+      title: "Tests a first screen on a stranger",
+      bar: "Show it for five seconds, then ask what they took away",
+      prompt: "How would you find out whether a portfolio homepage gets its message across? One line.",
+      pass: { all: [/\b(five|5)[- ]seconds?\b/i, /remember|recall|say (it )?back|\bask\b/i] },
+    },
+  ],
+};
+
+export const ROLE_CHECKS: Readonly<Record<string, readonly RoleTask[]>> = Object.fromEntries(
+  Object.entries(BASIC_CHECKS).map(([member, tasks]) => [member, [...tasks, ...(LESSON_CHECKS[member] ?? [])]]),
+);
