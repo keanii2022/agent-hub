@@ -742,8 +742,10 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Goal (Keani 2026-12-14):** the crew's order of work is hardwired, not just in chat: build what's left, then the improve loop (build in parallel, break, fix, research, suggest adds and cuts), then outreach once or twice a day, then the money crew (paths, accounts, study, own work, a lean shelf of what they learn), with health checks and a 2-hour update in between. Blocked means skip, note, move on.
   - **What changed:** one short mission (config/crew-mission.ts) goes into every house chat and /parallel build, every improvement round, every money crew run and the hall. /parallel runs from the clock no longer stall on the phone for plain read-only looks, tests or builds, and push their own parallel/ branch without asking; main and force pushes still never run.
 
-- [ ] **Step 101: Approve the crew's art from the phone**
-  - **Status:** not started
+- [x] **Step 101: Approve the crew's art from the phone**
+  - **Status:** done
+  - **What changed:** More > Art to review shows every project's waiting art as pictures with Approve, Deny and Edit (a note); each answer lands in that project's .hub/art/answers.jsonl, and the crew mission tells its next run to act on it. A dot on More while something waits.
+  - **How the crew drops art:** put png/jpg/webp/gif previews (10 MB at most) in the project's `.hub/art/` and list them in `.hub/art/review.json` as `[{"id": "robot-1", "file": "robot-1.png", "title": "Friendly robot", "made_by": "pixel", "made_at": "<ISO time>"}]`; answers come back as `{id, answer: approve|deny|edit, note, at}` lines.
   - **Goal (Keani 2026-12-14):** when the crew makes art (demo-day's friendly robots first), it shows up in the hub as pictures with Approve, Deny and Edit (a short note). The answer goes back to that project, and its next run acts on it. Part of moving the whole workflow into the hub, so the owner only approves, denies or edits.
   - **Scope:** a review shelf any project can drop preview images into (a small list file next to the images, read by the hub); a phone sheet showing them; the answer written back as a note in that project; tests.
   - **Out of scope:** making the art; anything public.

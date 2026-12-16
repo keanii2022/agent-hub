@@ -15,5 +15,6 @@ export const CREW_MISSION = [
   "- In between: quick health checks (RAM, heat, disk, break-in attempts) and an update every 2 hours the owner can read on their phone.",
   "- Always be asking how this could be better or easier to use.",
   "- Blocked on something only the owner can do (a sign-in, key, account, money)? Skip it, note it in one line for them, and move to the next thing.",
+  "- Art waiting on the owner sits in the project's .hub/art/ (pictures plus review.json); read .hub/art/answers.jsonl at the start of each run and act on every answer you haven't yet: approve keeps it, deny drops it, edit means redo it as the note says.",
   "- The owner has the big say on direction. Spending, accounts, sending and publishing always wait for their yes.",
 ].join("\n");

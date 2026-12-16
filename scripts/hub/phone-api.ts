@@ -41,6 +41,7 @@ import { hubActionDoors, phoneActions, type PhoneActionDoors } from "./phone-act
 import { APPROVAL_TIMEOUT_MS, approvalsOf } from "./chat-approvals";
 import { readOfAsync } from "./chat-read";
 import { FILE_BYTES_SERVED_AT_MOST, learningFileOf, phoneLearningCallOf, schoolFolderOf } from "./phone-learning";
+import { artPathOf, artPictureOf, phoneArtAnswerOf } from "./phone-art";
 import { phoneReadOf } from "./phone-reads";
 import { WHITEBOARD_SEEN_FILE, madeFileOf, markWhiteboardSeen, seenAtIn, whiteboardOf } from "./whiteboard";
 import { phoneMoneyReadOf } from "./phone-money";
@@ -673,6 +674,15 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     response.end(readFileSync(found.file));
   }
 
+  /** A piece of the crew's art waiting for review: GET /api/art/<project>/<id>/picture. */
+  function serveArtPicture(path: string, response: ServerResponse): void {
+    const named = artPathOf(path);
+    const found = named?.picture === true ? artPictureOf(deskNow(), named.project, named.id) : null;
+    if (found === null) return send(response, 404, { reason: "Nothing here." });
+    response.writeHead(200, { ...SECURITY_HEADERS, "content-security-policy": "sandbox; default-src 'none'", "content-type": found.type, "cache-control": "no-store" });
+    response.end(readFileSync(found.file));
+  }
+
   // Starts at the newest pulse already there, so a hub restart doesn't send an old one again.
   let pulsePushedAt = readPulses(pulsesFileOf(deskNow().chatsFolder))[0]?.at ?? "";
   // Only reports fixed after the hub started buzz the phone.
@@ -929,6 +939,9 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     const read = phoneReadOf(method, path, deskNow);
     if (read !== null) return send(response, read[0], read[1]);
     if (method === "GET" && path.startsWith(LEARNING_FILE_PREFIX)) return serveLearningFile(request, path, response);
+    if (method === "GET" && path.startsWith("/api/art/")) return serveArtPicture(path, response);
+    const artAnswer = await phoneArtAnswerOf(method, path, () => readBody(request), deskNow);
+    if (artAnswer !== null) return send(response, ...artAnswer);
     if (method === "GET" && path.startsWith(MADE_FILE_PREFIX)) return serveLearningFile(request, path, response, MADE_FILE_PREFIX, madeFileOf);
     const learning = await phoneLearningCallOf(method, path, () => readBody(request), deskNow().chatsFolder, files.phone);
     if (learning !== null) return send(response, ...learning);
