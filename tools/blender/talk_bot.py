@@ -257,7 +257,7 @@ def brim_mesh(reach=0.37, sweep=80, droop=0.12, tilt=0.03, thick=0.042):
     sub = o.modifiers.new("smooth", "SUBSURF"); sub.levels = 1
     apply_all(o)
     o.rotation_euler = (0, 0, R(-18)); active(o); bpy.ops.object.transform_apply(rotation=True)
-    return finish(o, ORANGE)
+    return finish(o, CAP)
 head_parts.append(brim_mesh())
 GOLD = principled("gold", (1.0, 0.7, 0.22), 0.28)[0]
 GOLD.node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value = 1.0
