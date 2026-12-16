@@ -805,7 +805,7 @@ Keani: "if somebody was to hand this to me, it would stress me the fuck out." Th
 - **Scope:** `phone/hall*.js`, `phone/hall.css`, `phone/chat-look.js`, `scripts/hub/hall*.ts`, `scripts/hub/house-chat.ts`, `scripts/hub/house-notes.ts`, new `phone/workshop.js` + `.css`, the heart's tap path, tests.
 
 ### 142. Proof the crew learns
-- **Status:** current
+- **Status:** done
 - **Goal:** Not claims: measured. Each crew agent gets a small fixed role check (2 to 3 tasks for its job, with a clear pass bar). It runs as a baseline now and again after school runs (weekly at most, small model, hard cost cap). The Learning page leads with proof: each agent's score over time, which check flipped from fail to pass and the dated log entry that explains it, and Keani's own notes (send-back feedback) turned into rules, with whether the next draft followed them (v1 vs v2). Empty is empty; no mock data.
 - **Done when:** a real baseline is saved for every agent within the cost cap, the phone shows it, tests cover scoring and the page with fixtures.
 - **Scope:** new `scripts/crew/role-check.ts` + checks under `config/`, `scripts/hub/phone-learning.ts`, `phone/learning.js` + `.css`, `scripts/hub/crew-clock.ts` (one slot), tests.
