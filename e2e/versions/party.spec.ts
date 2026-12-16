@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { bootHub, PHONE_PROJECT, type BootedHub } from "../break-phone/boot";
 import { RULE_CODE, wordsOnScreen } from "../plain-words";
 
-// The Campfire version of the phone page (phone/versions/party/), on the real
+// The Lobby version of the phone page (phone/versions/party/), on the real
 // phone server over an invented hub: a quest with a plan and commits, crew
 // school records, a money lane and a failed run for the workshop. The one thing
 // the fake hub can't make is a project ask, so /api/asks is answered here.
@@ -13,6 +13,7 @@ import { RULE_CODE, wordsOnScreen } from "../plain-words";
 
 const PAGE = "/phone/versions/party/index.html";
 const PHONE = { width: 390, height: 844 };
+const DESKTOP = { width: 1440, height: 900 };
 const shots = process.env.PARTY_SHOTS;
 
 const PLAN = `# Kite Shop
@@ -105,7 +106,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => hub?.close());
 
-async function openCamp(page: Page, { asks = false, seen = null as object | null } = {}): Promise<{ answers: unknown[] }> {
+async function openLobby(page: Page, { asks = false, seen = null as object | null } = {}): Promise<{ answers: unknown[] }> {
   const answers: unknown[] = [];
   if (asks) {
     let waiting = true;
@@ -119,101 +120,115 @@ async function openCamp(page: Page, { asks = false, seen = null as object | null
   const paired = page.waitForResponse((response) => response.url().endsWith("/api/pair"));
   await page.goto(hub.pairLink);
   await paired;
-  if (seen !== null) await page.evaluate((points) => localStorage.setItem("campfire-seen-points", JSON.stringify(points)), seen);
+  if (seen !== null) await page.evaluate((points) => localStorage.setItem("lobby-seen-points", JSON.stringify(points)), seen);
   await page.goto(hub.origin + PAGE);
-  await expect(page.getByRole("button", { name: /^kite-shop quest, 2 of 5 stages/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^kite-shop, 2 of 5 steps/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Jig, Skeptic/ })).toBeVisible();
   return { answers };
+}
+
+const play = (page: Page) => page.locator(".play-card");
+
+/** Saves a picture once entrance animations have settled. */
+async function shot(page: Page, name: string, fullPage = false): Promise<void> {
+  if (!shots) return;
+  await page.waitForTimeout(1300);
+  await page.screenshot({ path: join(shots, name), fullPage });
 }
 
 test.use({ viewport: PHONE, hasTouch: true, isMobile: true });
 
-test("camp: quests on the horizon, the evening report, a level-up from real records", async ({ page }) => {
-  await openCamp(page, { seen: { jig: { points: 0, lessons: 0, made: 0, rules: 0, level: 1 } } });
-  await expect(page.getByRole("button", { name: /^paper-boats quest/ })).toBeVisible();
-  await expect(page.locator("#box")).toContainText("Jig grew since you last looked");
-  await expect(page.locator("#box")).toContainText("The anvil's smoking");
-  if (shots) {
-    await page.screenshot({ path: join(shots, "phone-camp.png") });
-    // A member now and then says one true thing: here, the lesson they're studying.
-    await expect(page.locator("#chatter")).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator("#chatter")).toHaveCSS("opacity", "1");
-    await page.screenshot({ path: join(shots, "phone-chatter.png") });
-  }
-  await page.getByRole("button", { name: "Jig grew since you last looked" }).click();
-  await expect(page.locator(".level-up")).toHaveText("LEVEL UP");
-  await page.locator("#box .speaker-name").click();
-  await expect(page.locator("#box")).toContainText("Level 1 → 2! +3 lessons.");
-  if (shots) await page.screenshot({ path: join(shots, "phone-level-up.png") });
-  await page.getByRole("button", { name: "Nice work" }).click();
-  // Their sheet: the proof behind the level.
-  await page.getByRole("button", { name: /Jig's sheet/ }).click();
-  await expect(page.locator(".proof-line")).toHaveText("On their latest check: 2/2 with their lessons, 1/2 without.");
-  await expect(page.locator(".flip")).toHaveText("Now passes: Ranks the risks with a cheap check each, after “premortem”.");
-  if (shots) await page.screenshot({ path: join(shots, "phone-sheet.png"), fullPage: true });
+test("lobby: PLAY shows the top need, cards carry real stats, a level-up opens the profile", async ({ page }) => {
+  await openLobby(page, { seen: { jig: { points: 0, lessons: 0, made: 0, rules: 0, level: 1 } } });
+  await expect(play(page).locator(".play-big")).toHaveText("Level up");
+  await expect(play(page).locator(".play-sub")).toHaveText("Jig hit level 2");
+  const jig = page.getByRole("button", { name: /^Jig, Skeptic, level 2, levelled up/ });
+  await expect(jig.locator(".stat").filter({ hasText: "Lessons" }).locator(".stat-num")).toHaveText("3");
+  await expect(jig.locator(".stat").filter({ hasText: "Check" }).locator(".stat-num")).toHaveText("2/2");
+  await expect(page.locator("#ticker")).toContainText("kite-shop · Step 2: cart");
+  await shot(page, "phone-lobby.png");
+  await page.getByRole("button", { name: /^See: Level up/ }).click();
+  await expect(page.locator(".level-up")).toHaveText("Level up · 1 → 2");
+  await expect(page.locator(".proof-line")).toHaveText("With lessons 2/2 · without 1/2");
+  await expect(page.locator(".flip")).toHaveText("Now passes: Ranks the risks with a cheap check each");
+  await shot(page, "phone-profile.png");
   const words = await wordsOnScreen(page);
   expect(words.filter((piece) => RULE_CODE.test(piece))).toEqual([]);
+  await page.getByRole("button", { name: "Close" }).click();
+  // Seen now, so the next need moves up: the broken school run.
+  await expect(play(page).locator(".play-big")).toHaveText("1 broke");
 });
 
-test("an ask walks up to the fire, and a note goes back as a lesson", async ({ page }) => {
-  const { answers } = await openCamp(page, { asks: true });
-  await expect(page.locator("#box")).toContainText("Big Bro needs you. They're up front by the fire.");
-  await page.getByRole("button", { name: "Big Bro needs you" }).click();
-  await expect(page.locator("#box")).toContainText("Reply to the kite supplier");
-  await page.locator("#box .speaker-name").click();
-  if (shots) await page.screenshot({ path: join(shots, "phone-encounter.png") });
-  await page.getByRole("button", { name: "Change it…" }).click();
-  await page.getByRole("button", { name: "Hand over the note" }).click();
-  await expect(page.locator(".said.bad")).toHaveText("Write the note first. It's how they learn.");
+test("a mission: change it, and the note shows as XP going to that member", async ({ page }) => {
+  const { answers } = await openLobby(page, { asks: true });
+  await expect(play(page).locator(".play-big")).toHaveText("1 waiting");
+  await expect(play(page).locator(".play-sub")).toHaveText("Big Bro · Reply to the kite supplier");
+  await expect(page.getByRole("button", { name: /^Big Bro, .*needs you/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Play: 1 waiting/ }).click();
+  await expect(page.locator(".mission-title")).toHaveText("Reply to the kite supplier");
+  await expect(page.locator(".sheet .kicker").first()).toHaveText("Mission 1/1");
+  await shot(page, "phone-mission.png");
+  await page.getByRole("button", { name: "Change it" }).click();
+  await page.getByRole("button", { name: "Send note" }).click();
+  await expect(page.locator(".said.bad")).toHaveText("Write the note first.");
   await page.getByLabel("Your note").fill("Ask for 30, not 40.");
-  await page.getByRole("button", { name: "Hand over the note" }).click();
-  await expect(page.locator(".said.good")).toContainText("Big Bro takes your note and tucks it away to study.");
+  await page.getByRole("button", { name: "Send note" }).click();
+  await expect(page.locator(".xp-big")).toHaveText("+1 note");
+  await expect(page.locator(".xp-to")).toHaveText("to Big Bro");
   expect(answers).toEqual([{ project: PHONE_PROJECT, askId: "line-1", choice: "edit", note: "Ask for 30, not 40." }]);
-  await expect(page.getByRole("button", { name: "Big Bro needs you" })).toHaveCount(0);
+  await shot(page, "phone-xp.png");
+  await page.getByRole("button", { name: "Back to lobby" }).click();
+  await expect(play(page).locator(".play-big")).not.toHaveText("1 waiting");
 });
 
-test("send word to a quest; the crew member who needs a yes walks up; deny", async ({ page }) => {
-  await openCamp(page);
-  await page.getByRole("button", { name: /^kite-shop quest/ }).click();
-  await expect(page.locator("#box")).toContainText("Building step 3, Checkout.");
-  await expect(page.locator(".now")).toHaveText("Now: 3. Checkout");
-  await page.getByLabel("Send word to the kite-shop crew").fill("read the plan");
-  await page.getByRole("button", { name: "Say it" }).click();
-  const jig = page.getByRole("button", { name: "Jig needs you" });
-  await expect(jig).toBeVisible({ timeout: 15_000 });
-  await jig.click();
-  await expect(page.locator("#box")).toContainText("Jig wants to read your plan outside this project");
+test("send word to a quest; the yes it needs becomes a mission; deny", async ({ page }) => {
+  await openLobby(page);
+  await page.getByRole("button", { name: /^kite-shop, 2 of 5 steps/ }).click();
+  await expect(page.locator(".where")).toHaveText("Building step 3, Checkout.");
+  await expect(page.locator(".step-now")).toHaveText("3Checkout");
+  await page.getByLabel("Send word to kite-shop").fill("read the plan");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(play(page).locator(".play-big")).toHaveText("1 waiting", { timeout: 15_000 });
+  await page.getByRole("button", { name: /^Play: 1 waiting/ }).click();
+  await expect(page.locator(".mission-title")).toContainText("Jig wants to read your plan outside this project");
   await page.getByRole("button", { name: "Deny" }).click();
-  await expect(page.locator(".said.good")).toHaveText("Denied. They'll find another way or ask you again.");
+  await expect(page.locator(".stamp")).toHaveText("Done");
+  await expect(page.locator(".result")).toHaveText("Denied. They'll find another way.");
 });
 
-test("talk at the fire, the cart and the anvil", async ({ page }) => {
-  await openCamp(page);
-  await page.getByRole("button", { name: "The fire: talk to the whole party" }).click();
-  await page.getByRole("textbox", { name: "Talk to the whole party" }).fill("good evening crew");
-  await page.getByRole("button", { name: "Say it" }).click();
-  await expect(page.locator(".exchange")).toContainText("You said: good evening crew", { timeout: 15_000 });
-  await page.getByRole("button", { name: /^The money crew's cart/ }).click();
+test("message a member, then money and the workshop", async ({ page }) => {
+  await openLobby(page);
+  await page.getByRole("button", { name: /^Hexx,/ }).click();
+  await page.getByRole("textbox", { name: "Message Hexx" }).fill("good evening crew");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.locator(".exchange")).toContainText("good evening crew", { timeout: 15_000 });
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: /^Money crew/ }).click();
   await expect(page.locator(".lanes")).toContainText("Sticker shop");
-  await expect(page.locator(".lanes")).toContainText("profit $25");
-  await expect(page.locator(".lanes")).toContainText("1 to-do is yours.");
-  await page.getByRole("button", { name: /^The workshop anvil, 1 broken/ }).click();
+  await expect(page.locator(".lanes")).toContainText("$25 profit");
+  await expect(page.locator(".lanes")).toContainText("1 to-do for you");
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Workshop, 1 broken" }).click();
   await expect(page.locator(".repairs")).toContainText("could not find its folder");
-  await expect(page.getByRole("button", { name: "Fix this" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Fix", exact: true })).toBeVisible();
 });
 
-test("still with reduced motion, and fine at desktop width", async ({ page }) => {
+test("still with reduced motion, and the squad beside the lobby on desktop", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await openCamp(page);
-  // Lines show whole at once instead of typing out.
-  await expect(page.locator("#box .line").first()).not.toHaveAttribute("data-typing", "yes");
-  await page.setViewportSize({ width: 1280, height: 800 });
-  const [stage, box] = await Promise.all([page.locator(".stage").boundingBox(), page.locator("#box").boundingBox()]);
-  expect(box!.x).toBeGreaterThan(stage!.x + stage!.width - 1);
-  if (shots) await page.screenshot({ path: join(shots, "desktop-camp.png") });
+  await openLobby(page);
+  await expect(page.locator(".card .figure").first()).toHaveCSS("animation-name", "none");
+  await page.setViewportSize(DESKTOP);
+  const [lobbyPlay, squad] = await Promise.all([page.locator("#play").boundingBox(), page.locator("#squad").boundingBox()]);
+  expect(squad!.x).toBeGreaterThan(lobbyPlay!.x + lobbyPlay!.width - 1);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await shot(page, "desktop-lobby.png");
+  await page.getByRole("button", { name: /^Jig,/ }).click();
+  await shot(page, "desktop-profile.png");
 });
 
 test("an unpaired phone is sent to the main hub to pair", async ({ page }) => {
   await page.goto(hub.origin + PAGE);
-  await expect(page.locator("#box")).toContainText("This phone isn't paired yet.");
+  await expect(page.locator(".gate")).toContainText("Not paired");
   await expect(page.getByRole("link", { name: "Open the main hub" })).toHaveAttribute("href", "/");
 });

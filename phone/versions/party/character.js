@@ -1,18 +1,10 @@
-// The party's character sheets: every number here is counted from the crew's
+// The squad's character stats: every number here is counted from the crew's
 // real school folder (/api/learning) and whiteboard (/api/whiteboard). Nothing
 // is rolled, guessed or padded; a member with no records is a level 1 with
 // empty bars, and the sheet says so.
 
 /** Every this many points is one level. Points are lessons logged + things made + rules earned from Keani's notes. */
 export const POINTS_PER_LEVEL = 3;
-
-/** The gear a member wears, earned by level, so training shows on the sprite itself. */
-export const GEAR = [
-  { level: 2, name: "belt" },
-  { level: 3, name: "cape" },
-  { level: 4, name: "badge" },
-  { level: 6, name: "crown" },
-];
 
 const countCreations = (member) =>
   [...(member?.files ?? []), ...(member?.entries ?? []).flatMap((entry) => entry.files ?? [])].filter((file) => file.kind === "creation").length;
@@ -42,7 +34,6 @@ export function characterOf({ agent, name, role }, learning, board) {
     points,
     level,
     toNext: POINTS_PER_LEVEL - (points % POINTS_PER_LEVEL),
-    gear: GEAR.filter((piece) => level >= piece.level).map((piece) => piece.name),
     check: latest === null ? null : { passed: latest.passed, total: latest.total, without: latest.without, date: latest.date },
     edge: latest === null || latest.without === null ? null : latest.passed - latest.without,
     change: learning?.proof?.change ?? null,
@@ -81,12 +72,6 @@ export function questOf(agent, houses) {
 export function memberNamed(from, party) {
   const said = String(from ?? "").trim().toLowerCase();
   return party.find((member) => member.agent === said || member.name.toLowerCase() === said || member.agent.replace(/-/g, " ") === said) ?? null;
-}
-
-/** How bright the fire burns for a week's lessons: embers at none, full blaze at six or more. */
-export function heatOf(lessons) {
-  if (!lessons) return 0;
-  return lessons >= 6 ? 3 : lessons >= 3 ? 2 : 1;
 }
 
 /** What a member could say right now, from their real records only; null when there's nothing true to say. */

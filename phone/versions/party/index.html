@@ -4,26 +4,37 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#0b0a1c" />
+    <meta name="theme-color" content="#14061f" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>Campfire</title>
+    <title>Lobby</title>
     <link rel="icon" href="/phone/icons/icon-192.png?v=77" />
     <link rel="stylesheet" href="/phone/versions/party/party.css" />
     <script type="module" src="/phone/versions/party/party.js"></script>
   </head>
   <body>
-    <div class="camp">
-      <div class="stage">
-        <canvas id="scene" class="scene" aria-hidden="true"></canvas>
-        <div id="labels" class="labels"></div>
-        <p id="chatter" class="chatter" aria-hidden="true" hidden></p>
-        <div id="spots" class="spots" role="group" aria-label="Camp: tap someone or something"></div>
-        <span id="mac" class="mac" role="status" hidden>The Mac is quiet</span>
-      </div>
-      <section id="box" class="box" tabindex="-1" aria-live="polite" aria-label="Dialogue">
-        <p class="line">Walking back to camp…</p>
+    <div class="sky" aria-hidden="true"><span class="sun"></span></div>
+    <main id="lobby" class="lobby">
+      <header class="top">
+        <h1 class="wordmark">Lobby</h1>
+        <p id="presence" class="presence" role="status"></p>
+      </header>
+      <section id="play" class="play" aria-label="Up next"></section>
+      <ul id="ticker" class="ticker" aria-label="Live"></ul>
+      <section class="squad-wrap" aria-labelledby="squad-label">
+        <h2 id="squad-label" class="label">Squad <span id="squad-count" class="count"></span></h2>
+        <div id="squad" class="squad"></div>
       </section>
-    </div>
+      <section class="quests-wrap" aria-labelledby="quests-label">
+        <h2 id="quests-label" class="label">Quests</h2>
+        <div id="quests" class="quests"></div>
+      </section>
+      <section class="base-wrap" aria-labelledby="base-label">
+        <h2 id="base-label" class="label">Base</h2>
+        <div id="base" class="base"></div>
+      </section>
+    </main>
+    <div id="sheet" class="sheet" hidden></div>
+    <span id="mac" class="mac" role="status" hidden>Mac offline</span>
   </body>
 </html>

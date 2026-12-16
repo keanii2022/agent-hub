@@ -1,89 +1,75 @@
-# Campfire (the party version)
+# Lobby
 
-Keani directs a crew of ten AI agents from a phone. Checking in shouldn't feel like
-working through a dashboard: it should feel like walking back to camp after a day
-out. So the whole hub is one living scene. The party sits around a campfire under the
-real sky for the hour it is on the Mac. Your projects are signposts on the horizon,
-and whoever is out working on one stands by its sign. Anyone who needs you gets up,
-walks to the front of the fire and raises a "!". You tap them and they say what they
-need in an RPG dialogue box. Your answer is a choice in that dialogue, and a
-send-back note is handed over as a scroll they take away to study. When the crew's
-real training records grow (lessons logged, things made, rules earned from your notes,
-role checks passed), the member stands up at the fire on your next visit and levels up
-in front of you, and their gear changes. Everything on screen is read from the hub's
-real data. An empty camp is a quiet fire, not made-up life.
+Open the app and you're in a game lobby at sunset. Up top, one giant button shows
+whatever needs you most right now: "1 WAITING", "LEVEL UP", "1 BROKE". Under it, live
+chips float in with real wins and activity: what got built, who learned what, what made
+money, who just spoke. Below that is the squad, a character-select row of big portrait
+cards. Each card has its own colours, silhouette and chest emblem, plus stat bars counted
+from that member's real training. Every ask plays as a mission. A note you send back shows
+up as XP flying to that member.
+
+It's built for a phone glance at 8am, a 10-second look at work, and a longer sit on the
+Mac. You get one clear next action, very few words, and everything you tap works.
 
 ## The core loop
 
 ```
-open the app
-  └─ camp at the real time of day; Big Bro gives the evening report (real counts only)
-       ├─ someone stands at the front with "!"  → tap → their ask, word by word
-       │     ├─ "Do it"            → sent to the project's door
-       │     ├─ "Change it…"       → your note becomes a scroll → it goes into their pack
-       │     └─ "No, because…"     → same: the note goes back so they learn from it
-       ├─ someone grew since last time → they level up by the fire (real points)
-       ├─ tap anyone   → talk to them one on one (sent to the hall, @them), see their sheet
-       ├─ tap the fire → speak to the whole party
-       ├─ tap a sign   → that quest: its trail of stages, who's there, send word
-       ├─ the cart     → the money crew's lanes
-       └─ the anvil    → what's broken in the hub (it smokes when something is)
+open ──> PLAY shows the one thing that needs you
+           │
+           ├─ mission (ask, permission, handoff) ─> answer ─> note? ─> "+1 NOTE to <name>"
+           │                                                          └─> next mission / lobby
+           ├─ level up ─> that member's profile (proof: with lessons vs without)
+           ├─ money / workshop ─> the lane or the fix
+           └─ all clear ─> the live quest, to send word
+squad cards ─> profile ─> message them (hall @mention)
+quests ─> steps, last built, send word, stop
 ```
 
-## What changed from the phone hub, and why
+## What changed, and why
 
-- **Dropped: the street of houses, the tab strip, the screens.** It's one scene and one
-  dialogue box. Every job happens by tapping someone or something in camp, so there's
-  nothing to hunt through.
-- **Dropped: the hall as its own chat screen, and hall topics.** Talking happens at the
-  fire. Tapping a person talks to that person (the hall's @mention), and tapping the fire
-  talks to everyone. Only the last few lines show, so the box stays small.
-- **Dropped: house card tiles, plan details, the ⋯ menus, music, voice, Parallel, run
-  logs and pictures.** A quest shows its trail of stages, where it's at, who's on it and
-  one field to send word. The rest still lives in the main hub.
-- **Reshaped: asks.** They're people walking up to you, not a list. A note is a scroll
-  you hand over, so you can see that the training loop happened.
-- **Reshaped: proof of learning.** Growth is a moment you see happen: a level-up at the
-  fire, worked out from real counts against what this phone saw last time. It isn't a
-  page you go and read. The character sheet still has the receipts: role check scores
-  with lessons and without, the tasks that flipped, your notes and the rules they wrote
-  from them.
-- **Added: the evening report and the real sky.** One short, true summary when you open
-  the app, and the scene follows the time of day.
+From today's phone hub:
+- **Dropped: the street, tabs and screen stack.** There's one lobby with sheets over it.
+  The PLAY button decides what's first, so you don't have to hunt.
+- **Dropped: the hall as a chat screen, hall topics, house card tiles, ⋯ menus, music,
+  voice, Parallel, run logs and pictures.** Talking happens on a member's profile (hall
+  @mention) or on a quest. The rest still lives in the main hub.
+- **Reshaped: asks become missions.** Each one shows the member's portrait and big
+  buttons. A note shows as pending XP on that member's notes bar.
+- **Reshaped: proof of learning lives on the card.** Lessons, rules earned, notes taken
+  in and the role-check score are bars you can compare at a glance. The profile has the
+  receipts: the score with lessons against without, and the tasks that flipped.
+- **Added: a live ticker and presence.** "2 on the job", green dots on whoever's working,
+  and away lines like "studying base rates", the way a buddy list feels.
 
-- **Added: the fire shows the week's learning.** It burns from embers (no lessons this
-  week) up to a blaze (six or more), using the whiteboard's real counts.
-- **Added: chatter.** Every so often someone at camp says one true thing over their head:
-  the quest they're on, what they learned today or what they're studying. If there's
-  nothing true to say, they stay quiet. It's off with reduced motion.
+From Campfire (the first version of this folder): Keani's taste notes call the pixel
+90s-RPG look burnt ("plain to look at", "have to zoom in", "just pixels"). So the
+pixel scene, sprites and dialogue box are gone. The ideas that worked stay: one thing at a
+time, levels from real counts, notes as something you hand over, and growth since your
+last visit.
 
-## Critique passes
+## Critique passes (against taste.md)
 
-1. **First build was a restyle.** Tabs for quests, asks, hall and crew, just in pixel
-   clothes. It was thrown out and rebuilt as one camp scene with one dialogue box.
-2. **Pass on the camp scene.** The stars ran in diagonal streaks, the moon was broken, the
-   crew crowded the cart and anvil, growth was only visible while moving, and quest names
-   got cut off. The scene now has real scatter, a round moon, a wider ring, a still gold
-   arrow for growth and a pointer on whoever you're talking with. It's also taller.
-3. **Pass on calm and life.** The dialogue box filled the bottom half even when it held
-   two lines, so the evening report got cut off mid-word. The box now sizes to what it
-   says, the report keeps to the four lines that matter most, and the night sky carries on
-   above the camp. The camp felt like a still picture, so the fire and the chatter now
-   come from real data.
+1. **First Lobby build.** The mission shot came out blank because the sheet was still
+   animating in. Needs that don't belong to one member (money, fixes, all clear) left half
+   the PLAY card empty. Faces had a washed-out right half. Fixes: a badge icon for those
+   needs, a softer face sheen, and the picture is taken after the motion settles.
+2. **The sunset wasn't showing.** The body's background was painting over the fixed sky,
+   so the page read as plain dark purple, close to "plain to look at" again. Now the
+   sunset and glowing sun show behind the glass. The wrench overlapped the headline on
+   desktop, so it's capped. The profile's lesson list was a wall of text, so it's now a
+   row of chips. "3 to 3" was unclear and now reads "3 XP to LV 3".
 
 ## How a level is counted
 
 Every lesson logged, thing made and rule earned from Keani's notes is one point.
-Every 3 points is a level. Gear (a belt, a cape, a badge, a crown) comes with the
-levels. These all come from `/api/learning`. Nothing here is rolled or padded.
+Every 3 points is a level. All of it comes from `/api/learning`; nothing is rolled or
+padded. The card bars scale against the crew's best, so they mean something side by side.
 
 ## Limits (no server changes)
 
-- One-on-one talk goes through the hall with an @mention. The hub has no direct
-  person-to-person route.
-- Points only count the 5 newest notes the learning API returns, so rules from older
-  notes don't add points.
+- Notes: the API returns a member's 5 newest, so the notes bar tops out at 5. A note you
+  just sent shows as pending until their school run picks it up.
+- One-on-one talk goes through the hall with an @mention. There's no direct route.
 - "Since you last looked" is kept on this phone (local storage), so a new phone starts
   with no level-ups to show.
-- The fire counts the whiteboard's lessons this week, so it only knows what the crew
-  logged in school.
+- No sound: it's optional in the taste notes and the page stays quiet.

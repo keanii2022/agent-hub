@@ -1,12 +1,10 @@
-// Campfire: Keani's hub as one living scene. The party sits around a fire under
-// the real sky; projects are signposts on the horizon; whoever needs Keani walks
-// up with a "!"; growth since the last visit is a level-up by the fire. One
-// dialogue box does every job. Everything shown is read from the phone server's
-// own API; nothing is made up.
+// Lobby: Keani's hub as a game lobby. One giant PLAY button for whatever needs
+// Keani most, a live ticker of real wins, the crew as a character-select
+// squad with stat bars from their real training, and every ask played as a
+// mission. Everything shown is read from the phone server's own API.
 
-import { agoWords, chatterOf, heatOf, memberNamed, partyOf, POINTS_PER_LEVEL, questOf } from "/phone/versions/party/character.js";
-import { HEIGHT, WIDTH, drawScene, layoutOf, skyOf } from "/phone/versions/party/scene.js";
-import { canvasOf, drawBanner, memberSprite } from "/phone/versions/party/sprites.js";
+import { agoWords, chatterOf, memberNamed, partyOf, POINTS_PER_LEVEL, questOf } from "/phone/versions/party/character.js";
+import { iconOf, lookOf, portraitOf } from "/phone/versions/party/portraits.js";
 
 const $ = (id) => document.getElementById(id);
 const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -25,10 +23,10 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-const WORKSHOP_PROJECT = "agent-hub";
-const NARRATOR = "big-bro";
-const SEEN_KEY = "campfire-seen-points";
-const RISK_WORDS = { read: "Just reading.", change: "This changes files.", risky: "This one's risky." };
+const SEEN_KEY = "lobby-seen-points";
+const RISK_WORDS = { read: "Read only", change: "Changes files", risky: "Risky" };
+/** The API returns a member's 5 newest notes, so the notes bar tops out there. */
+const NOTES_SHOWN = 5;
 
 // ---- talking to the hub
 
@@ -61,11 +59,10 @@ const read = async (path) => {
 
 const housePath = (project, what = "") => `houses/${encodeURIComponent(project)}${what === "" ? "" : `/${what}`}`;
 
-// ---- what the camp knows
+// ---- what the lobby knows
 
 const state = {
   houses: [],
-  crewOut: null,
   asks: [],
   reads: new Map(),
   cards: new Map(),
@@ -76,10 +73,10 @@ const state = {
   money: null,
   workshop: null,
   roster: [],
-  /** Encounters answered this visit, so a member sits back down at once. */
+  /** Missions answered this visit, so they leave the queue at once. */
   answered: new Set(),
-  /** Members holding one of Keani's notes this visit. */
-  scrolls: new Set(),
+  /** Notes sent this visit per member: shown as pending XP until their school picks them up. */
+  sentNotes: new Map(),
   /** Level-ups still to show, worked out once from real points against what this phone saw last. */
   growth: null,
 };
@@ -87,23 +84,25 @@ const state = {
 const party = () => partyOf(state.roster, state.learning, state.board);
 const memberFor = (agent) => party().find((member) => member.agent === agent) ?? null;
 
-/** Every encounter waiting, each with the member who brings it. */
-function encounters() {
+/** Every mission waiting (asks, permission prompts, hall handoffs), urgent first, each with the member who brings it. */
+function missions() {
   const crew = party();
   const asks = state.asks.map((ask) => {
     const member = memberNamed(ask.from, crew);
-    return { kind: "ask", key: `ask:${ask.project}:${ask.askId}`, project: ask.project, urgent: ask.isUrgent, agent: member?.agent ?? String(ask.from), name: member?.name ?? String(ask.from), ask };
+    return { kind: "ask", key: `ask:${ask.project}:${ask.askId}`, project: ask.project, urgent: ask.isUrgent, agent: member?.agent ?? String(ask.from), name: member?.name ?? String(ask.from), title: ask.title || ask.type, ask };
   });
   const approvals = [...state.reads.entries()].flatMap(([project, house]) =>
     (house?.approvals ?? []).map((approval) => {
       const who = house.answering ?? house.lastAgent;
-      return { kind: "approval", key: `approval:${project}:${approval.id}`, project, urgent: approval.risk === "risky", agent: who?.agent ?? "crew", name: who?.display ?? "The crew", approval };
+      return { kind: "approval", key: `approval:${project}:${approval.id}`, project, urgent: approval.risk === "risky", agent: who?.agent ?? "crew", name: who?.display ?? "The crew", title: approval.plain || approval.words, approval };
     }),
   );
-  const narrator = memberFor(NARRATOR) ?? crew[0];
   const handoffs = (state.hall?.turns ?? [])
     .filter((turn) => turn.who === "handoff" && turn.state === "waiting" && typeof turn.id === "string")
-    .map((turn) => ({ kind: "handoff", key: `handoff:${turn.id}`, project: turn.project, urgent: false, agent: narrator?.agent ?? "crew", name: narrator?.name ?? "The crew", turn }));
+    .map((turn) => {
+      const member = turn.agent ? memberFor(turn.agent) : null;
+      return { kind: "handoff", key: `handoff:${turn.id}`, project: turn.project, urgent: false, agent: member?.agent ?? "crew", name: member?.name ?? "The crew", title: `Hand off to ${turn.project}?`, turn };
+    });
   return [...asks, ...approvals, ...handoffs].filter((each) => !state.answered.has(each.key)).sort((one, other) => Number(other.urgent) - Number(one.urgent));
 }
 
@@ -113,9 +112,8 @@ async function refreshHouses() {
   const houses = await read("houses");
   if (houses === null) return;
   state.houses = houses.houses;
-  state.crewOut = houses.crewOut;
-  // A house's full read only where it's needed: it waits on Keani, or its quest is open in the box.
-  const open = box.mode === "quest" ? box.subject : null;
+  // A house's full read only where it's needed: it waits on Keani, or its quest sheet is open.
+  const open = sheet.kind === "quest" ? sheet.subject : null;
   const wanted = houses.houses.filter((house) => house.light === "needs-you" || house.project === open || state.reads.get(house.project)?.approvals?.length > 0);
   for (const project of [...state.reads.keys()]) if (!wanted.some((house) => house.project === project)) state.reads.delete(project);
   await Promise.all(
@@ -154,7 +152,7 @@ async function refreshTraining() {
   if (board !== null) state.board = board;
 }
 
-async function refreshCamp() {
+async function refreshBase() {
   const [money, workshop] = await Promise.all([read("money"), read("workshop")]);
   if (money !== null) state.money = money;
   if (workshop !== null) state.workshop = workshop;
@@ -188,232 +186,12 @@ function growthOf(members) {
     rememberPoints(members);
     return [];
   }
-  return members
-    .filter((member) => seen[member.agent] !== undefined && member.points > seen[member.agent].points)
-    .map((member) => ({ member, before: seen[member.agent] }));
+  return members.filter((member) => seen[member.agent] !== undefined && member.points > seen[member.agent].points).map((member) => ({ member, before: seen[member.agent] }));
 }
 
-// ---- the scene
+const grew = (agent) => (state.growth ?? []).find((each) => each.member.agent === agent) ?? null;
 
-const scene = { layout: null, frame: 0, timer: null };
-
-function placeOf(member, fronted) {
-  if (fronted.has(member.agent)) return "front";
-  return questOf(member.agent, state.houses)?.project ?? "fire";
-}
-
-function buildLayout() {
-  const crew = party();
-  const waiting = encounters();
-  const fronted = new Set(waiting.map((each) => each.agent));
-  const growing = new Set((state.growth ?? []).map((each) => each.member.agent));
-  const members = crew.map((member) => {
-    const at = placeOf(member, fronted);
-    return { agent: member.agent, name: member.name, gear: member.gear, at, mood: at === "fire" ? "" : at === "front" ? "" : "working", scroll: state.scrolls.has(member.agent), growing: growing.has(member.agent) };
-  });
-  // Someone who isn't on the roster (a house's own agent) still walks up to ask.
-  for (const encounter of waiting) {
-    if (!members.some((member) => member.agent === encounter.agent)) members.push({ agent: encounter.agent, name: encounter.name, gear: [], at: "front", mood: "", scroll: false, growing: false });
-  }
-  const quests = state.houses.map((house) => {
-    const steps = house.steps ?? state.cards.get(house.project)?.steps ?? null;
-    return { project: house.project, done: steps?.done ?? 0, total: steps?.total ?? 0, light: house.light };
-  });
-  const layout = layoutOf(quests, members);
-  layout.cartBusy = (state.money?.waiting ?? 0) > 0;
-  layout.anvilBroken = (state.workshop?.items ?? []).length > 0;
-  layout.heat = heatOf(weekLessons());
-  layout.selected = ["member", "encounter", "grow"].includes(box.mode) ? box.subject : null;
-  return layout;
-}
-
-/** Lessons the whole crew logged in the last 7 days, from the whiteboard; null before it's read. */
-function weekLessons() {
-  return state.board === null ? null : state.board.crew.reduce((sum, member) => sum + member.learnedThisWeek, 0);
-}
-
-function paintScene() {
-  const canvas = $("scene");
-  if (scene.layout === null) return;
-  const sky = skyOf(new Date().getHours());
-  // The page around the scene is the same sky, so the camp never sits in a box.
-  if (document.body.dataset.sky !== sky.name) {
-    document.body.dataset.sky = sky.name;
-    document.body.style.backgroundColor = sky.top;
-  }
-  drawScene(canvas.getContext("2d"), { sky, layout: scene.layout, frame: scene.frame, still: still.matches });
-}
-
-// ---- chatter: now and then someone at camp says one true thing about themselves
-
-const CHATTER_EVERY_MS = 12000;
-const CHATTER_SHOWN_MS = 3800;
-
-let chatterAt = 0;
-
-function chatter() {
-  const bubble = $("chatter");
-  if (still.matches || document.hidden || scene.layout === null) return;
-  const crew = party();
-  const speakers = scene.layout.members
-    .filter((placed) => !placed.front && !placed.growing && placed.agent !== scene.layout.selected)
-    .map((placed) => ({ placed, words: chatterOf(crew.find((member) => member.agent === placed.agent) ?? { entries: [], goals: [] }, state.houses) }))
-    .filter((each) => each.words !== null);
-  if (speakers.length === 0) return;
-  chatterAt = (chatterAt + 1 + Math.floor(Math.random() * speakers.length)) % speakers.length;
-  const { placed, words } = speakers[chatterAt];
-  bubble.textContent = words;
-  bubble.style.left = pct(placed.x + 8, WIDTH);
-  bubble.style.top = pct(placed.y - 2, HEIGHT);
-  bubble.classList.toggle("from-right", placed.x > WIDTH * 0.6);
-  bubble.classList.toggle("from-left", placed.x < WIDTH * 0.3);
-  bubble.hidden = false;
-  setTimeout(() => (bubble.hidden = true), CHATTER_SHOWN_MS);
-}
-
-const pct = (value, of) => `${(value / of) * 100}%`;
-
-function hotspot(box, label, onTap, className = "") {
-  const button = el("button", { type: "button", class: `spot ${className}`, "aria-label": label, on: { click: onTap } });
-  button.style.left = pct(box.x, WIDTH);
-  button.style.top = pct(box.y, HEIGHT);
-  button.style.width = pct(box.w, WIDTH);
-  button.style.height = pct(box.h, HEIGHT);
-  return button;
-}
-
-function memberWords(member) {
-  const quest = questOf(member.agent, state.houses);
-  if (quest !== null) return `out on ${quest.project}`;
-  return "at the fire";
-}
-
-let lastSpots = "";
-
-function renderScene() {
-  scene.layout = buildLayout();
-  paintScene();
-  const crew = party();
-  const labels = scene.layout.members.map((member) => {
-    const known = crew.find((each) => each.agent === member.agent);
-    const asking = encounters().filter((each) => each.agent === member.agent);
-    if (asking.length > 0) return `${member.name} needs you${asking.length > 1 ? ` (${asking.length} things)` : ""}`;
-    if (member.growing) return `${member.name} grew since you last looked`;
-    return `${member.name}${known?.role ? `, ${known.role}` : ""}, level ${known?.level ?? 1}, ${known ? memberWords(known) : "here"}`;
-  });
-  const signature = JSON.stringify([scene.layout, labels, state.workshop?.items?.length, state.money?.waiting]);
-  if (signature === lastSpots) return;
-  lastSpots = signature;
-  const spots = [
-    ...scene.layout.signs.map((sign) => hotspot(sign.box, `${sign.project} quest${sign.total > 0 ? `, ${sign.done} of ${sign.total} stages` : ""}${sign.light === "needs-you" ? ", needs you" : ""}`, () => openBox("quest", sign.project), "spot-sign")),
-    hotspot(scene.layout.fire.box, "The fire: talk to the whole party", () => openBox("fire")),
-    hotspot(scene.layout.cart.box, `The money crew's cart${state.money?.waiting ? `, ${state.money.waiting} waiting on you` : ""}`, () => openBox("cart")),
-    hotspot(scene.layout.anvil.box, `The workshop anvil${state.workshop?.items?.length ? `, ${state.workshop.items.length} broken` : ", nothing broken"}`, () => openBox("anvil")),
-    ...scene.layout.members.map((member, at) => hotspot(member.box, labels[at], () => tapMember(member.agent), member.front ? "spot-front" : "")),
-  ];
-  if (scene.layout.hiddenSigns > 0) spots.push(hotspot({ x: WIDTH - 22, y: 2, w: 20, h: 12 }, `${scene.layout.hiddenSigns} more quests`, () => openBox("quests"), "spot-more"));
-  $("spots").replaceChildren(...spots);
-  const more = scene.layout.hiddenSigns > 0 ? el("span", { class: "more-signs", "aria-hidden": "true", text: `+${scene.layout.hiddenSigns}` }) : null;
-  $("labels").replaceChildren(
-    ...scene.layout.signs.map((sign) => {
-      const label = el("span", { class: "sign-label", "aria-hidden": "true", text: sign.project });
-      label.style.left = pct(sign.x + 6, WIDTH);
-      label.style.top = pct(25, HEIGHT);
-      label.style.maxWidth = `${Math.floor(100 / (scene.layout.signs.length + 1)) - 1}%`;
-      return label;
-    }),
-    ...(more ? [more] : []),
-  );
-}
-
-function tick() {
-  scene.frame += 1;
-  paintScene();
-}
-
-function startTicking() {
-  if (scene.timer === null && !still.matches && !document.hidden) scene.timer = setInterval(tick, 220);
-}
-
-function stopTicking() {
-  clearInterval(scene.timer);
-  scene.timer = null;
-}
-
-// ---- the dialogue box: every job happens here, one at a time
-
-const box = { mode: "report", subject: null, signature: "" };
-
-function tapMember(agent) {
-  const growing = (state.growth ?? []).find((each) => each.member.agent === agent);
-  if (growing) return openBox("grow", agent);
-  if (encounters().some((each) => each.agent === agent)) return openBox("encounter", agent);
-  openBox("member", agent);
-}
-
-function openBox(mode, subject = null) {
-  box.mode = mode;
-  box.subject = subject;
-  box.signature = "";
-  renderBox(true);
-  renderScene();
-  $("box").focus({ preventScroll: true });
-  if (mode === "quest") guarded(() => Promise.all([refreshHouses(), refreshCards()]));
-  if (mode === "member" || mode === "fire") guarded(refreshHall);
-  if (mode === "cart" || mode === "anvil") guarded(refreshCamp);
-}
-
-/** Text that writes itself out like an RPG line; tapping the box, or reduced motion, shows it all at once. */
-function typed(text, className = "line") {
-  const node = el("p", { class: className });
-  if (still.matches || text.length === 0) {
-    node.textContent = text;
-    return node;
-  }
-  node.setAttribute("aria-label", text);
-  let shown = 0;
-  const timer = setInterval(() => {
-    shown = Math.min(text.length, shown + 2);
-    node.textContent = text.slice(0, shown);
-    if (shown >= text.length || !node.isConnected) {
-      clearInterval(timer);
-      node.removeAttribute("aria-label");
-    }
-  }, 22);
-  node.dataset.typing = "yes";
-  node.addEventListener("finish", () => {
-    clearInterval(timer);
-    node.textContent = text;
-    node.removeAttribute("aria-label");
-  });
-  return node;
-}
-
-function speaker(agent, name, sub) {
-  const member = memberFor(agent);
-  return el(
-    "div",
-    { class: "speaker" },
-    memberSprite(agent, { gear: member?.gear ?? [], mood: "" }, "portrait"),
-    el("div", {}, el("p", { class: "speaker-name", text: name }), sub ? el("p", { class: "speaker-sub", text: sub }) : null),
-  );
-}
-
-function closeButton() {
-  return el("button", { type: "button", class: "close", "aria-label": "Back to the fire", text: "×", on: { click: () => openBox("report") } });
-}
-
-function choiceRow(...buttons) {
-  return el("div", { class: "choices" }, buttons);
-}
-
-function choice(text, kind, onTap, extra = {}) {
-  return el("button", { type: "button", class: `choice choice-${kind}`, text, on: { click: onTap }, ...extra });
-}
-
-function said(words, good = true) {
-  return el("p", { class: `said ${good ? "good" : "bad"}`, role: "status", text: words });
-}
+// ---- small pieces
 
 function whenWords(iso) {
   const at = Date.parse(iso);
@@ -422,132 +200,389 @@ function whenWords(iso) {
   return words === "just now" ? words : `${words} ago`;
 }
 
-// ---- the evening report
-
-function greeting() {
-  const hour = new Date().getHours();
-  if (hour < 5) return "Late one.";
-  if (hour < 12) return "Morning.";
-  if (hour < 17) return "Afternoon.";
-  return "Evening.";
+/** A card's colours, as CSS custom properties (CSSOM, which the CSP allows). */
+function paint(node, agent) {
+  const look = lookOf(agent);
+  node.style.setProperty("--from", look.from);
+  node.style.setProperty("--to", look.to);
+  return node;
 }
 
-/** A few true lines on how camp stands, told by the chief of staff: what needs Keani first, at most four. */
-function reportLines() {
+function bar(value, total, className = "") {
+  const fill = el("span", { class: "bar-fill" });
+  fill.style.width = `${total > 0 ? Math.min(100, Math.round((value / total) * 100)) : 0}%`;
+  return el("span", { class: `bar ${className}`.trim() }, fill);
+}
+
+function button(text, kind, onTap, extra = {}) {
+  return el("button", { type: "button", class: `btn btn-${kind}`, on: { click: onTap }, ...extra }, text);
+}
+
+function said(words, good = true) {
+  return el("p", { class: `said ${good ? "good" : "bad"}`, role: "status", text: words });
+}
+
+/** The four stats on a card, all real counts. Bars scale against the crew's best so they mean something side by side. */
+function statsOf(member, crew) {
+  const mostLessons = Math.max(5, ...crew.map((each) => each.lessons));
+  const mostRules = Math.max(3, ...crew.map((each) => each.rules));
+  return [
+    { label: "Lessons", value: member.lessons, max: mostLessons, words: String(member.lessons) },
+    { label: "Rules", value: member.rules, max: mostRules, words: String(member.rules) },
+    { label: "Notes", value: member.notes.length, max: NOTES_SHOWN, words: String(member.notes.length) },
+    member.check === null ? { label: "Check", value: 0, max: 1, words: "–" } : { label: "Check", value: member.check.passed, max: member.check.total, words: `${member.check.passed}/${member.check.total}` },
+  ];
+}
+
+function statRows(member, crew) {
+  const blank = member.lessons + member.rules + member.notes.length === 0 && member.check === null;
+  return el(
+    "dl",
+    { class: `stats ${blank ? "blank" : ""}`.trim() },
+    statsOf(member, crew).map((stat) => el("div", { class: "stat" }, el("dt", { text: stat.label }), el("dd", {}, bar(stat.value, stat.max), el("span", { class: "stat-num", text: stat.words })))),
+  );
+}
+
+/** Online, on a quest, or away (with the member's away line: what they're studying or aiming at). */
+function presenceOf(member) {
+  const quest = questOf(member.agent, state.houses);
+  if (quest !== null) return { online: true, words: `On ${quest.project}` };
+  return { online: false, words: chatterOf(member, []) ?? "Away" };
+}
+
+// ---- the lobby
+
+const drawn = new Map();
+
+/** Re-renders a part only when what it shows changed, so idle motion never restarts on a poll. */
+function draw(id, signature, build) {
+  if (drawn.get(id) === signature) return;
+  drawn.set(id, signature);
+  $(id).replaceChildren(...[build()].flat().filter(Boolean));
+}
+
+/** The one thing that needs Keani most right now, in order: missions, level-ups, money, broken things, then the next quest step. */
+function topNeed() {
+  const waiting = missions();
+  if (waiting.length > 0) {
+    const first = waiting[0];
+    return { big: `${waiting.length} waiting`, sub: `${first.name} · ${first.title}`, go: "Play", agent: first.agent, open: () => openSheet("mission", first.key), urgent: first.urgent };
+  }
+  const growing = (state.growth ?? [])[0];
+  if (growing) return { big: "Level up", sub: `${growing.member.name} hit level ${growing.member.level}`, go: "See", agent: growing.member.agent, open: () => openSheet("member", growing.member.agent) };
+  if ((state.money?.waiting ?? 0) > 0) return { big: "Money", sub: `${state.money.waiting} for you`, go: "Open", agent: null, icon: "money", open: () => openSheet("money") };
+  const broken = state.workshop?.items ?? [];
+  if (broken.length > 0) return { big: `${broken.length} broke`, sub: broken[0].title, go: "Fix", agent: null, icon: "fix", open: () => openSheet("workshop") };
+  const next = state.houses.find((house) => house.answering) ?? state.houses.find((house) => house.steps && house.steps.done < house.steps.total) ?? state.houses[0];
+  if (next) {
+    const now = state.plans.get(next.project)?.steps.find((step) => step.status === "now");
+    return { big: "All clear", sub: `${next.project}${now ? ` · ${now.title}` : ""}`, go: "Go", agent: next.answering?.agent ?? null, icon: "clear", open: () => openSheet("quest", next.project) };
+  }
+  return { big: "All clear", sub: "Nothing on the Mac yet", go: null, agent: null, icon: "clear", open: null };
+}
+
+function renderPlay() {
+  const need = topNeed();
+  draw("play", JSON.stringify([need.big, need.sub, need.go, need.agent, need.urgent]), () => {
+    const art = need.agent ? el("div", { class: "play-art" }, portraitOf(need.agent, need.big)) : el("div", { class: "play-art" }, iconOf(need.icon));
+    const go = need.go ? el("button", { type: "button", class: "play-go", "aria-label": `${need.go}: ${need.big}, ${need.sub}`, on: { click: need.open } }, el("span", { class: "play-tri", "aria-hidden": "true" }), el("span", { text: need.go })) : null;
+    return el("div", { class: `play-card ${need.urgent ? "urgent" : ""}`.trim() }, art, el("p", { class: "play-big", text: need.big }), el("p", { class: "play-sub", text: need.sub }), go);
+  });
+}
+
+function renderPresence() {
+  const online = state.houses.filter((house) => house.answering).length;
+  draw("presence", String(online), () => [el("span", { class: `dot ${online > 0 ? "on" : ""}`.trim() }), online > 0 ? `${online} on the job` : "Crew resting"]);
+}
+
+/** Squad order: whoever brings a mission, then whoever's online, then everyone else as on the roster. */
+function squadOrder(crew) {
+  const asking = new Set(missions().map((each) => each.agent));
+  const rank = (member) => (asking.has(member.agent) ? 0 : questOf(member.agent, state.houses) ? 1 : 2);
+  return [...crew].sort((one, other) => rank(one) - rank(other));
+}
+
+function memberCard(member, crew, asking) {
+  const presence = presenceOf(member);
+  const growth = grew(member.agent);
+  const card = el(
+    "button",
+    { type: "button", class: `card ${presence.online ? "online" : ""} ${asking ? "asking" : ""}`.trim(), "aria-label": `${member.name}, ${member.role || "crew"}, level ${member.level}${asking ? ", needs you" : ""}${growth ? ", levelled up" : ""}`, on: { click: () => openSheet("member", member.agent) } },
+    el("span", { class: "card-glow", "aria-hidden": "true" }),
+    portraitOf(member.agent, member.name),
+    el("span", { class: "card-level", text: `LV ${member.level}` }),
+    asking ? el("span", { class: "card-flag", text: "Needs you" }) : growth ? el("span", { class: "card-flag up", text: "Level up" }) : null,
+    el("span", { class: "card-name", text: member.name }),
+    el("span", { class: "card-role", text: member.role || "Crew" }),
+    el("span", { class: "card-status" }, el("span", { class: `dot ${presence.online ? "on" : ""}`.trim() }), presence.words),
+    statRows(member, crew),
+  );
+  return paint(card, member.agent);
+}
+
+function renderSquad() {
   const crew = party();
-  const lines = [];
-  const waiting = encounters();
-  const askers = [...new Set(waiting.map((each) => each.name))];
-  if (waiting.length === 0) lines.push("Nobody needs you right now.");
-  else lines.push(`${askers.length === 1 ? `${askers[0]} needs you` : `${askers.slice(0, -1).join(", ")} and ${askers.at(-1)} need you`}. They're up front by the fire.`);
-  if ((state.growth ?? []).length > 0) lines.push(`${state.growth.map((each) => each.member.name).join(", ")} grew since you last looked.`);
-  if ((state.workshop?.items ?? []).length > 0) lines.push(`The anvil's smoking: ${state.workshop.items.length} ${state.workshop.items.length === 1 ? "thing" : "things"} in the hub broke.`);
-  if ((state.money?.waiting ?? 0) > 0) lines.push(`The cart has ${state.money.waiting} money ${state.money.waiting === 1 ? "ask" : "asks"} for you.`);
-  const out = crew.map((member) => ({ member, quest: questOf(member.agent, state.houses) })).filter((each) => each.quest !== null);
-  if (out.length > 0) lines.push(out.map(({ member, quest }) => `${member.name} is out on ${quest.project}`).join(". ") + ".");
-  if (state.crewOut) lines.push(state.crewOut);
-  const built = state.houses
-    .map((house) => ({ project: house.project, last: state.cards.get(house.project)?.lastBuilt ?? null }))
-    .filter((each) => each.last !== null && Date.now() - Date.parse(each.last.at) < 24 * 3600 * 1000);
-  if (built.length > 0) lines.push(`Built today: ${built.map((each) => `${each.project} (${each.last.words})`).join("; ")}.`);
-  const school = state.board?.schoolToday ?? [];
-  if (school.length > 0) lines.push(`${[...new Set(school.map((run) => run.name))].join(", ")} went to school today.`);
-  const week = weekLessons();
-  if (week !== null) lines.push(week === 0 ? "The fire's low: no lessons logged this week." : `The fire's ${heatOf(week) === 3 ? "roaring" : "going"}: ${week} ${week === 1 ? "lesson" : "lessons"} logged this week.`);
-  return lines.slice(0, 4);
+  const asking = new Set(missions().map((each) => each.agent));
+  const order = squadOrder(crew);
+  $("squad-count").textContent = crew.length > 0 ? String(crew.length) : "";
+  draw("squad", JSON.stringify([order, [...asking], state.houses.map((house) => house.answering?.agent), (state.growth ?? []).map((each) => each.member.agent)]), () => {
+    if (crew.length === 0) return el("p", { class: "empty", text: "Loading the squad…" });
+    return order.map((member) => memberCard(member, crew, asking.has(member.agent)));
+  });
 }
 
-function reportBox() {
-  const narrator = memberFor(NARRATOR) ?? party()[0] ?? null;
-  const lines = reportLines();
-  const body = el("div", { class: "report" }, typed(`${greeting()} ${lines.join(" ")}`));
-  const waiting = encounters();
-  const actions = [];
-  if (waiting.length > 0) actions.push(choice(`Meet ${waiting[0].name}`, "go", () => openBox("encounter", waiting[0].agent)));
-  const growing = state.growth?.[0];
-  if (growing) actions.push(choice(`See ${growing.member.name}`, "edit", () => openBox("grow", growing.member.agent)));
-  return [narrator === null ? el("p", { class: "speaker-name", text: "Camp" }) : speaker(narrator.agent, narrator.name, "Evening report"), body, actions.length > 0 ? choiceRow(...actions) : null];
+function renderQuests() {
+  draw("quests", JSON.stringify([state.houses, [...state.plans.entries()]]), () => {
+    if (state.houses.length === 0) return el("p", { class: "empty", text: "No projects yet." });
+    return state.houses.map((house) => {
+      const steps = house.steps;
+      const now = state.plans.get(house.project)?.steps.find((step) => step.status === "now");
+      const tag = { "needs-you": "Needs you", working: "Live", idle: "Idle", dark: "Asleep" }[house.light] ?? house.light;
+      return el(
+        "button",
+        { type: "button", class: `quest light-${house.light}`, "aria-label": `${house.project}${steps ? `, ${steps.done} of ${steps.total} steps` : ""}, ${tag}`, on: { click: () => openSheet("quest", house.project) } },
+        el("span", { class: "quest-top" }, el("span", { class: "quest-name", text: house.project }), el("span", { class: "tag", text: tag })),
+        steps ? bar(steps.done, steps.total, "quest-bar") : null,
+        el("span", { class: "quest-now", text: now ? `${now.number} · ${now.title}` : steps ? `${steps.done}/${steps.total}` : "No plan yet" }),
+      );
+    });
+  });
 }
 
-// ---- encounters
-
-function encounterBox(agent) {
-  const mine = encounters().filter((each) => each.agent === agent);
-  if (mine.length === 0) return [closeButton(), el("p", { class: "line", text: "All sorted. They've sat back down." }), choiceRow(choice("Back to the fire", "plain", () => openBox("report")))];
-  const encounter = mine[0];
-  const head = speaker(encounter.agent, encounter.name, `${encounter.project}${encounter.urgent ? " · urgent" : ""}${mine.length > 1 ? ` · 1 of ${mine.length}` : ""}`);
-  if (encounter.kind === "ask") return [closeButton(), head, ...askParts(encounter)];
-  if (encounter.kind === "approval") return [closeButton(), head, ...approvalParts(encounter)];
-  return [closeButton(), head, ...handoffParts(encounter)];
+function renderBase() {
+  draw("base", JSON.stringify([state.money, state.workshop?.items]), () => {
+    const money = state.money;
+    const profit = (money?.lanes ?? []).reduce((sum, lane) => sum + (lane.profit ?? 0), 0);
+    const broken = state.workshop?.items ?? [];
+    return [
+      el(
+        "button",
+        { type: "button", class: "tile tile-money", "aria-label": `Money crew${money?.waiting ? `, ${money.waiting} for you` : ""}`, on: { click: () => openSheet("money") } },
+        el("span", { class: "tile-label", text: "Money" }),
+        el("span", { class: "tile-big", text: money === null ? "…" : money.set && money.lanes.length > 0 ? `$${profit.toLocaleString("en-US")}` : "–" }),
+        el("span", { class: "tile-sub", text: money === null ? "" : money.set && money.lanes.length > 0 ? `profit · ${money.lanes.length} ${money.lanes.length === 1 ? "lane" : "lanes"}` : "No lanes yet" }),
+        money?.waiting ? el("span", { class: "tile-badge", text: String(money.waiting) }) : null,
+      ),
+      el(
+        "button",
+        { type: "button", class: `tile tile-shop ${broken.length > 0 ? "hot" : ""}`.trim(), "aria-label": `Workshop, ${broken.length} broken`, on: { click: () => openSheet("workshop") } },
+        el("span", { class: "tile-label", text: "Workshop" }),
+        el("span", { class: "tile-big", text: state.workshop === null ? "…" : broken.length > 0 ? String(broken.length) : "OK" }),
+        el("span", { class: "tile-sub", text: state.workshop === null ? "" : broken.length > 0 ? (broken.length === 1 ? "thing broke" : "things broke") : "Nothing broken" }),
+      ),
+    ];
+  });
 }
 
-/** After an answer: the line, then the member sits down and the next encounter (if any) comes up. */
-function afterAnswer(encounter, words, good, note) {
-  const area = $("box").querySelector(".outcome");
-  area.replaceChildren(said(words, good));
-  if (!good) return;
-  state.answered.add(encounter.key);
-  if (note) state.scrolls.add(encounter.agent);
-  renderScene();
-  const next = encounters()[0];
-  area.append(choiceRow(next ? choice(`Next: ${next.name}`, "go", () => openBox("encounter", next.agent)) : choice("Back to the fire", "plain", () => openBox("report"))));
+function renderLobby() {
+  renderPresence();
+  renderPlay();
+  renderSquad();
+  renderQuests();
+  renderBase();
+  refreshTicker();
+}
+
+// ---- the live ticker: real wins and activity float in, one at a time
+
+const ticker = { events: [], at: 0 };
+
+/** Everything true and recent worth a chip. Nothing is invented: with no events, one quiet chip. */
+function tickerEvents() {
+  const events = [];
+  for (const house of state.houses) if (house.answering) events.push({ kind: "live", text: `${house.answering.display} · ${house.working ? house.working.toLowerCase() : "on"} ${house.project}` });
+  for (const [project, card] of state.cards) {
+    if (card.lastBuilt && Date.now() - Date.parse(card.lastBuilt.at) < 24 * 3600 * 1000) events.push({ kind: "win", text: `${project} · ${card.lastBuilt.words}` });
+  }
+  for (const growing of state.growth ?? []) events.push({ kind: "win", text: `${growing.member.name} · level ${growing.member.level}` });
+  for (const member of state.board?.crew ?? []) if (member.learnedToday) events.push({ kind: "learn", text: `${member.name} learned ${member.learnedToday}` });
+  for (const lane of state.money?.lanes ?? []) if ((lane.profit ?? 0) > 0) events.push({ kind: "win", text: `${lane.name} · $${lane.profit.toLocaleString("en-US")} profit` });
+  const lastWord = [...(state.hall?.turns ?? [])].reverse().find((turn) => turn.who === "agent");
+  if (lastWord) events.push({ kind: "talk", text: `${lastWord.name ?? lastWord.agent}: ${lastWord.short ?? lastWord.text}` });
+  return events.length > 0 ? events : [{ kind: "quiet", text: "Quiet on the Mac" }];
+}
+
+const TICKER_SHOWN = 3;
+const TICKER_EVERY_MS = 3500;
+
+function chip(event) {
+  return el("li", { class: `chip chip-${event.kind}` }, el("span", { class: "chip-mark", "aria-hidden": "true" }), el("span", { class: "chip-text", text: event.text }));
+}
+
+function refreshTicker() {
+  const events = tickerEvents();
+  if (JSON.stringify(events) === JSON.stringify(ticker.events)) return;
+  ticker.events = events;
+  ticker.at = 0;
+  $("ticker").replaceChildren(...events.slice(0, TICKER_SHOWN).map(chip));
+}
+
+function stepTicker() {
+  if (still.matches || document.hidden || ticker.events.length <= TICKER_SHOWN) return;
+  ticker.at = (ticker.at + 1) % ticker.events.length;
+  const list = $("ticker");
+  list.firstElementChild?.remove();
+  list.append(chip(ticker.events[(ticker.at + TICKER_SHOWN - 1) % ticker.events.length]));
+}
+
+// ---- sheets: one full job at a time, over the lobby
+
+const sheet = { kind: null, subject: null, signature: "", outcome: false, levelled: null };
+
+function openSheet(kind, subject = null) {
+  sheet.kind = kind;
+  sheet.subject = subject;
+  sheet.outcome = false;
+  $("sheet").hidden = false;
+  $("lobby").inert = true;
+  document.body.classList.add("sheet-open");
+  renderSheet(true);
+  $("sheet").scrollTop = 0;
+  $("sheet").querySelector(".sheet-panel")?.focus();
+  if (kind === "quest") refreshSoon();
+}
+
+function closeSheet() {
+  sheet.kind = null;
+  sheet.subject = null;
+  sheet.levelled = null;
+  $("sheet").hidden = true;
+  $("lobby").inert = false;
+  document.body.classList.remove("sheet-open");
+  renderLobby();
+}
+
+const closer = () => el("button", { type: "button", class: "close", "aria-label": "Close", on: { click: closeSheet } }, "×");
+
+// ---- missions
+
+function missionSheet(key) {
+  const waiting = missions();
+  const mission = waiting.find((each) => each.key === key) ?? waiting[0];
+  if (!mission) return [closer(), el("p", { class: "sheet-name", text: "All clear" }), el("div", { class: "actions" }, button("Back to lobby", "go", closeSheet))];
+  sheet.subject = mission.key;
+  const at = waiting.indexOf(mission) + 1;
+  const member = memberFor(mission.agent);
+  const hero = paint(
+    el(
+      "div",
+      { class: "hero" },
+      portraitOf(mission.agent, mission.name),
+      el("div", { class: "hero-who" }, el("p", { class: "kicker", text: `Mission ${at}/${waiting.length}${mission.urgent ? " · urgent" : ""}` }), el("p", { class: "sheet-name", text: mission.name }), el("p", { class: "dim", text: [member?.role, mission.project].filter(Boolean).join(" · ") })),
+    ),
+    mission.agent,
+  );
+  const body = mission.kind === "ask" ? askParts(mission) : mission.kind === "approval" ? approvalParts(mission) : handoffParts(mission);
+  return [closer(), hero, ...body];
+}
+
+/** After an answer: the result, any XP that went to the member, then the next mission. */
+function afterAnswer(mission, words, good, note) {
+  const area = $("sheet").querySelector(".outcome");
+  if (!good) return area.replaceChildren(said(words, false));
+  sheet.outcome = true;
+  state.answered.add(mission.key);
+  for (const done of $("sheet").querySelectorAll(".actions, .note-place, .detail")) done.remove();
+  const parts = [];
+  if (note) {
+    state.sentNotes.set(mission.agent, (state.sentNotes.get(mission.agent) ?? 0) + 1);
+    parts.push(xpBurst(mission));
+  } else parts.push(el("p", { class: "stamp", text: "Done" }));
+  parts.push(el("p", { class: "dim result", text: words }));
+  const next = missions()[0];
+  parts.push(el("div", { class: "actions" }, next ? button("Next mission", "go", () => openSheet("mission", next.key)) : button("Back to lobby", "go", closeSheet)));
+  area.replaceChildren(...parts);
+  renderLobby();
   refreshSoon();
 }
 
-function disableChoices() {
-  for (const button of $("box").querySelectorAll(".choices button")) button.disabled = true;
+/** A note becomes a lesson when the member studies it, so it shows as pending XP on their notes bar, not a made-up level. */
+function xpBurst(mission) {
+  const member = memberFor(mission.agent);
+  const pending = state.sentNotes.get(mission.agent) ?? 1;
+  const have = member?.notes.length ?? 0;
+  const total = Math.max(NOTES_SHOWN, have + pending);
+  const fill = el("span", { class: "bar-fill" });
+  const extra = el("span", { class: "bar-pending" });
+  fill.style.width = `${Math.round((have / total) * 100)}%`;
+  extra.style.left = `${Math.round((have / total) * 100)}%`;
+  extra.style.width = `${Math.round((pending / total) * 100)}%`;
+  return paint(
+    el(
+      "div",
+      { class: "xp" },
+      el("p", { class: "xp-big", text: "+1 note" }),
+      el("p", { class: "xp-to", text: `to ${mission.name}` }),
+      el("span", { class: "bar xp-track" }, fill, extra),
+      el("p", { class: "dim", text: "Counts once they study it" }),
+    ),
+    mission.agent,
+  );
 }
 
-function enableChoices() {
-  for (const button of $("box").querySelectorAll(".choices button")) button.disabled = false;
+function disableActions() {
+  for (const each of $("sheet").querySelectorAll(".actions button")) each.disabled = true;
 }
 
-function askParts(encounter) {
-  const { ask } = encounter;
-  const parts = [];
-  if (ask.title) parts.push(el("p", { class: "ask-title", text: ask.title }));
-  if (ask.redraft) parts.push(el("p", { class: "redraft", text: `Draft ${ask.redraft.version}, redone from your note: “${ask.redraft.note}”` }));
-  parts.push(typed(ask.fullText, "line ask-text"));
+function enableActions() {
+  for (const each of $("sheet").querySelectorAll(".actions button")) each.disabled = false;
+}
+
+function askParts(mission) {
+  const { ask } = mission;
   const notePlace = el("div", { class: "note-place" });
   const outcome = el("div", { class: "outcome" });
+  const choices = el("div", { class: "actions" });
   const send = async (picked, note) => {
-    disableChoices();
+    disableActions();
     const answer = (await call("asks/answer", { project: ask.project, askId: ask.askId, choice: picked.id, ...(note ? { note } : {}) })).data;
     const accepted = answer?.outcome === "accepted";
-    let words = answer?.words ?? answer?.reason ?? "That didn't reach the Mac. Nothing was sent.";
-    if (accepted && note) words = `${encounter.name} takes your note and tucks it away to study. ${words}`;
-    if (!accepted) enableChoices();
-    afterAnswer(encounter, words, accepted, accepted ? note : "");
+    if (!accepted) enableActions();
+    afterAnswer(mission, answer?.words ?? answer?.reason ?? "Didn't reach the Mac. Nothing sent.", accepted, accepted ? note : "");
   };
   const askNote = (picked) => {
     const field = el("textarea", { rows: "3", "aria-label": "Your note", placeholder: picked.role === "edit" ? "What should change?" : "Why not?" });
+    choices.hidden = true;
     notePlace.replaceChildren(
-      el("p", { class: "hint", text: `Your note goes back to ${encounter.name} as a lesson.` }),
+      el("p", { class: "kicker", text: `${picked.label || picked.words} · note to ${mission.name}` }),
       field,
-      choiceRow(
-        choice("Never mind", "plain", () => notePlace.replaceChildren()),
-        choice(`Hand over the note`, picked.role === "no" ? "no" : "edit", () => {
+      el(
+        "div",
+        { class: "actions row" },
+        button("Cancel", "plain", () => {
+          notePlace.replaceChildren();
+          outcome.replaceChildren();
+          choices.hidden = false;
+        }),
+        button("Send note", picked.role === "no" ? "no" : "edit", () => {
           const note = field.value.trim();
-          if (picked.needsNote && note === "") return outcome.replaceChildren(said("Write the note first. It's how they learn.", false));
+          if (picked.needsNote && note === "") return outcome.replaceChildren(said("Write the note first.", false));
           send(picked, note);
         }),
       ),
     );
     field.focus();
   };
-  const buttons = ask.choices.map((picked) => {
-    const kind = picked.role === "go" ? "go" : picked.role === "edit" ? "edit" : picked.role === "no" ? "no" : "plain";
-    const words = picked.role === "edit" ? `${picked.label || picked.words}…` : picked.needsNote ? `${picked.label || picked.words}…` : picked.label || picked.words;
-    return choice(words, kind, () => (picked.needsNote || picked.role === "edit" ? askNote(picked) : send(picked, "")));
-  });
-  parts.push(choiceRow(...buttons), notePlace, outcome);
-  return parts;
+  choices.append(
+    ...ask.choices.map((picked) => {
+      const kind = picked.role === "go" ? "go" : picked.role === "edit" ? "edit" : picked.role === "no" ? "no" : "plain";
+      return button(picked.label || picked.words, kind, () => (picked.needsNote || picked.role === "edit" ? askNote(picked) : send(picked, "")));
+    }),
+  );
+  return [
+    el("h2", { class: "mission-title", text: mission.title }),
+    ask.redraft ? el("p", { class: "redraft", text: `Draft ${ask.redraft.version} · from your note “${ask.redraft.note}”` }) : null,
+    el("div", { class: "glass mission-text" }, el("p", { text: ask.fullText })),
+    choices,
+    notePlace,
+    outcome,
+  ];
 }
 
-function approvalParts(encounter) {
-  const { approval, project } = encounter;
+function approvalParts(mission) {
+  const { approval, project } = mission;
   const outcome = el("div", { class: "outcome" });
-  const detail = el("details", { class: "detail" }, el("summary", { text: "Exactly what" }), el("p", { class: "mono", text: approval.words }));
+  const detail = el("details", { class: "detail glass" }, el("summary", { text: "Exactly what" }), el("p", { class: "mono", text: approval.words }));
   detail.addEventListener("toggle", async () => {
     if (!detail.open || !approval.truncated) return;
     const whole = await read(housePath(project, `approvals/${encodeURIComponent(approval.id)}`));
@@ -555,74 +590,58 @@ function approvalParts(encounter) {
     approval.opened = true;
   });
   const answer = async (picked) => {
-    if (picked === "allow" && approval.truncated && !approval.opened) return outcome.replaceChildren(said("Open “Exactly what” and read it all first.", false));
-    disableChoices();
+    if (picked === "allow" && approval.truncated && !approval.opened) return outcome.replaceChildren(said("Open “Exactly what” first.", false));
+    disableActions();
     const got = (await call(housePath(project, "answer"), { id: approval.id, choice: picked })).data;
     const answered = got?.answered === true;
-    if (!answered) enableChoices();
-    afterAnswer(encounter, answered ? (picked === "allow" ? "Allowed. Back to work they go." : "Denied. They'll find another way or ask you again.") : (got?.reason ?? "That didn't reach the Mac."), answered, "");
+    if (!answered) enableActions();
+    afterAnswer(mission, answered ? (picked === "allow" ? "Allowed. Back to work." : "Denied. They'll find another way.") : (got?.reason ?? "Didn't reach the Mac."), answered, "");
   };
-  const allow = choice(approval.risk === "risky" ? "Hold to allow" : "Allow", "go", () => approval.risk !== "risky" && answer("allow"));
+  const allow = button(approval.risk === "risky" ? "Hold to allow" : "Allow", "go", () => approval.risk !== "risky" && answer("allow"));
   if (approval.risk === "risky") holdToAllow(allow, () => answer("allow"));
-  return [typed(`${approval.plain || approval.words}. ${RISK_WORDS[approval.risk] ?? ""}`.trim(), "line ask-text"), detail, choiceRow(choice("Deny", "no", () => answer("deny")), allow), outcome];
+  return [
+    el("h2", { class: "mission-title", text: approval.plain || approval.words }),
+    el("p", { class: `risk risk-${approval.risk}`, text: RISK_WORDS[approval.risk] ?? approval.risk }),
+    detail,
+    el("div", { class: "actions row" }, button("Deny", "no", () => answer("deny")), allow),
+    outcome,
+  ];
 }
 
-function holdToAllow(button, allow) {
+function holdToAllow(target, allow) {
   let timer = null;
   const release = () => {
     clearTimeout(timer);
-    button.classList.remove("holding");
+    target.classList.remove("holding");
   };
-  button.addEventListener("pointerdown", () => {
-    button.classList.add("holding");
+  target.addEventListener("pointerdown", () => {
+    target.classList.add("holding");
     timer = setTimeout(() => {
       release();
       allow();
     }, 900);
   });
-  for (const event of ["pointerup", "pointerleave", "pointercancel"]) button.addEventListener(event, release);
+  for (const event of ["pointerup", "pointerleave", "pointercancel"]) target.addEventListener(event, release);
 }
 
-function handoffParts(encounter) {
-  const { turn } = encounter;
+function handoffParts(mission) {
+  const { turn } = mission;
   const outcome = el("div", { class: "outcome" });
   const answer = async (picked) => {
-    disableChoices();
+    disableActions();
     const got = (await call("hall/handoff", { id: turn.id, choice: picked })).data;
-    if (got?.answered !== true) enableChoices();
-    afterAnswer(encounter, got?.answered ? (picked === "yes" ? `Sent to the ${turn.project} crew.` : "Dropped.") : (got?.reason ?? "That didn't reach the Mac."), got?.answered === true, "");
+    if (got?.answered !== true) enableActions();
+    afterAnswer(mission, got?.answered ? (picked === "yes" ? `Sent to ${turn.project}.` : "Dropped.") : (got?.reason ?? "Didn't reach the Mac."), got?.answered === true, "");
   };
-  return [typed(`From the fire: should this go to the ${turn.project} crew? “${turn.job || turn.text}”`, "line ask-text"), choiceRow(choice("No", "no", () => answer("no")), choice("Yes, send it", "go", () => answer("yes"))), outcome];
+  return [
+    el("h2", { class: "mission-title", text: mission.title }),
+    el("div", { class: "glass mission-text" }, el("p", { text: turn.job || turn.text })),
+    el("div", { class: "actions row" }, button("No", "no", () => answer("no")), button("Send it", "go", () => answer("yes"))),
+    outcome,
+  ];
 }
 
-// ---- level-ups
-
-function growBox(agent) {
-  const growing = (state.growth ?? []).find((each) => each.member.agent === agent);
-  if (!growing) return memberBox(agent);
-  const { member, before } = growing;
-  const gained = [
-    [member.lessons - (before.lessons ?? 0), "lesson", "lessons"],
-    [member.made - (before.made ?? 0), "thing made", "things made"],
-    [member.rules - (before.rules ?? 0), "rule from your notes", "rules from your notes"],
-  ]
-    .filter(([count]) => count > 0)
-    .map(([count, one, many]) => `+${count} ${count === 1 ? one : many}`);
-  const levelled = member.level > (before.level ?? 1);
-  const newest = member.entries[0];
-  const words = `${levelled ? `Level ${before.level ?? 1} → ${member.level}!` : "Growing."} ${gained.join(", ")}.${newest ? ` Newest lesson: “${newest.topic}”. ${newest.summary}` : ""}`;
-  const done = () => {
-    state.growth = state.growth.filter((each) => each.member.agent !== agent);
-    rememberPoints([member]);
-    renderScene();
-    const next = state.growth[0];
-    if (next) openBox("grow", next.member.agent);
-    else openBox("member", agent);
-  };
-  return [speaker(member.agent, member.name, `${member.role} · level ${member.level}`), el("p", { class: "level-up", text: levelled ? "LEVEL UP" : "+XP" }), typed(words), choiceRow(choice("Nice work", "go", done))];
-}
-
-// ---- one member: talk, and their sheet
+// ---- a member's profile
 
 const drafts = new Map();
 
@@ -631,7 +650,7 @@ function talkForm(placeholder, key, send) {
   field.value = drafts.get(key) ?? "";
   field.addEventListener("input", () => drafts.set(key, field.value));
   const status = el("p", { class: "said", role: "status" });
-  const submit = el("button", { type: "submit", class: "choice choice-go", text: "Say it" });
+  const submit = el("button", { type: "submit", class: "btn btn-go send", text: "Send" });
   const form = el("form", { class: "talk" }, field, submit, status);
   const go = async () => {
     const text = field.value.trim();
@@ -639,7 +658,7 @@ function talkForm(placeholder, key, send) {
     submit.disabled = true;
     const outcome = await send(text);
     submit.disabled = false;
-    if (outcome?.sent === false || outcome === null) status.textContent = outcome?.reason ?? "That didn't reach the Mac. Try again.";
+    if (outcome?.sent === false || outcome === null) status.textContent = outcome?.reason ?? "Didn't reach the Mac. Try again.";
     else {
       field.value = "";
       drafts.delete(key);
@@ -657,14 +676,14 @@ function talkForm(placeholder, key, send) {
   return form;
 }
 
-function exchange(turns, empty) {
-  if (turns.length === 0) return el("p", { class: "hint", text: empty });
+function exchange(turns) {
+  if (turns.length === 0) return null;
   return el(
     "ol",
     { class: "exchange" },
     turns.map((turn) =>
       turn.who === "you"
-        ? el("li", { class: "you" }, el("span", { class: "who", text: "You" }), el("p", { text: turn.text }))
+        ? el("li", { class: "you" }, el("p", { text: turn.text }))
         : turn.who === "agent"
           ? el("li", {}, el("span", { class: "who", text: turn.name ?? turn.label ?? turn.agent }), el("p", { text: turn.short ?? turn.text }))
           : el("li", { class: "event" }, el("p", { text: turn.who === "noted" ? `Noted: ${turn.text}` : turn.text })),
@@ -672,198 +691,107 @@ function exchange(turns, empty) {
   );
 }
 
-let sheetOpen = false;
-
-function memberBox(agent) {
+function memberSheet(agent) {
   const member = memberFor(agent);
-  if (member === null) return [closeButton(), el("p", { class: "line", text: "They aren't on the roster." })];
-  const quest = questOf(member.agent, state.houses);
+  if (member === null) return [closer(), el("p", { class: "sheet-name", text: "Not on the roster" })];
+  const crew = party();
+  const growth = grew(agent);
+  if (growth) {
+    // Seen now: the next visit compares against today. The banner stays while this sheet is open.
+    rememberPoints([member]);
+    state.growth = state.growth.filter((each) => each.member.agent !== agent);
+    sheet.levelled = { agent, from: growth.before.level ?? 1 };
+  }
+  const levelled = sheet.levelled?.agent === agent ? sheet.levelled : null;
+  const presence = presenceOf(member);
   const mention = new RegExp(`^@${member.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
   const turns = (state.hall?.turns ?? []).filter((turn) => (turn.who === "agent" && turn.agent === member.agent) || (turn.who === "you" && mention.test(turn.text))).slice(-3);
-  const status = quest !== null ? `Out on ${quest.project}${quest.working ? `: ${quest.working.toLowerCase()}` : ""}.` : member.learnedToday ? `At school today: ${member.learnedToday}.` : "Resting at the fire.";
-  const parts = [
-    closeButton(),
-    speaker(member.agent, member.name, `${member.role ? `${member.role} · ` : ""}level ${member.level}`),
-    el("p", { class: "line", text: status }),
-    exchange(turns, `Say something to ${member.name}. It goes to the hall with @${member.name}, so the crew sees it too.`),
-    state.hall?.answering ? el("p", { class: "hint thinking", text: "The crew is answering…" }) : null,
-    talkForm(`Say something to ${member.name}`, `member:${agent}`, async (text) => (await call("hall/send", { text: `@${member.name} ${text}` })).data),
-  ];
-  const toggle = el("button", { type: "button", class: "sheet-toggle", "aria-expanded": String(sheetOpen), text: sheetOpen ? "Hide their sheet" : `${member.name}'s sheet: stats and proof` });
-  toggle.addEventListener("click", () => {
-    sheetOpen = !sheetOpen;
-    renderBox(true);
-  });
-  parts.push(toggle);
-  if (sheetOpen) parts.push(sheetOf(member));
-  return parts;
-}
-
-function bar(value, total, className = "") {
-  const fill = el("span", { class: "bar-fill" });
-  fill.style.width = `${total > 0 ? Math.min(100, Math.round((value / total) * 100)) : 0}%`;
-  return el("span", { class: `bar ${className}`, role: "presentation" }, fill);
-}
-
-const NEXT_WORDS = { followed: "The next draft came back and you let it through.", "sent back again": "The next draft got sent back again.", waiting: "They're reworking it now.", "not sent": "This note didn't reach them.", unknown: "" };
-
-function sheetOf(member) {
-  const most = Math.max(1, ...party().map((each) => Math.max(each.lessons, each.made, each.rules)));
-  const stat = (label, value, max, words) => el("div", { class: "stat" }, el("span", { class: "stat-label", text: label }), bar(value, max), el("span", { class: "stat-value", text: words ?? String(value) }));
-  const sheet = el("div", { class: "sheet" });
-  sheet.append(
-    el("div", { class: "xp-line" }, el("span", { class: "dim", text: `Lv ${member.level}` }), bar(POINTS_PER_LEVEL - member.toNext, POINTS_PER_LEVEL, "xp"), el("span", { class: "dim", text: `${member.toNext} to Lv ${member.level + 1}` })),
+  const pending = state.sentNotes.get(agent) ?? 0;
+  const hero = paint(
     el(
       "div",
-      { class: "stats" },
-      member.check === null ? stat("Role check", 0, 1, "not yet") : stat("Role check", member.check.passed, member.check.total, `${member.check.passed}/${member.check.total}`),
-      stat("Lessons", member.lessons, most),
-      stat("Made", member.made, most),
-      stat("Your rules", member.rules, most),
-    ),
-  );
-  if (member.check !== null && member.edge !== null) {
-    sheet.append(el("p", { class: `proof-line ${member.edge > 0 ? "good" : ""}`, text: `On their latest check: ${member.check.passed}/${member.check.total} with their lessons, ${member.check.without}/${member.check.total} without.` }));
-  } else if (member.check === null) sheet.append(el("p", { class: "hint", text: "No role check yet. Their first one sets the starting line." }));
-  if (member.runs.length > 1) {
-    const top = Math.max(...member.runs.map((run) => run.total), 1);
-    sheet.append(
+      { class: "hero" },
+      portraitOf(member.agent, member.name),
       el(
         "div",
-        { class: "runs", role: "img", "aria-label": `Role check scores: ${member.runs.map((run) => `${run.date} ${run.passed} of ${run.total}`).join(", ")}` },
-        member.runs.map((run) => {
-          const column = el("span", { class: "run-bar" });
-          column.style.height = `${Math.max(8, Math.round((run.passed / top) * 100))}%`;
-          return el("span", { class: "run" }, column);
-        }),
+        { class: "hero-who" },
+        levelled ? el("p", { class: "level-up", text: levelled.from < member.level ? `Level up · ${levelled.from} → ${member.level}` : "New XP" }) : null,
+        el("p", { class: "sheet-name", text: member.name }),
+        el("p", { class: "dim", text: member.role || "Crew" }),
+        el("p", { class: "card-status" }, el("span", { class: `dot ${presence.online ? "on" : ""}`.trim() }), presence.words),
       ),
-    );
-  }
-  for (const flip of member.flips) sheet.append(el("p", { class: `flip flip-${flip.to}`, text: `${flip.to === "pass" ? "Now passes" : "Now fails"}: ${flip.title}${flip.lesson ? `, after “${flip.lesson.topic}”` : ""}.` }));
-  if (member.notes.length > 0) {
-    sheet.append(
-      el("p", { class: "sheet-head", text: "Your notes to them" }),
-      el(
-        "ul",
-        { class: "notes" },
-        member.notes.map((note) =>
-          el(
-            "li",
-            {},
-            el("p", { text: `“${note.note}”` }),
-            note.rule === null ? el("p", { class: "dim", text: "No rule from it yet." }) : el("p", { class: "rule", text: `${note.rule.earned ? "Rule" : "Trying"}: ${note.rule.rule}` }),
-            NEXT_WORDS[note.next] ? el("p", { class: "dim", text: NEXT_WORDS[note.next] }) : null,
-          ),
-        ),
-      ),
-    );
-  }
-  if (member.goals.length > 0) {
-    sheet.append(
-      el("p", { class: "sheet-head", text: "Their own quests" }),
-      el("ul", { class: "goals" }, member.goals.map((goal) => el("li", {}, el("span", { text: goal.goal }), el("span", { class: "pips", role: "img", "aria-label": `${goal.done} of ${goal.steps}` }, Array.from({ length: Math.min(goal.steps, 10) }, (_, at) => el("i", { class: at < goal.done ? "pip on" : "pip" })))))),
-    );
-  }
-  if (member.entries.length > 0) {
-    sheet.append(
-      el("p", { class: "sheet-head", text: "Skills learned" }),
-      el(
-        "ul",
-        { class: "skills" },
-        member.entries.slice(0, 8).map((entry) =>
-          el(
-            "li",
-            {},
-            el("details", {}, el("summary", { text: `${entry.topic} · ${entry.date}` }), el("p", { text: entry.summary }), entry.files.length > 0 ? el("p", { class: "files" }, entry.files.map((file) => fileLink(member.agent, file))) : null),
-          ),
-        ),
-      ),
-    );
-  }
-  return sheet;
-}
-
-const fileLink = (agent, file) =>
-  el("a", { class: "file", href: `/api/learning/file/${encodeURIComponent(agent)}/${file.path.split("/").map(encodeURIComponent).join("/")}`, target: "_blank", rel: "noopener", text: file.path.split("/").at(-1) });
-
-// ---- the fire: the whole party
-
-function fireBox() {
-  const turns = (state.hall?.turns ?? []).filter((turn) => turn.who !== "handoff").slice(-5);
-  return [
-    closeButton(),
-    el("p", { class: "speaker-name", text: "Around the fire" }),
-    el("p", { class: "hint", text: "Everyone hears this, and whoever it's for answers." }),
-    exchange(turns, "Quiet so far. Say what's on your mind."),
-    state.hall?.answering ? el("p", { class: "hint thinking", text: "The crew is answering…" }) : null,
-    talkForm("Talk to the whole party", "fire", async (text) => (await call("hall/send", { text })).data),
+    ),
+    member.agent,
+  );
+  const parts = [
+    closer(),
+    hero,
+    el("div", { class: "xp-line" }, el("span", { class: "xp-level", text: `LV ${member.level}` }), bar(POINTS_PER_LEVEL - member.toNext, POINTS_PER_LEVEL, "xp-bar"), el("span", { class: "dim", text: `${member.toNext} XP to LV ${member.level + 1}` })),
+    el("div", { class: "big-stats" }, statsOf(member, crew).map((stat) => el("div", { class: "big-stat" }, el("span", { class: "big-num", text: stat.words }), el("span", { class: "big-label", text: stat.label })))),
+    pending > 0 ? el("p", { class: "pending", text: `+${pending} ${pending === 1 ? "note" : "notes"} pending` }) : null,
   ];
+  if (member.check !== null && member.check.without !== null) {
+    parts.push(el("p", { class: `proof-line ${member.edge > 0 ? "good" : ""}`.trim(), text: `With lessons ${member.check.passed}/${member.check.total} · without ${member.check.without}/${member.check.total}` }));
+  }
+  for (const flip of member.flips) parts.push(el("p", { class: `flip flip-${flip.to}`, text: `${flip.to === "pass" ? "Now passes" : "Now fails"}: ${flip.title}` }));
+  if (member.goals.length > 0) {
+    parts.push(
+      el(
+        "ul",
+        { class: "goals" },
+        member.goals.map((goal) => el("li", {}, el("span", { text: goal.goal }), el("span", { class: "pips", role: "img", "aria-label": `${goal.done} of ${goal.steps}` }, Array.from({ length: Math.min(goal.steps, 10) }, (_, at) => el("i", { class: at < goal.done ? "pip on" : "pip" }))))),
+      ),
+    );
+  }
+  if (member.entries.length > 0) parts.push(el("ul", { class: "lessons", "aria-label": "Newest lessons" }, member.entries.slice(0, 6).map((entry) => el("li", { title: entry.summary, text: entry.topic }))));
+  parts.push(
+    exchange(turns),
+    state.hall?.answering ? el("p", { class: "dim thinking", text: "Typing…" }) : null,
+    talkForm(`Message ${member.name}`, `member:${agent}`, async (text) => (await call("hall/send", { text: `@${member.name} ${text}` })).data),
+  );
+  return parts;
 }
 
 // ---- a quest
 
-function trail(project) {
-  const plan = state.plans.get(project);
-  if (!plan || plan.steps.length === 0) return el("p", { class: "hint", text: "No plan steps to read yet." });
-  const now = plan.steps.find((step) => step.status === "now");
-  return el(
-    "div",
-    { class: "trail-wrap" },
-    el(
-      "ol",
-      { class: "trail", role: "img", "aria-label": `${plan.steps.filter((step) => step.status === "done").length} stages cleared of ${plan.steps.length + plan.more}` },
-      plan.steps.map((step) => el("li", { class: `stone stone-${step.status}`, title: `${step.number}. ${step.title}` })),
-      plan.more > 0 ? el("li", { class: "stone stone-more", text: `+${plan.more}` }) : null,
-    ),
-    now ? el("p", { class: "now", text: `Now: ${now.number}. ${now.title}` }) : null,
-  );
-}
-
-function questBox(project) {
+function questSheet(project) {
   const house = state.houses.find((each) => each.project === project);
-  if (house === undefined) return [closeButton(), el("p", { class: "line", text: "That quest isn't on the street any more." })];
+  if (house === undefined) return [closer(), el("p", { class: "sheet-name", text: "Gone" })];
   const card = state.cards.get(project);
+  const plan = state.plans.get(project);
   const steps = house.steps ?? card?.steps ?? null;
-  const banner = canvasOf(14, 16, "portrait");
-  drawBanner(banner, project, steps?.done ?? 0, steps?.total ?? 0);
   const houseRead = state.reads.get(project);
   const who = house.answering ?? null;
-  const turns = (houseRead?.turns ?? []).slice(-3);
   return [
-    closeButton(),
-    el("div", { class: "speaker" }, banner, el("div", {}, el("p", { class: "speaker-name", text: project }), el("p", { class: "speaker-sub", text: steps ? `${steps.done} of ${steps.total} stages cleared` : "Quest" }))),
-    el("p", { class: "line", text: card?.where ?? "Where it's at isn't written down yet." }),
-    trail(project),
-    card?.lastBuilt ? el("p", { class: "hint", text: `Last built: ${card.lastBuilt.words}, ${whenWords(card.lastBuilt.at)}.` }) : null,
-    card?.doneMeans ? el("p", { class: "hint", text: `Done means ${card.doneMeans}` }) : null,
-    who ? el("p", { class: "line" }, `${who.display} is there${house.working ? `: ${house.working.toLowerCase()}` : ""}.`) : el("p", { class: "hint", text: house.lastAgent ? `Nobody's there right now. ${house.lastAgent.display} was there last.` : "Nobody's been out here yet." }),
-    exchange(turns, `Send word and the ${project} crew picks it up.`),
-    houseRead?.running ? choiceRow(choice("Call them back (stop)", "plain", async () => (await call(housePath(project, "stop"), {}), refreshSoon()))) : null,
-    talkForm(`Send word to the ${project} crew`, `quest:${project}`, async (message) => (await call(housePath(project, "send"), { message })).data),
+    closer(),
+    el("p", { class: "kicker", text: "Quest" }),
+    el("p", { class: "sheet-name", text: project }),
+    steps ? el("div", { class: "xp-line" }, bar(steps.done, steps.total, "xp-bar"), el("span", { class: "dim", text: `${steps.done}/${steps.total}` })) : null,
+    card?.where ? el("p", { class: "where", text: card.where }) : null,
+    plan && plan.steps.length > 0
+      ? el(
+          "ol",
+          { class: "trail" },
+          plan.steps.map((step) => el("li", { class: `step step-${step.status}` }, el("span", { class: "step-num", text: String(step.number) }), el("span", { text: step.title }))),
+          plan.more > 0 ? el("li", { class: "step step-more" }, el("span", { text: `+${plan.more} more` })) : null,
+        )
+      : null,
+    card?.lastBuilt ? el("p", { class: "dim", text: `Last built ${whenWords(card.lastBuilt.at)} · ${card.lastBuilt.words}` }) : null,
+    who ? el("p", { class: "card-status" }, el("span", { class: "dot on" }), `${who.display}${house.working ? ` · ${house.working.toLowerCase()}` : ""}`) : null,
+    exchange((houseRead?.turns ?? []).slice(-3)),
+    houseRead?.running ? el("div", { class: "actions" }, button("Stop", "plain", async () => (await call(housePath(project, "stop"), {}), refreshSoon()))) : null,
+    talkForm(`Send word to ${project}`, `quest:${project}`, async (message) => (await call(housePath(project, "send"), { message })).data),
   ];
 }
 
-function questsBox() {
-  return [
-    closeButton(),
-    el("p", { class: "speaker-name", text: "Every quest" }),
-    el(
-      "div",
-      { class: "choices column" },
-      state.houses.map((house) => choice(`${house.project}${house.steps ? ` · ${house.steps.done}/${house.steps.total}` : ""}`, house.light === "needs-you" ? "edit" : "plain", () => openBox("quest", house.project))),
-    ),
-  ];
-}
+// ---- base: money and workshop
 
-// ---- the cart and the anvil
-
-function cartBox() {
+function moneySheet() {
   const money = state.money;
-  const parts = [closeButton(), el("p", { class: "speaker-name", text: "The money crew's cart" })];
-  if (money === null) return [...parts, el("p", { class: "hint", text: "Opening the cart…" })];
-  if (!money.set || money.lanes.length === 0) return [...parts, el("p", { class: "line", text: "No lanes on the cart yet. When the money crew sets one up, it shows here." })];
-  const dollars = (value) => (value === null ? "no number yet" : `$${value.toLocaleString("en-US")}`);
-  if (money.waiting > 0) parts.push(el("p", { class: "line", text: `${money.waiting} money ${money.waiting === 1 ? "ask waits" : "asks wait"} on you. They come up front at the fire.` }));
+  const parts = [closer(), el("p", { class: "kicker", text: "Base" }), el("p", { class: "sheet-name", text: "Money" })];
+  if (money === null) return [...parts, el("p", { class: "dim", text: "Loading…" })];
+  if (!money.set || money.lanes.length === 0) return [...parts, el("p", { class: "dim", text: "No lanes yet." })];
+  const dollars = (value) => (value === null ? "–" : `$${value.toLocaleString("en-US")}`);
   parts.push(
     el(
       "ul",
@@ -871,46 +799,51 @@ function cartBox() {
       money.lanes.map((lane) =>
         el(
           "li",
-          { class: `lane lane-${lane.status}` },
-          el("p", {}, el("b", { text: lane.name }), el("span", { class: "tag", text: lane.status })),
-          el("p", { class: "dim", text: `Sales ${dollars(lane.sales)} · costs ${dollars(lane.costs)}${lane.profit === null ? "" : ` · profit ${dollars(lane.profit)}`}` }),
-          lane.next ? el("p", { text: `Next: ${lane.next.who}, ${lane.next.what}` }) : null,
-          lane.yours > 0 ? el("p", { class: "yours", text: `${lane.yours} ${lane.yours === 1 ? "to-do is" : "to-dos are"} yours.` }) : null,
+          { class: `glass lane lane-${lane.status}` },
+          el("p", { class: "lane-top" }, el("b", { text: lane.name }), el("span", { class: "tag", text: lane.status })),
+          el("p", { class: "lane-profit", text: lane.profit === null ? "No profit yet" : `${dollars(lane.profit)} profit` }),
+          el("p", { class: "dim", text: `Sales ${dollars(lane.sales)} · costs ${dollars(lane.costs)}` }),
+          lane.next ? el("p", { text: `Next: ${lane.next.who} · ${lane.next.what}` }) : null,
+          lane.yours > 0 ? el("p", { class: "yours", text: `${lane.yours} ${lane.yours === 1 ? "to-do" : "to-dos"} for you` }) : null,
         ),
       ),
     ),
   );
-  if (money.moves.length > 0) parts.push(el("p", { class: "hint", text: `Last move: ${money.moves[0].who} ${money.moves[0].moved} (${money.moves[0].lane}, ${whenWords(money.moves[0].at)}).` }));
   return parts;
 }
 
-function anvilBox() {
+function workshopSheet() {
   const shop = state.workshop;
-  const parts = [closeButton(), el("p", { class: "speaker-name", text: "The workshop anvil" })];
-  if (shop === null) return [...parts, el("p", { class: "hint", text: "Checking the anvil…" })];
+  const parts = [closer(), el("p", { class: "kicker", text: "Base" }), el("p", { class: "sheet-name", text: "Workshop" })];
+  if (shop === null) return [...parts, el("p", { class: "dim", text: "Loading…" })];
   const status = el("div", { class: "outcome" });
-  const fix = async (body, button) => {
-    button.disabled = true;
+  const fix = async (body, target) => {
+    target.disabled = true;
     const outcome = (await call("workshop/fix", body)).data;
-    button.disabled = false;
-    status.replaceChildren(said(outcome?.sent ? "Sent to the agent-hub crew. They'll head out to fix it." : (outcome?.reason ?? "That didn't reach the Mac."), outcome?.sent === true));
+    target.disabled = false;
+    status.replaceChildren(said(outcome?.sent ? "Sent to the agent-hub crew." : (outcome?.reason ?? "Didn't reach the Mac."), outcome?.sent === true));
     if (outcome?.sent) refreshSoon();
   };
-  if (shop.items.length === 0) parts.push(el("p", { class: "line", text: "Cold and quiet. Nothing in the hub is broken right now." }));
+  if (shop.items.length === 0) parts.push(el("p", { class: "dim", text: "Nothing broken." }));
   else {
     parts.push(
       el(
         "ul",
         { class: "repairs" },
         shop.items.map((item) => {
-          const button = choice(item.paused ? "Paused" : "Fix this", "go", () => fix({ id: item.id }, button), { disabled: item.paused === true });
-          return el("li", {}, el("div", {}, el("b", { text: item.title }), item.detail ? el("p", { class: "mono", text: item.detail }) : null, el("p", { class: "dim", text: `${item.count > 1 ? `${item.count} times, ` : ""}last ${whenWords(item.lastAt)}` })), button);
+          const fixButton = button(item.paused ? "Paused" : "Fix", "go", () => fix({ id: item.id }, fixButton), { disabled: item.paused === true });
+          return el(
+            "li",
+            { class: "glass" },
+            el("div", {}, el("b", { text: item.title }), item.detail ? el("p", { class: "mono", text: item.detail }) : null, el("p", { class: "dim", text: `${item.count > 1 ? `${item.count}× · ` : ""}${whenWords(item.lastAt)}` })),
+            fixButton,
+          );
         }),
       ),
     );
   }
-  const field = el("input", { type: "text", placeholder: "Something's off? Say what.", "aria-label": "Something's off? Say what.", maxlength: "500" });
-  const send = el("button", { type: "submit", class: "choice choice-plain", text: "Send" });
+  const field = el("input", { type: "text", placeholder: "Something off?", "aria-label": "Something off?", maxlength: "500" });
+  const send = el("button", { type: "submit", class: "btn btn-plain send", text: "Send" });
   const form = el("form", { class: "talk inline" }, field, send);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -919,53 +852,33 @@ function anvilBox() {
   return [...parts, form, status];
 }
 
-// ---- drawing the box
+// ---- drawing the sheet
 
-function boxSignature() {
-  const { mode, subject } = box;
-  if (mode === "report") return JSON.stringify(reportLines());
-  if (mode === "encounter") return JSON.stringify(encounters().filter((each) => each.agent === subject).map((each) => each.key));
-  if (mode === "member") return JSON.stringify([memberFor(subject), state.hall?.turns?.length, state.hall?.answering, state.houses.map((house) => house.answering?.agent)]);
-  if (mode === "fire") return JSON.stringify([state.hall?.turns?.length, state.hall?.answering]);
-  if (mode === "quest") return JSON.stringify([state.houses.find((house) => house.project === subject), state.cards.get(subject), state.plans.get(subject), state.reads.get(subject)?.turns, state.reads.get(subject)?.running]);
-  if (mode === "quests") return JSON.stringify(state.houses);
-  if (mode === "cart") return JSON.stringify(state.money);
-  if (mode === "anvil") return JSON.stringify(state.workshop);
-  return mode;
+function sheetSignature() {
+  const { kind, subject } = sheet;
+  if (kind === "mission") return JSON.stringify(missions().map((each) => each.key));
+  if (kind === "member") return JSON.stringify([memberFor(subject), state.hall?.turns?.length, state.hall?.answering, state.houses.map((house) => house.answering?.agent)]);
+  if (kind === "quest") return JSON.stringify([state.houses.find((house) => house.project === subject), state.cards.get(subject), state.plans.get(subject), state.reads.get(subject)?.turns, state.reads.get(subject)?.running]);
+  if (kind === "money") return JSON.stringify(state.money);
+  if (kind === "workshop") return JSON.stringify(state.workshop);
+  return String(kind);
 }
 
 function isTyping() {
   const active = document.activeElement;
-  return active !== null && $("box").contains(active) && (active.tagName === "TEXTAREA" || active.tagName === "INPUT");
+  return active !== null && $("sheet").contains(active) && (active.tagName === "TEXTAREA" || active.tagName === "INPUT");
 }
 
-function renderBox(force = false) {
-  const signature = `${box.mode}|${box.subject}|${boxSignature()}`;
-  if (!force && signature === box.signature) return;
-  // A reply landing never wipes a note or message mid-type; it shows on the next quiet refresh.
-  if (!force && (isTyping() || $("box").querySelector(".outcome:not(:empty)") !== null)) return;
-  box.signature = signature;
-  const { mode, subject } = box;
-  const parts =
-    mode === "encounter"
-      ? encounterBox(subject)
-      : mode === "grow"
-        ? growBox(subject)
-        : mode === "member"
-          ? memberBox(subject)
-          : mode === "fire"
-            ? fireBox()
-            : mode === "quest"
-              ? questBox(subject)
-              : mode === "quests"
-                ? questsBox()
-                : mode === "cart"
-                  ? cartBox()
-                  : mode === "anvil"
-                    ? anvilBox()
-                    : reportBox();
-  $("box").dataset.mode = mode;
-  $("box").replaceChildren(...parts.filter(Boolean));
+function renderSheet(force = false) {
+  if (sheet.kind === null) return;
+  const signature = `${sheet.kind}|${sheet.subject}|${sheetSignature()}`;
+  if (!force && signature === sheet.signature) return;
+  // A poll never wipes a note mid-type, an open note form, or a result Keani is reading.
+  if (!force && (isTyping() || sheet.outcome || $("sheet").querySelector(".note-place:not(:empty)") !== null)) return;
+  sheet.signature = signature;
+  const { kind, subject } = sheet;
+  const parts = kind === "mission" ? missionSheet(subject) : kind === "member" ? memberSheet(subject) : kind === "quest" ? questSheet(subject) : kind === "money" ? moneySheet() : workshopSheet();
+  $("sheet").replaceChildren(el("div", { class: `sheet-panel sheet-${kind}`, tabindex: "-1", role: "dialog", "aria-modal": "true", "aria-label": kind }, ...parts.filter(Boolean)));
 }
 
 // ---- the gate: this page rides on the main hub's pairing and lock
@@ -976,11 +889,16 @@ function showGate(locked) {
   gated = true;
   for (const timer of timers) clearInterval(timer);
   timers.length = 0;
-  stopTicking();
-  $("box").replaceChildren(
-    el("p", { class: "speaker-name", text: locked ? "The hub is locked." : "This phone isn't paired yet." }),
-    el("p", { class: "line", text: locked ? "Unlock it with Face ID on the main hub, then come back to camp." : "Open your pair link once on the main hub, then come back to camp." }),
-    el("a", { class: "choice choice-go link", href: "/", text: "Open the main hub" }),
+  $("sheet").hidden = true;
+  $("lobby").replaceChildren(
+    el(
+      "section",
+      { class: "gate" },
+      el("p", { class: "wordmark", text: "Lobby" }),
+      el("p", { class: "play-big", text: locked ? "Locked" : "Not paired" }),
+      el("p", { class: "play-sub", text: locked ? "Unlock with Face ID on the main hub." : "Open your pair link on the main hub once." }),
+      el("a", { class: "btn btn-go", href: "/", text: "Open the main hub" }),
+    ),
   );
 }
 
@@ -1000,14 +918,14 @@ async function guarded(work) {
   }
   if (gated) return;
   if (state.growth === null && state.learning !== null && state.roster.length > 0) state.growth = growthOf(party());
-  renderScene();
-  renderBox();
+  renderLobby();
+  renderSheet();
 }
 
 let soon = null;
 function refreshSoon() {
   clearTimeout(soon);
-  soon = setTimeout(() => guarded(() => Promise.all([refreshHouses(), refreshAsks(), refreshHall(), refreshCamp()])), 700);
+  soon = setTimeout(() => guarded(() => Promise.all([refreshHouses(), refreshAsks(), refreshHall(), refreshBase()])), 700);
 }
 
 function every(ms, work) {
@@ -1019,31 +937,26 @@ function every(ms, work) {
 }
 
 async function start() {
-  $("scene").width = WIDTH;
-  $("scene").height = HEIGHT;
-  $("box").addEventListener("click", () => {
-    for (const line of $("box").querySelectorAll("[data-typing]")) line.dispatchEvent(new Event("finish"));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && sheet.kind !== null) closeSheet();
   });
-  still.addEventListener("change", () => (still.matches ? stopTicking() : startTicking()));
+  $("sheet").addEventListener("click", (event) => {
+    if (event.target === $("sheet")) closeSheet();
+  });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) stopTicking();
-    else {
-      startTicking();
-      refreshSoon();
-    }
+    if (!document.hidden) refreshSoon();
   });
-  await guarded(() => Promise.all([refreshHouses(), refreshAsks(), refreshHall(), refreshTraining(), refreshCamp()]));
+  await guarded(() => Promise.all([refreshHouses(), refreshAsks(), refreshHall(), refreshTraining(), refreshBase()]));
   if (gated) return;
   await guarded(refreshCards);
-  startTicking();
-  timers.push(setInterval(chatter, CHATTER_EVERY_MS));
-  // Quick while someone talks, slow when it's quiet: the Mac is shared.
+  timers.push(setInterval(stepTicker, TICKER_EVERY_MS));
+  // Quick while someone's talking, slower when quiet: the Mac is shared.
   every(4000, async () => {
-    const talking = (box.mode === "quest" && state.reads.get(box.subject)?.running) || ((box.mode === "member" || box.mode === "fire") && state.hall?.answering);
-    await Promise.all([refreshHouses(), talking || box.mode === "member" || box.mode === "fire" ? refreshHall() : null]);
+    const talking = (sheet.kind === "quest" && state.reads.get(sheet.subject)?.running) || (sheet.kind === "member" && state.hall?.answering);
+    await Promise.all([refreshHouses(), talking || sheet.kind === "member" ? refreshHall() : null]);
   });
   every(15000, () => Promise.all([refreshAsks(), refreshHall()]));
-  every(60000, () => Promise.all([refreshCards(), refreshTraining(), refreshCamp()]));
+  every(60000, () => Promise.all([refreshCards(), refreshTraining(), refreshBase()]));
 }
 
 start();
