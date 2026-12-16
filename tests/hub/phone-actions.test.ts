@@ -240,6 +240,22 @@ describe("step 136: a HOLD or EDIT note goes back to the agent who made the ask"
   });
 });
 
+describe("step 136b: every card answer that reaches the hub is in its diary", () => {
+  it("logs a refused answer with its reason and a taken one with its outcome", async () => {
+    const hub = await actionHub();
+    await hub.call("POST", "/api/asks/answer", { project: PROJECT, askId: "7", choice: "approve" });
+    await hub.call("GET", "/api/asks");
+    await hub.call("POST", "/api/asks/answer", { project: PROJECT, askId: "7", choice: "reject" });
+    await hub.call("POST", "/api/asks/answer", { project: PROJECT, askId: "7", choice: "approve" });
+    const events = readFileSync(join(hub.root, "hub-events.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(events.filter((event) => event.kind === "answered").map(({ choice, hadNote, outcome }) => ({ choice, hadNote, outcome }))).toEqual([
+      { choice: "approve", hadNote: false, outcome: "Open the ask and read it first." },
+      { choice: "reject", hadNote: false, outcome: "Write a note first. Nothing was sent." },
+      { choice: "approve", hadNote: false, outcome: "accepted" },
+    ]);
+  });
+});
+
 describe("the run button on the phone", () => {
   it("needs a yes, then runs only the house's own wake from the hub's config", async () => {
     const hub = await actionHub();

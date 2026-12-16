@@ -167,6 +167,15 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
   let shown = null;
   let picked = null;
   let sending = false;
+  // A note typed and then closed with "Not now" comes back when the same ask opens again.
+  const unsentNotes = new Map();
+
+  // On iPhone the first tap outside an open keyboard only closes it, and the
+  // card moves as it closes, so the tap never reaches the button under the
+  // finger. Keeping the note focused through the tap lets the click land.
+  for (const button of [sendIt, notNow]) button.addEventListener("pointerdown", (event) => {
+    if (document.activeElement === note) event.preventDefault();
+  });
 
   function pick(choice) {
     picked = choice;
@@ -202,7 +211,7 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
         return button;
       }),
     );
-    note.value = "";
+    note.value = unsentNotes.get(ask.askId) ?? "";
     note.hidden = true;
     said.textContent = "";
     sendIt.disabled = true;
@@ -213,6 +222,7 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
   }
 
   function closePanel() {
+    if (shown !== null && note.value.trim() !== "") unsentNotes.set(shown.askId, note.value);
     panel.hidden = true;
     shown = null;
     if (openHouse !== null) headerButton.focus();
@@ -225,7 +235,8 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
 
   sendIt.addEventListener("click", async () => {
     if (shown === null || picked === null || sending) return;
-    const words = note.value.trim();
+    // A choice without a note box sends no note: the hub refuses one it didn't ask for.
+    const words = picked.needsNote ? note.value.trim() : "";
     if (picked.needsNote && words === "") {
       said.textContent = askWords.NOTE_NEEDED;
       note.focus();
@@ -243,6 +254,8 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
       return;
     }
     if (askWords.answerIsOnRecord(outcome)) {
+      unsentNotes.delete(ask.askId);
+      note.value = "";
       waiting = waiting.filter((each) => !(each.project === ask.project && each.askId === ask.askId));
       markStreet();
       markHeader();

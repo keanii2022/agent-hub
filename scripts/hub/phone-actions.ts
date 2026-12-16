@@ -15,6 +15,7 @@ import { configuredRealFeeds, hubDatabasePath, hubFrozenAt, lookAtRealFeeds, vil
 import { openHubStore } from "../../lib/store";
 import { NOTE_NEEDED, asksFrom, type Ask } from "../../lib/village/asks";
 import { carryingLauncher, hubRunsFolder, runStatus, startRun, type RunLauncher } from "./run-house";
+import { logHubEvent } from "./hub-events";
 import { redraftOf, sendBack, type Redraft } from "./send-back";
 import { addScreenshotPart, sendToHouse, type ChatDesk } from "./talk-to-house";
 import { crewPausedWords, pushCrewWindow, unpushCrewWindow } from "./window-budget";
@@ -139,20 +140,34 @@ export function phoneActions(doors: PhoneActionDoors) {
     if (read === "too big") return [413, NOT_UNDERSTOOD, { connection: "close" }];
     const { project, askId, choice, note } = read.body ?? {};
     if (typeof askId !== "string" || typeof choice !== "string" || (note !== undefined && typeof note !== "string")) return [400, NOT_UNDERSTOOD];
-    if (!onStreet(desk, project)) return [404, { sent: false, reason: "That house isn't on the street." }];
+    // Every answer that reaches the hub goes in its diary, taken or not, so a lost answer can be traced.
+    const answered = (status: number, outcome: string, body: object): ActionReply => {
+      logHubEvent(desk.chatsFolder, {
+        kind: "answered",
+        project: typeof project === "string" ? project : undefined,
+        words: `Phone answer ${choice} on ${askId}: ${outcome}`,
+        askLineId: askId,
+        choice,
+        hadNote: typeof note === "string" && note.trim() !== "",
+        outcome,
+      });
+      return [status, body];
+    };
+    const refused = (status: number, reason: string) => answered(status, reason, { sent: false, reason });
+    if (!onStreet(desk, project)) return refused(404, "That house isn't on the street.");
     const ask = asksOnStreet(desk).find((each) => each.project === project && each.lineId === askId);
-    if (ask === undefined) return [404, { sent: false, reason: "That ask isn't waiting any more." }];
-    if (!shownAsks.has(ask.key)) return [409, { sent: false, reason: "Open the ask and read it first." }];
+    if (ask === undefined) return refused(404, "That ask isn't waiting any more.");
+    if (!shownAsks.has(ask.key)) return refused(409, "Open the ask and read it first.");
     const stamp = ask.stamps.find((each) => each.choice.id === choice);
-    if (stamp === undefined) return [400, { sent: false, reason: "That isn't one of this ask's answers." }];
+    if (stamp === undefined) return refused(400, "That isn't one of this ask's answers.");
     const kept = note?.trim() ?? "";
-    if (stamp.needsNote && kept === "") return [400, { sent: false, reason: NOTE_NEEDED }];
-    if (kept.length > NOTE_MAX_LENGTH) return [400, { sent: false, reason: `A note is ${NOTE_MAX_LENGTH} letters at most.` }];
+    if (stamp.needsNote && kept === "") return refused(400, NOTE_NEEDED);
+    if (kept.length > NOTE_MAX_LENGTH) return refused(400, `A note is ${NOTE_MAX_LENGTH} letters at most.`);
     const outcome = await doors.decide({ project, lineId: askId, choice, ...(kept !== "" && { note: kept }) });
     if ("answer" in outcome) shownAsks.delete(ask.key);
     // Only once the project took the answer: a refused one changed nothing to rework.
     const sentBack = outcome.outcome === "accepted" ? sendBack(desk, ask, stamp, kept) : null;
-    return [200, sentBack === null ? outcome : { ...outcome, sentBack }];
+    return answered(200, outcome.outcome, sentBack === null ? outcome : { ...outcome, sentBack });
   }
 
   async function runHouse(desk: ChatDesk, project: string, request: IncomingMessage): Promise<ActionReply> {
