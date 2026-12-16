@@ -494,6 +494,7 @@ const STATIC_TYPES: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
   ".webmanifest": "application/manifest+json",
   ".png": "image/png",
+  ".webp": "image/webp",
   ".wav": "audio/wav",
   ".m4a": "audio/mp4",
 };

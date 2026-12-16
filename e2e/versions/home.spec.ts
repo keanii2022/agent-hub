@@ -105,6 +105,15 @@ const buddy = (page: Page, name: string) => page.locator("#buddies .buddy").filt
 const group = (page: Page, presence: string) => page.locator(`#buddies .group[data-presence="${presence}"]`);
 const chat = (page: Page) => page.locator("#window");
 const backToList = (page: Page) => chat(page).getByRole("button", { name: "Back to the buddy list" }).click();
+const walker = (page: Page, agent: string) => page.locator(`#hero .floor .walker[data-agent="${agent}"]`);
+/** The sheet a walker is playing really loaded, at 14, 12 or 12 frames of 256 x 320. */
+const sheetLoaded = (target: Locator) => target.evaluate(async (element) => {
+  const url = getComputedStyle(element).backgroundImage.slice(5, -2);
+  const sheet = new Image();
+  sheet.src = url;
+  await sheet.decode().catch(() => null);
+  return sheet.naturalHeight === 320 && sheet.naturalWidth % 256 === 0;
+});
 const plainWords = async (page: Page) => expect(await page.locator("body").innerText()).not.toMatch(/home-ask-1|[0-9a-f]{8}-[0-9a-f]{4}-|\bH\d{1,2}\b|undefined|NaN|\[object|\(0\//);
 
 test.describe.configure({ mode: "serial" });
@@ -288,6 +297,10 @@ test.describe("phone", () => {
     expect(await soraFace.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await plainWords(page);
+    // Sora's working, so she idles at her spot on the floor, a full body from a real sheet.
+    await expect(walker(page, "sora")).toHaveAttribute("data-anim", "idle");
+    await expect(walker(page, "sora")).toHaveAttribute("data-role", "work");
+    expect(await sheetLoaded(walker(page, "sora"))).toBe(true);
     await shoot(page, "phone-1-8am");
 
     // A tap on a fold opens it.
@@ -400,6 +413,12 @@ test.describe("phone", () => {
     await expect(buddy(page, "C")).toContainText("brb, chasing 1 broken thing");
     await expect(group(page, "needs").locator(".group-title")).toContainText(/^Waiting on you \(2\/\d+\)$/);
     await plainWords(page);
+    // Mars and Jig stand at the front mark and turn to you; the walkers are scenery, the face is the button.
+    await expect(walker(page, "mars")).toHaveAttribute("data-anim", "arrive");
+    await expect(walker(page, "jig")).toHaveAttribute("data-role", "front");
+    expect(await walker(page, "mars").evaluate((element) => Number(element.dataset.x))).toBeLessThan(await walker(page, "jig").evaluate((element) => Number(element.dataset.x)));
+    expect(await sheetLoaded(walker(page, "mars"))).toBe(true);
+    await expect(page.locator("#hero .floor")).toHaveAttribute("aria-hidden", "true");
     await shoot(page, "phone-4-waiting");
 
     // Tapping Mars's face opens his IM; Mars stands over the chat.
@@ -469,6 +488,37 @@ test.describe("phone", () => {
     await plainWords(page);
   });
 
+  test("a working member who needs you walks to the front mark, arrives, and freezes while the tab is hidden", async ({ page }) => {
+    await pair(page);
+    await page.goto(`${hub.origin}${PAGE}`);
+    await expect(buddy(page, "Sora")).toBeVisible();
+    const seen = await page.evaluate(async (module) => {
+      const { walkersOf } = await import(module);
+      const walkers = walkersOf();
+      walkers.root.id = "test-floor";
+      walkers.root.style.width = "342px";
+      document.body.append(walkers.root);
+      walkers.update(new Map([["sora", { agent: "sora", presence: "online" }]]));
+      const sora = walkers.root.querySelector(".walker") as HTMLElement;
+      const named = () => sora.getAnimations() as CSSAnimation[];
+      const before = [sora.dataset.anim, sora.dataset.x];
+      walkers.update(new Map([["sora", { agent: "sora", presence: "needs" }]]), [{ from: "sora" }]);
+      const walking = [sora.dataset.anim, sora.dataset.face, sora.dataset.x, named().map((animation) => animation.animationName).sort().join(",")];
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      const paused = named().every((animation) => animation.playState === "paused");
+      Reflect.deleteProperty(document, "hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+      named().find((animation) => animation.animationName === "walker-go")?.finish();
+      await new Promise((done) => setTimeout(done, 50));
+      return { before, walking, paused, after: [sora.dataset.anim, sora.dataset.face] };
+    }, "/phone/versions/home/walkers.js");
+    expect(seen.before).toEqual(["idle", String(342 - 96)]);
+    expect(seen.walking).toEqual(["walk", "left", "0", "walker-go,walker-loop"]);
+    expect(seen.paused).toBe(true);
+    expect(seen.after).toEqual(["arrive", "front"]);
+  });
+
   test("reduced motion keeps everything still", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await pair(page);
@@ -476,6 +526,9 @@ test.describe("phone", () => {
     await expect(buddy(page, "Sora")).toBeVisible();
     await page.waitForTimeout(400);
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+    // The walkers hold a still frame: idle on its first, arrive on its last (facing you).
+    await expect(walker(page, "sora")).toHaveCSS("background-position-x", "0px");
+    await expect(walker(page, "mars")).toHaveCSS("background-position-x", `${-11 * 96}px`);
   });
 
   const running = (page: Page) => page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === "running").map((animation) => (animation as CSSAnimation).animationName ?? animation.id ?? "js"));

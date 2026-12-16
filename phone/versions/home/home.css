@@ -168,6 +168,34 @@ h1, h2, h3, p { margin: 0; }
 /* They lean toward you a touch on each breath, like they're about to ask. */
 @keyframes lean { 50% { scale: 1.03; translate: 0 -2px; } }
 ::view-transition-group(caller) { animation-duration: 0.36s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+/* ---- the lobby floor: the crew in full, standing over the line. Working ones idle on the back row;
+   whoever needs you walks to the front mark (left, over the key) and turns to you. Sheets: sprites.js. */
+.floor { position: relative; height: 128px; --w: 96px; --h: 120px; pointer-events: none; }
+.floor:empty { display: none; }
+.floor[data-front]::before { content: ""; position: absolute; left: 6px; bottom: -2px; width: 84px; height: 14px; border-radius: 50%; background: radial-gradient(50% 50% at 50% 50%, rgba(143, 184, 154, 0.3), transparent 75%); }
+.walker {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: var(--w);
+  height: var(--h);
+  translate: var(--x) var(--y);
+  background: var(--sheet) 0 0 / calc(var(--frames) * var(--w)) var(--h) no-repeat;
+  animation: walker-loop var(--dur) steps(var(--frames)) infinite;
+}
+.walker[data-face="left"] { scale: -1 1; }
+.walker[data-role="work"] { filter: brightness(0.82) saturate(0.9); }
+.walker[data-role="front"] { filter: drop-shadow(0 0 12px var(--signal-glow)); }
+.walker[data-anim="walk"] { animation: walker-loop var(--dur) steps(var(--frames)) infinite, walker-go var(--walk) linear; }
+/* Arrive plays once and holds its last frame, facing you; that same frame is the still one for reduced motion. */
+.walker[data-anim="arrive"] { background-position-x: calc(var(--last) * var(--w) * -1); animation: walker-once var(--dur) steps(var(--last)) backwards; }
+.walker[data-leaving] { animation: walker-leave 0.5s ease-in forwards; }
+.floor[data-paused] .walker { animation-play-state: paused; }
+@keyframes walker-loop { from { background-position-x: 0; } to { background-position-x: calc(var(--frames) * var(--w) * -1); } }
+@keyframes walker-once { from { background-position-x: 0; } to { background-position-x: calc(var(--last) * var(--w) * -1); } }
+@keyframes walker-go { from { translate: var(--from-x) var(--from-y); } }
+@keyframes walker-leave { to { opacity: 0; translate: calc(var(--x) - 12px) var(--y); } }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.24s; }
 
 /* The one action is the loudest thing on screen: a machined key in the one signal colour, dark bold type.
