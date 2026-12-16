@@ -28,6 +28,7 @@ import { startMail } from "/phone/mail.js";
 import { lineIcon, speakerIconAt } from "/phone/line-icons.js";
 import { MODE_NAMES, startPicker, startSoundtrack } from "/phone/soundtrack.js";
 import { setAway, showStreet, startStreet, wakeStreet, windowGlassOf } from "/phone/street.js";
+import "/phone/keyboard-fit.js";
 import { startActions } from "/phone/asks.js";
 import { startThemePicker } from "/phone/theme.js";
 

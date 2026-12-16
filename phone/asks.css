@@ -56,3 +56,13 @@
 .attached[hidden] { display: none; }
 .attached img { flex: none; width: 44px; height: 44px; object-fit: cover; border-radius: 10px; }
 .attached span { flex: 1; min-width: 0; }
+
+/* Keyboard up: the ask fits the visible area (phone/keyboard-fit.js) and Send stays pinned at its bottom. */
+.ask-panel { bottom: auto; top: var(--seen-top, 0); height: var(--seen-height, 100dvh); }
+.ask-panel .popup-card { overscroll-behavior: contain; }
+.ask-panel .popup-row {
+  position: sticky; bottom: -20px; z-index: 1; flex: none;
+  margin: 0 -20px -20px; padding: var(--space-3) 20px 20px;
+  background: var(--glass-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-top: 1px solid var(--hairline);
+}
+.ask-panel .ask-note, .ask-panel .ask-choices, .ask-panel .popup-whole { flex: none; }
