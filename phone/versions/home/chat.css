@@ -1,0 +1,114 @@
+/* The chat rooms: the crew chat and an IM. Stepping in should feel like a quiet
+   room with one lamp on: lines come in one at a time, the crew's words sit
+   straight on the dark like someone talking, yours are a slip of warm paper,
+   and the bot reacts to what's happening. Loaded after home.css on purpose. */
+
+/* ---- lines */
+
+.frame:has(> .chat-bot) .talk {
+  gap: 14px;
+  /* Lines scrolling up fade into the dark instead of cutting off under the bot. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 14px, #000 60px);
+  mask-image: linear-gradient(to bottom, transparent 14px, #000 60px);
+}
+.frame:has(> .chat-bot) .talk > .row.them { align-items: flex-start; gap: 12px; max-width: min(92%, 560px); }
+.frame:has(> .chat-bot) .talk > .row.them > .bubble {
+  padding: 1px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 17px;
+  line-height: 1.45;
+  letter-spacing: -0.005em;
+}
+.frame:has(> .chat-bot) .talk > .row.them .from { font: 600 14px/1.2 var(--grotesk); color: var(--ink); letter-spacing: -0.01em; margin-bottom: 3px; }
+.frame:has(> .chat-bot) .talk > .row.them .meta { margin-top: 5px; }
+
+/* Older lines step back into the dark, but stay readable. */
+.frame:has(> .chat-bot) .talk > .row { opacity: 0.58; }
+.frame:has(> .chat-bot) .talk > .row:nth-last-child(-n + 3), .frame:has(> .chat-bot) .talk > .row:hover { opacity: 1; }
+
+/* Same member, next line: no second bust or name, it just hangs under the first. */
+.talk > .row.them[data-follow="yes"] { margin-top: -8px; }
+.talk > .row.them[data-follow="yes"] > .face { visibility: hidden; }
+
+/* The bust stands in its own little lamp light, not a grey disc. */
+.talk > .row.them > .face .face-crop { background: radial-gradient(70% 70% at 50% 35%, rgba(255, 179, 106, 0.22), rgba(255, 179, 106, 0.02) 70%); }
+
+.frame:has(> .chat-bot) .talk > .row.me { max-width: min(82%, 460px); }
+.frame:has(> .chat-bot) .talk > .row.me > .bubble.me {
+  padding: 10px 15px 11px;
+  border-radius: 16px 16px 3px 16px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.frame:has(> .chat-bot) .stamp-time { color: var(--faint); padding: 10px 0 2px; }
+
+/* ---- arriving: one line at a time, out of the dark */
+
+.talk [data-arrive] { animation: line-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: var(--walk, 0ms); }
+.talk > .row.me[data-arrive] { animation-name: slip-in; animation-duration: 0.45s; }
+.talk > .typing { animation: line-in 0.5s ease both; animation-delay: var(--walk, 0ms); }
+@keyframes line-in { from { opacity: 0; translate: 0 12px; filter: blur(3px); } }
+@keyframes slip-in { from { opacity: 0; translate: 10px 4px; } }
+
+/* ---- the crew typing: three warm beads and a few words, no box */
+
+.talk > .typing { align-items: center; }
+.talk > .typing > .dots { display: flex; align-items: center; gap: 6px; padding: 8px 0; border: 0; background: none; }
+.talk > .typing .dots i { width: 7px; height: 7px; background: var(--lamp); box-shadow: 0 0 8px var(--lamp-glow); animation: bead 1.2s ease-in-out infinite; }
+.talk > .typing .dots i:nth-child(2) { animation-delay: 0.15s; }
+.talk > .typing .dots i:nth-child(3) { animation-delay: 0.3s; }
+/* With no one face to show, the beads line up with the words above them. */
+.frame:has(> .chat-bot) .talk > .typing:not(:has(> .face)) { padding-left: 52px; }
+.dots-words { margin-left: 8px; font: 400 12px/1 var(--mono); color: var(--faint); }
+@keyframes bead { 0%, 60%, 100% { translate: 0 0; opacity: 0.35; } 30% { translate: 0 -4px; opacity: 1; } }
+
+/* ---- the bot's reactions. Idle: it breathes and blinks. You type: it looks
+   down at your words. The crew is typing: it thinks, eyes drifting. An answer
+   lands: a small hop and happy eyes, once. */
+
+.chat-bot { animation: breathe 6s ease-in-out infinite; transition: rotate 0.5s ease, scale 0.5s ease; }
+.chat-bot .eyes { transition: translate 0.35s ease, scale 0.35s ease; }
+@keyframes breathe { 50% { translate: 0 -3px; } }
+
+.frame:has(.composer[data-typing="yes"]) > .chat-bot { scale: 1.02; }
+.frame:has(.composer[data-typing="yes"]) > .chat-bot .eyes { translate: 0 6px; scale: 1.06; }
+
+.frame:has(.talk > .typing) > .chat-bot { rotate: -1.5deg; }
+.frame:has(.talk > .typing) > .chat-bot .eyes { animation: think 2.4s ease-in-out infinite; }
+@keyframes think { 0%, 100% { translate: -7px -3px; } 50% { translate: 7px -3px; } }
+
+.frame:has(.talk[data-replied="yes"]) > .chat-bot { animation: hop 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) 1, breathe 6s ease-in-out 0.7s infinite; }
+.frame:has(.talk[data-replied="yes"]) > .chat-bot .eyes { animation: happy 1.2s ease 1; }
+@keyframes hop { 40% { translate: 0 -10px; } }
+@keyframes happy { 15%, 70% { scale: 1.08 0.42; translate: 0 -2px; } }
+
+/* ---- what you type: the warm line under it heats up as you write */
+
+.frame:has(> .chat-bot) .composer input {
+  border-bottom-color: color-mix(in srgb, var(--lamp) calc(40% + var(--typed, 0) * 60%), transparent);
+  box-shadow: 0 10px calc(18px + var(--typed, 0) * 10px) -14px var(--lamp-glow);
+  transition: border-color 0.3s, box-shadow 0.3s;
+}
+.composer .pill.send::after { transition: width 0.3s ease; }
+.composer[data-typing="yes"] .pill.send::after { width: 34px; }
+.composer[data-typing="no"] .pill.send { color: var(--dim); }
+
+/* ---- phone: you face the bot. The room's people line the top, the dark
+   space sits above the bot, and the talk happens right at its feet. As the
+   talk grows it eats the dark space first, then scrolls. */
+
+@media (max-width: 999px) {
+  .frame:has(> .chat-bot) > .window-top { flex: none; }
+  .frame:has(> .chat-bot) > .room-strip { order: 1; flex: none; }
+  /* The lamp travels with the bot: its warm pool is drawn inside the bot's own soft mask. */
+  .frame:has(> .chat-bot) { background: none; }
+  /* An empty room gives the bot the space; as the talk grows the bot steps back to its smallest. */
+  .frame:has(> .chat-bot) > .chat-bot { order: 2; flex: 1 1 0; min-height: 176px; max-height: 420px; height: auto; width: min(100%, 360px); margin: auto auto -6px; background: radial-gradient(55% 60% at 50% 62%, rgba(255, 164, 88, 0.2), transparent 75%); }
+  .frame:has(> .chat-bot) > .talk { order: 3; flex: 0 1 auto; }
+  .frame:has(> .chat-bot) > .composer { order: 4; }
+  .frame:has(> .chat-bot) > .talk > :first-child { margin-top: 0; }
+  .frame:has(> .chat-bot) > .talk { padding-bottom: 18px; }
+}
