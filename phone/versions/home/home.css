@@ -242,31 +242,35 @@ h1, h2, h3, p { margin: 0; }
   align-items: center;
   gap: 9px;
   width: 100%;
-  min-height: 40px;
-  padding: 10px 0 4px;
+  min-height: 44px;
+  padding: 14px 0 6px;
   border: 0;
   background: none;
-  font: 600 14px/1 var(--grotesk);
-  letter-spacing: -0.005em;
-  color: var(--dim);
+  font: 700 21px/1 var(--grotesk);
+  letter-spacing: -0.035em;
+  color: var(--ink);
   text-align: left;
 }
+/* The group is the word; how many is data, so it's mono and quiet. */
+.group-count { font: 400 12px/1 var(--mono); letter-spacing: 0; color: var(--faint); align-self: center; padding-top: 3px; }
+.group[data-presence="away"] .group-title { color: var(--dim); }
 .fold { width: 7px; height: 7px; margin: 0 2px 3px 1px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform 0.25s; }
 .group-title[aria-expanded="false"] .fold { transform: translate(-1px, 2px) rotate(-45deg); }
-.group[data-presence="needs"] .group-title { color: var(--lamp); }
+/* The warm pool says who is waiting; the title stays ink so the one action is still the only loud thing. */
+.group[data-presence="needs"] .group-count { color: var(--lamp); }
 /* Whoever waits on you stands in the warm light, closest to you. */
 .group[data-presence="needs"] { margin: 0 -20px; padding: 0 20px 6px; background: radial-gradient(50% 50% at 40% 50%, var(--lamp-pool), transparent 100%); }
-.group[data-presence="idle"] .group-title { color: var(--faint); }
+.group[data-presence="idle"] .group-title { color: var(--faint); font-size: 17px; }
 
 .buddy {
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   width: calc(100% + 20px);
-  min-height: 60px;
+  min-height: 72px;
   margin: 0 -10px;
-  padding: 8px 10px;
+  padding: 14px 10px 8px;
   border: 0;
   border-radius: 16px;
   background: none;
@@ -275,17 +279,25 @@ h1, h2, h3, p { margin: 0; }
 }
 .buddy:hover, .buddy:active, .buddy[aria-current="true"] { background: rgba(255, 236, 215, 0.05); }
 .buddy-words { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.buddy-words b { font: 600 17px/1.1 var(--grotesk); letter-spacing: -0.02em; }
+.buddy-words b { font: 700 18px/1.1 var(--grotesk); letter-spacing: -0.025em; }
 .buddy-line { font-size: 14px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.buddy[data-presence="needs"] .buddy-words b { font-size: 18px; }
+.buddy[data-presence="needs"] .buddy-words b { font-size: 19px; }
 .buddy[data-presence="needs"] .buddy-line { color: var(--ink); }
 .buddy[data-presence="away"] .buddy-words b { font-size: 16px; color: var(--dim); }
 .buddy[data-presence="away"] .buddy-line { font-style: italic; color: var(--faint); }
 .buddy[data-presence="idle"] { opacity: 0.55; }
-.buddy[data-glow="yes"] { animation: arrive-glow 2.4s ease-out 2; }
-@keyframes arrive-glow { 0% { background: rgba(255, 164, 88, 0.2); } 100% { background: transparent; } }
-.buddies[data-arrive="yes"] .buddy { animation: sign-in 0.7s both; animation-delay: calc(var(--i, 0) * 80ms); }
-@keyframes sign-in { from { opacity: 0; filter: blur(4px); } to { opacity: 1; filter: blur(0); } }
+/* Someone signs on: the light over their spot clicks on, a beat of overbright, then it settles. Once. */
+.buddy[data-glow="yes"] .face-crop::before { animation: light-on 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.buddy[data-glow="yes"] .face .picture { animation: lit-up 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.buddy[data-glow="yes"] .buddy-words b { animation: name-on 1.6s ease-out both; }
+@keyframes light-on { 0% { filter: brightness(0.15); } 18% { filter: brightness(0.15); } 22% { filter: brightness(1.7); } 26% { filter: brightness(0.6); } 34% { filter: brightness(1.45); } 100% { filter: brightness(1); } }
+@keyframes lit-up { 0%, 18% { filter: brightness(0.25) saturate(0.4); } 34% { filter: brightness(1.2); } 100% { filter: none; } }
+@keyframes name-on { 0%, 20% { color: var(--faint); } 34% { color: var(--lamp); } 100% { color: var(--ink); } }
+/* Opening the list: the lights come on down the hall, nearest first. */
+.buddies[data-arrive="yes"] .buddy .face-crop::before, .buddies[data-arrive="yes"] .buddy .picture { animation: hall-light 0.9s ease-out both; animation-delay: calc(var(--i, 0) * 110ms + 150ms); }
+.buddies[data-arrive="yes"] .buddy .buddy-words { animation: words-in 0.7s ease-out both; animation-delay: calc(var(--i, 0) * 110ms + 250ms); }
+@keyframes hall-light { from { filter: brightness(0.1); } }
+@keyframes words-in { from { opacity: 0; transform: translateX(-6px); } }
 .buddy.room { margin-bottom: 4px; }
 .buddy.room[data-live="yes"] .buddy-line { color: var(--lamp); }
 .stack { display: inline-flex; padding-right: 6px; }
@@ -303,17 +315,21 @@ h1, h2, h3, p { margin: 0; }
   text-shadow: 0 0 12px var(--lamp-glow);
 }
 
-/* Levels read like a quiet tag in the warm light, not a sticker. */
+/* Levels are a flat block of the lamp colour with dark type on it: printed, not lit. No glow, no pulse. */
 .level-stamp {
   display: inline-block;
-  font: 700 11px/1 var(--mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--lamp);
+  align-self: flex-start;
+  padding: 5px 7px 4px;
+  border-radius: 3px;
+  background: var(--lamp);
+  color: #14110e;
+  font: 700 12px/1 var(--mono);
+  white-space: nowrap;
 }
-.level-stamp.small { font-size: 10px; }
-.level-stamp.up { animation: stamp-glow 2.4s ease-in-out infinite; }
-@keyframes stamp-glow { 50% { text-shadow: 0 0 12px var(--lamp-glow); } }
+.level-stamp.small { padding: 4px 5px 3px; font-size: 11px; background: none; color: var(--lamp); box-shadow: inset 0 0 0 1.5px var(--lamp); }
+/* A fresh level-up lands like a stamp: wiped on left to right, once. */
+.level-stamp.up { font-family: var(--grotesk); font-size: 13px; font-weight: 800; letter-spacing: -0.01em; animation: stamp-land 0.5s 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes stamp-land { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 
 /* ---- faces */
 
@@ -328,12 +344,51 @@ h1, h2, h3, p { margin: 0; }
 /* Busts are 4:5 with the head in the top half: crop to the face. */
 .face-crop .picture { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; transform: scale(1.28); transform-origin: 50% 34%; }
 .face-crop .portrait { position: absolute; left: -8%; top: 6%; width: 116%; height: 116%; }
+
+/* In the list the bust is the star: a lit disc behind them, and the head rises
+   out over its top edge so they read as a real object, not a sticker in a circle. */
+.face.pop .face-crop {
+  inset: -34% 0 0;
+  border-radius: 0;
+  overflow: visible;
+  background: none;
+  /* Above the disc's middle nothing is cut; below it, the disc's edge is the cut. */
+  -webkit-mask-image: linear-gradient(#000, #000), radial-gradient(closest-side circle at 50% 62.69%, #000 97%, transparent 100%);
+  mask-image: linear-gradient(#000, #000), radial-gradient(closest-side circle at 50% 62.69%, #000 97%, transparent 100%);
+  -webkit-mask-size: 100% 62.69%, 100% 100%;
+  mask-size: 100% 62.69%, 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+/* The disc: one warm key light from up and left, falling off into the dark. */
+.face.pop .face-crop::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(85% 85% at 34% 22%, #a26a3c, #42291a 55%, #170f0a 100%);
+  box-shadow: inset 0 -6px 12px rgba(0, 0, 0, 0.45);
+}
+.face.pop .face-crop .picture {
+  position: relative;
+  object-position: 50% 0;
+  transform: scale(1.12);
+  transform-origin: 50% 30%;
+  filter: drop-shadow(-1px -1px 0 rgba(255, 214, 170, 0.28)) drop-shadow(0 6px 8px rgba(0, 0, 0, 0.55));
+}
+.face.pop .face-crop .portrait { top: 30%; height: 86%; }
+.face.pop .dot { z-index: 1; width: 24%; height: 24%; }
+/* How lit someone is: online and waiting stand in full light, away is dimmer, idle is out. */
+.buddy[data-presence="away"] .face.pop .face-crop::before { background: radial-gradient(85% 85% at 34% 22%, #5a3e28, #271a11 55%, #120c08 100%); }
+.buddy[data-presence="away"] .face.pop .picture { filter: brightness(0.82) saturate(0.85) drop-shadow(0 6px 8px rgba(0, 0, 0, 0.55)); }
+.buddy[data-presence="idle"] .face.pop .face-crop::before { background: #1a1612; }
+.buddy[data-presence="needs"] .face.pop .face-crop::before { background: radial-gradient(85% 85% at 34% 22%, #c77c3e, #5a3216 55%, #1d120a 100%); }
 /* Presence is how lit someone is: on, dimmed, off. Waiting on you is the warm one. */
 .dot { position: absolute; right: -1px; bottom: -1px; width: 30%; height: 30%; min-width: 9px; min-height: 9px; border-radius: 50%; border: 2px solid var(--night); background: #3a3632; }
 .dot[data-presence="online"] { background: var(--ink); box-shadow: 0 0 8px rgba(243, 237, 228, 0.5); }
 .dot[data-presence="away"] { background: #6e655b; }
-.dot[data-presence="needs"] { background: var(--lamp); animation: needs 2.4s ease-in-out infinite; }
-@keyframes needs { 50% { box-shadow: 0 0 12px 2px var(--lamp-glow); } }
+.dot[data-presence="needs"] { background: var(--lamp); box-shadow: 0 0 10px 1px var(--lamp-glow); }
 
 /* ---- the window: an IM, a profile or the crew chat */
 
@@ -571,6 +626,7 @@ h1, h2, h3, p { margin: 0; }
 
 /* ---- the level-up: the lights come up on one person, once */
 
+/* Fully dark: the room behind is gone, it's just them under one light. */
 .reveal {
   position: fixed;
   inset: 0;
@@ -578,9 +634,10 @@ h1, h2, h3, p { margin: 0; }
   display: grid;
   place-items: center;
   align-content: center;
-  gap: 26px;
-  padding: 24px;
-  background: rgba(7, 6, 5, 0.97);
+  gap: 22px;
+  padding: calc(var(--safe-top) + 20px) 20px calc(var(--safe-bottom) + 20px);
+  overflow-y: auto;
+  background: var(--night);
   animation: fade-in 0.4s both;
 }
 .reveal.leaving { animation: fade-out 0.3s both; }
@@ -588,31 +645,38 @@ h1, h2, h3, p { margin: 0; }
 @keyframes fade-out { to { opacity: 0; } }
 .reveal-card {
   position: relative;
-  width: min(320px, 86vw);
-  height: 440px;
-  overflow: hidden;
-  background: var(--night);
-  animation: card-in 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(360px, 100%);
+  padding-top: 318px;
 }
-@keyframes card-in { from { opacity: 0; filter: brightness(0.2); } }
-.reveal-card .slab { top: 0; height: 290px; }
-.reveal-card .pedestal { top: 258px; }
-.reveal-card .standee { top: 12px; height: 270px; width: 220px; }
+.reveal-card .slab { top: -40px; width: 340px; height: 380px; background: radial-gradient(44% 100% at 50% 0%, rgba(255, 190, 130, 0.3), rgba(255, 170, 100, 0.08) 60%, transparent 85%); }
+/* They stand on the printed block like a plinth, so the floor glow sits behind it. */
+.reveal-card .pedestal { top: 286px; width: 320px; height: 64px; }
+.reveal-card .standee { z-index: 1; top: 0; width: 256px; height: 320px; animation: lights-up 1.2s 0.15s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.reveal-card .slab, .reveal-card .pedestal { animation: lights-up 1.2s 0.15s ease-out both; }
+@keyframes lights-up { from { opacity: 0; filter: brightness(0.15); } }
+/* The news is a flat printed block, edge to edge: loud object, quiet room. */
 .reveal-stamp {
-  position: absolute;
-  left: 4px;
-  top: 318px;
-  font: 600 40px/1 var(--grotesk);
-  letter-spacing: -0.04em;
-  text-shadow: 0 0 30px rgba(255, 186, 120, 0.3);
-  animation: rise 0.9s 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  position: relative;
+  padding: 16px 16px 12px;
+  border-radius: 4px;
+  background: var(--lamp);
+  color: #14110e;
+  font: 800 58px/0.86 var(--grotesk);
+  letter-spacing: -0.055em;
+  animation: stamp-land 0.55s 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-@keyframes rise { from { opacity: 0; transform: translateY(10px); filter: blur(6px); } }
-.reveal-name { position: absolute; left: 4px; top: 366px; font: 500 17px/1 var(--grotesk); color: var(--dim); }
-.reveal-bar { position: absolute; left: 4px; right: 4px; bottom: 26px; }
-.reveal-bar .bar-fill { animation-delay: 0.8s; animation-duration: 1.4s; }
-.reveal-plus { position: absolute; right: 4px; top: 366px; font: 700 16px/1 var(--mono); color: var(--lamp); animation: rise 1s 1s ease-out both; }
-.reveal .go { justify-self: center; }
+.reveal-stamp .reveal-plus { color: inherit; font: inherit; }
+.reveal-who { display: flex; align-items: baseline; gap: 10px; padding: 4px 2px 0; animation: words-in 0.6s 1.2s ease-out both; }
+.reveal-name { font: 700 26px/1 var(--grotesk); letter-spacing: -0.035em; color: var(--ink); }
+.reveal-role { font: 400 12px/1 var(--mono); color: var(--faint); }
+.reveal-who .reveal-plus { margin-left: auto; font: 700 16px/1 var(--mono); color: var(--lamp); }
+.reveal-bar { height: 3px; margin: 4px 2px 0; }
+.reveal-bar .bar-fill { animation-delay: 1.3s; animation-duration: 1.4s; }
+.reveal-next { padding: 0 2px; font: 400 12px/1 var(--mono); color: var(--faint); animation: words-in 0.6s 1.5s ease-out both; }
+.reveal .go { justify-self: center; animation: words-in 0.6s 1.7s ease-out both; }
 
 /* ---- pairing */
 

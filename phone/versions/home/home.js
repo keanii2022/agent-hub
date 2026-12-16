@@ -10,7 +10,7 @@ import { botOf } from "./bot.js";
 import { play, setSound, soundIsOn } from "./chime.js";
 import { growthOf, levelsOf, markSeen, nextReveal, POINTS_PER_LEVEL } from "./levels.js";
 import { mallOf } from "./mall.js";
-import { CREW, faceOf, nameOf, paint, standeeOf } from "./people.js";
+import { CREW, faceOf, nameOf, paint, roleOf, standeeOf } from "./people.js";
 import { dollarsOf, hallTurnsOf, isOnTheJob, presenceOf } from "./presence.js";
 import { trainingOf } from "./training.js";
 import { facesOfRoom, groupOf, imOf, levelStampOf, profileOf } from "./window.js";
@@ -195,8 +195,23 @@ function heroOf(ctx) {
     return { mood: "level", line: levelled ? `${nameOf(member.agent)} hit level ${member.level}.` : `${nameOf(member.agent)} learned something.`, sub: `+${member.points - (was.points ?? 0)} since you looked`, go: { words: `See ${nameOf(member.agent)}`, press: () => open({ kind: "profile", agent: member.agent }) } };
   }
   const online = [...ctx.people.values()].filter((person) => person.presence === "online");
-  if (online.length > 0) return { mood: "working", line: `${namesOf(online.slice(0, 2).map((person) => person.agent))}${online.length > 2 ? ` +${online.length - 2}` : ""} ${online.length === 1 ? "is" : "are"} on it.`, sub: online[0].line, go: { words: "Jump in", press: () => open({ kind: "group" }) } };
+  if (online.length > 0) return { mood: "working", line: `${namesOf(online.slice(0, 2).map((person) => person.agent))}${online.length > 2 ? ` +${online.length - 2}` : ""} ${online.length === 1 ? "is" : "are"} on it.`, sub: lastMoveOf(online), go: { words: "Jump in", press: () => open({ kind: "group" }) } };
   return { mood: "quiet", line: "All quiet.", sub: "Nothing needs you.", go: { words: "Ping the crew", press: () => open({ kind: "group" }) } };
+}
+
+/**
+ * When the newest move happened. The row under the hero already says what it
+ * was, so the hero says when, and where if they're on a job.
+ */
+function lastMoveOf(online) {
+  const onJob = online.find((person) => person.jobs.length > 0);
+  if (onJob !== undefined) return `Working in ${onJob.jobs[0].project} right now.`;
+  const newest = Math.max(...online.map((person) => person.activeAt ?? 0));
+  if (newest === 0) return "Around now.";
+  const minutes = Math.round((Date.now() - newest) / 60_000);
+  if (minutes < 2) return "Last move just now.";
+  if (minutes < 60) return `Last move ${minutes} min ago.`;
+  return `Last move ${Math.round(minutes / 60)} h ago.`;
 }
 
 /** The line types itself in, letter by letter, when it changes. */
@@ -274,7 +289,9 @@ function buddyRowOf(person, order, ctx) {
   if (firstList) row.style.setProperty("--i", String(order));
   const words = make("span", "buddy-words");
   words.append(make("b", "", nameOf(person.agent)), make("span", "buddy-line", person.line));
-  row.append(faceOf(person.agent, { size: 44, presence: person.presence }), words);
+  // Who's lit stands closest: the nearer the presence, the bigger the bust.
+  const size = person.presence === "needs" || person.presence === "online" ? 58 : person.presence === "away" ? 50 : 44;
+  row.append(faceOf(person.agent, { size, presence: person.presence, pop: true }), words);
   if (person.waiting.length > 0) row.append(make("span", "badge", String(person.waiting.length)));
   else if (grown) row.append(make("span", "level-stamp up", "Level up"));
   else if (character !== undefined && character.level > 1) row.append(levelStampOf(character.level, "small"));
@@ -325,7 +342,7 @@ function renderList(ctx) {
     const isShut = shut.has(presence);
     const head = button("group-title", "", () => toggleFold(presence));
     head.setAttribute("aria-expanded", String(!isShut));
-    head.append(make("span", "fold"), make("span", "", `${title} (${members.length}/${people.length})`));
+    head.append(make("span", "fold"), make("span", "group-name", title), make("span", "group-count", ` (${members.length}/${people.length})`));
     group.append(head);
     if (!isShut) group.append(...members.map((person) => buddyRowOf(person, order++, ctx)));
     else {
@@ -434,7 +451,8 @@ function toast(agent, words) {
 // ---- the level-up reveal: once per level-up, on this phone
 
 function maybeReveal(ctx) {
-  if (growth === null || growth.length === 0 || still.matches || document.querySelector(".reveal") !== null) return;
+  // Reduced motion still gets the news; the CSS just holds every part still.
+  if (growth === null || growth.length === 0 || document.querySelector(".reveal") !== null) return;
   const growing = nextReveal(growth);
   if (growing === null) return;
   const { member, before: was } = growing;
@@ -444,9 +462,18 @@ function maybeReveal(ctx) {
   const bar = make("span", "bar reveal-bar");
   bar.append(fill);
   const card = paint(make("div", "reveal-card"), member.agent);
-  const slab = make("span", "slab");
-  const pedestal = make("span", "pedestal");
-  card.append(slab, pedestal, standeeOf(member.agent), make("p", "reveal-stamp", levelled ? `Level ${member.level}` : "+XP"), make("p", "reveal-name", nameOf(member.agent)), bar, make("span", "reveal-plus", `+${member.points - (was.points ?? 0)}`));
+  const light = make("span", "slab");
+  const floor = make("span", "pedestal");
+  // The news is the flat block: "Level 3" when they crossed one, "+2 XP" when they're on the way.
+  const plus = make("span", "reveal-plus", `+${member.points - (was.points ?? 0)}`);
+  const stamp = make("p", "reveal-stamp");
+  if (levelled) stamp.append(`Level ${member.level}`);
+  else stamp.append(plus, " XP");
+  const who = make("p", "reveal-who");
+  who.append(make("span", "reveal-name", nameOf(member.agent)), make("span", "reveal-role", roleOf(member.agent)));
+  if (levelled) who.append(plus);
+  const next = make("p", "reveal-next", `${member.toNext} XP to LV ${member.level + 1}`);
+  card.append(light, floor, standeeOf(member.agent), stamp, who, bar, next);
   const overlay = make("div", "reveal");
   overlay.setAttribute("role", "dialog");
   overlay.setAttribute("aria-modal", "true");
