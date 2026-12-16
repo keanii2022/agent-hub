@@ -111,6 +111,6 @@ describe("crew goals move only with proof", () => {
 
   it("refuses a name that could leave the school folder", () => {
     const { school, crewFile } = shelf();
-    expect(classroomOf("../neo", school, crewFile)).toEqual({ goals: [] });
+    expect(classroomOf("../neo", school, crewFile)).toEqual({ goals: [], exams: { verdict: "not enough yet", comparedOn: null, series: [] }, thenVsNow: [] });
   });
 });

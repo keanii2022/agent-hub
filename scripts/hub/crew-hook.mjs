@@ -244,13 +244,13 @@ function onStop(file, payload) {
     }
     sweep(data);
   });
-  fileAfterTask(file, payload.agent_type, project, payload.agent_transcript_path || "");
+  fileAfterTask(file, payload.agent_type, project, payload.agent_transcript_path || "", payload.agent_id);
 }
 
 /** Keani's training loop: the USED and LESSON lines the agent closed with go on its shelf, beside the crew file. */
-export function fileAfterTask(crewFile, who, project, transcriptPath) {
+export function fileAfterTask(crewFile, who, project, transcriptPath, runId = null) {
   try {
-    saveAfterTask(join(dirname(crewFile), "crew-school"), who, project, finalWordsOf(transcriptPath));
+    saveAfterTask(join(dirname(crewFile), "crew-school"), who, project, finalWordsOf(transcriptPath), new Date(), runId);
   } catch {}
 }
 

@@ -17,7 +17,10 @@ export const KNOWN_DATA: Record<string, Known> = {
   "crew-clock.json": { what: "What the crew clock is running right now and when it last ticked", writer: "scripts/hub/crew-clock.ts" },
   "crew-clock.log": { what: "The crew clock's own log, one line per tick (trimmed past 2 MB)", writer: "launchd, via scripts/hub/crew-clock.ts" },
   "crew-notion.json": { what: "Which Notion pages and Crew Log database the hub writes to", writer: "set up by hand, read by the Notion sync" },
-  "crew-school": { what: "Crew lessons, grades and what each agent learned", writer: "scripts/crew/school.ts (owned by the crew-school team)" },
+  "crew-school": {
+    what: "Crew lessons, grades and what each agent learned. Each shelf also holds goal-proof.jsonl (the proof behind every goal step) and then-vs-now.jsonl (blind judgings of the newest creation against an older one)",
+    writer: "scripts/crew/school.ts (owned by the crew-school team); goals.ts writes goal-proof.jsonl, then-vs-now.ts (npm run crew:compare) writes then-vs-now.jsonl",
+  },
   "crew.json": { what: "Which crew agents are working now, and their past runs", writer: "scripts/hub/crew-hook.mjs (on every subagent start and stop)" },
   e2e: { what: "Leftovers from end-to-end test runs", writer: "the e2e tests" },
   hall: { what: "The hall: shared notes, ideas and pictures", writer: "scripts/hub/hall.ts" },

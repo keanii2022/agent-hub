@@ -2,17 +2,21 @@
 // while the thing that earned it still exists: a creation on the shelf, a role
 // check passed in full, or a real job that left a USED line. goals.json keeps
 // `done` for older readers, but it is always recounted from goal-proof.jsonl.
+// The classroom adds whether they're growing: the exam trend and blind
+// then-vs-now judgings of their own creations.
 
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CREW_FILE_DEFAULT, CREW_FILE_VARIABLE } from "../../config/houses";
+import { checksIn } from "./role-check";
 import { updateFileLocked } from "./safe-write.mjs";
 
 const HUB_FOLDER = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCHOOL_FOLDER = join(HUB_FOLDER, "data", "crew-school");
 export const GOALS_FILE = "goals.json";
 export const PROOF_FILE = "goal-proof.jsonl";
+export const THEN_VS_NOW_FILE = "then-vs-now.jsonl";
 const CHECKS_FILE = "checks.jsonl";
 const USED_FILE = "used.jsonl";
 const ID_LETTERS_AT_MOST = 40;
@@ -26,13 +30,24 @@ export type GoalProof = { at: string; goal: string; kind: ProofKind; ref: string
 /** What a school run can point at: new creations/<slug> paths, passing check `at`s, crew.json run ids. */
 export type RunArtifacts = { creations: string[]; exams: string[]; jobs: string[] };
 export type ClassroomGoal = Goal & { proof: GoalProof[] };
-export type Classroom = { goals: ClassroomGoal[] };
+/** "not enough yet": fewer than two runs on the same question set with the same model. */
+export type Verdict = "better" | "same" | "worse" | "not enough yet";
+export type ExamRun = { at: string; score: number; passed: number; total: number };
+/** One question set (`checks`, the hash of the tasks) on one model: only runs inside a series are compared. */
+export type ExamSeries = { checks: string; model: string; runs: ExamRun[]; verdict: Verdict };
+/** `verdict` is the newest run against the one before it, inside `comparedOn`: the series the newest run belongs to. */
+export type Growth = { verdict: Verdict; comparedOn: { checks: string; model: string } | null; series: ExamSeries[] };
+/** One blind then-vs-now judging: `newer`/`older` are creations/<slug> paths; `tooSoon` when the older one is under a week older. */
+export type ThenVsNow = { at: string; newer: string; older: string; winner: "newer" | "older" | "tie"; why: string; model: string; judge: string; tooSoon: boolean };
+export type Classroom = { goals: ClassroomGoal[]; exams: Growth; thenVsNow: ThenVsNow[] };
 
 type CrewRun = { id?: unknown; who?: unknown; started?: unknown; ended?: unknown };
 
 const PROOF_KINDS: readonly ProofKind[] = ["job", "creation", "exam"];
 const CREATION_REF = /^creations\/(?!\.\.?$)[\w.-]+$/;
 const MEMBER_NAME = /^[a-z][a-z0-9-]*$/;
+const THEN_VS_NOW_SHOWN = 3;
+const WINNERS: readonly ThenVsNow["winner"][] = ["newer", "older", "tie"];
 
 /** The crew file the hook writes: HUB_CREW_FILE, else the hub's data/crew.json; null when the setting is empty. */
 export function crewFileOf(environment: Record<string, string | undefined> = process.env): string | null {
@@ -115,18 +130,25 @@ function crewRunsOf(crewFile: string | null, member: string): CrewRun[] {
   }
 }
 
-/** Finished crew.json runs for the member that left a USED line on the shelf while they ran. */
+/**
+ * Runs for the member that left a USED line on the shelf: the run id the line
+ * carries (survives crew.json trimming its history), plus older lines without
+ * one matched to a crew.json run by time.
+ */
 export function jobsWithUsedLinesOf(folder: string, member: string, crewFile: string | null): string[] {
-  const usedAt = jsonLinesOf(join(folder, USED_FILE)).flatMap((item) => {
-    const at = Date.parse(String((item as { at?: unknown })?.at));
+  const used = jsonLinesOf(join(folder, USED_FILE)) as { at?: unknown; run?: unknown }[];
+  const named = used.flatMap((line) => (typeof line?.run === "string" && line.run !== "" ? [line.run] : []));
+  const usedAt = used.flatMap((line) => {
+    const at = Date.parse(String(line?.at));
     return Number.isFinite(at) ? [at] : [];
   });
-  return crewRunsOf(crewFile, member).flatMap((run) => {
+  const timed = crewRunsOf(crewFile, member).flatMap((run) => {
     if (typeof run.started !== "number" || typeof run.ended !== "number") return [];
     const from = run.started * 1000;
     const to = run.ended * 1000 + USED_LINE_GRACE_MS;
     return usedAt.some((at) => at >= from && at <= to) ? [run.id as string] : [];
   });
+  return [...new Set([...named, ...timed])];
 }
 
 /** True while the thing a proof record points at still exists. */
@@ -207,12 +229,47 @@ export function goalsAfterRun(folder: string, member: string, said: string, arti
   return record;
 }
 
-/** A member's goals for the classroom: done counted live from standing proof, with that proof attached. */
+function verdictOf(runs: readonly ExamRun[]): Verdict {
+  if (runs.length < 2) return "not enough yet";
+  const [before, newest] = runs.slice(-2);
+  return newest.score > before.score ? "better" : newest.score < before.score ? "worse" : "same";
+}
+
+/** The member's role-check scores, one series per question set and model, oldest run first. */
+export function growthOf(name: string, schoolFolder: string = SCHOOL_FOLDER): Growth {
+  const none: Growth = { verdict: "not enough yet", comparedOn: null, series: [] };
+  if (!MEMBER_NAME.test(name)) return none;
+  const checks = checksIn(join(schoolFolder, name))
+    .filter((check) => typeof check.checks === "string" && typeof check.model === "string" && Number.isFinite(check.score) && Number.isFinite(Date.parse(check.at)))
+    .sort((one, other) => Date.parse(one.at) - Date.parse(other.at));
+  const bySet = new Map<string, ExamSeries>();
+  for (const check of checks) {
+    const key = JSON.stringify([check.checks, check.model]);
+    const series = bySet.get(key) ?? { checks: check.checks, model: check.model, runs: [], verdict: "not enough yet" };
+    series.runs.push({ at: check.at, score: check.score, passed: check.passed, total: check.total });
+    bySet.set(key, series);
+  }
+  const series = [...bySet.values()].map((each) => ({ ...each, verdict: verdictOf(each.runs) }));
+  const newest = checks.at(-1);
+  if (newest === undefined) return none;
+  const current = series.find((each) => each.checks === newest.checks && each.model === newest.model);
+  return { verdict: current?.verdict ?? "not enough yet", comparedOn: { checks: newest.checks, model: newest.model }, series };
+}
+
+export function thenVsNowIn(folder: string): ThenVsNow[] {
+  return jsonLinesOf(join(folder, THEN_VS_NOW_FILE)).filter(
+    (item): item is ThenVsNow => typeof item === "object" && item !== null && ["at", "newer", "older", "why", "model"].every((key) => typeof (item as Record<string, unknown>)[key] === "string") && WINNERS.includes((item as ThenVsNow).winner),
+  );
+}
+
+/** A member's classroom: goals counted live from standing proof (with it attached), the exam trend, and the latest then-vs-now judgings, newest first. */
 export function classroomOf(name: string, schoolFolder: string = SCHOOL_FOLDER, crewFile: string | null = crewFileOf()): Classroom {
-  if (!MEMBER_NAME.test(name)) return { goals: [] };
+  if (!MEMBER_NAME.test(name)) return { goals: [], exams: growthOf(name, schoolFolder), thenVsNow: [] };
   const folder = join(schoolFolder, name);
   const proof = standingProofOf(folder, name, crewFile);
   return {
     goals: goalsWithProof(goalsIn(folder), proof).map((goal) => ({ ...goal, proof: proof.filter((each) => each.goal === goal.id) })),
+    exams: growthOf(name, schoolFolder),
+    thenVsNow: thenVsNowIn(folder).slice(-THEN_VS_NOW_SHOWN).reverse(),
   };
 }
