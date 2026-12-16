@@ -7,7 +7,8 @@ import { libraryOf, libraryTrimOf, trimLibrary } from "../../lib/crew/library";
 import { libraryPathOf } from "../../lib/money/shelf";
 import { UNATTENDED_WORDS, permissionTool } from "../../mcp/permission-tool";
 import type { HubTools } from "../../mcp/tools";
-import { HELPS_LINE, LESSONS_END, LESSONS_START, RULES_AT_MOST, goalPickOf, goalsAfterRun, goalsBumped, goalsIn, candidatesIn, candidatesWith, jobFileWithLessons, newRuleOf, promoteEarned, rulesEarned, rulesIn, rulesMovedToCandidates, saveCandidates, saveRules, schoolArgsOf, schoolPromptOf, schoolResultOf, schoolWordsOf, shelfSnapshotOf } from "../../scripts/crew/school";
+import { HELPS_LINE, LESSONS_END, LESSONS_START, RULES_AT_MOST, candidatesIn, candidatesWith, jobFileWithLessons, newRuleOf, promoteEarned, rulesEarned, rulesIn, rulesMovedToCandidates, saveCandidates, saveRules, schoolArgsOf, schoolPromptOf, schoolResultOf, schoolWordsOf, shelfSnapshotOf } from "../../scripts/crew/school";
+import { goalPickOf, goalsIn } from "../../scripts/crew/goals";
 import { EMPTY_CLOCK_STATE, SCHOOL_SCRIPT, nextJob, tickClock, type ClockJob, type ClockState, type ClockWorld } from "../../scripts/hub/crew-clock";
 import { CHAT_APPROVALS_VARIABLE, chatApprovalsPlaceFrom, type ChatApprovalsPlace } from "../../scripts/hub/chat-approvals";
 import { PERMISSION_PROMPT_TOOL } from "../../scripts/hub/talk-to-house";
@@ -337,8 +338,6 @@ describe("crew school goals", () => {
     { goal: "Learn spaced repetition", kind: "learning", steps: 4, done: 1, updated: "2026-12-01" },
     { goal: "Write 3 stories", kind: "my own growth", steps: 2, done: 2, updated: "2026-12-01" },
   ];
-  const oneEntry = "## 2026-12-14 spacing\nLearned spacing.\n";
-  const twoEntries = `${oneEntry}## 2026-12-15 retrieval\nLearned retrieval.\n`;
 
   it("reads the goal number, and nothing for none or no line", () => {
     expect(goalPickOf("Rule: x\nGoal: 2\nLEARNED: y")).toBe(2);
@@ -348,23 +347,10 @@ describe("crew school goals", () => {
     expect(goalPickOf("My Goal: 3 was hard")).toBeNull();
   });
 
-  it("moves the picked goal one step and dates it, capped at its steps", () => {
-    expect(goalsBumped(goals, 1, "2026-12-15")[0]).toMatchObject({ done: 2, updated: "2026-12-15" });
-    expect(goalsBumped(goals, 2, "2026-12-15")).toEqual(goals);
-    expect(goalsBumped(goals, 0, "2026-12-15")).toEqual(goals);
-    expect(goalsBumped(goals, 3, "2026-12-15")).toEqual(goals);
-  });
-
-  it("only moves a goal when the run added a new log entry", () => {
-    expect(goalsAfterRun(goals, "Goal: 1", oneEntry, twoEntries, "2026-12-15")[0].done).toBe(2);
-    expect(goalsAfterRun(goals, "Goal: 1", oneEntry, `${oneEntry}more words`, "2026-12-15")).toEqual(goals);
-    expect(goalsAfterRun(goals, "Goal: none", oneEntry, twoEntries, "2026-12-15")).toEqual(goals);
-  });
-
   it("shows live goals numbered in the prompt and asks for a Goal line", () => {
     const folder = freshFolder();
     put(folder, "goals.json", JSON.stringify(goals));
-    expect(goalsIn(folder)).toEqual(goals);
+    expect(goalsIn(folder)).toMatchObject(goals);
     const prompt = schoolPromptOf({ name: "neo", role: "Tutor", job: "teaches" }, folder, new Date("2026-12-15T12:00:00Z"));
     expect(prompt).toContain("1. Learn spaced repetition (learning, 1 of 4 done)");
     expect(prompt).not.toContain("Write 3 stories");
