@@ -249,6 +249,8 @@ test.describe("typing in a house", () => {
     await expect(page.locator("#field")).toHaveValue("one\n");
     expect(sent).toHaveLength(1);
 
+    // Step 140: Make space sits behind the house's one "more".
+    await page.locator("#house-more").tap();
     await page.getByRole("button", { name: /^Make space/ }).tap();
     const log = page.locator("#log");
     await expect(log.locator(".space")).toHaveCount(1);

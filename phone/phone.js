@@ -13,6 +13,7 @@ import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
 import { startTypingPulse } from "/widget/typing-pulse.js";
 import { DONE_NOTES, HOTBAR_LABELS, voiceOf, answerNoteOf, cardTitleOf, isNoiseTurn, logItemsOf, pairLinkIn, planRowsOf, serverLinkOf, statusLineOf, tldrOf, turnFinished, whatOf, workshopStateOf } from "/phone/chat-look.js";
 import { hearHouse } from "/phone/crew-activity.js";
+import { startHouseCard } from "/phone/house-card.js";
 import { startGame, terminalNoteNodes } from "/phone/game.js";
 import { startHall } from "/phone/hall.js";
 import { cheerWorkshop, hideWorkshop, isCheering, listenWorkshop, nudgeWorkshop, showWorkshop, startWorkshop } from "/phone/house-scene.js";
@@ -752,7 +753,7 @@ let allowedThisReply = false;
 iconButton($("back"), "back", "Back to the houses");
 iconButton($("send"), "send", "Send");
 iconButton($("stop"), "stop", "Stop the reply");
-iconButton($("space"), "space", "Make space: clear the screen, earlier talk stays a scroll up");
+iconButton($("space"), "space", "Make space");
 iconButton($("pinned").querySelector("button"), "close", "Unpin the link");
 
 const stopWords = document.createElement("span");
@@ -879,6 +880,7 @@ async function showLastRun(project) {
     status.querySelector(".words").textContent ||= "Last run";
   }
 }
+const houseCard = startHouseCard({ api, houseApi, box: $("house-card"), field: $("field"), more: $("house-more"), menu: $("house-menu"), details: $("details"), detailsButton: $("house-details") });
 startLedger({ api, glyph, openHouseNow: () => openHouse });
 const game = startGame({ openHouseNow: () => openHouse });
 const money = startMoney({ api, board: $("money"), glyph });
@@ -1855,6 +1857,7 @@ function openChat(project, { push = true } = {}) {
   $("details").hidden = true;
   $("status-line").setAttribute("aria-expanded", "false");
   showLastRun(project);
+  houseCard.open(project);
   $("elsewhere").hidden = true;
   showSwitcher([]);
   // A house opened by link has no street read yet.
