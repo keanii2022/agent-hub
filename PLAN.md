@@ -813,6 +813,7 @@ Keani: "if somebody was to hand this to me, it would stress me the fuck out." Th
 ### 143. Calm look, fewer buttons
 - **Status:** pending
 - **Goal:** After 140 to 142 land: one design pass over the whole phone page and its desktop width. Every button audited against the tap log; never-used ones go, rare ones fold behind one menu, nothing duplicated in two places. One modern, consistent style and smooth, quiet motion (reduced-motion respected), keeping the pixel village's charm.
+Also from the 12-15 iPhone test: the first open shows about 10 seconds of blank white before anything renders, so give it an instant dark shell or a loading state.
 - **Done when:** button count is clearly down, phone and desktop screenshots before/after, existing UI specs pass.
 - **Dependencies:** 140, 141, 142.
 
