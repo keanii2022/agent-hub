@@ -138,3 +138,11 @@ export function ownerPausedWords(chatsFolder: string, now: Date): string | null 
   if (!window.paused || window.resetsAt === null) return null;
   return `This 5-hour window is used up. It picks back up at ${clockWordsOf(window.resetsAt)}.`;
 }
+
+/** When the crew is out of usage and resting, until when and which limit; null while it can work. */
+export type Resting = { until: string; limit: "weekly" | "5-hour"; reason: string };
+
+// Stub: swarm/limits replaces this with the real reading.
+export function restingNow(): Resting | null {
+  return null;
+}

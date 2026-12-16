@@ -54,6 +54,7 @@ import { moneyFolderFrom } from "../../lib/money/lanes";
 import { unpinLink } from "./pinned-link";
 import { phoneMailCall } from "./phone-mail";
 import { phoneLockOf, type PhoneLock } from "./phone-lock";
+import { restingNow } from "./window-budget";
 import { HEAR_BYTES_AT_MOST, VoiceNotReady, voiceOf, type HearRound, type Voice } from "./voice";
 import type { Previews } from "./phone-preview";
 import { approvalNudger, pushKeeperOf, subscriptionFrom, type PushKeeper, type PushPayload, type WaitingApproval } from "./push";
@@ -982,9 +983,11 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (acted !== null) return send(response, ...acted);
     if (path === "/api/houses" && method === "GET") {
       const desk = deskNow();
-      send(response, 200, { houses: housesOf(desk), crewOut: crewOutWordsOf(clockJobNow(desk.chatsFolder)) });
+      send(response, 200, { houses: housesOf(desk), crewOut: crewOutWordsOf(clockJobNow(desk.chatsFolder)), resting: restingNow() });
       return;
     }
+    // The chat and hall screens don't read the houses, so they ask this alone.
+    if (path === "/api/resting" && method === "GET") return send(response, 200, { resting: restingNow() });
     const [, , houses, project, what, extra, ...more] = path.split("/");
     if (houses === "hall" && project === "voice" && extra === undefined) {
       await voiceCall(method, what, undefined, request, response);
