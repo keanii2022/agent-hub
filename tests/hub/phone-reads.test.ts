@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { request as httpRequest, type Server } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -218,6 +218,8 @@ describe("the phone's Learning routes (step 113)", () => {
     mkdirSync(join(member, "creations", "bridge"), { recursive: true });
     writeFileSync(join(member, "learned.md"), "## 2026-12-14 Joints\nBolted beats glued. https://example.org/joints\n");
     writeFileSync(join(member, "creations", "bridge", "bridge.svg"), "<svg/>");
+    // The hub read its clock before this file existed; a newer file would count as "from the future".
+    utimesSync(join(member, "creations", "bridge", "bridge.svg"), new Date(Date.now() - 60 * 60 * 1000), new Date(Date.now() - 60 * 60 * 1000));
   }
 
   it("refuse a phone without the pairing cookie", async () => {
