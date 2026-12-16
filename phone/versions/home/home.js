@@ -13,6 +13,7 @@ import { mallOf } from "./mall.js";
 import { CREW, faceOf, nameOf, paint, roleOf, standeeOf } from "./people.js";
 import { dollarsOf, hallTurnsOf, isOnTheJob, presenceOf } from "./presence.js";
 import { trainingOf } from "./training.js";
+import { classroomOf, classroomRowOf } from "./classroom.js";
 import { facesOfRoom, groupOf, imOf, levelStampOf, profileOf } from "./window.js";
 
 const FAST_MS = 4000;
@@ -335,9 +336,12 @@ function crewChatRowOf() {
   return row;
 }
 
+/** Changes when anyone earns a step, so the Classroom row relights. */
+const classroomMarkOf = () => (state.classroom?.crew ?? []).map((member) => (member.goals ?? []).reduce((sum, goal) => sum + goal.done, 0)).join(",");
+
 function renderList(ctx) {
   const people = [...ctx.people.values()];
-  const sig = JSON.stringify([people.map((person) => [person.agent, person.presence, person.line, person.waiting.length, ctx.levels.get(person.agent)?.level]), [...glowing], view, answers.size, state.hall?.turns?.length, state.hall?.answering, reachable, (growth ?? []).length]);
+  const sig = JSON.stringify([people.map((person) => [person.agent, person.presence, person.line, person.waiting.length, ctx.levels.get(person.agent)?.level]), [...glowing], view, answers.size, state.hall?.turns?.length, state.hall?.answering, reachable, (growth ?? []).length, classroomMarkOf()]);
   if (sig === listSig) return;
   listSig = sig;
 
@@ -352,7 +356,7 @@ function renderList(ctx) {
   }
 
   const shut = folded();
-  const list = [crewChatRowOf()];
+  const list = [crewChatRowOf(), classroomRowOf(state.classroom, { current: view?.kind === "classroom", open })];
   let order = 1;
   for (const [presence, title] of GROUPS) {
     const members = people.filter((person) => person.presence === presence);
@@ -414,17 +418,18 @@ function renderWindow(ctx) {
     windowSig = "none";
     return;
   }
-  if (shown.kind !== "profile") showSpeakerFor(shown, ctx);
+  const talking = shown.kind !== "profile" && shown.kind !== "classroom";
+  if (talking) showSpeakerFor(shown, ctx);
   const person = shown.agent ? ctx.people.get(shown.agent) : null;
   const read = person?.jobs.map((house) => state.reads.get(house.project)?.turns?.length) ?? [];
-  const sig = JSON.stringify([shown, person?.presence, person?.line, person?.waiting.map((caller) => caller.key), ctx.callers.filter((caller) => caller.from === shown.agent).map((caller) => caller.key), read, answers.size, shown.kind === "group" ? [state.hall?.turns?.length, state.hall?.answering, state.hall?.topic?.title, [...ctx.people.values()].map((each) => each.presence)] : null, shown.kind === "profile" ? [person?.member, ctx.levels.get(shown.agent), state.workshop?.items?.length, state.money?.lanes] : null]);
+  const sig = JSON.stringify([shown, person?.presence, person?.line, person?.waiting.map((caller) => caller.key), ctx.callers.filter((caller) => caller.from === shown.agent).map((caller) => caller.key), read, answers.size, shown.kind === "group" ? [state.hall?.turns?.length, state.hall?.answering, state.hall?.topic?.title, [...ctx.people.values()].map((each) => each.presence)] : null, shown.kind === "profile" ? [person?.member, ctx.levels.get(shown.agent), state.workshop?.items?.length, state.money?.lanes] : null, shown.kind === "classroom" ? state.classroom : null]);
   if (sig === windowSig) return;
   const fresh = !windowSig.startsWith(JSON.stringify([shown]).slice(0, -1));
   const restore = fresh ? () => box.querySelector(".talk")?.scrollTo({ top: box.querySelector(".talk").scrollHeight }) : keepInputs(box);
   windowSig = sig;
-  const frame = shown.kind === "group" ? groupOf(ctx, shown.prefill ?? "") : shown.kind === "profile" ? profileOf(shown.agent, ctx) : imOf(shown.agent, ctx);
+  const frame = shown.kind === "group" ? groupOf(ctx, shown.prefill ?? "") : shown.kind === "profile" ? profileOf(shown.agent, ctx) : shown.kind === "classroom" ? classroomOf(shown.agent, ctx) : imOf(shown.agent, ctx);
   // The speaker stands between the header and the talk, the same element across redraws so a bust doesn't re-enter.
-  if (shown.kind !== "profile") frame.querySelector(".window-top")?.after(speakerStage.element);
+  if (talking) frame.querySelector(".window-top")?.after(speakerStage.element);
   const training = shown.kind === "profile" ? trainingOf(shown.agent, state.learning) : null;
   if (training !== null) frame.querySelector(".stage")?.after(training);
   box.replaceChildren(frame);

@@ -121,6 +121,90 @@ test.describe("phone", () => {
       await page.goto(`${hub.origin}${PAGE}`);
       await expect(buddy(page, "Sora").locator(".face-crop .portrait")).toBeVisible();
     });
+
+    test("the classroom: goals light up with proof, then vs now, an unsure judge, a new member", async ({ page }) => {
+      const now = Date.now();
+      const iso = (daysAgo: number) => new Date(now - daysAgo * 86_400_000).toISOString();
+      const exams = (verdict: string, runs: number) => ({ verdict, comparedOn: runs > 0 ? { checks: "v1", model: "haiku" } : null, series: runs > 0 ? [{ checks: "v1", model: "haiku", runs: Array.from({ length: runs }, (_, at) => ({ at: iso(9 - at), score: 0.5 + at / 10, passed: 3 + at, total: 6 })), verdict }] : [] });
+      const classroom = {
+        crew: [
+          { name: "mello", level: 1, provenUses: 2, levelStartsAt: 1, nextLevelAt: 4, goals: [{ id: "catch-more", goal: "Catch more real bugs", kind: "for Keani", steps: 3, done: 0, proof: [] }], exams: exams("not enough yet", 1), thenVsNow: [{ at: iso(1), newer: "creations/review-map", older: "creations/first-pass.md", winner: "unsure", why: "First read picked newer: x. Second read picked older: y.", model: "haiku", judge: "jig", tooSoon: true }] },
+          { name: "neo", level: 0, provenUses: 0, levelStartsAt: 0, nextLevelAt: 1, goals: [], exams: exams("not enough yet", 0), thenVsNow: [] },
+          {
+            name: "sora",
+            level: 2,
+            provenUses: 5,
+            levelStartsAt: 4,
+            nextLevelAt: 9,
+            goals: [
+              { id: "calm-screen", goal: "Ship a calm screen", kind: "for Keani", steps: 4, done: 2, proof: [{ at: iso(6), goal: "calm-screen", kind: "creation", ref: "creations/five-second-test", note: "Made creations/five-second-test at school." }, { at: iso(0.2), goal: "calm-screen", kind: "job", ref: "run-1a2b3c4d", note: "Used a lesson on a real job (run run-1a2b3c4d)." }] },
+              { id: "model-3d", goal: "Model a real object in 3D", kind: "my own growth", steps: 5, done: 1, proof: [{ at: iso(2), goal: "model-3d", kind: "exam", ref: "2026-12-14T10:00:00Z", note: "Passed every task." }] },
+            ],
+            exams: exams("better", 3),
+            thenVsNow: [{ at: iso(0.5), newer: "creations/five-second-test", older: "creations/ux-laws", winner: "newer", why: "The newer piece is a usable layout with a clear first read, while the older one is a generic checklist.", model: "haiku", judge: "mello", tooSoon: false }],
+          },
+        ],
+      };
+      await page.route("**/api/classroom", (route) => route.fulfill({ json: classroom }));
+      await pair(page);
+      await page.goto(`${hub.origin}${PAGE}`);
+
+      // The way in sits under Crew chat, lit because Sora earned a step today.
+      const row = page.locator("#buddies .classroom-row");
+      await expect(row).toHaveAttribute("data-live", "yes");
+      await expect(row).toContainText("Sora earned a step");
+      await row.click();
+
+      // Opens on whoever moved last: Sora's desk.
+      const room = chat(page);
+      await expect(room.locator(".seat")).toHaveCount(3);
+      await expect(room.locator('.seat[aria-pressed="true"]')).toContainText("Sora");
+      await expect(room.locator(".desk-name")).toHaveText("Sora");
+      await expect(room.locator(".desk-hint")).toHaveText("4 more real wins to level 3");
+      const calm = room.locator(".desk-goal").filter({ hasText: "Ship a calm screen" });
+      await expect(calm.locator('.step[data-done="yes"]')).toHaveCount(2);
+      await expect(calm.locator('.step[data-done="no"]')).toHaveCount(2);
+      await expect(room.locator(".trend")).toHaveAttribute("data-way", "up");
+      await expect(room.locator(".trend")).toHaveText("getting better");
+      await expect(room.locator('.piece[data-lit="won"]')).toContainText("Five second test");
+      await expect(room.locator('.piece[data-side="older"]')).toHaveAttribute("data-lit", "lost");
+      await expect(room.locator(".tvn-why")).toHaveText(/^The newer piece is a usable layout/);
+      await expect(room.locator(".tvn-soon")).toHaveCount(0);
+
+      // A lit step tells what earned it, in one plain line.
+      await calm.locator('.step[data-done="yes"]').first().click();
+      await expect(calm.locator(".step-proof")).toContainText("Made “Five second test”");
+      await shoot(page, "phone-9-classroom-proof");
+      await calm.locator('.step[data-done="yes"]').nth(1).click();
+      await expect(calm.locator(".step-proof")).toContainText("Used a lesson on a real job");
+      const model = room.locator(".desk-goal").filter({ hasText: "3D" });
+      await model.locator('.step[data-done="yes"]').click();
+      await expect(model.locator(".step-proof")).toContainText("Aced the role check");
+
+      // Mello: the judge couldn't decide, and it was too soon anyway.
+      await room.locator(".seat", { hasText: "Mello" }).click();
+      await expect(room.locator(".desk-name")).toHaveText("Mello");
+      await expect(room.locator('.piece[data-lit="unsure"]')).toHaveCount(2);
+      await expect(room.locator(".tvn-why")).toHaveText("Judge couldn’t decide");
+      await expect(room.locator(".tvn-soon")).toHaveText("Check back next week");
+      await expect(room.locator(".trend")).toHaveText("not enough yet");
+      await shoot(page, "phone-10-classroom-unsure");
+
+      // Neo: new, and what earns the first level.
+      await room.locator(".seat", { hasText: "Neo" }).click();
+      await expect(room.locator(".desk-name")).toHaveText("Neo");
+      await expect(room.locator(".desk-new")).toHaveText("New");
+      await expect(room.locator(".desk-hint")).toHaveText("First level: use one lesson on a real job.");
+      await expect(room.locator(".desk-goal, .trend, .tvn")).toHaveCount(0);
+      await shoot(page, "phone-11-classroom-new");
+
+      // No jargon: no paths, run ids, model names or file kinds.
+      expect(await room.innerText()).not.toMatch(/creations\/|run-|jsonl|haiku|\bUSED\b|\.md\b|[0-9a-f]{8}/);
+      await plainWords(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await backToList(page);
+      await expect(page.locator("#app")).toHaveAttribute("data-view", "list");
+    });
   });
 
   test("8am: nothing waiting, most of the crew away, one line and one button", async ({ page }) => {
