@@ -235,22 +235,24 @@ function onStart(file, payload) {
 function onStop(file, payload) {
   if (!isCrew(payload.agent_type)) return;
   let project = null;
+  let task = null;
   withLock(file, (data) => {
     const run = data.open[payload.agent_id];
     if (run) {
       if (!run.task) run.task = readMeta(run.meta).description ?? "";
       project = run.project ?? null;
+      task = run.task || null;
       close(data, payload.agent_id, ...outcome(payload.agent_transcript_path || run.transcript));
     }
     sweep(data);
   });
-  fileAfterTask(file, payload.agent_type, project, payload.agent_transcript_path || "", payload.agent_id);
+  fileAfterTask(file, payload.agent_type, project, payload.agent_transcript_path || "", payload.agent_id, task);
 }
 
 /** Keani's training loop: the USED and LESSON lines the agent closed with go on its shelf, beside the crew file. */
-export function fileAfterTask(crewFile, who, project, transcriptPath, runId = null) {
+export function fileAfterTask(crewFile, who, project, transcriptPath, runId = null, task = null) {
   try {
-    saveAfterTask(join(dirname(crewFile), "crew-school"), who, project, finalWordsOf(transcriptPath), new Date(), runId);
+    saveAfterTask(join(dirname(crewFile), "crew-school"), who, project, finalWordsOf(transcriptPath), new Date(), runId, task);
   } catch {}
 }
 

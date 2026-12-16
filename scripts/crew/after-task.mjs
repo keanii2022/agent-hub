@@ -7,9 +7,14 @@
 //
 //   USED: <lesson or rule> | <what it changed on this job>
 //   LESSON: <what this job taught me, one plain line>
+//
+// Each USED line also keeps the job's type and whether it needed a fix, so a
+// lesson is only "had" once it worked on different kinds of jobs without
+// Keani correcting it (the early-grades mastery rule).
 
-import { appendFileSync, existsSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { updateFileLocked } from "./safe-write.mjs";
 
 const LINE_LETTERS_AT_MOST = 300;
 const LINES_AT_MOST = 3;
@@ -39,6 +44,59 @@ export function afterTaskOf(reply) {
   return { used, lessons };
 }
 
+/**
+ * The kind of work, from the run's task words: the first kind whose words
+ * appear, in this order, else "general". Order matters: "review the tests" is
+ * a review, "fix the build" a fix.
+ */
+const JOB_KINDS = [
+  ["review", /\b(review|audit|second look)/],
+  ["testing", /\b(test|qa\b)/],
+  ["research", /\b(research|look up|find out|investigate|compare)/],
+  ["planning", /\b(plan|scope|break down|estimate)/],
+  ["design", /\b(design|layout|screen|style|copy|wording)/],
+  ["writing", /\b(write up|draft|email|post|summar)/],
+  ["fix", /\b(fix|bug|debug|broken)/],
+  ["build", /\b(build|add|make|implement|wire|step)/],
+];
+
+/** @param {unknown} task */
+export function jobTypeOf(task) {
+  const words = typeof task === "string" ? task.toLowerCase() : "";
+  return JOB_KINDS.find(([, pattern]) => pattern.test(words))?.[0] ?? "general";
+}
+
+/** Two uses are different jobs when the kind of work or the project differs. */
+export function jobKeyOf(jobType, project) {
+  return `${jobType || "general"} on ${project || "no project"}`;
+}
+
+/** Keani's notes that send work back or correct it; a note on a go is not a fix. */
+const FIX_STAMPS = new Set(["edit", "no", "note"]);
+/** A note on the same project this close to the job is tied to it: before it (the job was the rework) or after it (the job got sent back). */
+export const FIX_NOTE_WITHIN_MS = 24 * 60 * 60 * 1000;
+
+/** The member's notes from Keani (feedback.jsonl) that count as a fix: at, project. */
+export function fixNotesIn(shelf) {
+  const path = join(shelf, "feedback.jsonl");
+  if (!existsSync(path)) return [];
+  return readFileSync(path, "utf8").split("\n").flatMap((line) => {
+    try {
+      const note = JSON.parse(line);
+      return typeof note?.at === "string" && typeof note.project === "string" && FIX_STAMPS.has(note.stamp) ? [{ at: note.at, project: note.project }] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** True when a fix note on the same project landed within a day of `at`. A job with no project can't be tied to a note. */
+export function neededFixOf(at, project, notes) {
+  const atMs = Date.parse(at);
+  if (typeof project !== "string" || project === "" || !Number.isFinite(atMs)) return false;
+  return notes.some((note) => note.project === project && Math.abs(Date.parse(note.at) - atMs) <= FIX_NOTE_WITHIN_MS);
+}
+
 /** A crew member's own shelf name: lowercase file names only, so a reply can't steer the write elsewhere. */
 const isMember = (agent) => typeof agent === "string" && /^[a-z][a-z0-9-]*$/.test(agent);
 
@@ -47,10 +105,13 @@ const isMember = (agent) => typeof agent === "string" && /^[a-z][a-z0-9-]*$/.tes
  * a candidate its rule), LESSON in jobs.jsonl (read at the next school run).
  * Only for a member whose shelf already exists. Returns how many lines it kept.
  * `runId` is the crew.json run, kept on each USED line so the job still proves
- * a goal step after crew.json trims that run from its history.
+ * a goal step after crew.json trims that run from its history. `task` is the
+ * run's task words, for the job type. `neededFix` here sees only notes that
+ * came before; readers also check for a note that lands after.
  * @param {string | null} [runId]
+ * @param {string | null} [task]
  */
-export function saveAfterTask(schoolFolder, agent, project, reply, now = new Date(), runId = null) {
+export function saveAfterTask(schoolFolder, agent, project, reply, now = new Date(), runId = null, task = null) {
   if (!isMember(agent)) return 0;
   const shelf = join(schoolFolder, agent);
   if (!existsSync(shelf)) return 0;
@@ -58,8 +119,12 @@ export function saveAfterTask(schoolFolder, agent, project, reply, now = new Dat
   const at = now.toISOString();
   const place = typeof project === "string" && project !== "" ? project : null;
   const run = typeof runId === "string" && runId !== "" ? { run: runId } : {};
-  mkdirSync(shelf, { recursive: true });
-  for (const line of used) appendFileSync(join(shelf, "used.jsonl"), `${JSON.stringify({ at, lesson: line.lesson, rule: "", how: line.how, project: place, result: null, ...run })}\n`);
-  for (const lesson of lessons) appendFileSync(join(shelf, "jobs.jsonl"), `${JSON.stringify({ at, project: place, lesson })}\n`);
+  const jobType = jobTypeOf(task);
+  const neededFix = neededFixOf(at, place, fixNotesIn(shelf));
+  const append = (file, records) => {
+    if (records.length > 0) updateFileLocked(join(shelf, file), (current) => `${current ?? ""}${records.map((record) => `${JSON.stringify(record)}\n`).join("")}`);
+  };
+  append("used.jsonl", used.map((line) => ({ at, lesson: line.lesson, rule: "", how: line.how, project: place, result: null, jobType, neededFix, ...run })));
+  append("jobs.jsonl", lessons.map((lesson) => ({ at, project: place, jobType, lesson })));
   return used.length + lessons.length;
 }

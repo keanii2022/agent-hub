@@ -15,8 +15,12 @@ import { hubDatabasePath } from "../../lib/hub";
 import { entriesOf, trimLibrary } from "../../lib/crew/library";
 import { folderGateSettingsOf } from "../hub/folder-gate-settings";
 import { crewFeedbackIn } from "../hub/send-back";
-import { crewFileOf, goalsAfterRun, goalsIn, jobsWithUsedLinesOf, passingExamsOf } from "./goals";
+import { addStageGoals, crewFileOf, drillOf, goalsAfterRun, goalsIn, goalsWithProof, jobsWithUsedLinesOf, lastEndedWindowOf, newGoalsOf, passingExamsOf, standingProofOf, tiersIn, updateTiers } from "./goals";
+import { ensureCalendar, localDayOf, tierIn } from "./role-check";
+import { logHubEvent } from "../hub/hub-events";
 import { mirrorToNotion } from "./notion-mirror";
+import { FIRST_STAGE, barOf, isHeld, promote, promotionOf, stageHistoryIn, stageNamed, stageOf, startSchool, type Bar, type Stage, type StageNow } from "./stages";
+import { fixNotesIn, jobKeyOf, neededFixOf } from "./after-task.mjs";
 import { updateFileLocked, withFileLock, writeFileAtomic } from "./safe-write.mjs";
 import { PERMISSION_PROMPT_TOOL, chatsFolderOf, mcpConfigFor } from "../hub/talk-to-house";
 
@@ -34,7 +38,7 @@ const RENDER_TIMEOUT_MS = 5 * 60 * 1000;
 export const HELPS_LINE = "Helps the operation:";
 /** Rules a member carries into every job; past this the least-used one drops back to candidates. */
 export const RULES_AT_MOST = 5;
-/** Separate real uses in used.jsonl before a candidate becomes a rule. */
+/** Separate real uses in used.jsonl before a candidate becomes a rule (Pre-K's bar; later bands ask more, see stages.ts). */
 export const USES_TO_EARN = 2;
 export const LESSONS_START = "<!-- lessons:start -->";
 export const LESSONS_END = "<!-- lessons:end -->";
@@ -54,6 +58,11 @@ export function crewMembersIn(agentsFolder: string = AGENTS_FOLDER): CrewMember[
       const job = /^description:\s*(.+)$/m.exec(text)?.[1]?.trim() ?? role;
       return [{ name: basename(file, ".md"), role, job }];
     });
+}
+
+/** True when the member moved up and has no goal set for the stage yet (`movedUp`: their newest stage line is a promotion). */
+export function needsStageGoals(stage: StageNow, goals: readonly { stage?: string }[], movedUp: boolean): boolean {
+  return movedUp && !goals.some((goal) => goal.stage === stage.name);
 }
 
 /** Today's school tries for one member (local day): `ok` once a run left a log entry or a creation. */
@@ -119,7 +128,11 @@ export function schoolPromptOf(member: CrewMember, folder: string, now: Date): s
   const feedback = crewFeedbackIn(folder);
   const jobLessons = jobLessonsIn(folder);
   const goals = goalsIn(folder);
-  const liveGoals = goals.flatMap((goal, index) => (goal.done < goal.steps ? [`${index + 1}. ${goal.goal} (${goal.kind}, ${goal.done} of ${goal.steps} done)`] : []));
+  const liveGoals = goals.flatMap((goal, index) => (goal.done < goal.steps ? [`${index + 1}. ${goal.goal} (${goal.kind}, ${goal.done} of ${goal.steps} done${goal.stuck === true ? ", stuck: needs a new plan" : ""})`] : []));
+  const schoolFolder = dirname(folder);
+  const extraHelp = tierIn(schoolFolder, member.name) === 2 ? drillOf(schoolFolder, member.name, tiersIn(schoolFolder)[member.name]?.because ?? []) : [];
+  const stage = stageOf(schoolFolder, member.name);
+  const askNewGoals = stage !== null && needsStageGoals(stage, goals, stageHistoryIn(schoolFolder, member.name).at(-1)?.kind === "promoted");
   return [
     CREW_MISSION,
     "",
@@ -135,6 +148,14 @@ export function schoolPromptOf(member: CrewMember, folder: string, now: Date): s
     "Your goals (goals.json, the hub moves them; don't edit it yourself):",
     liveGoals.length === 0 ? "(none live)" : liveGoals.join("\n"),
     "",
+    ...(stage === null ? [] : [`Your school stage: ${stage.name} (${stage.band}), since ${stage.since.slice(0, 10)}.`, ""]),
+    ...(extraHelp.length === 0 ? [] : ["You're on extra help (tier 2) this stretch. Make today's study and creation one of these short drills:", extraHelp.map((line) => `- ${line}`).join("\n"), ""]),
+    ...(askNewGoals
+      ? [
+          `You just moved up to ${stage?.name}. Set up to three new goals for this stage, each a line \`New goal: <goal, plain words> | <steps, a number>\`. Each should stretch you past what your last stage asked, and every step needs proof you can link.`,
+          "",
+        ]
+      : []),
     "This is your training: get better at your role so you help the team more. You decide what to study: art, language arts, cold calling, design, numbers, whatever makes you better at your job. Don't repeat what the log already covers unless you go deeper.",
     liveGoals.length === 0 ? "" : "When it fits, pick today's topic so it moves one of your goals forward.",
     "Do three things, small:",
@@ -160,7 +181,7 @@ export function schoolPromptOf(member: CrewMember, folder: string, now: Date): s
     "Rules waiting to be proven (candidates.md):",
     candidates.length === 0 ? "(none yet)" : candidates.map((candidate) => `- ${candidate.rule} (lesson: ${candidate.lesson})`).join("\n"),
     "",
-    `Turn today's lesson into one rule you'd follow on real jobs: a short plain-words order, like \`Label every review note must-fix, nit, consider or FYI.\` Write it as one line in your reply: \`Rule: <the rule>\`. It waits in candidates.md under today's topic and becomes a real rule after it helps on ${USES_TO_EARN} real jobs, each logged in used.jsonl with that topic as "lesson". Don't edit rules.md or candidates.md yourself; the hub saves them.`,
+    `Turn today's lesson into one rule you'd follow on real jobs: a short plain-words order, like \`Label every review note must-fix, nit, consider or FYI.\` Write it as one line in your reply: \`Rule: <the rule>\`. It waits in candidates.md under today's topic and becomes a real rule after it helps on ${USES_TO_EARN} real jobs of different kinds (or on different projects) with no fix from Keani, each logged in used.jsonl with that topic as "lesson". Don't edit rules.md or candidates.md yourself; the hub saves them.`,
     liveGoals.length === 0 ? "" : "Add one line `Goal: <number>` if this session was real progress on that goal, or `Goal: none` if it wasn't. Be honest: it moves the goal on Keani's whiteboard only when today left proof, like a new creation.",
     "End your reply with one line: `LEARNED: <one short line for Keani, plain words>`, or `LEARNED: nothing` when you made nothing.",
   ].join("\n");
@@ -246,10 +267,14 @@ export function shelfSnapshotOf(folder: string): Map<string, string> {
 export type Candidate = { lesson: string; rule: string };
 /** A rule the member proved on real work; `promoted` is the day it was earned (empty for a line from before rules were earned). */
 export type Rule = Candidate & { promoted: string };
-/** One line of used.jsonl: a lesson (or rule) that changed what the member did on a real job. */
-export type UsedLine = { at: string; lesson: string; rule: string };
+/**
+ * One line of used.jsonl: a lesson (or rule) that changed what the member did on a real job.
+ * `jobType`/`project` say which job (lines from before job types read as "general");
+ * `neededFix` when Keani sent that job back or it was itself a rework.
+ */
+export type UsedLine = { at: string; lesson: string; rule: string; jobType?: string; project?: string | null; neededFix?: boolean };
 /** The whole used.jsonl line: also what it changed, and on which project with what result (step 133, both optional). */
-export type UsedRecord = UsedLine & { how: string; project: string | null; result: string | null };
+export type UsedRecord = UsedLine & { how: string; project: string | null; result: string | null; jobType: string; neededFix: boolean };
 
 const RULE_LINE = /^- (.+?) \(lesson: (.*); promoted (\d{4}-\d{2}-\d{2})\)$/;
 const CANDIDATE_LINE = /^- (.+?) \(lesson: (.*)\)$/;
@@ -281,9 +306,11 @@ export function candidatesIn(folder: string): Candidate[] {
   });
 }
 
+/** used.jsonl, each line's `neededFix` also true when a fix note on its project landed within a day after it. */
 export function usedLinesIn(folder: string): UsedRecord[] {
   const path = join(folder, "used.jsonl");
   if (!existsSync(path)) return [];
+  const notes = fixNotesIn(folder);
   return readFileSync(path, "utf8")
     .split("\n")
     .flatMap((line) => {
@@ -291,7 +318,9 @@ export function usedLinesIn(folder: string): UsedRecord[] {
         const used = JSON.parse(line) as Record<string, unknown>;
         if (typeof used.at !== "string") return [];
         const text = (key: string) => (typeof used[key] === "string" ? (used[key] as string).trim() : "");
-        return [{ at: used.at, lesson: text("lesson"), rule: text("rule"), how: text("how"), project: text("project") || null, result: text("result") || null }];
+        const project = text("project") || null;
+        const neededFix = used.neededFix === true || neededFixOf(used.at, project, notes);
+        return [{ at: used.at, lesson: text("lesson"), rule: text("rule"), how: text("how"), project, result: text("result") || null, jobType: text("jobType") || "general", neededFix }];
       } catch {
         return [];
       }
@@ -309,10 +338,26 @@ export function wordsOf(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
-/** Real uses of a rule: used.jsonl lines naming its lesson or its rule, one per distinct time so a doubled line counts once. */
-export function usesOf(rule: Candidate, used: readonly UsedLine[]): number {
+/** Uses of a rule: used.jsonl lines naming its lesson or its rule (only ones needing no fix, unless the bar lets fixes count), one per distinct time so a doubled line counts once. */
+function countedUsesOf(rule: Candidate, used: readonly UsedLine[], fixCounts: boolean): UsedLine[] {
   const names = new Set([wordsOf(rule.lesson), wordsOf(rule.rule)].filter((name) => name !== ""));
-  return new Set(used.filter((line) => names.has(wordsOf(line.lesson)) || names.has(wordsOf(line.rule))).map((line) => line.at)).size;
+  const byTime = new Map<string, UsedLine>();
+  for (const line of used) if ((fixCounts || line.neededFix !== true) && (names.has(wordsOf(line.lesson)) || names.has(wordsOf(line.rule)))) byTime.set(line.at, line);
+  return [...byTime.values()];
+}
+
+export function usesOf(rule: Candidate, used: readonly UsedLine[], bar: Bar = barOf(FIRST_STAGE)): number {
+  return countedUsesOf(rule, used, bar.fixCounts).length;
+}
+
+/** How many different jobs (kind of work + project) the rule's counted uses came from. */
+export function jobTypesOf(rule: Candidate, used: readonly UsedLine[], bar: Bar = barOf(FIRST_STAGE)): number {
+  return new Set(countedUsesOf(rule, used, bar.fixCounts).map((line) => jobKeyOf(line.jobType ?? "general", line.project ?? null))).size;
+}
+
+/** The mastery rule for the member's band: enough uses, on enough different jobs, with or without Keani's fixes as the bar says. */
+export function hasIt(rule: Candidate, used: readonly UsedLine[], bar: Bar = barOf(FIRST_STAGE)): boolean {
+  return usesOf(rule, used, bar) >= bar.uses && jobTypesOf(rule, used, bar) >= bar.jobTypes;
 }
 
 function sameRule(one: Candidate, other: Candidate): boolean {
@@ -324,15 +369,16 @@ export function candidatesWith(candidates: readonly Candidate[], added: Candidat
 }
 
 /**
- * Promotes every candidate with USES_TO_EARN real uses. With RULES_AT_MOST
+ * Promotes every candidate that has it (see hasIt). With RULES_AT_MOST
  * rules already, the least-used rule (oldest on a tie) drops back to
  * candidates, but only for a candidate used more than it: on a tie they would
  * swap places on every run.
  */
-export function rulesEarned(rules: readonly Rule[], candidates: readonly Candidate[], used: readonly UsedLine[], today: string): { rules: Rule[]; candidates: Candidate[] } {
+export function rulesEarned(rules: readonly Rule[], candidates: readonly Candidate[], allUsed: readonly UsedLine[], today: string, bar: Bar = barOf(FIRST_STAGE)): { rules: Rule[]; candidates: Candidate[] } {
   let kept = [...rules];
   let waiting = [...candidates];
-  const earned = candidates.filter((candidate) => usesOf(candidate, used) >= USES_TO_EARN).sort((one, other) => usesOf(other, used) - usesOf(one, used));
+  const used = bar.fixCounts ? allUsed : allUsed.filter((line) => line.neededFix !== true);
+  const earned = candidates.filter((candidate) => hasIt(candidate, used, bar)).sort((one, other) => usesOf(other, used) - usesOf(one, used));
   for (const candidate of earned) {
     if (kept.some((rule) => sameRule(rule, candidate))) {
       waiting = waiting.filter((other) => !sameRule(other, candidate));
@@ -402,15 +448,15 @@ export function saveRules(folder: string, jobFilePath: string, rules: readonly R
   if (existsSync(jobFilePath)) updateFileLocked(jobFilePath, (jobFile) => (jobFile === null ? null : jobFileWithLessons(jobFile, rules, candidatesIn(folder))));
 }
 
-/** Runs promotion on one member's shelf; writes only when something moved. Returns the rules earned today. */
-export function promoteEarned(folder: string, jobFilePath: string, today: string): Rule[] {
-  return withShelfLock(folder, () => promoteEarnedUnlocked(folder, jobFilePath, today));
+/** Runs promotion on one member's shelf at its stage's bar; writes only when something moved. Returns the rules earned today. */
+export function promoteEarned(folder: string, jobFilePath: string, today: string, bar: Bar = barOf(FIRST_STAGE)): Rule[] {
+  return withShelfLock(folder, () => promoteEarnedUnlocked(folder, jobFilePath, today, bar));
 }
 
-function promoteEarnedUnlocked(folder: string, jobFilePath: string, today: string): Rule[] {
+function promoteEarnedUnlocked(folder: string, jobFilePath: string, today: string, bar: Bar): Rule[] {
   const rules = rulesIn(folder);
   const candidates = candidatesIn(folder);
-  const after = rulesEarned(rules, candidates, usedLinesIn(folder), today);
+  const after = rulesEarned(rules, candidates, usedLinesIn(folder), today, bar);
   if (after.rules.length === rules.length && after.rules.every((rule, at) => rule === rules[at])) return [];
   saveCandidates(folder, after.candidates);
   saveRules(folder, jobFilePath, after.rules);
@@ -503,6 +549,54 @@ function renderBlender(folder: string, scripts: readonly string[]): void {
   }
 }
 
+/** The lesson whose uses since `since` meet the bar, or null. */
+export function lessonAtBarOf(folder: string, bar: Bar, since: string): string | null {
+  const used = usedLinesIn(folder).filter((line) => line.at >= since);
+  return [...rulesIn(folder), ...candidatesIn(folder)].find((rule) => hasIt(rule, used, bar))?.rule ?? null;
+}
+
+/** One of the member's rules another member named in a USED line, or null. */
+export function ruleSharedOf(schoolFolder: string, member: string, others: readonly string[]): string | null {
+  const rules = rulesIn(join(schoolFolder, member));
+  const used = others.filter((other) => other !== member).flatMap((other) => usedLinesIn(join(schoolFolder, other)));
+  return rules.find((rule) => usesOf(rule, used, { uses: 1, jobTypes: 1, fixCounts: true, sharedRule: false }) > 0)?.rule ?? null;
+}
+
+/**
+ * The office's round after school: the calendar kept ahead of today, new
+ * members started at Pre-K, stage moves at a window's end, and the tier rule.
+ * Returns plain lines for Keani's log.
+ */
+export function officeRound(schoolFolder: string, members: readonly string[], crewFile: string | null, now: Date): string[] {
+  const today = localDayOf(now.toISOString());
+  const calendar = ensureCalendar(schoolFolder, today);
+  const ended = lastEndedWindowOf(calendar, today);
+  const lines: string[] = [];
+  for (const member of members) {
+    const folder = join(schoolFolder, member);
+    const stage = startSchool(schoolFolder, member, now, `Joined school at Pre-K on ${today}.`);
+    const proof = standingProofOf(folder, member, crewFile);
+    const goals = goalsWithProof(goalsIn(folder), proof);
+    const next = promotionOf(
+      stage,
+      {
+        windowEnded: ended?.end ?? null,
+        goalsTotal: goals.length,
+        goalsAtTarget: goals.filter((goal) => goal.done >= (goal.target ?? goal.steps)).length,
+        barMet: lessonAtBarOf(folder, barOf(stageNamed(stage.name) as Stage), stage.since),
+        sharedRule: ruleSharedOf(schoolFolder, member, members),
+      },
+      isHeld(schoolFolder, member),
+    );
+    if (next !== null) {
+      promote(schoolFolder, member, stage, next.to, now, next.reason, "hub");
+      lines.push(`${member} moved up: ${stage.name} -> ${next.to.name}. ${next.reason}`);
+    }
+  }
+  for (const move of updateTiers(schoolFolder, members, crewFile, now)) lines.push(`${move.member}: tier ${move.from} -> ${move.to}. ${move.reason}`);
+  return lines;
+}
+
 function main(): void {
   const members = crewMembersIn();
   mkdirSync(SCHOOL_FOLDER, { recursive: true });
@@ -547,17 +641,22 @@ function main(): void {
       saveRules(folder, join(AGENTS_FOLDER, `${member.name}.md`), rulesIn(folder));
     });
   }
+  const stageNow = stageOf(SCHOOL_FOLDER, member.name);
+  if (stageNow !== null && needsStageGoals(stageNow, goalsIn(folder), stageHistoryIn(SCHOOL_FOLDER, member.name).at(-1)?.kind === "promoted")) addStageGoals(folder, newGoalsOf(said), stageNow.name, now);
   // Promotion runs for the whole crew here: a lesson can help on a real job any day, not just on its owner's school day.
   const today = now.toISOString().slice(0, 10);
   const earned = members.flatMap((each) => {
     const shelf = join(SCHOOL_FOLDER, each.name);
-    return existsSync(shelf) ? promoteEarned(shelf, join(AGENTS_FOLDER, `${each.name}.md`), today).map((rule) => `${each.name}: ${rule.rule}`) : [];
+    const stage = stageNamed(stageOf(SCHOOL_FOLDER, each.name)?.name ?? "") ?? FIRST_STAGE;
+    return existsSync(shelf) ? promoteEarned(shelf, join(AGENTS_FOLDER, `${each.name}.md`), today, barOf(stage)).map((rule) => `${each.name}: ${rule.rule}`) : [];
   });
+  const office = officeRound(SCHOOL_FOLDER, members.map((each) => each.name).filter((name) => existsSync(join(SCHOOL_FOLDER, name))), crewFile, now);
+  for (const line of office) logHubEvent(chatsFolderOf(hubDatabasePath()), { kind: "crew_office", project: "crew-school", words: line });
   trimmedLog(folder);
   trimLibrary(SCHOOL_FOLDER);
   const words = schoolWordsOf(member.name, result, learnedLineOf(said), ran.error?.message ?? `exit ${ran.status}`);
   const mirrored = result.logged || result.created.length > 0 ? ` ${mirrorToNotion(dirname(SCHOOL_FOLDER), SCHOOL_FOLDER, member.name, folder)}.` : "";
-  console.log(`${words}${mirrored}${earned.length > 0 ? ` New rule earned: ${earned.join("; ")}.` : ""}`);
+  console.log(`${words}${mirrored}${earned.length > 0 ? ` New rule earned: ${earned.join("; ")}.` : ""}${office.length > 0 ? ` ${office.join(" ")}` : ""}`);
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

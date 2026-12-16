@@ -6,10 +6,13 @@
 // did. Answers are graded here by script, never by a model, and each run
 // appends one line to data/crew-school/<member>/checks.jsonl.
 //
-// A member is checked when it has no check yet (the baseline), or when it has
-// studied since its last check and that check is a week old. The crew clock
-// starts this after school runs; a hard cap stops a run before it can spend
-// more than TOTAL_BUDGET_USD.
+// The school calendar (calendar.json, beside the shelves) sets when a member
+// is checked, the way early grades run benchmark windows: the first check on a
+// question set is the baseline, then one checkpoint in each fixed window every
+// 4 weeks. Members on extra help (tier 2 in tiers.json) also get a progress
+// check every week. With no calendar yet, the older rule stands: a check when
+// it studied since a check a week old. The crew clock starts this after school
+// runs; a hard cap stops a run before it can spend more than TOTAL_BUDGET_USD.
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -19,6 +22,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ROLE_CHECKS, type PassBar, type RoleTask } from "../../config/role-checks";
 import { appendCapped } from "../../lib/hub/capped-log";
+import { updateFileLocked } from "./safe-write.mjs";
 
 const HUB_FOLDER = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCHOOL_FOLDER = join(HUB_FOLDER, "data", "crew-school");
@@ -39,7 +43,119 @@ export type TaskResult = { id: string; pass: boolean; missed: string[]; said: st
 /** `unread`: the start of a reply with no task headings in it, kept so a zero can be checked by eye. */
 export type CheckSide = { passed: number; total: number; score: number; tasks: TaskResult[]; unread?: string };
 /** The top-level score is with lessons; `without` is the same tasks with no lessons (null when there were none to take away). */
-export type CheckRecord = CheckSide & { at: string; model: string; checks: string; lessons: number; without: CheckSide | null; costUsd: number | null };
+export type CheckRecord = CheckSide & { at: string; model: string; checks: string; lessons: number; without: CheckSide | null; costUsd: number | null; kind?: CheckKind; window?: string };
+
+/** `baseline`: first check on a question set. `checkpoint`: inside a calendar window. `progress`: any other check. */
+export type CheckKind = "baseline" | "checkpoint" | "progress";
+/** Days are the Mac's local calendar days, `YYYY-MM-DD`. A check after `end` still counts for the window until `finalizeBy`, when the window had none. */
+export type CheckWindow = { id: string; start: string; end: string; finalizeBy: string };
+export type SchoolCalendar = { startsOn: string; everyDays: number; openDays: number; finalizeDaysAfter: number; windows: CheckWindow[] };
+export type Tier = 1 | 2;
+
+export const CALENDAR_FILE = "calendar.json";
+export const TIERS_FILE = "tiers.json";
+export const WINDOW_EVERY_DAYS = 28;
+export const WINDOW_OPEN_DAYS = 7;
+export const FINALIZE_DAYS_AFTER = 2;
+/** How many windows calendar.json lists ahead of today, so Keani can read the dates. */
+const WINDOWS_LISTED_AHEAD = 13;
+
+/** A local day `days` later; done on UTC dates so a clock change can't skip or repeat a day. */
+export function dayPlus(day: string, days: number): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
+}
+
+function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+}
+
+/** Window `number` (1 is the first after the baseline day). */
+export function windowOf(calendar: SchoolCalendar, number: number): CheckWindow {
+  const start = dayPlus(calendar.startsOn, calendar.everyDays * number);
+  const end = dayPlus(start, calendar.openDays - 1);
+  return { id: `window-${number}`, start, end, finalizeBy: dayPlus(end, calendar.finalizeDaysAfter) };
+}
+
+/** A calendar starting on `startsOn` (the baseline day), listing windows through `through` and some ahead. */
+export function calendarFrom(startsOn: string, through: string = startsOn): SchoolCalendar {
+  const base = { startsOn, everyDays: WINDOW_EVERY_DAYS, openDays: WINDOW_OPEN_DAYS, finalizeDaysAfter: FINALIZE_DAYS_AFTER, windows: [] };
+  const count = Math.max(0, Math.floor(daysBetween(startsOn, through) / WINDOW_EVERY_DAYS)) + WINDOWS_LISTED_AHEAD;
+  return { ...base, windows: Array.from({ length: count }, (_, at) => windowOf(base, at + 1)) };
+}
+
+export function calendarIn(schoolFolder: string): SchoolCalendar | null {
+  try {
+    const calendar = JSON.parse(readFileSync(join(schoolFolder, CALENDAR_FILE), "utf8")) as Partial<SchoolCalendar>;
+    if (typeof calendar.startsOn !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(calendar.startsOn)) return null;
+    // The windows follow from the start day; the stored list is there for reading.
+    return calendarFrom(calendar.startsOn);
+  } catch {
+    return null;
+  }
+}
+
+/** The calendar, written on first use (starting `today`) and extended so the list always runs ahead of today. */
+export function ensureCalendar(schoolFolder: string, today: string): SchoolCalendar {
+  let kept = calendarFrom(today);
+  updateFileLocked(join(schoolFolder, CALENDAR_FILE), (current: string | null) => {
+    const startsOn = (current === null ? null : calendarIn(schoolFolder)?.startsOn) ?? today;
+    kept = calendarFrom(startsOn, today);
+    return `${JSON.stringify(kept, null, 2)}\n`;
+  });
+  return kept;
+}
+
+/** The window open on `day` (start through finalize-by), or null. */
+export function openWindowOn(calendar: SchoolCalendar, day: string): CheckWindow | null {
+  const since = daysBetween(calendar.startsOn, day);
+  const number = Math.floor(since / calendar.everyDays);
+  if (number < 1) return null;
+  const window = windowOf(calendar, number);
+  return day >= window.start && day <= window.finalizeBy ? window : null;
+}
+
+/** The next window starting after `day`. */
+export function nextWindowAfter(calendar: SchoolCalendar, day: string): CheckWindow {
+  const number = Math.max(1, Math.floor(daysBetween(calendar.startsOn, day) / calendar.everyDays) + 1);
+  return windowOf(calendar, number);
+}
+
+/** What a check at `at` counts as, given the earlier checks on the same question set and model. */
+export function checkKindOf(calendar: SchoolCalendar | null, earlier: readonly CheckRecord[], at: string): { kind: CheckKind; window?: string } {
+  if (earlier.length === 0) return { kind: "baseline" };
+  const window = calendar === null ? null : openWindowOn(calendar, localDayOf(at));
+  if (window === null) return { kind: "progress" };
+  const late = localDayOf(at) > window.end;
+  if (late && markedChecksOf(calendar, earlier).some((check) => check.window === window.id)) return { kind: "progress" };
+  return { kind: "checkpoint", window: window.id };
+}
+
+const seriesKeyOf = (check: CheckRecord) => JSON.stringify([check.checks, check.model]);
+
+/** The checks oldest first, each with its kind: kept as saved, or worked out from the calendar for lines saved before it. */
+export function markedChecksOf(calendar: SchoolCalendar | null, checks: readonly CheckRecord[]): CheckRecord[] {
+  const bySeries = new Map<string, CheckRecord[]>();
+  return [...checks]
+    .sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
+    .map((check) => {
+      const earlier = bySeries.get(seriesKeyOf(check)) ?? [];
+      const marked = check.kind === undefined ? { ...check, ...checkKindOf(calendar, earlier, check.at) } : check;
+      bySeries.set(seriesKeyOf(check), [...earlier, marked]);
+      return marked;
+    });
+}
+
+/** The member's tier in tiers.json (Keani's override first), 1 when it has none. */
+export function tierIn(schoolFolder: string, member: string): Tier {
+  try {
+    const entry = (JSON.parse(readFileSync(join(schoolFolder, TIERS_FILE), "utf8")) as Record<string, { tier?: unknown; override?: { tier?: unknown } | null }>)[member];
+    const tier = entry?.override?.tier ?? entry?.tier;
+    return tier === 2 ? 2 : 1;
+  } catch {
+    return 1;
+  }
+}
 
 /** Which version of a member's tasks a run used: scores are only compared within the same tasks. */
 export function checksVersionOf(tasks: readonly RoleTask[]): string {
@@ -130,12 +246,19 @@ export function localDayOf(iso: string): string {
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
 }
 
-/** Whether a member is due: never checked, or studied since a check at least a week old. */
-export function isDue(checks: readonly CheckRecord[], newestLesson: string | null, now: Date): boolean {
+/**
+ * Whether a member is due: never checked (the baseline), or a window is open
+ * with no check in it yet, or on tier 2 a week since the last check. With no
+ * calendar: studied since a check at least a week old.
+ */
+export function isDue(checks: readonly CheckRecord[], newestLesson: string | null, now: Date, calendar: SchoolCalendar | null = null, tier: Tier = 1): boolean {
   const last = checks.at(-1);
   if (last === undefined) return true;
-  if (now.getTime() - Date.parse(last.at) < CHECK_AGAIN_AFTER_MS) return false;
-  return newestLesson !== null && newestLesson > localDayOf(last.at);
+  const weekOld = now.getTime() - Date.parse(last.at) >= CHECK_AGAIN_AFTER_MS;
+  if (calendar === null) return weekOld && newestLesson !== null && newestLesson > localDayOf(last.at);
+  const window = openWindowOn(calendar, localDayOf(now.toISOString()));
+  if (window !== null && !checks.some((check) => localDayOf(check.at) >= window.start && localDayOf(check.at) <= window.finalizeBy)) return true;
+  return tier === 2 && weekOld;
 }
 
 /** The agent file without its front matter: who the member is and the rules it has earned. */
@@ -199,11 +322,13 @@ export type CheckWorld = {
 export function runRoleChecks(world: CheckWorld): string[] {
   const lines: string[] = [];
   let spent = 0;
+  const calendar = calendarIn(world.schoolFolder);
   for (const member of world.members ?? Object.keys(ROLE_CHECKS)) {
     const tasks = ROLE_CHECKS[member];
     if (tasks === undefined) continue;
     const folder = join(world.schoolFolder, member);
-    if (!isDue(checksIn(folder), newestLessonDateIn(folder), world.now)) continue;
+    const earlier = checksIn(folder);
+    if (!isDue(earlier, newestLessonDateIn(folder), world.now, calendar, tierIn(world.schoolFolder, member))) continue;
     const agentFile = world.agentFileOf(member);
     if (agentFile === null) {
       lines.push(`${member}: skipped, no agent file.`);
@@ -229,14 +354,17 @@ export function runRoleChecks(world: CheckWorld): string[] {
       continue;
     }
     const costs = answers.map((answer) => answer.costUsd);
+    const at = world.now.toISOString();
+    const version = checksVersionOf(tasks);
     const record: CheckRecord = {
-      at: world.now.toISOString(),
+      at,
       model: CHECK_MODEL,
-      checks: checksVersionOf(tasks),
+      checks: version,
       lessons,
       ...gradeOf(answers[0].said, tasks),
       without: lessons === 0 ? null : gradeOf(answers[1].said, tasks),
       costUsd: costs.includes(null) ? null : costs.reduce((sum: number, cost) => sum + (cost ?? 0), 0),
+      ...checkKindOf(calendar, earlier.filter((check) => check.checks === version && check.model === CHECK_MODEL), at),
     };
     appendCapped(join(folder, CHECKS_FILE), record);
     lines.push(
