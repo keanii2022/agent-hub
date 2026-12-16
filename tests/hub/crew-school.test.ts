@@ -242,7 +242,7 @@ describe("the mission", () => {
 
 describe("rules are earned on real work", () => {
   const JOB_FILE = ["---", "name: sora", "crew: \"build\"", "---", "", "# Sora, Designer", "", "## Seasoning", "", "- Keep it calm.", ""].join("\n");
-  const HEADER = "Rules you've proven on real work. Lessons in your notebook become rules after they help on two real jobs. When a lesson or rule changes what you do, log it in used.jsonl.";
+  const HEADER = "Rules you've proven on real work. Follow them on every job. A rule you're trying out becomes a proven one after it helps on two real jobs: when one changes what you do, end your reply with `USED: <its lesson> | <what it changed>`.";
   const rule = (name: string, promoted = "2026-12-01") => ({ lesson: name, rule: `Rule for ${name}.`, promoted });
   const used = (lesson: string, at: string) => ({ at, lesson, rule: "" });
 
@@ -302,7 +302,7 @@ describe("rules are earned on real work", () => {
     expect(readFileSync(join(folder, "rules.md"), "utf8")).toBe("- One thing stands out. (lesson: ux-laws; promoted 2026-12-16)\n");
     expect(rulesIn(folder)).toEqual([{ lesson: "ux-laws", rule: "One thing stands out.", promoted: "2026-12-16" }]);
     expect(candidatesIn(folder)).toEqual([{ lesson: "color", rule: "Check contrast." }]);
-    expect(readFileSync(jobFilePath, "utf8")).toContain("- One thing stands out.\n" + LESSONS_END);
+    expect(readFileSync(jobFilePath, "utf8")).toContain("- One thing stands out.\n\nTrying out (lesson in brackets):\n- Check contrast. [color]\n" + LESSONS_END);
     expect(promoteEarned(folder, jobFilePath, "2026-12-17")).toEqual([]);
   });
 
@@ -316,8 +316,7 @@ describe("rules are earned on real work", () => {
     expect(rulesIn(folder)).toEqual([]);
     expect(candidatesIn(folder)).toEqual([{ lesson: "premortem", rule: "Old one." }, { lesson: "outside-view", rule: "Old two." }]);
     const jobFile = readFileSync(jobFilePath, "utf8");
-    expect(jobFile).toContain("None yet. Your first rule comes after a lesson helps on two real jobs.\n" + LESSONS_END);
-    expect(jobFile).not.toContain("Old one.");
+    expect(jobFile).toContain("None yet. Your first rule comes after a lesson helps on two real jobs.\n\nTrying out (lesson in brackets):\n- Old one. [premortem]\n- Old two. [outside-view]\n" + LESSONS_END);
     expect(jobFile.split(LESSONS_END)[1]).toBe(jobFileWithLessons(JOB_FILE, []).split(LESSONS_END)[1]);
   });
 

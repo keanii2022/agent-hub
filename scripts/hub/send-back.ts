@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mainStreet } from "../../config/houses";
 import { sendsBackForRework } from "../../lib/decisions/command-door";
@@ -6,7 +7,7 @@ import { appendCapped, jsonLinesOf } from "../../lib/hub/capped-log";
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { SYSTEM_AGENT } from "../../lib/feed/format";
 import type { Ask, Stamp } from "../../lib/village/asks";
-import { crewOf } from "./crew";
+import { agentsFolderOf, crewOf } from "./crew";
 import { logHubEvent } from "./hub-events";
 import { sendToHouse, type ChatDesk } from "./talk-to-house";
 
@@ -85,13 +86,95 @@ export function reworkMessageOf(sent: Pick<SentBack, "stamp" | "title" | "projec
   ].join("\n");
 }
 
+/** What a crew member's shelf keeps of one note from Keani: a stamp on an ask (go, edit, no) or a hall note that names them. */
+export type CrewNote = { at: string; project: string; title: string; stamp: "go" | "edit" | "no" | "note"; note: string };
+
+export const NOTES_START = "<!-- notes:start -->";
+export const NOTES_END = "<!-- notes:end -->";
+/** The newest notes the job file carries: enough to steer every run, small enough to ride along on each. */
+const NOTES_IN_JOB_FILE = 5;
+
+const STAMP_WORDS: Record<string, string> = { edit: "EDIT", no: "HOLD", go: "OK, with a note", note: "NOTE" };
+
+function noteLineOf(entry: Pick<CrewNote, "at" | "project" | "title" | "stamp" | "note">): string {
+  const on = entry.title === "" ? "" : ` on "${entry.title}"`;
+  return `${entry.at.slice(0, 10)} ${STAMP_WORDS[entry.stamp] ?? "NOTE"}${on} (${entry.project}): ${entry.note}`;
+}
+
+export function notesBlockOf(lines: readonly string[]): string {
+  return [
+    NOTES_START,
+    "## Keani's notes to you",
+    "",
+    "Keani's own words on your recent work, newest last. Treat each like a rule on every job until a school run turns it into one.",
+    "",
+    ...lines.slice(-NOTES_IN_JOB_FILE).map((line) => `- ${line}`),
+    NOTES_END,
+  ].join("\n");
+}
+
+/** The job file with its notes block redrawn: in place, else right after the lessons block, else after the title. Unchanged with no notes. */
+export function jobFileWithNotes(jobFile: string, lines: readonly string[]): string {
+  if (lines.length === 0) return jobFile;
+  const block = notesBlockOf(lines);
+  const start = jobFile.indexOf(NOTES_START);
+  const end = jobFile.indexOf(NOTES_END, start);
+  if (start >= 0 && end >= 0) return jobFile.slice(0, start) + block + jobFile.slice(end + NOTES_END.length);
+  const lessonsEnd = jobFile.indexOf("<!-- lessons:end -->");
+  const bodyStart = /^---\n[\s\S]*?\n---\n/.exec(jobFile)?.[0].length ?? 0;
+  const title = /^# .*$/m.exec(jobFile.slice(bodyStart));
+  const after = lessonsEnd >= 0 ? lessonsEnd + "<!-- lessons:end -->".length : title === null ? bodyStart : bodyStart + title.index + title[0].length;
+  return `${jobFile.slice(0, after)}\n\n${block}${after === bodyStart ? "\n\n" : ""}${jobFile.slice(after)}`;
+}
+
+/**
+ * Lands one of Keani's notes where the member learns from it: its shelf's
+ * feedback.jsonl (the next school run turns it into a rule) and the notes
+ * block in its agent file (every run reads it, in the hub or not).
+ */
+export function keepCrewNote(dataFolder: string, claudeHome: string, agent: string, entry: CrewNote): void {
+  const shelf = join(dataFolder, "crew-school", agent);
+  appendCapped(join(shelf, FEEDBACK_FILE), entry, FEEDBACK_MAX_BYTES);
+  const jobFile = join(agentsFolderOf(claudeHome), `${agent}.md`);
+  if (!existsSync(jobFile)) return;
+  try {
+    const text = readFileSync(jobFile, "utf8");
+    const redrawn = jobFileWithNotes(text, crewFeedbackIn(shelf, NOTES_IN_JOB_FILE));
+    if (redrawn !== text) writeFileSync(jobFile, redrawn);
+  } catch {
+    // The shelf has the note; the job file catches up on the next one.
+  }
+}
+
+/** A note nobody could be found for: on the hub's record as a problem, so the workshop shows it instead of it vanishing. */
+function noteUnrouted(desk: ChatDesk, ask: Ask, note: string, why: string): void {
+  logHubEvent(desk.chatsFolder, { kind: "note_unrouted", project: ask.project, words: `Your note on "${ask.title ?? ask.line.what.split("\n")[0].slice(0, 120)}" reached no crew member (${why}): "${note}"`, note, askLineId: ask.lineId });
+}
+
+/** A go with a note: nothing to rework, but the note still lands with the member who made the ask. */
+function keepGoNote(desk: ChatDesk, ask: Ask, note: string): void {
+  const owner = askOwnerOf(ask);
+  if (owner === null) {
+    noteUnrouted(desk, ask, note, "no one on the crew made this ask");
+    return;
+  }
+  const at = desk.now.toISOString();
+  const title = ask.title ?? ask.line.what.split("\n")[0].slice(0, 120);
+  keepCrewNote(hubDataFolderOf(desk.chatsFolder), desk.claudeHome, owner, { at, project: ask.project, title, stamp: "go", note });
+  logHubEvent(desk.chatsFolder, { at, kind: "note_kept", project: ask.project, words: `Your note on "${title}" went to ${owner}'s training: "${note}"`, to: owner, note, askLineId: ask.lineId });
+}
+
 /**
  * After the project took an EDIT or a HOLD with a note: sends the note back to
  * the agent for rework, keeps it on record and in the agent's shelf. Null when
  * there's nothing to send back (no note, or a go), so the answer stays as it was.
  */
 export function sendBack(desk: ChatDesk, ask: Ask, stamp: Stamp, note: string, makeId: () => string = randomUUID): SendBackReply | null {
-  if (note === "" || !sendsBackForRework(stamp.role)) return null;
+  if (note === "") return null;
+  if (!sendsBackForRework(stamp.role)) {
+    keepGoNote(desk, ask, note);
+    return null;
+  }
   const role = stamp.role as "edit" | "no";
   const dataFolder = hubDataFolderOf(desk.chatsFolder);
   const owner = askOwnerOf(ask);
@@ -127,9 +210,8 @@ export function sendBack(desk: ChatDesk, ask: Ask, stamp: Stamp, note: string, m
     ...(!outcome.sent && { reason: outcome.reason }),
   };
   appendCapped(sendBacksFileOf(dataFolder), record);
-  if (agent !== null) {
-    appendCapped(crewFeedbackFileOf(dataFolder, agent), { at, project: ask.project, title: draft.title, stamp: role, note }, FEEDBACK_MAX_BYTES);
-  }
+  if (agent !== null) keepCrewNote(dataFolder, desk.claudeHome, agent, { at, project: ask.project, title: draft.title, stamp: role, note });
+  else noteUnrouted(desk, ask, note, outcome.sent ? "the house answered without naming who" : outcome.reason);
   const versions = `v${fromVersion}→v${fromVersion + 1}`;
   logHubEvent(desk.chatsFolder, {
     at,
@@ -173,7 +255,7 @@ export function redraftOf(desk: Pick<ChatDesk, "chatsFolder" | "now">, ask: Pick
 
 /** The latest notes from Keani in a crew member's shelf, newest last, for its next school run. */
 export function crewFeedbackIn(shelf: string, atMost = 8): string[] {
-  return jsonLinesOf<{ at: string; project: string; title: string; stamp: string; note: string }>(join(shelf, FEEDBACK_FILE), ALL_OF_IT)
+  return jsonLinesOf<CrewNote>(join(shelf, FEEDBACK_FILE), ALL_OF_IT)
     .slice(-atMost)
-    .map((entry) => `${entry.at.slice(0, 10)} ${entry.stamp === "edit" ? "EDIT" : "HOLD"} on "${entry.title}" (${entry.project}): ${entry.note}`);
+    .map(noteLineOf);
 }

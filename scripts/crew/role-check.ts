@@ -143,9 +143,12 @@ export function agentPromptOf(agentFile: string): string {
   return agentFile.replace(/^---\n[\s\S]*?\n---\n/, "").trim();
 }
 
-/** The member with nothing learned: the agent file with its earned-rules block taken out. */
+/** The member with nothing learned: the agent file with its rules block and Keani's notes block taken out. */
 export function withoutLessonsPromptOf(agentFile: string): string {
-  return agentPromptOf(agentFile).replace(/<!-- lessons:start -->[\s\S]*?<!-- lessons:end -->\n*/, "").trim();
+  return agentPromptOf(agentFile)
+    .replace(/<!-- lessons:start -->[\s\S]*?<!-- lessons:end -->\n*/, "")
+    .replace(/<!-- notes:start -->[\s\S]*?<!-- notes:end -->\n*/, "")
+    .trim();
 }
 
 /** The member with what it learned: the whole agent file plus its learning log. */

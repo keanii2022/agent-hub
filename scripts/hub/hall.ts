@@ -8,6 +8,7 @@ import { logOwnerSaid } from "../../lib/hub/owner-log";
 import { projectsFoldersFrom } from "../../lib/hub/street-file";
 import { DEFAULT_AGENT, crewOf, type CrewAgent } from "./crew";
 import { addHallNote, notesForPromptOf } from "./hall-notes";
+import { keepCrewNote } from "./send-back";
 import { handoffTurnOf, handoffVoiceOf, withHandoffs, type HallHandoffTurn } from "./hall-handoff";
 import {
   MESSAGE_LETTERS_AT_MOST,
@@ -491,9 +492,28 @@ function writeIfChanged(path: string, text: string): void {
   writeFileSync(path, text);
 }
 
-/** Adds the room's NOTED lines to hall/notes.md, each once. */
-function saveNotes(chatsFolder: string, turns: readonly HallTurn[]): void {
-  for (const turn of turns) if (turn.who === "noted") addHallNote(chatsFolder, turn.text, new Date(Number.isNaN(Date.parse(turn.at)) ? 0 : Date.parse(turn.at)));
+/** Call names this short ("c") match ordinary words, so a note names a member only by a longer one. */
+const NAMED_AT_LEAST = 3;
+
+/** The crew members a note names, by any of their call names as a whole word. */
+export function membersNamedIn(text: string, crew: readonly CrewAgent[]): CrewAgent[] {
+  return crew.filter((agent) => agent.callNames.some((call) => call.length >= NAMED_AT_LEAST && new RegExp(`(^|[^a-z0-9])${escaped(call)}($|[^a-z0-9])`, "i").test(text)));
+}
+
+/**
+ * Adds the room's NOTED lines to hall/notes.md, each once. A new note that
+ * names crew members also lands in each one's training (their shelf and job
+ * file), so "Neo writes the lesson content" reaches Neo, not just the list.
+ */
+function saveNotes(desk: ChatDesk, turns: readonly HallTurn[], crew: readonly CrewAgent[]): void {
+  for (const turn of turns) {
+    if (turn.who !== "noted") continue;
+    const at = new Date(Number.isNaN(Date.parse(turn.at)) ? 0 : Date.parse(turn.at));
+    if (!addHallNote(desk.chatsFolder, turn.text, at)) continue;
+    for (const member of membersNamedIn(turn.text, crew)) {
+      keepCrewNote(hubDataFolderOf(desk.chatsFolder), desk.claudeHome, member.name, { at: at.toISOString(), project: "hall", title: "", stamp: "note", note: turn.text });
+    }
+  }
 }
 
 /** Rewrites hall/current.md, the topic the desktop's /hall picks up. */
@@ -502,7 +522,7 @@ export function writeCurrentNote(desk: ChatDesk, { hubFolder = HUB_FOLDER, makeI
   const { topic } = currentTopic(desk, makeId);
   const { turns } = topicTurnsOf(desk, hubFolder, topic, crew);
   const files = hallFiles(desk.chatsFolder);
-  saveNotes(desk.chatsFolder, turns);
+  saveNotes(desk, turns, crew);
   writeIfChanged(files.current, topicMarkdownOf(shownTitle(topic), topic.startedAt, turns, crew.map(memberOf)));
 }
 
@@ -518,7 +538,7 @@ export function hallNowOf(desk: ChatDesk, { hubFolder = HUB_FOLDER, makeId = ran
   const roster = crew.map(memberOf);
   if (!answering) {
     const files = hallFiles(desk.chatsFolder);
-    saveNotes(desk.chatsFolder, turns);
+    saveNotes(desk, turns, crew);
     writeIfChanged(files.current, topicMarkdownOf(shownTitle(topic), topic.startedAt, turns, roster));
   }
   return {

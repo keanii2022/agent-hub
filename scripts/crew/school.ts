@@ -54,7 +54,37 @@ export function crewMembersIn(agentsFolder: string = AGENTS_FOLDER): CrewMember[
     });
 }
 
-type SchoolState = { runs: number; last: Record<string, string> };
+/** Today's school tries for one member (local day): `ok` once a run left a log entry or a creation. */
+export type SchoolTry = { day: string; count: number; ok: boolean };
+type SchoolState = { runs: number; last: Record<string, string>; tries?: Record<string, SchoolTry> };
+
+/** A run that made nothing (a usage limit, a crash) gets one more go the same day, so nobody loses their daily slot to a hiccup. */
+export const SCHOOL_TRIES_A_DAY = 2;
+
+/** The local day, as the crew clock counts days. */
+export function schoolDayOf(now: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/** Members still owed today's slot: no go yet today, or one that made nothing and has a try left. */
+export function owedTodayOf(members: readonly CrewMember[], state: SchoolState, now: Date): CrewMember[] {
+  const today = schoolDayOf(now);
+  return members.filter((member) => {
+    const tried = state.tries?.[member.name];
+    if (tried?.day === today) return !tried.ok && tried.count < SCHOOL_TRIES_A_DAY;
+    const last = state.last[member.name];
+    return last === undefined || schoolDayOf(new Date(last)) !== today;
+  });
+}
+
+/** The state with one more try started for `member` today. */
+export function withTryStarted(state: SchoolState, member: string, now: Date): SchoolState {
+  const today = schoolDayOf(now);
+  const before = state.tries?.[member];
+  const count = before?.day === today ? before.count + 1 : 1;
+  return { runs: state.runs + 1, last: { ...state.last, [member]: now.toISOString() }, tries: { ...state.tries, [member]: { day: today, count, ok: before?.day === today && before.ok } } };
+}
 
 export function stateOf(schoolFolder: string): SchoolState {
   try {
@@ -64,10 +94,11 @@ export function stateOf(schoolFolder: string): SchoolState {
   }
 }
 
-/** Whose turn: the member who went to school longest ago (never first, file order breaking ties). */
-export function nextMemberOf(members: readonly CrewMember[], state: SchoolState): CrewMember | undefined {
+/** Whose turn: among those still owed today's slot (when `now` is given), the member who went to school longest ago (never first, file order breaking ties). */
+export function nextMemberOf(members: readonly CrewMember[], state: SchoolState, now?: Date): CrewMember | undefined {
   const at = (member: CrewMember) => (state.last[member.name] === undefined ? -Infinity : Date.parse(state.last[member.name]));
-  return [...members].sort((one, other) => at(one) - at(other))[0];
+  const owed = now === undefined ? [] : owedTodayOf(members, state, now);
+  return [...(owed.length > 0 ? owed : members)].sort((one, other) => at(one) - at(other))[0];
 }
 
 function creationsOf(folder: string): string[] {
@@ -84,6 +115,7 @@ export function schoolPromptOf(member: CrewMember, folder: string, now: Date): s
   const rules = rulesIn(folder);
   const candidates = candidatesIn(folder);
   const feedback = crewFeedbackIn(folder);
+  const jobLessons = jobLessonsIn(folder);
   const goals = goalsIn(folder);
   const liveGoals = goals.flatMap((goal, index) => (goal.done < goal.steps ? [`${index + 1}. ${goal.goal} (${goal.kind}, ${goal.done} of ${goal.steps} done)`] : []));
   return [
@@ -116,10 +148,13 @@ export function schoolPromptOf(member: CrewMember, folder: string, now: Date): s
     ...(feedback.length === 0
       ? []
       : [
-          "Keani's latest notes on your drafts (feedback.jsonl, from EDIT and HOLD on the phone). If they share a lesson, today's rule can be that lesson:",
+          "Keani's latest notes on your work (feedback.jsonl: EDIT, HOLD and notes from the phone and the hall). These come first: when a note isn't covered by one of your rules yet, today's lesson starts from it, and today's rule is what you'll do differently because of it:",
           feedback.map((line) => `- ${line}`).join("\n"),
           "",
         ]),
+    ...(jobLessons.length === 0
+      ? []
+      : ["What your last real jobs taught you (jobs.jsonl, your own LESSON lines):", jobLessons.map((line) => `- ${line}`).join("\n"), ""]),
     "Rules waiting to be proven (candidates.md):",
     candidates.length === 0 ? "(none yet)" : candidates.map((candidate) => `- ${candidate.rule} (lesson: ${candidate.lesson})`).join("\n"),
     "",
@@ -313,14 +348,18 @@ export function rulesEarned(rules: readonly Rule[], candidates: readonly Candida
   return { rules: kept, candidates: waiting };
 }
 
-export function lessonsBlockOf(rules: readonly Candidate[]): string {
+/** How many rules-in-waiting the job file shows: the newest, so a member can name the one it used. */
+export const TRYING_SHOWN_AT_MOST = 6;
+
+export function lessonsBlockOf(rules: readonly Candidate[], trying: readonly Candidate[] = []): string {
   return [
     LESSONS_START,
     "## What I've learned",
     "",
-    "Rules you've proven on real work. Lessons in your notebook become rules after they help on two real jobs. When a lesson or rule changes what you do, log it in used.jsonl.",
+    "Rules you've proven on real work. Follow them on every job. A rule you're trying out becomes a proven one after it helps on two real jobs: when one changes what you do, end your reply with `USED: <its lesson> | <what it changed>`.",
     "",
     ...(rules.length === 0 ? ["None yet. Your first rule comes after a lesson helps on two real jobs."] : rules.slice(0, RULES_AT_MOST).map((rule) => `- ${rule.rule}`)),
+    ...(trying.length === 0 ? [] : ["", "Trying out (lesson in brackets):", ...trying.slice(-TRYING_SHOWN_AT_MOST).map((candidate) => `- ${candidate.rule} [${candidate.lesson}]`)]),
     LESSONS_END,
   ].join("\n");
 }
@@ -330,8 +369,8 @@ export function lessonsBlockOf(rules: readonly Candidate[]): string {
  * markers changes; a file without them gets the block right under its title,
  * so it's the first thing the member reads.
  */
-export function jobFileWithLessons(jobFile: string, rules: readonly Candidate[]): string {
-  const block = lessonsBlockOf(rules);
+export function jobFileWithLessons(jobFile: string, rules: readonly Candidate[], trying: readonly Candidate[] = []): string {
+  const block = lessonsBlockOf(rules, trying);
   const start = jobFile.indexOf(LESSONS_START);
   const end = jobFile.indexOf(LESSONS_END, start);
   if (start >= 0 && end >= 0) return jobFile.slice(0, start) + block + jobFile.slice(end + LESSONS_END.length);
@@ -350,10 +389,10 @@ export function saveCandidates(folder: string, candidates: readonly Candidate[])
   writeFileSync(join(folder, "candidates.md"), linesOf(candidates.map((candidate) => `- ${candidate.rule} (lesson: ${candidate.lesson})`)));
 }
 
-/** Saves the rules to rules.md, each with the day it was earned, and redraws the lessons block in the member's job file, if it has one. */
+/** Saves the rules to rules.md, each with the day it was earned, and redraws the lessons block (rules plus the ones being tried) in the member's job file, if it has one. */
 export function saveRules(folder: string, jobFilePath: string, rules: readonly Rule[]): void {
   writeFileSync(join(folder, "rules.md"), linesOf(rules.map((rule) => `- ${rule.rule} (lesson: ${rule.lesson}; promoted ${rule.promoted})`)));
-  if (existsSync(jobFilePath)) writeFileSync(jobFilePath, jobFileWithLessons(readFileSync(jobFilePath, "utf8"), rules));
+  if (existsSync(jobFilePath)) writeFileSync(jobFilePath, jobFileWithLessons(readFileSync(jobFilePath, "utf8"), rules, candidatesIn(folder)));
 }
 
 /** Runs promotion on one member's shelf; writes only when something moved. Returns the rules earned today. */
@@ -379,6 +418,23 @@ export function rulesMovedToCandidates(folder: string, jobFilePath: string): voi
   const moved = rules.map((rule, at) => ({ rule: rule.rule, lesson: topics.length === rules.length && topics[at] !== "" ? topics[at] : rule.rule }));
   saveCandidates(folder, moved.reduce(candidatesWith, candidatesIn(folder)));
   saveRules(folder, jobFilePath, rulesIn(folder).filter((rule) => rule.promoted !== ""));
+}
+
+/** The member's own LESSON lines from real jobs, newest last (scripts/crew/after-task.mjs files them). */
+export function jobLessonsIn(folder: string, atMost = 8): string[] {
+  const path = join(folder, "jobs.jsonl");
+  if (!existsSync(path)) return [];
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .flatMap((line) => {
+      try {
+        const job = JSON.parse(line) as { at?: unknown; project?: unknown; lesson?: unknown };
+        return typeof job.at === "string" && typeof job.lesson === "string" ? [`${job.at.slice(0, 10)}${typeof job.project === "string" ? ` (${job.project})` : ""}: ${job.lesson}`] : [];
+      } catch {
+        return [];
+      }
+    })
+    .slice(-atMost);
 }
 
 /** One goal on the member's whiteboard, as kept in goals.json. */
@@ -461,19 +517,20 @@ function main(): void {
   const members = crewMembersIn();
   mkdirSync(SCHOOL_FOLDER, { recursive: true });
   const state = stateOf(SCHOOL_FOLDER);
-  const member = nextMemberOf(members, state);
+  const now = new Date();
+  const member = nextMemberOf(members, state, now);
   if (member === undefined) {
     console.log("crew school: no crew members found.");
     return;
   }
-  const now = new Date();
   const folder = join(SCHOOL_FOLDER, member.name);
   mkdirSync(folder, { recursive: true });
   const before = shelfSnapshotOf(folder);
   const logPath = join(folder, "learned.md");
   const logBefore = existsSync(logPath) ? readFileSync(logPath, "utf8") : "";
   // The turn is taken before the run, so a run that fails doesn't keep the same member stuck at school.
-  writeFileSync(join(SCHOOL_FOLDER, "school.json"), JSON.stringify({ runs: state.runs + 1, last: { ...state.last, [member.name]: now.toISOString() } }, null, 2));
+  const started = withTryStarted(state, member.name, now);
+  writeFileSync(join(SCHOOL_FOLDER, "school.json"), JSON.stringify(started, null, 2));
   const ran = spawnSync("claude", schoolArgsOf(member, schoolPromptOf(member, folder, now), folder, chatsFolderOf(hubDatabasePath())), { cwd: folder, encoding: "utf8", timeout: RUN_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 });
   let said = "";
   try {
@@ -483,13 +540,23 @@ function main(): void {
   }
   const log = existsSync(logPath) ? readFileSync(logPath, "utf8") : "";
   const result = schoolResultOf(before, shelfSnapshotOf(folder), log);
+  if (result.logged || result.created.length > 0) {
+    const tried = started.tries?.[member.name];
+    // Read again: only this member's try changes, whatever else moved meanwhile.
+    const latest = stateOf(SCHOOL_FOLDER);
+    if (tried !== undefined) writeFileSync(join(SCHOOL_FOLDER, "school.json"), JSON.stringify({ ...latest, tries: { ...latest.tries, [member.name]: { ...tried, ok: true } } }, null, 2));
+  }
   const goals = goalsIn(folder);
   const movedGoals = goalsAfterRun(goals, said, logBefore, log, now.toISOString().slice(0, 10));
   if (movedGoals.some((goal, index) => goal !== goals[index])) writeFileSync(join(folder, "goals.json"), `${JSON.stringify(movedGoals, null, 2)}\n`);
   renderBlender(folder, result.created);
   const newRule = result.logged ? newRuleOf(said) : null;
   const lesson = entriesOf(log).at(-1)?.text.split("\n")[0].trim() || newRule;
-  if (newRule !== null && lesson !== null) saveCandidates(folder, candidatesWith(candidatesIn(folder), { lesson, rule: newRule }));
+  if (newRule !== null && lesson !== null) {
+    saveCandidates(folder, candidatesWith(candidatesIn(folder), { lesson, rule: newRule }));
+    // The job file shows the rules being tried, so the member can name one in a USED line on a real job.
+    saveRules(folder, join(AGENTS_FOLDER, `${member.name}.md`), rulesIn(folder));
+  }
   // Promotion runs for the whole crew here: a lesson can help on a real job any day, not just on its owner's school day.
   const today = now.toISOString().slice(0, 10);
   const earned = members.flatMap((each) => {

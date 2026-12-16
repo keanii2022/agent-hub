@@ -20,7 +20,7 @@ import type { StreetHouse } from "../../lib/village/houses/street";
 import { logSkipOnce } from "./hub-events";
 import { chatOfHouse, chatsFolderOf, isParallelRunning, runParallel, type ChatDesk } from "./talk-to-house";
 import { crewPausedWords } from "./window-budget";
-import { SCHOOL_FOLDER, crewMembersIn, nextMemberOf, stateOf as schoolStateOf } from "../crew/school";
+import { SCHOOL_FOLDER, crewMembersIn, nextMemberOf, owedTodayOf, stateOf as schoolStateOf } from "../crew/school";
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { nextNewReportOf } from "../../lib/hub/issue-status";
 import { finishFix, isFixRunning, startFix } from "./fix-report";
@@ -80,7 +80,7 @@ export type ClockState = {
 export const BUILD_AGAIN_AFTER_MS = 6 * 60 * 60 * 1000;
 
 /** What the clock can see right now: the houses /parallel could build, the houses done enough for a round, package.json's script names, how many crew members go to school, and the oldest problem report nobody picked up. */
-export type ClockWorld = { buildable: readonly string[]; roundable: readonly string[]; scripts: ReadonlySet<string>; crewCount?: number; newReport?: string };
+export type ClockWorld = { buildable: readonly string[]; roundable: readonly string[]; scripts: ReadonlySet<string>; crewCount?: number; schoolOwed?: number; newReport?: string };
 
 export const EMPTY_CLOCK_STATE: ClockState = { lastPulseAt: null, slotsRan: {}, running: null, lastRoundAt: {}, lastMoneyAt: null };
 
@@ -116,9 +116,14 @@ function schoolRunsToday(state: ClockState, now: Date): number {
   return state.schoolToday?.day === dayOf(now) ? state.schoolToday.runs : 0;
 }
 
-/** A member's daily school slot is owed: it goes ahead of builds, rounds and outreach, but never twice in a row. */
+/**
+ * A member's daily school slot is owed: it goes ahead of builds, rounds and outreach, but never twice in a row.
+ * With the school's own list (`schoolOwed`: members with no good run today), a run that made nothing is owed again;
+ * counting runs alone let a failed run use up a member's day.
+ */
 function schoolSlotDue(state: ClockState, now: Date, world: ClockWorld): boolean {
-  return world.scripts.has(SCHOOL_SCRIPT) && state.lastWasSchool !== true && schoolRunsToday(state, now) < (world.crewCount ?? 0);
+  if (!world.scripts.has(SCHOOL_SCRIPT) || state.lastWasSchool === true) return false;
+  return world.schoolOwed !== undefined ? world.schoolOwed > 0 : schoolRunsToday(state, now) < (world.crewCount ?? 0);
 }
 
 /** The role check is owed: the crew went to school since the last one, and that one is a week old. */
@@ -429,7 +434,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
     const outcome = tickClock({
       now,
       state,
-      world: () => ({ buildable: buildable(), roundable: roundableHouses(desk), scripts: scriptNamesOf(repo), crewCount: crewMembersIn().length, newReport: nextNewReportOf(hubDataFolderOf(chatsFolder))?.id }),
+      world: () => ({ buildable: buildable(), roundable: roundableHouses(desk), scripts: scriptNamesOf(repo), crewCount: crewMembersIn().length, schoolOwed: owedTodayOf(crewMembersIn(), schoolStateOf(SCHOOL_FOLDER), now).length, newReport: nextNewReportOf(hubDataFolderOf(chatsFolder))?.id }),
       resting: () => crewPausedWords(chatsFolder, now),
       stillRunning: (running, at) => {
         if (running.job.kind === "build") return isParallelRunning(chatsFolder, running.job.project);
@@ -440,7 +445,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
       stuckWords: (running, at) => stuckWordsOf(running, at, (project) => chatOfHouse(desk, project).approvals.map((ask) => ask.plain)),
       told,
       nextStudent: () => {
-        const member = nextMemberOf(crewMembersIn(), schoolStateOf(SCHOOL_FOLDER));
+        const member = nextMemberOf(crewMembersIn(), schoolStateOf(SCHOOL_FOLDER), now);
         return member === undefined ? null : member.name.charAt(0).toUpperCase() + member.name.slice(1);
       },
       headOf: (project) => {

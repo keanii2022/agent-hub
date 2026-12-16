@@ -193,6 +193,8 @@ export type ChatToLaunch = {
   notice: string[] | null;
   /** Where the carrier logs how the run ended (step 113); none for no log. */
   hubLog?: HubLogPlace;
+  /** The answering crew member's shelf: the carrier files the USED and LESSON lines its reply closes with. */
+  crewShelf?: { folder: string; agent: string; project: string };
 };
 
 /** Starts a reply without waiting for it and returns the process id that carries it to its end. */
@@ -1045,6 +1047,7 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
       timeoutMs: parallel ? PARALLEL_TIMEOUT_MS : CHAT_TIMEOUT_MS,
       notice: notifier === null ? null : noticeCommandOf(notifier, answeredWords(answering.display, project)),
       hubLog: hubLogPlaceOf(desk.chatsFolder, project, parallel ? (unattended ? "clock parallel" : "parallel") : "house chat"),
+      ...(!parallel && { crewShelf: { folder: join(hubDataFolderOf(desk.chatsFolder), "crew-school"), agent, project } }),
     });
     const carrier = carrierTokenOf(pid);
     logHubEvent(desk.chatsFolder, { kind: "run_started", project, words: parallel ? `Parallel run${unattended ? " (clock, unattended)" : ""}` : `${answering.display} answering`, runId });

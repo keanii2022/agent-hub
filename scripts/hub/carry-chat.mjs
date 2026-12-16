@@ -7,9 +7,10 @@
 // When handed a hub log (step 113), it adds how the run ended to it.
 
 import { spawn } from "node:child_process";
+import { saveAfterTask } from "../crew/after-task.mjs";
 import { appendFileSync, closeSync, fstatSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from "node:fs";
 
-const { runId, folder, command, streamFile, logFile, doneFile, timeoutMs, notice, hubLog } = JSON.parse(process.argv[2]);
+const { runId, folder, command, streamFile, logFile, doneFile, timeoutMs, notice, hubLog, crewShelf } = JSON.parse(process.argv[2]);
 const startedMs = Date.now();
 /** Same cap as lib/hub/capped-log.ts: past it the log keeps its newer half. */
 const HUB_LOG_MAX_BYTES = 4 * 1024 * 1024;
@@ -23,6 +24,7 @@ function writeEnd(exitCode) {
   ended = true;
   // Logged before the end is written, so whoever sees the end also finds the log line.
   logRunEnd(exitCode);
+  fileAfterTask(exitCode);
   // Written whole, then moved into place, so a reader never sees half of it.
   const draft = `${doneFile}.draft`;
   writeFileSync(draft, JSON.stringify({ runId, finishedAt: new Date().toISOString(), exitCode, ...(stopped && { stopped }) }));
@@ -93,6 +95,17 @@ function logRunEnd(exitCode) {
     renameSync(fresh, hubLog.file);
   } catch {
     // A log that can't be written must not stop the reply's end.
+  }
+}
+
+/** Keani's training loop: the USED and LESSON lines a finished reply closes with go on the member's shelf. */
+function fileAfterTask(exitCode) {
+  if (typeof crewShelf?.folder !== "string" || stopped !== undefined || exitCode !== 0) return;
+  try {
+    const result = resultOf();
+    if (result?.is_error !== true && typeof result?.result === "string") saveAfterTask(crewShelf.folder, crewShelf.agent, crewShelf.project, result.result);
+  } catch {
+    // Filing a lesson must not stop the reply's end.
   }
 }
 

@@ -146,6 +146,7 @@ const SAY_NEXT = {
   "sent back again": (version) => `No: v${version} was sent back too`,
   waiting: (version) => `Waiting on v${version}`,
   "not sent": () => "It never reached them",
+  kept: () => "Nothing to redo, kept for training",
   unknown: () => "No record of the rework",
 };
 

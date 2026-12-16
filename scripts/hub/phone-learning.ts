@@ -139,7 +139,7 @@ export function checkProofOf(checks: readonly CheckRecord[], entries: readonly L
 }
 
 export type FeedbackNote = { at: string; project: string; title: string; stamp: string; note: string };
-export type NextDraft = "followed" | "sent back again" | "waiting" | "not sent" | "unknown";
+export type NextDraft = "followed" | "sent back again" | "waiting" | "not sent" | "kept" | "unknown";
 export type NoteProof = { date: string; project: string; title: string; stamp: string; note: string; rule: { rule: string; lesson: string; date: string; earned: boolean } | null; next: NextDraft; version: number | null };
 
 /**
@@ -171,7 +171,8 @@ export function notesProofOf(
         }
       }
       const sent = sendBacks.find((one): one is SentBack => one.kind === "sent_back" && one.agent === member && one.at === note.at && one.note === note.note);
-      let next: NextDraft = "unknown";
+      // A note on a go, or a hall note, asks for no redo: it's kept for training only.
+      let next: NextDraft = note.stamp === "go" || note.stamp === "note" ? "kept" : "unknown";
       if (sent !== undefined) {
         const sentAgain = sendBacks.some((one) => one.kind === "sent_back" && one.project === sent.project && one.request === sent.request && one.fromVersion === sent.toVersion);
         const arrived = sendBacks.some((one) => one.kind === "arrived" && one.id === sent.id);

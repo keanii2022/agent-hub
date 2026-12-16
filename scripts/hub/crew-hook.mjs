@@ -22,6 +22,7 @@ import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, re
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { saveAfterTask } from "../crew/after-task.mjs";
 
 export const STUCK_AFTER_SECONDS = 15 * 60;
 // Open, silent this long, and no transcript saying why: the session died with it running.
@@ -98,6 +99,15 @@ function lastTurn(path) {
     } catch {}
   }
   return null;
+}
+
+/** The text of the agent's closing reply, where its USED and LESSON lines are. */
+export function finalWordsOf(path) {
+  const turn = lastTurn(path);
+  if (turn?.type !== "assistant") return "";
+  const content = turn.message?.content;
+  if (typeof content === "string") return content;
+  return (Array.isArray(content) ? content : []).map((part) => (part?.type === "text" && typeof part.text === "string" ? part.text : "")).join("\n");
 }
 
 function interrupted(turn) {
@@ -221,14 +231,24 @@ function onStart(file, payload) {
 
 function onStop(file, payload) {
   if (!isCrew(payload.agent_type)) return;
+  let project = null;
   withLock(file, (data) => {
     const run = data.open[payload.agent_id];
     if (run) {
       if (!run.task) run.task = readMeta(run.meta).description ?? "";
+      project = run.project ?? null;
       close(data, payload.agent_id, ...outcome(payload.agent_transcript_path || run.transcript));
     }
     sweep(data);
   });
+  fileAfterTask(file, payload.agent_type, project, payload.agent_transcript_path || "");
+}
+
+/** Keani's training loop: the USED and LESSON lines the agent closed with go on its shelf, beside the crew file. */
+export function fileAfterTask(crewFile, who, project, transcriptPath) {
+  try {
+    saveAfterTask(join(dirname(crewFile), "crew-school"), who, project, finalWordsOf(transcriptPath));
+  } catch {}
 }
 
 /** The crew file, swept first when it exists (so stopped agents show), or an empty one. */

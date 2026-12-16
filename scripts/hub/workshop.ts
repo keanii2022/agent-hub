@@ -71,6 +71,15 @@ function groupsOf(entries: readonly HubLogEntry[]): Group[] {
         project: entry.project,
       }];
     }
+    if (entry.kind === "note_unrouted") {
+      return [{
+        key: `note:${entry.project}`,
+        title: (count, projects) => `${count === 1 ? "A note of yours" : `${count} notes of yours`} reached nobody on the crew${inProjects(projects)}`,
+        detail: headlineOf(entry.words ?? ""),
+        at: entry.at,
+        project: entry.project,
+      }];
+    }
     return [];
   });
 }
