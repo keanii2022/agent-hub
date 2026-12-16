@@ -184,6 +184,8 @@ describe("the whole loop with the stand-in agent", () => {
     const record = join(hubFolder, "hub.sqlite");
     const project = temporaryFolder();
     const holdUntil = join(hubFolder, "let-it-report");
+    // The report tool only takes crew: a shelf beside the record makes the stand-in one.
+    mkdirSync(join(hubFolder, "crew-school", "stand-in"), { recursive: true });
     const environment: NodeJS.ProcessEnv = { ...process.env, [HUB_DATABASE_PATH_VARIABLE]: record };
     const desk: RunDesk = {
       houses: housesWith(standInWake(project, holdUntil)),

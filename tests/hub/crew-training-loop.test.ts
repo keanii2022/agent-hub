@@ -11,7 +11,8 @@ import { EMPTY_CLOCK_STATE, nextJob } from "../../scripts/hub/crew-clock";
 import { fileAfterTask, finalWordsOf } from "../../scripts/hub/crew-hook.mjs";
 import { membersNamedIn } from "../../scripts/hub/hall";
 import { hubEventsFileOf } from "../../scripts/hub/hub-events";
-import { NOTES_END, NOTES_START, crewFeedbackIn, jobFileWithNotes, keepCrewNote, sendBack } from "../../scripts/hub/send-back";
+import { NOTES_END, NOTES_START, askOwnerOf, crewFeedbackIn, jobFileWithNotes, keepCrewNote, sendBack, unroutedNotesFileOf } from "../../scripts/hub/send-back";
+import { appendCapped } from "../../lib/hub/capped-log";
 import { workshopOf } from "../../scripts/hub/workshop";
 import type { CrewAgent } from "../../scripts/hub/crew";
 
@@ -131,6 +132,7 @@ describe("Keani's notes land with the member who made the thing", () => {
     const data = freshFolder();
     const home = freshFolder();
     mkdirSync(join(home, "agents"));
+    mkdirSync(join(data, "crew-school", "mello"), { recursive: true });
     writeFileSync(join(home, "agents", "mello.md"), JOB_FILE);
     keepCrewNote(data, home, "mello", { at: "2026-12-16T10:00:00Z", project: "kite", title: "Review", stamp: "go", note: "good, but shorter next time" });
     keepCrewNote(data, home, "mello", { at: "2026-12-16T11:00:00Z", project: "hall", title: "", stamp: "note", note: "Mello reviews every money step" });
@@ -147,6 +149,7 @@ describe("Keani's notes land with the member who made the thing", () => {
     const desk = { chatsFolder: join(data, "chats"), claudeHome: home, now: new Date("2026-12-16T10:00:00Z") } as unknown as Parameters<typeof sendBack>[0];
     const ask = (agent: string) => ({ project: "kite", lineId: "7", title: "Post draft", line: { agent, request: "r1", what: "Post draft" } }) as unknown as Parameters<typeof sendBack>[1];
     const go = { choice: { id: "approve", label: "Approve" }, role: "go", needsNote: false, words: "APPROVE" } as unknown as Parameters<typeof sendBack>[2];
+    mkdirSync(join(data, "crew-school", "mars"), { recursive: true });
     expect(sendBack(desk, ask("mars"), go, "love it, keep the hook")).toBeNull();
     expect(crewFeedbackIn(join(data, "crew-school", "mars"))).toEqual(["2026-12-16 OK, with a note on \"Post draft\" (kite): love it, keep the hook"]);
     expect(sendBack(desk, ask("system"), go, "who wrote this?")).toBeNull();
@@ -154,6 +157,34 @@ describe("Keani's notes land with the member who made the thing", () => {
     expect(events).toContain("\"kind\":\"note_kept\"");
     expect(events).toContain("\"kind\":\"note_unrouted\"");
     expect(workshopOf(data, desk.now).items.map((item) => item.title)).toContain("A note of yours reached nobody on the crew (kite)");
+  });
+
+  it("a note to a name that isn't on the crew is kept as unrouted, never filed, and no shelf is made", () => {
+    const data = freshFolder();
+    const home = freshFolder();
+    mkdirSync(join(data, "crew-school", "mars"), { recursive: true });
+    const desk = { chatsFolder: join(data, "chats"), claudeHome: home, now: new Date("2026-12-16T10:00:00Z") } as unknown as Parameters<typeof sendBack>[0];
+    const ask = { project: "kite", lineId: "8", title: "Ghost draft", line: { agent: "claude", request: "r2", what: "Ghost draft" } } as unknown as Parameters<typeof sendBack>[1];
+    const go = { choice: { id: "approve", label: "Approve" }, role: "go", needsNote: false, words: "APPROVE" } as unknown as Parameters<typeof sendBack>[2];
+    expect(sendBack(desk, ask, go, "shorter please")).toBeNull();
+    expect(existsSync(join(data, "crew-school", "claude"))).toBe(false);
+    expect(readFileSync(unroutedNotesFileOf(data), "utf8")).toContain('"to":"claude","note":"shorter please"');
+    const events = readFileSync(hubEventsFileOf(desk.chatsFolder), "utf8");
+    expect(events).toContain("\"kind\":\"note_unrouted\"");
+    expect(events).not.toContain("training");
+    expect(keepCrewNote(data, home, "ghost", { at: "2026-12-16T10:00:00Z", project: "hall", title: "", stamp: "note", note: "hi" })).toBe(false);
+    expect(existsSync(join(data, "crew-school", "ghost"))).toBe(false);
+    expect(askOwnerOf({ project: "kite", line: { agent: "claude" } } as Parameters<typeof askOwnerOf>[0], ["mars"])).toBeNull();
+    expect(askOwnerOf({ project: "kite", line: { agent: "mars" } } as Parameters<typeof askOwnerOf>[0], ["mars"])).toBe("mars");
+  });
+
+  it("a log on a crew shelf that doesn't exist fails loudly instead of making the folder", () => {
+    const data = freshFolder();
+    const file = join(data, "crew-school", "claude", "feedback.jsonl");
+    expect(() => appendCapped(file, { note: "x" })).toThrow(/isn't on the crew/);
+    expect(existsSync(join(data, "crew-school", "claude"))).toBe(false);
+    appendCapped(join(data, "plain", "log.jsonl"), { note: "x" });
+    expect(existsSync(join(data, "plain", "log.jsonl"))).toBe(true);
   });
 
   it("a hall note reaches the members it names, by whole call names only", () => {

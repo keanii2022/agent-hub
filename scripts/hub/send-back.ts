@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { mainStreet } from "../../config/houses";
 import { sendsBackForRework } from "../../lib/decisions/command-door";
-import { appendCapped, jsonLinesOf } from "../../lib/hub/capped-log";
+import { CREW_SCHOOL_FOLDER, appendCapped, crewShelvesOf, jsonLinesOf } from "../../lib/hub/capped-log";
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { SYSTEM_AGENT } from "../../lib/feed/format";
 import type { Ask, Stamp } from "../../lib/village/asks";
@@ -60,17 +60,38 @@ const FEEDBACK_FILE = "feedback.jsonl";
 const FEEDBACK_MAX_BYTES = 256 * 1024;
 
 export function crewFeedbackFileOf(dataFolder: string, agent: string): string {
-  return join(dataFolder, "crew-school", agent, FEEDBACK_FILE);
+  return join(dataFolder, CREW_SCHOOL_FOLDER, agent, FEEDBACK_FILE);
+}
+
+export function unroutedNotesFileOf(dataFolder: string): string {
+  return join(dataFolder, "unrouted-notes.jsonl");
+}
+
+export type UnroutedNote = { at: string; project: string; title: string; to: string | null; note: string; why: string };
+
+/** A note that reached no crew shelf, kept as one plain line so it can still be read and routed by hand. */
+export function keepUnroutedNote(dataFolder: string, entry: UnroutedNote): void {
+  updateFileLocked(unroutedNotesFileOf(dataFolder), (text) => `${text ?? ""}${JSON.stringify(entry)}\n`);
 }
 
 function entriesOf(dataFolder: string): Entry[] {
   return jsonLinesOf<Entry>(sendBacksFileOf(dataFolder), ALL_OF_IT);
 }
 
-/** The crew member who made the ask: its own agent, else the crew of the Main Street place whose back room the project is. */
-export function askOwnerOf(ask: Pick<Ask, "project" | "line">): string | null {
-  if (ask.line.agent !== SYSTEM_AGENT && /^[a-z][a-z0-9-]*$/.test(ask.line.agent)) return ask.line.agent;
-  return mainStreet.find((place) => place.backRoom === ask.project)?.crew[0] ?? null;
+/**
+ * The crew member who made the ask: its own agent, else the crew of the Main Street place whose back room
+ * the project is. Only a name in `crew` counts; any other name is a stray (see strayAgentOf), not an owner.
+ */
+export function askOwnerOf(ask: Pick<Ask, "project" | "line">, crew: readonly string[]): string | null {
+  if (crew.includes(ask.line.agent)) return ask.line.agent;
+  if (strayAgentOf(ask, crew) !== null) return null;
+  const placeCrew = mainStreet.find((place) => place.backRoom === ask.project)?.crew[0] ?? null;
+  return placeCrew !== null && crew.includes(placeCrew) ? placeCrew : null;
+}
+
+/** The ask's agent when it names someone who is neither crew nor the hub itself: a note to it would go nowhere. */
+export function strayAgentOf(ask: Pick<Ask, "line">, crew: readonly string[]): string | null {
+  return ask.line.agent === SYSTEM_AGENT || crew.includes(ask.line.agent) ? null : ask.line.agent;
 }
 
 export function reworkMessageOf(sent: Pick<SentBack, "stamp" | "title" | "project" | "request" | "note" | "fromVersion" | "toVersion">, display: string | null): string {
@@ -132,34 +153,49 @@ export function jobFileWithNotes(jobFile: string, lines: readonly string[]): str
  * Lands one of Keani's notes where the member learns from it: its shelf's
  * feedback.jsonl (the next school run turns it into a rule) and the notes
  * block in its agent file (every run reads it, in the hub or not).
+ * A name with no shelf gets nothing: the note goes to unrouted-notes.jsonl and this returns false.
  */
-export function keepCrewNote(dataFolder: string, claudeHome: string, agent: string, entry: CrewNote): void {
-  const shelf = join(dataFolder, "crew-school", agent);
+export function keepCrewNote(dataFolder: string, claudeHome: string, agent: string, entry: CrewNote): boolean {
+  if (!crewShelvesOf(dataFolder).includes(agent)) {
+    keepUnroutedNote(dataFolder, { at: entry.at, project: entry.project, title: entry.title, to: agent, note: entry.note, why: `"${agent}" has no crew shelf` });
+    return false;
+  }
+  const shelf = join(dataFolder, CREW_SCHOOL_FOLDER, agent);
   appendCapped(join(shelf, FEEDBACK_FILE), entry, FEEDBACK_MAX_BYTES);
   const jobFile = join(agentsFolderOf(claudeHome), `${agent}.md`);
-  if (!existsSync(jobFile)) return;
+  if (!existsSync(jobFile)) return true;
   try {
     updateFileLocked(jobFile, (text) => (text === null ? null : jobFileWithNotes(text, crewFeedbackIn(shelf, NOTES_IN_JOB_FILE))));
   } catch {
     // The shelf has the note; the job file catches up on the next one.
   }
+  return true;
 }
 
 /** A note nobody could be found for: on the hub's record as a problem, so the workshop shows it instead of it vanishing. */
-function noteUnrouted(desk: ChatDesk, ask: Ask, note: string, why: string): void {
-  logHubEvent(desk.chatsFolder, { kind: "note_unrouted", project: ask.project, words: `Your note on "${ask.title ?? ask.line.what.split("\n")[0].slice(0, 120)}" reached no crew member (${why}): "${note}"`, note, askLineId: ask.lineId });
+function noteUnrouted(desk: ChatDesk, ask: Ask, note: string, why: string, to: string | null = null): void {
+  const title = ask.title ?? ask.line.what.split("\n")[0].slice(0, 120);
+  keepUnroutedNote(hubDataFolderOf(desk.chatsFolder), { at: desk.now.toISOString(), project: ask.project, title, to, note, why });
+  logHubEvent(desk.chatsFolder, { kind: "note_unrouted", project: ask.project, words: `Your note on "${title}" reached no crew member (${why}): "${note}"`, note, askLineId: ask.lineId });
+}
+
+function strayWhy(stray: string): string {
+  return `"${stray}" isn't on the crew`;
 }
 
 /** A go with a note: nothing to rework, but the note still lands with the member who made the ask. */
 function keepGoNote(desk: ChatDesk, ask: Ask, note: string): void {
-  const owner = askOwnerOf(ask);
+  const dataFolder = hubDataFolderOf(desk.chatsFolder);
+  const crew = crewShelvesOf(dataFolder);
+  const owner = askOwnerOf(ask, crew);
   if (owner === null) {
-    noteUnrouted(desk, ask, note, "no one on the crew made this ask");
+    const stray = strayAgentOf(ask, crew);
+    noteUnrouted(desk, ask, note, stray === null ? "no one on the crew made this ask" : strayWhy(stray), stray);
     return;
   }
   const at = desk.now.toISOString();
   const title = ask.title ?? ask.line.what.split("\n")[0].slice(0, 120);
-  keepCrewNote(hubDataFolderOf(desk.chatsFolder), desk.claudeHome, owner, { at, project: ask.project, title, stamp: "go", note });
+  if (!keepCrewNote(dataFolder, desk.claudeHome, owner, { at, project: ask.project, title, stamp: "go", note })) return;
   logHubEvent(desk.chatsFolder, { at, kind: "note_kept", project: ask.project, words: `Your note on "${title}" went to ${owner}'s training: "${note}"`, to: owner, note, askLineId: ask.lineId });
 }
 
@@ -176,7 +212,9 @@ export function sendBack(desk: ChatDesk, ask: Ask, stamp: Stamp, note: string, m
   }
   const role = stamp.role as "edit" | "no";
   const dataFolder = hubDataFolderOf(desk.chatsFolder);
-  const owner = askOwnerOf(ask);
+  const shelves = crewShelvesOf(dataFolder);
+  const owner = askOwnerOf(ask, shelves);
+  const stray = strayAgentOf(ask, shelves);
   const crew = crewOf(desk.claudeHome);
   const display = owner === null ? null : (crew.find((member) => member.name === owner)?.display ?? owner);
   const earlier = entriesOf(dataFolder).filter(
@@ -209,7 +247,11 @@ export function sendBack(desk: ChatDesk, ask: Ask, stamp: Stamp, note: string, m
     ...(!outcome.sent && { reason: outcome.reason }),
   };
   appendCapped(sendBacksFileOf(dataFolder), record);
-  if (agent !== null) keepCrewNote(dataFolder, desk.claudeHome, agent, { at, project: ask.project, title: draft.title, stamp: role, note });
+  if (agent !== null) {
+    if (!keepCrewNote(dataFolder, desk.claudeHome, agent, { at, project: ask.project, title: draft.title, stamp: role, note })) {
+      logHubEvent(desk.chatsFolder, { at, kind: "note_unrouted", project: ask.project, words: `Your note on "${draft.title}" reached no crew shelf ("${agent}" has none): "${note}"`, note, askLineId: ask.lineId });
+    }
+  } else if (stray !== null) noteUnrouted(desk, ask, note, strayWhy(stray), stray);
   else noteUnrouted(desk, ask, note, outcome.sent ? "the house answered without naming who" : outcome.reason);
   const versions = `v${fromVersion}→v${fromVersion + 1}`;
   logHubEvent(desk.chatsFolder, {

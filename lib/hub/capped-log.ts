@@ -1,5 +1,5 @@
-import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 
 // Append-only JSONL logs with a size cap (step 113): the hub's training log
 // and the owner's log.
@@ -24,8 +24,31 @@ export function tailOf(file: string, bytes: number = TAIL_BYTES): string {
   }
 }
 
-/** Adds one JSON line, then trims the file to its newer half past `maxBytes`. Never throws: a log must not stop the work it describes. */
+/** The folder of crew shelves inside the hub's data folder: one folder per real crew member. */
+export const CREW_SCHOOL_FOLDER = "crew-school";
+
+/** Who is crew: the shelves that exist under data/crew-school. Empty when there is none. */
+export function crewShelvesOf(dataFolder: string): string[] {
+  try {
+    return readdirSync(join(dataFolder, CREW_SCHOOL_FOLDER), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Adds one JSON line, then trims the file to its newer half past `maxBytes`. Never throws on a write
+ * problem: a log must not stop the work it describes. The one throw: a file on a crew shelf that
+ * doesn't exist. A made-up shelf is a note nobody reads, so it fails loudly instead of being created.
+ */
 export function appendCapped(file: string, entry: object, maxBytes: number = LOG_MAX_BYTES): void {
+  const folder = dirname(file);
+  if (basename(dirname(folder)) === CREW_SCHOOL_FOLDER && !existsSync(folder)) {
+    throw new Error(`No crew shelf at ${folder}: "${basename(folder)}" isn't on the crew, so nothing was written.`);
+  }
   try {
     mkdirSync(dirname(file), { recursive: true });
     appendFileSync(file, `${JSON.stringify(entry)}\n`);

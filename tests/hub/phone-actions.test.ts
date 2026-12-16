@@ -210,6 +210,7 @@ describe("step 136: a HOLD or EDIT note goes back to the agent who made the ask"
   it("sends the note back for rework, logs it, keeps it on the agent's shelf, and the fresh ask says v2 and the note", async () => {
     const hub = await actionHub();
     hub.asks[0] = askOf(PROJECT, "7", "big-bro");
+    mkdirSync(join(hub.root, "crew-school", "big-bro"), { recursive: true });
     await hub.call("GET", "/api/asks");
     const reply = await hub.call("POST", "/api/asks/answer", { project: PROJECT, askId: "7", choice: "reject", note: "This sounds way too AI generated" });
     expect(reply.status).toBe(200);

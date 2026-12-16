@@ -57,6 +57,7 @@ function hubOn(realFeeds: readonly RealFeed[] = []): TestHub {
     now: () => NOW,
     realFeeds: () => realFeeds,
     plans: () => ({ plansFolder: null, hubFolder: dirname(databasePath) }),
+    crewNames: () => ["hexx", "mello"],
   };
   return { hub, databasePath };
 }
@@ -135,7 +136,7 @@ describe("report", () => {
   it("shows a reported line in the village on the next read", () => {
     const realFeeds = [readableFeed(HOUSE)];
     const { hub, databasePath } = hubOn(realFeeds);
-    expect(call(hub, "report", { project: HOUSE, what: "Wired the server.", agent: "builder" }).refused).toBe(false);
+    expect(call(hub, "report", { project: HOUSE, what: "Wired the server.", agent: "hexx" }).refused).toBe(false);
     expect(call(hub, "report", { project: HOUSE, what: "Checked the inbox." }).refused).toBe(false);
 
     const village = withRecord(databasePath, (store) =>
@@ -145,11 +146,19 @@ describe("report", () => {
       village.projects.find((house) => house.project === project)?.agents.map((agent) => agent.latest);
     expect(latestOf(HOUSE)).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ agent: "builder", what: "Wired the server.", demo: false }),
-        expect.objectContaining({ agent: "claude", what: "Checked the inbox." }),
+        expect.objectContaining({ agent: "hexx", what: "Wired the server.", demo: false }),
       ]),
     );
-    expect(call(hub, "village_houses").text).toContain("builder working on report: Wired the server.");
+    expect(call(hub, "village_houses").text).toContain("hexx working on report: Wired the server.");
+    expect(withRecord(databasePath, (store) => store.readLines()).find((stored) => stored.line.what === "Checked the inbox.")?.line.agent).toBe("system");
+  });
+
+  it("refuses a report from a name that isn't on the crew, and stores nothing", () => {
+    const { hub, databasePath } = hubOn([readableFeed(HOUSE)]);
+    const ghost = call(hub, "report", { project: HOUSE, what: "Did a thing.", agent: "claude" });
+    expect(ghost.refused).toBe(true);
+    expect(ghost.text).toContain("isn't on the crew");
+    expect(withRecord(databasePath, (store) => store.readLines())).toHaveLength(0);
   });
 });
 
