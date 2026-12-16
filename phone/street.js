@@ -1369,7 +1369,7 @@ function denButtonItem() {
   badge.className = "badge";
   badge.setAttribute("aria-hidden", "true");
   button.append(badge);
-  button.addEventListener("click", () => hooks.onOpen(DEN_PROJECT));
+  onTap(button, () => hooks.onOpen(DEN_PROJECT));
   item.append(button);
   return item;
 }
@@ -1389,7 +1389,7 @@ function boardButtonItem() {
   button.className = "hall-house board-house";
   button.hidden = true;
   button.setAttribute("aria-label", "Whiteboard: the crew's goals");
-  button.addEventListener("click", openWhiteboard);
+  onTap(button, openWhiteboard);
   item.append(button);
   return item;
 }
@@ -1401,7 +1401,7 @@ function hallButtonItem() {
   button.className = "hall-house";
   button.hidden = true;
   button.setAttribute("aria-label", "Community hall");
-  button.addEventListener("click", enterHall);
+  onTap(button, enterHall);
   item.append(button);
   return item;
 }
@@ -1418,6 +1418,44 @@ let press = null;
 function cancelPress() {
   if (press !== null) clearTimeout(press.timer);
   press = null;
+}
+
+// iPhone Safari drops the click when the street shifts under a finger (it is still settling right after Back),
+// so a finger tap acts when the finger lifts. The click that may follow is swallowed wherever it lands: by then
+// a sheet may have opened under the finger, and that click would read as a tap outside it and close it.
+const TAP_CLICK_GAP_MS = 700;
+function swallowEchoClick() {
+  const swallow = (event) => {
+    // detail 0 is a keyboard press, never the echo of a finger tap.
+    if (event.detail === 0) return;
+    event.stopPropagation();
+    event.preventDefault();
+    done();
+  };
+  const timer = setTimeout(() => done(), TAP_CLICK_GAP_MS);
+  function done() {
+    clearTimeout(timer);
+    window.removeEventListener("click", swallow, true);
+  }
+  window.addEventListener("click", swallow, true);
+}
+function onTap(button, act) {
+  let down = null;
+  button.addEventListener("pointerdown", (event) => {
+    down = event.pointerType === "mouse" ? null : { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now() };
+  });
+  button.addEventListener("pointercancel", () => {
+    down = null;
+  });
+  button.addEventListener("pointerup", (event) => {
+    const was = down;
+    down = null;
+    if (was === null || event.pointerId !== was.id) return;
+    if (Math.hypot(event.clientX - was.x, event.clientY - was.y) > PRESS_SLACK_PX || performance.now() - was.at >= LONG_PRESS_MS) return;
+    swallowEchoClick();
+    act();
+  });
+  button.addEventListener("click", () => act());
 }
 
 /** A press held on a house asks to move it out; the tap that ends it opens nothing. */
@@ -1471,7 +1509,7 @@ function houseButton() {
   sign.append(name, words);
   button.append(badge, sign);
   listenForLongPress(button);
-  button.addEventListener("click", () => openHouse(button.dataset.project));
+  onTap(button, () => openHouse(button.dataset.project));
   item.append(button);
   return item;
 }
@@ -1492,7 +1530,7 @@ function saleLotItem() {
   name.className = "name";
   sign.append(name);
   button.append(plus, sign);
-  button.addEventListener("click", () => hooks.onForSale?.());
+  onTap(button, () => hooks.onForSale?.());
   item.append(button);
   showPixelText(name, "FOR SALE", { scales: signScalesAt, upper: true, align: "center", watch: button, roomOf: (around) => around.clientWidth - sidePaddingOf(sign) });
   return item;
