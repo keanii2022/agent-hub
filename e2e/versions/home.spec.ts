@@ -37,7 +37,7 @@ function writeSchool(root: string): void {
   member("sora", {
     "learned.md": `# sora\n\n## ${today} Quiet motion\nTitle: Quiet motion\nSource: a book on motion design.\n\n## 2026-12-10 five-second-test\n\nShow a screen for five seconds, then ask what it was for. What people remember is what the screen says.\n\n## 2026-12-04 Contrast\n\nBody text needs 4.5 to 1 against its background.\n\n## 2026-11-20 Grids\n\nAn older lesson that stays off the strip.\n`,
     "goals.json": JSON.stringify([{ goal: "Ship a calm screen", kind: "my own growth", steps: 4, done: 2, updated: today }]),
-    "used.jsonl": lines({ at, lesson: "Quiet motion", how: "Slowed the card animation.", project: PHONE_PROJECT, result: "caught 2 jumpy screens" }),
+    "used.jsonl": lines({ at, run: "run-sora-1", lesson: "Quiet motion", how: "Slowed the card animation.", project: PHONE_PROJECT, result: "caught 2 jumpy screens" }),
     "creations/calm-card.svg": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="#241d30"/><rect x="2" y="2" width="4" height="4" fill="#f2b134"/></svg>',
   });
   const task = (id: string, pass: boolean) => ({ id, pass, missed: [], said: "An answer." });
@@ -155,8 +155,8 @@ test.describe("phone", () => {
     // This phone last saw Sora with nothing.
     await page.addInitScript(() => {
       if (sessionStorage.getItem("primed") === null) {
-        localStorage.setItem("home-seen-points", JSON.stringify({ sora: { points: 0, level: 1 } }));
-        localStorage.removeItem("home-revealed");
+        localStorage.setItem("home-seen-uses", JSON.stringify({ sora: { points: 0, level: 0 } }));
+        localStorage.removeItem("home-revealed-uses");
         sessionStorage.setItem("primed", "yes");
       }
     });
@@ -339,8 +339,8 @@ test.describe("phone", () => {
     await pair(page);
     await page.addInitScript(() => {
       if (sessionStorage.getItem("primed") === null) {
-        localStorage.setItem("home-seen-points", JSON.stringify({ sora: { points: 0, level: 1 } }));
-        localStorage.removeItem("home-revealed");
+        localStorage.setItem("home-seen-uses", JSON.stringify({ sora: { points: 0, level: 0 } }));
+        localStorage.removeItem("home-revealed-uses");
         sessionStorage.setItem("primed", "yes");
       }
     });
@@ -373,8 +373,8 @@ test.describe("phone", () => {
     // A level-up hero ("See Sora") and then the waiting hero (Mars's face).
     await page.addInitScript(() => {
       if (sessionStorage.getItem("primed") === null) {
-        localStorage.setItem("home-seen-points", JSON.stringify({ sora: { points: 0, level: 1 } }));
-        localStorage.removeItem("home-revealed");
+        localStorage.setItem("home-seen-uses", JSON.stringify({ sora: { points: 0, level: 0 } }));
+        localStorage.removeItem("home-revealed-uses");
         sessionStorage.setItem("primed", "yes");
       }
     });

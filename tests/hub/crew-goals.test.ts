@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { classroomOf, goalIdOf, goalsAfterRun, goalsIn, jobsWithUsedLinesOf, passingExamsOf, proofIn, type RunArtifacts } from "../../scripts/crew/goals";
+import { classroomOf, goalIdOf, goalsAfterRun, goalsIn, jobsWithUsedLinesOf, levelOfUses, passingExamsOf, proofIn, provenUsesOf, type RunArtifacts } from "../../scripts/crew/goals";
 import { newCreationsOf } from "../../scripts/crew/school";
 
 const roots: string[] = [];
@@ -95,6 +95,29 @@ describe("crew goals move only with proof", () => {
     put(folder, "used.jsonl", `${JSON.stringify({ at: "2026-12-16T10:10:30Z", lesson: "spacing", how: "spaced it" })}\n`);
     expect(jobsWithUsedLinesOf(folder, "neo", crewFile)).toEqual(["used"]);
     expect(jobsWithUsedLinesOf(folder, "neo", null)).toEqual([]);
+  });
+
+  it("levels only from proven uses: 0 uses is level 0, then 1, 4, 9 uses", () => {
+    expect([0, 1, 3, 4, 8, 9, 16].map((uses) => levelOfUses(uses).level)).toEqual([0, 1, 1, 2, 2, 3, 4]);
+    expect(levelOfUses(0)).toEqual({ level: 0, levelStartsAt: 0, nextLevelAt: 1 });
+    expect(levelOfUses(5)).toEqual({ level: 2, levelStartsAt: 4, nextLevelAt: 9 });
+    const { folder, crewFile } = shelf();
+    expect(provenUsesOf(folder, "neo", crewFile)).toEqual([]);
+  });
+
+  it("counts a USED line only while its run is real: a carried run id, or a finished crew.json run it landed in", () => {
+    const { folder, crewFile } = shelf();
+    const started = Date.parse("2026-12-16T10:00:00Z") / 1000;
+    const finished = { id: "kept", who: "neo", started, ended: started + 600 };
+    writeFileSync(crewFile, JSON.stringify({ open: { live: { id: "live", who: "neo", started: started + 3600 } }, agents: { neo: { history: [finished] } } }));
+    const line = (at: string, run?: string) => JSON.stringify({ at, lesson: "spacing", how: "spaced it", ...(run === undefined ? {} : { run }) });
+    put(folder, "used.jsonl", [line("2026-12-16T10:05:00Z"), line("2026-12-16T09:00:00Z", "run-9"), line("2026-12-15T10:05:00Z"), line("2026-12-16T11:05:00Z"), "not json"].join("\n"));
+    expect(provenUsesOf(folder, "neo", crewFile)).toEqual([
+      { at: "2026-12-16T10:05:00Z", run: "kept" },
+      { at: "2026-12-16T09:00:00Z", run: "run-9" },
+    ]);
+    writeFileSync(crewFile, JSON.stringify({ open: {}, agents: { neo: { history: [] } } }));
+    expect(provenUsesOf(folder, "neo", crewFile)).toEqual([{ at: "2026-12-16T09:00:00Z", run: "run-9" }]);
   });
 
   it("gives older goals an id from their words, and a different one for a twin", () => {

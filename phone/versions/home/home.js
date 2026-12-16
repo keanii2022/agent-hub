@@ -7,7 +7,7 @@
 import { at, button, get, make, post, whenUnpaired } from "./api.js";
 import { askThreadOf } from "./answer.js";
 import { play, setSound, soundIsOn } from "./chime.js";
-import { growthOf, levelsOf, markSeen, nextReveal, POINTS_PER_LEVEL } from "./levels.js";
+import { growthOf, levelsOf, markSeen, nextReveal } from "./levels.js";
 import { speakerStageOf } from "./speaker.js";
 import { mallOf } from "./mall.js";
 import { CREW, faceOf, nameOf, paint, roleOf, standeeOf } from "./people.js";
@@ -33,7 +33,7 @@ const $ = (id) => document.getElementById(id);
 const wide = matchMedia("(min-width: 1000px)");
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
-const state = { houses: [], asks: [], reads: new Map(), cards: new Map(), money: null, whiteboard: null, learning: null, workshop: null, hall: null };
+const state = { houses: [], asks: [], reads: new Map(), cards: new Map(), money: null, whiteboard: null, learning: null, classroom: null, workshop: null, hall: null };
 let fastReady = false;
 let slowReady = false;
 let reachable = true;
@@ -92,8 +92,8 @@ function crewNow() {
 function contextNow() {
   const crew = crewNow();
   const { people, callers } = presenceOf(state, crew, answers);
-  const levels = levelsOf(state.learning, crew);
-  if (growth === null && state.learning !== null) growth = growthOf(levels);
+  const levels = levelsOf(state.learning, state.classroom, crew);
+  if (growth === null && state.classroom !== null) growth = growthOf(levels);
   return {
     state,
     people,
@@ -175,7 +175,7 @@ function heroOf(ctx) {
   const grown = (growth ?? [])[0];
   if (grown !== undefined) {
     const { member, before: was } = grown;
-    const levelled = member.level > (was.level ?? 1);
+    const levelled = member.level > (was.level ?? 0);
     return { mood: "level", line: levelled ? `${nameOf(member.agent)} hit level ${member.level}.` : `${nameOf(member.agent)} learned something.`, sub: "", go: { words: `See ${nameOf(member.agent)}`, who: member.agent, press: () => open({ kind: "profile", agent: member.agent }) } };
   }
   const online = [...ctx.people.values()].filter((person) => person.presence === "online");
@@ -315,7 +315,7 @@ function buddyRowOf(person, order, ctx) {
   row.append(faceOf(person.agent, { size, presence: person.presence, pop: true }), words);
   if (person.waiting.length > 0) row.append(make("span", "badge", String(person.waiting.length)));
   else if (grown) row.append(make("span", "level-stamp up", "Level up"));
-  else if (character !== undefined && character.level > 1) row.append(levelStampOf(character.level, "small"));
+  else if (character !== undefined && character.level > 0) row.append(levelStampOf(character.level, "small"));
   return row;
 }
 
@@ -476,9 +476,9 @@ function maybeReveal(ctx) {
   const growing = nextReveal(growth);
   if (growing === null) return;
   const { member, before: was } = growing;
-  const levelled = member.level > (was.level ?? 1);
+  const levelled = member.level > (was.level ?? 0);
   const fill = make("span", "bar-fill");
-  fill.style.setProperty("--fill", levelled ? "100%" : `${Math.round(((POINTS_PER_LEVEL - member.toNext) / POINTS_PER_LEVEL) * 100)}%`);
+  fill.style.setProperty("--fill", levelled ? "100%" : `${Math.round(member.fill * 100)}%`);
   const bar = make("span", "bar reveal-bar");
   bar.append(fill);
   const card = paint(make("div", "reveal-card"), member.agent);
@@ -554,10 +554,11 @@ async function readCards() {
 }
 
 async function pollSlow() {
-  const [money, whiteboard, learning, workshop] = await Promise.all(["money", "whiteboard", "learning", "workshop"].map((path) => get(path).catch(() => null)));
+  const [money, whiteboard, learning, classroom, workshop] = await Promise.all(["money", "whiteboard", "learning", "classroom", "workshop"].map((path) => get(path).catch(() => null)));
   state.money = money;
   state.whiteboard = whiteboard;
   state.learning = learning;
+  state.classroom = classroom;
   state.workshop = workshop;
   slowReady = true;
   ready();

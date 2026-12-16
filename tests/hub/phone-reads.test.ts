@@ -226,8 +226,25 @@ describe("the phone's Learning routes (step 113)", () => {
     const hub = await phoneHub();
     expect((await hub.call("GET", "/api/learning")).status).toBe(401);
     expect((await hub.call("GET", "/api/hub-report")).status).toBe(401);
+    expect((await hub.call("GET", "/api/classroom")).status).toBe(401);
     expect((await hub.call("GET", "/api/learning/file/hexx/learned.md")).status).toBe(401);
     expect((await hub.call("POST", "/api/taps", { button: "shelf", label: "Shelf", screen: "home" })).status).toBe(401);
+  });
+
+  it("give each member an honest level from proven uses, and their classroom", async () => {
+    const hub = await phoneHub();
+    await hub.pair();
+    expect((await hub.call("GET", "/api/classroom")).body).toEqual({ crew: [] });
+    teach(hub.hub.root);
+    const shelf = join(hub.hub.root, "data", "crew-school", "hexx");
+    const used = (run: string) => JSON.stringify({ at: "2026-12-15T10:00:00Z", lesson: "Joints", how: "Bolted it.", ...(run === "" ? {} : { run }) });
+    writeFileSync(join(shelf, "used.jsonl"), [used("run-1"), used("run-2"), used("run-3"), used("run-4"), used("")].join("\n") + "\n");
+    mkdirSync(join(hub.hub.root, "data", "crew-school", "jig"), { recursive: true });
+    const { status, body } = await hub.call("GET", "/api/classroom");
+    expect(status).toBe(200);
+    expect(body.crew.map((member: { name: string }) => member.name)).toEqual(["hexx", "jig"]);
+    expect(body.crew[0]).toEqual({ name: "hexx", level: 2, provenUses: 4, levelStartsAt: 4, nextLevelAt: 9, goals: [], exams: { verdict: "not enough yet", comparedOn: null, series: [] }, thenVsNow: [] });
+    expect(body.crew[1]).toMatchObject({ name: "jig", level: 0, provenUses: 0, nextLevelAt: 1 });
   });
 
   it("show nothing learned honestly, then the real log and files", async () => {

@@ -133,25 +133,34 @@ function crewRunsOf(crewFile: string | null, member: string): CrewRun[] {
   }
 }
 
+/** One USED line a real job backs: `run` is the run id the line carries, or the finished crew.json run it landed in. */
+export type ProvenUse = { at: string; run: string };
+
 /**
- * Runs for the member that left a USED line on the shelf: the run id the line
- * carries (survives crew.json trimming its history), plus older lines without
- * one matched to a crew.json run by time.
+ * USED lines a real job backs: lines carrying their run id (survives
+ * crew.json trimming its history), plus older lines without one matched to a
+ * finished crew.json run by time. A line whose run has vanished doesn't count.
  */
+export function provenUsesOf(folder: string, member: string, crewFile: string | null): ProvenUse[] {
+  const runs = crewRunsOf(crewFile, member).flatMap((run) => (typeof run.started === "number" && typeof run.ended === "number" ? [{ id: run.id as string, from: run.started * 1000, to: run.ended * 1000 + USED_LINE_GRACE_MS }] : []));
+  return (jsonLinesOf(join(folder, USED_FILE)) as { at?: unknown; run?: unknown }[]).flatMap((line) => {
+    const at = String(line?.at);
+    if (typeof line?.run === "string" && line.run !== "") return [{ at, run: line.run }];
+    const atMs = Date.parse(at);
+    const run = Number.isFinite(atMs) ? runs.find((each) => atMs >= each.from && atMs <= each.to) : undefined;
+    return run === undefined ? [] : [{ at, run: run.id }];
+  });
+}
+
+/** Runs for the member that left a USED line on the shelf. */
 export function jobsWithUsedLinesOf(folder: string, member: string, crewFile: string | null): string[] {
-  const used = jsonLinesOf(join(folder, USED_FILE)) as { at?: unknown; run?: unknown }[];
-  const named = used.flatMap((line) => (typeof line?.run === "string" && line.run !== "" ? [line.run] : []));
-  const usedAt = used.flatMap((line) => {
-    const at = Date.parse(String(line?.at));
-    return Number.isFinite(at) ? [at] : [];
-  });
-  const timed = crewRunsOf(crewFile, member).flatMap((run) => {
-    if (typeof run.started !== "number" || typeof run.ended !== "number") return [];
-    const from = run.started * 1000;
-    const to = run.ended * 1000 + USED_LINE_GRACE_MS;
-    return usedAt.some((at) => at >= from && at <= to) ? [run.id as string] : [];
-  });
-  return [...new Set([...named, ...timed])];
+  return [...new Set(provenUsesOf(folder, member, crewFile).map((use) => use.run))];
+}
+
+/** Level from proven uses only: floor(sqrt(uses)), so level n needs n² uses (1, 4, 9, ...). Nobody starts above 0. */
+export function levelOfUses(provenUses: number): { level: number; levelStartsAt: number; nextLevelAt: number } {
+  const level = Math.floor(Math.sqrt(Math.max(0, provenUses)));
+  return { level, levelStartsAt: level * level, nextLevelAt: (level + 1) * (level + 1) };
 }
 
 /** True while the thing a proof record points at still exists. */

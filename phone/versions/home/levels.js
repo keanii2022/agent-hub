@@ -1,40 +1,42 @@
-// Levels from real training, counted from /api/learning: every lesson logged,
-// thing made and rule earned from Keani's notes is one point, every 3 points
-// a level. Nothing is rolled or padded. Growth since the last visit is kept
-// on this phone, and each level-up is revealed once.
+// Levels from proven uses only, counted on the hub (/api/classroom): a lesson
+// that changed a real job, backed by that job's run. Lessons, things made and
+// rules still show as bars, but they don't move the level. Nothing is rolled
+// or padded: no proven uses is level 0. Growth since the last visit is kept on
+// this phone, and each level-up is revealed once.
 
-export const POINTS_PER_LEVEL = 3;
 /** The API returns a member's 5 newest notes, so the notes bar tops out there. */
 const NOTES_SHOWN = 5;
-const SEEN_KEY = "home-seen-points";
-const REVEALED_KEY = "home-revealed";
+const SEEN_KEY = "home-seen-uses";
+const REVEALED_KEY = "home-revealed-uses";
 
 const countMade = (member) => [...(member?.files ?? []), ...(member?.entries ?? []).flatMap((entry) => entry.files ?? [])].filter((file) => file.kind === "creation").length;
 const countRules = (member) => (member?.proof?.notes ?? []).filter((note) => note.rule?.earned === true).length;
 
-/** One member's level and the real counts behind it. `learning` is their /api/learning entry, maybe missing. */
-export function levelOf(agent, learning) {
-  const lessons = learning?.lessons ?? 0;
-  const made = countMade(learning);
-  const rules = countRules(learning);
-  const points = lessons + made + rules;
+/** One member's level and the real counts behind it. `learning` is their /api/learning entry, `room` their /api/classroom one; either may be missing. */
+export function levelOf(agent, learning, room) {
+  const points = room?.provenUses ?? 0;
+  const level = room?.level ?? 0;
+  const startsAt = room?.levelStartsAt ?? 0;
+  const nextAt = room?.nextLevelAt ?? 1;
   const latest = learning?.proof?.latest ?? null;
   return {
     agent,
-    lessons,
-    made,
-    rules,
+    lessons: learning?.lessons ?? 0,
+    made: countMade(learning),
+    rules: countRules(learning),
     notes: (learning?.proof?.notes ?? []).length,
     points,
-    level: 1 + Math.floor(points / POINTS_PER_LEVEL),
-    toNext: POINTS_PER_LEVEL - (points % POINTS_PER_LEVEL),
+    level,
+    toNext: nextAt - points,
+    fill: nextAt > startsAt ? (points - startsAt) / (nextAt - startsAt) : 0,
     check: latest === null ? null : { passed: latest.passed, total: latest.total, without: latest.without },
   };
 }
 
-export function levelsOf(learning, crew) {
+export function levelsOf(learning, classroom, crew) {
   const byAgent = new Map((learning?.crew ?? []).map((member) => [member.agent, member]));
-  return new Map(crew.map((agent) => [agent, levelOf(agent, byAgent.get(agent))]));
+  const rooms = new Map((classroom?.crew ?? []).map((member) => [member.name, member]));
+  return new Map(crew.map((agent) => [agent, levelOf(agent, byAgent.get(agent), rooms.get(agent))]));
 }
 
 /** The bars worth showing: only stats above zero, Lessons and Check first. Bars scale against the crew's best. */

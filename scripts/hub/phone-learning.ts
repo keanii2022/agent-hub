@@ -6,11 +6,12 @@
 // task flipped and the lesson logged just before, and the owner's send-back
 // notes with the rule written after and whether the next draft got through.
 
-import { realpathSync, statSync } from "node:fs";
+import { readdirSync, realpathSync, statSync } from "node:fs";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { ROLE_CHECKS, type RoleTask } from "../../config/role-checks";
 import { jsonLinesOf } from "../../lib/hub/capped-log";
 import { checksIn, localDayOf, type CheckRecord } from "../crew/role-check";
+import { classroomOf, crewFileOf, levelOfUses, provenUsesOf } from "../crew/goals";
 import { candidatesIn, rulesIn, type Candidate } from "../crew/school";
 import { crewFeedbackFileOf, sendBacksFileOf, type ReworkArrived, type SentBack } from "./send-back";
 import { hubDataFolderOf, hubReportOf } from "../../lib/hub/hub-log";
@@ -269,9 +270,29 @@ export function learningFileOf(schoolFolder: string, agent: string, pieces: read
   }
 }
 
-/** The JSON calls this file answers (GET /api/learning, GET /api/hub-report, POST /api/taps, POST /api/call-log, POST /api/report), or null when the call is someone else's. Call only after the pairing cookie is checked. */
+const MEMBER_FOLDER = /^[a-z][a-z0-9-]*$/;
+
+/** Every member with a shelf: their honest level (proven uses only) and their classroom. Read-only. */
+export function phoneClassroomOf(schoolFolder: string, crewFile: string | null = crewFileOf()) {
+  let names: string[];
+  try {
+    names = readdirSync(schoolFolder, { withFileTypes: true }).filter((entry) => entry.isDirectory() && MEMBER_FOLDER.test(entry.name)).map((entry) => entry.name).sort();
+  } catch {
+    names = [];
+  }
+  return {
+    crew: names.map((name) => {
+      const provenUses = provenUsesOf(join(schoolFolder, name), name, crewFile).length;
+      const { goals, exams, thenVsNow } = classroomOf(name, schoolFolder, crewFile);
+      return { name, ...levelOfUses(provenUses), provenUses, goals, exams, thenVsNow };
+    }),
+  };
+}
+
+/** The JSON calls this file answers (GET /api/learning, GET /api/classroom, GET /api/hub-report, POST /api/taps, POST /api/call-log, POST /api/report), or null when the call is someone else's. Call only after the pairing cookie is checked. */
 export async function phoneLearningCallOf(method: string, path: string, readBody: () => Promise<Record<string, unknown> | null>, chatsFolder: string, phoneFolder: string): Promise<[number, unknown] | null> {
   if (method === "GET" && path === "/api/learning") return [200, phoneLearningOf(schoolFolderOf(chatsFolder))];
+  if (method === "GET" && path === "/api/classroom") return [200, phoneClassroomOf(schoolFolderOf(chatsFolder))];
   if (method === "GET" && path === "/api/hub-report") return [200, hubReportOf(hubDataFolderOf(chatsFolder), phoneFolder)];
   if (method === "POST" && path === "/api/taps") {
     const body = await readBody();
