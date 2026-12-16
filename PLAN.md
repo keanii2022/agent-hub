@@ -788,6 +788,34 @@ Decided when each starts. The rules in `RULES.md` stay the same.
 - **Status:** done
 - **Built:** From Keani's first real call. Mute now sends what was said so far (walkie-talkie), so lines after the first reply aren't lost. Whisper's stuck repeats ("Hello Hello Hello...") fold to one. Stop is ignored for 2.5 s after Send, so a double tap no longer stops the crew. The crew stops opening with their own name; the screen still shows name and role. "Make a note" works in the hall: the crew writes a NOTED line and the hub saves it to the hall's notes. Every step of a call (mic, turns and why they ended, mutes, phases, what whisper heard raw and cleaned, how long each line took, voice fallbacks) goes to data/call-log.jsonl. "Report a problem" on the call screen and in the hall menu saves Keani's words with the last 10 minutes of logs to data/issues.jsonl. Own-voice lines are heard back by whisper and remade (up to 3 takes) when the clone says the ending again. The village: with the heart up, the upper street is re-cut into five even lots, so the heart no longer sits on the money crew and the "+" lot, and signs stay on screen. Unused voice models and clips zipped and trashed; leftover step 113 work copies removed.
 
+## Stage 4: calm hub (Keani 2026-12-15)
+
+Keani: "if somebody was to hand this to me, it would stress me the fuck out." The hub works but is too many buttons in too many places, a confusing chat, a dated look, and no real proof the crew learns. Goal: one hub on the Mac and the phone that a stranger could use without help. Keani asked not to build their words literally: use judgment, keep it simple. Houses are projects. Non-house buildings are core operations. The heart (approval-desk's old spot) is the hub's own workshop, where you fix the hub. Money crew and school stay as decided; only how they're shown changes.
+
+### 140. Tap a house, see where it's at
+- **Status:** current
+- **Goal:** Tapping a house opens one calm card, then the chat right under it, no hunting. The card: one plain line on where the project is, the last thing built (and when), what's left (next 3), steps done of total, days building (first commit to today, plus active days), how many sessions it's had, and the definition of done. Read from the project's own PLAN.md, git and Claude Code session files; nothing invented, a missing piece shows as missing. House-view buttons that aren't needed every day fold away or go.
+- **Done when:** every current house shows the card with real numbers on phone and desktop widths; tests cover the reader with fixture repos.
+- **Scope:** new `scripts/hub/project-card.ts`, its route in `scripts/hub/phone-api.ts`, new `phone/house-card.js` + `.css`, the house-open path in `phone/phone.js` and `phone/index.html`, tests.
+
+### 141. A chat that makes sense, and the workshop
+- **Status:** current
+- **Goal:** Hall and house chats feel like one simple messenger: one field, send, mic, everything else behind one "more". Fixes from the 12-15 hall chat: crew intros stripped in code; a send never posts twice; replies build on the thread instead of empty lines ("you ask, we answer"); when the crew says it'll save or remember something, it really does (a notes file Keani can see from the chat), and it never promises what it can't do. Save Keani's "daily 5 minutes" lesson and study-app ideas from that chat into those notes. The heart building becomes the hub's workshop: tapping it shows what's broken or failing in the hub right now (from the hub log), each with one "fix this" that starts an agent-hub chat on it, plus a free "something's off" field.
+- **Done when:** tests cover intro stripping, no double send, notes saving, and the workshop list from a fixture log; the hall and a house chat work end to end with a fake claude.
+- **Scope:** `phone/hall*.js`, `phone/hall.css`, `phone/chat-look.js`, `scripts/hub/hall*.ts`, `scripts/hub/house-chat.ts`, `scripts/hub/house-notes.ts`, new `phone/workshop.js` + `.css`, the heart's tap path, tests.
+
+### 142. Proof the crew learns
+- **Status:** current
+- **Goal:** Not claims: measured. Each crew agent gets a small fixed role check (2 to 3 tasks for its job, with a clear pass bar). It runs as a baseline now and again after school runs (weekly at most, small model, hard cost cap). The Learning page leads with proof: each agent's score over time, which check flipped from fail to pass and the dated log entry that explains it, and Keani's own notes (send-back feedback) turned into rules, with whether the next draft followed them (v1 vs v2). Empty is empty; no mock data.
+- **Done when:** a real baseline is saved for every agent within the cost cap, the phone shows it, tests cover scoring and the page with fixtures.
+- **Scope:** new `scripts/crew/role-check.ts` + checks under `config/`, `scripts/hub/phone-learning.ts`, `phone/learning.js` + `.css`, `scripts/hub/crew-clock.ts` (one slot), tests.
+
+### 143. Calm look, fewer buttons
+- **Status:** pending
+- **Goal:** After 140 to 142 land: one design pass over the whole phone page and its desktop width. Every button audited against the tap log; never-used ones go, rare ones fold behind one menu, nothing duplicated in two places. One modern, consistent style and smooth, quiet motion (reduced-motion respected), keeping the pixel village's charm.
+- **Done when:** button count is clearly down, phone and desktop screenshots before/after, existing UI specs pass.
+- **Dependencies:** 140, 141, 142.
+
 ## Calls to review
 
 Choices made for the owner during the parallel run. Each is a best guess that can be changed.
