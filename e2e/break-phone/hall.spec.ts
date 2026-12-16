@@ -339,6 +339,28 @@ test("a call opens over the hall with the crew on it; with no mic it says why; h
   await expect(page.locator("#hall-composer")).toBeVisible();
 });
 
+test("after a call the hall stays open on the talk: replies unfolded, newest in view, composer ready", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", "NotAllowedError"));
+  });
+  const many = Array.from({ length: 12 }, (_, at) => ({ who: "you", text: `line ${at}`, at: "" }));
+  await mockHall(page, { hall: hallOf({ turns: [...many, ...TURNS] }) });
+  await mockVoice(page, VOICE_READY);
+  await page.goto(`${hub.origin}/#hall`);
+  const reaction = page.locator(".hall-turn", { hasText: "counter." });
+  await expect(reaction).toBeHidden();
+  await page.getByRole("button", { name: "Call the crew" }).tap();
+  await expect(reaction).toBeVisible();
+  await page.getByRole("button", { name: "Hang up" }).tap();
+  await expect(page.locator("#hall-call")).toBeHidden();
+  await expect(page.locator("#hall")).toBeVisible();
+  await expect(page.locator("#hall-field")).toBeFocused();
+  // Through the next read of the hall too, not just the redraw at hang-up.
+  await page.waitForRequest((request) => new URL(request.url()).pathname === "/api/hall", { timeout: 8000 });
+  await expect(reaction).toBeVisible();
+  await expect(page.locator(".hall-landed")).toBeInViewport();
+});
+
 for (const [name, device] of [
   ["320px", iPhoneSE],
   ["landscape", iPhone15Landscape],

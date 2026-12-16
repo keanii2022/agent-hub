@@ -847,6 +847,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     showCallTime();
     call.clock = setInterval(showCallTime, 1000);
     callSays("calling…");
+    if (read !== null) showTurns(read);
     $("hall-call-end").focus();
     try {
       const ears = await voice.openCall({ gateFor: () => callGateFor(thisCall.state.phase), onSpeech: youSpeak, onTurn: yourTurn });
@@ -874,7 +875,14 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     delete screen.dataset.call;
     callScreen.hidden = true;
     showOutLoud();
-    if (opened) callButton.focus();
+    if (read !== null) {
+      // The call showed every reply out; keep them out so the talk doesn't fold shut under Keani.
+      for (const fold of foldsOf(read.turns)) openFolds.add(`${read.topic.id}:${fold.lead}`);
+      shownTurns = "";
+      showTurns(read);
+      log.scrollTop = log.scrollHeight;
+    }
+    if (opened) field.focus();
   }
 
   callButton.addEventListener("click", startCall);
