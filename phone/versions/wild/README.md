@@ -58,3 +58,18 @@ facts with a different look, never a made-up quote. Empty is empty.
 Not available from the server (no server changes in this trial): a member's
 own list of what they've done today across projects, so a member card shows
 only the projects they're answering right now.
+
+## Passes
+
+1. First idea was a radio, "Crew FM", one station per project. Thrown out: it
+   was the old tab strip of projects with a dial painted on it.
+2. Huddle, first build. Critique at 390x844: the name wrapped, the window on
+   the wall was white blocks, the working laptop hid under the table, the
+   faces outside the spotlight went too dark to read, and on desktop the
+   table was small with a dead gap under it. Fixed all five.
+3. Second critique: is it alive? Answering a member now puts a small sign
+   over their head (a tick, a pencil for "note on its way", a cross), anyone
+   writing gets typing dots, and "That's everyone" ends with the table giving
+   a little hop. All of it stops under reduced motion. The window is drawn in
+   pixels and follows the real hour, and the header's "morning / night" now
+   agrees with it.
