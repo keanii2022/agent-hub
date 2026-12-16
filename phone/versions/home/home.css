@@ -132,9 +132,12 @@ h1, h2, h3, p { margin: 0; }
   border-radius: 0;
   background: var(--lamp);
   color: #14110e;
-  font: 800 20px/1 var(--grotesk);
+  max-width: 100%;
+  padding-block: 14px;
+  font: 800 20px/1.15 var(--grotesk);
   letter-spacing: -0.025em;
-  white-space: nowrap;
+  text-align: left;
+  overflow-wrap: anywhere;
   box-shadow: 0 14px 40px -18px var(--lamp-glow);
 }
 .go::after {
