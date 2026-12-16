@@ -11,6 +11,7 @@ import {
   catchUpHub,
   type RealFeed,
 } from "../../lib/hub";
+import { HUB_PROJECTS_FOLDERS_VARIABLE } from "../../lib/hub/street-file";
 import { openHubStore } from "../../lib/store";
 import { feedLine } from "../feed/lines";
 import { keepTheNetworkOff } from "./network-off";
@@ -60,8 +61,14 @@ afterEach(() => {
 
 /** Runs one of the commands the way `npm run` does, as its own process that ends. */
 async function command(name: "catch-up" | "village-state", databasePath: string, crewFile: string): Promise<string> {
+  // An empty home: the houses' "~/Projects/..." asks commands would otherwise run the
+  // real projects on this computer, whose answers change from one run to the next.
+  const home = mkdtempSync(join(tmpdir(), "agent-hub-one-shot-home-"));
+  temporaryFolders.push(home);
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
+    HOME: home,
+    [HUB_PROJECTS_FOLDERS_VARIABLE]: join(home, "Projects"),
     [HUB_DATABASE_PATH_VARIABLE]: databasePath,
     [HUB_FROZEN_AT_VARIABLE]: FROZEN_AT,
     [CREW_FILE_VARIABLE]: crewFile,

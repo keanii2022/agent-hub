@@ -1,9 +1,14 @@
 // The phone hub as a launchd agent (step 74): launchd starts it at login and
 // again whenever it dies, on loopback behind `tailscale serve`, with the
 // dev server preview. Written by `npm run hub:install`, never by the hub itself.
+//
+// launchd runs a pinned copy of one commit (<repo>/.live/<sha>, reached
+// through the `current` link), never the working folder: a crash restart must
+// not pick up whatever half-built branch is checked out. The copy's data/,
+// private/ and node_modules/ are links back to the repo, so there is one record.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { PHONE_HOST, PHONE_PORT, servedNameRefusal } from "./phone-api";
@@ -11,6 +16,20 @@ import { PREVIEW_PORT } from "./phone-preview";
 
 export const HUB_AGENT_LABEL = "local.agent-hub.phone";
 export const HUB_AGENT_LOG = join("data", "phone-hub.log");
+export const HUB_AGENT_LOG_CAP_BYTES = 5 * 1024 * 1024;
+export const HUB_AGENT_LOGS_KEPT = 3;
+/** Pinned copies kept besides the current one, to switch back to. */
+export const OLDER_COPIES_KEPT = 2;
+/** What a pinned copy links back to the repo instead of carrying its own. */
+export const SHARED_WITH_REPO = ["node_modules", "data", "private"] as const;
+
+export function liveFolderOf(repo: string): string {
+  return join(repo, ".live");
+}
+
+export function currentLiveOf(live: string): string {
+  return join(live, "current");
+}
 
 export function launchAgentsFolderOf(home: string = homedir()): string {
   return join(home, "Library", "LaunchAgents");
@@ -45,13 +64,102 @@ export function agentPathOf(nodePath: string, path: string | undefined): string 
   return [...new Set([dirname(nodePath), ...(path ?? "").split(":"), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].filter((part) => part !== ""))].join(":");
 }
 
+function isThere(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export type PinnedCopy = { sha: string; folder: string };
+
+/**
+ * Copies `ref` of `repo` (committed files only) to `<live>/<sha>`, links the
+ * shared folders back to the repo, and points `<live>/current` at it. Throws
+ * with git's or tar's own words when a step fails.
+ */
+export function pinLiveCopy(repo: string, ref: string, live: string, run: CommandRun = commandRun): PinnedCopy {
+  const resolved = run("git", ["-C", repo, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+  const sha = resolved.output.trim();
+  if (!resolved.ok || !/^[0-9a-f]{40}$/.test(sha)) throw new Error(`${ref} isn't a commit in ${repo}.`);
+  mkdirSync(live, { recursive: true });
+  const folder = join(live, sha);
+  if (!existsSync(folder)) {
+    // Built beside the real name and renamed at the end, so a cut-off copy is never taken as whole.
+    const partial = `${folder}.partial`;
+    const archive = `${folder}.tar`;
+    rmSync(partial, { recursive: true, force: true });
+    mkdirSync(partial);
+    try {
+      const archived = run("git", ["-C", repo, "archive", "--format=tar", "-o", archive, sha]);
+      if (!archived.ok) throw new Error(`git archive of ${sha} failed: ${archived.output}`);
+      const unpacked = run("tar", ["-xf", archive, "-C", partial]);
+      if (!unpacked.ok) throw new Error(`Unpacking ${sha} failed: ${unpacked.output}`);
+      renameSync(partial, folder);
+    } finally {
+      rmSync(archive, { force: true });
+      rmSync(partial, { recursive: true, force: true });
+    }
+  }
+  for (const name of SHARED_WITH_REPO) {
+    const link = join(folder, name);
+    if (!isThere(link)) symlinkSync(join(repo, name), link);
+  }
+  // A new link renamed over the old one, so `current` is never missing, even for a moment.
+  const next = `${currentLiveOf(live)}.next`;
+  rmSync(next, { force: true });
+  symlinkSync(sha, next);
+  renameSync(next, currentLiveOf(live));
+  pruneLiveCopies(live, sha);
+  return { sha, folder };
+}
+
+/** Removes all but the current copy and the newest `kept` others. Each is a copy of a commit git still has. */
+export function pruneLiveCopies(live: string, currentSha: string, kept: number = OLDER_COPIES_KEPT): string[] {
+  const older = readdirSync(live)
+    .filter((name) => /^[0-9a-f]{40}$/.test(name) && name !== currentSha)
+    .map((name) => ({ name, madeMs: lstatSync(join(live, name)).mtimeMs }))
+    .sort((a, b) => b.madeMs - a.madeMs);
+  const removed = older.slice(kept).map(({ name }) => name);
+  for (const name of removed) rmSync(join(live, name), { recursive: true, force: true });
+  return removed;
+}
+
+function shellQuoted(words: string): string {
+  return `'${words.replace(/'/g, `'\\''`)}'`;
+}
+
+/**
+ * The sh script launchd runs before the hub: over `capBytes`, the log rolls to
+ * .1 (.1 to .2 and so on, keeping `kept`), then the hub's output goes to the
+ * log and the hub replaces the shell. The hub's own command follows as "$@".
+ */
+export function logRollScriptOf(log: string, capBytes: number = HUB_AGENT_LOG_CAP_BYTES, kept: number = HUB_AGENT_LOGS_KEPT): string {
+  return [
+    `log=${shellQuoted(log)}`,
+    `if [ -f "$log" ] && [ $(wc -c < "$log") -gt ${capBytes} ]; then`,
+    `  n=${kept}`,
+    `  while [ "$n" -gt 1 ]; do`,
+    `    if [ -f "$log.$((n - 1))" ]; then mv -f "$log.$((n - 1))" "$log.$n"; fi`,
+    `    n=$((n - 1))`,
+    `  done`,
+    `  mv -f "$log" "$log.1"`,
+    `fi`,
+    `exec >>"$log" 2>&1`,
+    `exec "$@"`,
+  ].join("\n");
+}
+
 function xml(words: string): string {
   return words.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-export type HubAgentPlace = { repo: string; nodePath: string; servedName: string; path?: string; notifier?: string; previewPort?: number };
+export type HubAgentPlace = { repo: string; nodePath: string; servedName: string; path?: string; notifier?: string; previewPort?: number; ref?: string; live?: string };
 
-export function hubAgentPlistOf({ repo, nodePath, servedName, path, notifier, previewPort }: HubAgentPlace): string {
+/** `repo` is where data/ and the log live; `pinned` is the code launchd runs. */
+export function hubAgentPlistOf({ repo, nodePath, servedName, path, notifier, previewPort, live = liveFolderOf(repo) }: HubAgentPlace, pinned: string): string {
   const strings = (list: readonly string[]) => list.map((each) => `\t\t<string>${xml(each)}</string>`).join("\n");
   const environment: [string, string][] = [["PATH", agentPathOf(nodePath, path)], ...(notifier === undefined ? [] : [["HUB_NOTIFIER", notifier] as [string, string]])];
   const log = join(repo, HUB_AGENT_LOG);
@@ -63,10 +171,10 @@ export function hubAgentPlistOf({ repo, nodePath, servedName, path, notifier, pr
 \t<string>${HUB_AGENT_LABEL}</string>
 \t<key>ProgramArguments</key>
 \t<array>
-${strings(hubAgentArgsOf(repo, nodePath, servedName, previewPort))}
+${strings(["/bin/sh", "-c", logRollScriptOf(log), "phone-hub", ...hubAgentArgsOf(pinned, nodePath, servedName, previewPort)])}
 \t</array>
 \t<key>WorkingDirectory</key>
-\t<string>${xml(repo)}</string>
+\t<string>${xml(currentLiveOf(live))}</string>
 \t<key>EnvironmentVariables</key>
 \t<dict>
 ${environment.map(([name, value]) => `\t\t<key>${name}</key>\n\t\t<string>${xml(value)}</string>`).join("\n")}
@@ -75,10 +183,6 @@ ${environment.map(([name, value]) => `\t\t<key>${name}</key>\n\t\t<string>${xml(
 \t<true/>
 \t<key>KeepAlive</key>
 \t<true/>
-\t<key>StandardOutPath</key>
-\t<string>${xml(log)}</string>
-\t<key>StandardErrorPath</key>
-\t<string>${xml(log)}</string>
 </dict>
 </plist>
 `;
@@ -99,14 +203,22 @@ export function installHubAgent(place: HubAgentPlace, doors: HubAgentDoors): Hub
   const previewPort = place.previewPort ?? PREVIEW_PORT;
   if (!Number.isInteger(previewPort) || previewPort < 1024 || previewPort > 65535 || previewPort === PHONE_PORT) return { done: false, said: [`--preview-port ${previewPort} can't be used: pick a free port from 1024 up, not the hub's own.`], ran: [] };
   const file = hubAgentFileOf(doors.folder);
-  mkdirSync(doors.folder, { recursive: true });
   mkdirSync(join(place.repo, "data"), { recursive: true });
-  writeFileSync(file, hubAgentPlistOf({ ...place, servedName }));
+  const live = place.live ?? liveFolderOf(place.repo);
+  const ref = place.ref ?? "HEAD";
+  let pinned: PinnedCopy;
+  try {
+    pinned = pinLiveCopy(place.repo, ref, live);
+  } catch (problem) {
+    return { done: false, said: [`Couldn't pin ${ref} for the hub: ${problem instanceof Error ? problem.message : String(problem)}`], ran: [] };
+  }
+  mkdirSync(doors.folder, { recursive: true });
+  writeFileSync(file, hubAgentPlistOf({ ...place, servedName, live }, pinned.folder));
   const ran: string[] = [];
   // A hub the agent already runs is stopped first, so the new plist is the one launchd loads.
   runAndNote(doors, ran, "launchctl", ["bootout", `gui/${doors.uid}/${HUB_AGENT_LABEL}`]);
   const loaded = runAndNote(doors, ran, "launchctl", ["bootstrap", `gui/${doors.uid}`, file]);
-  const said = [`Wrote ${file}: the hub on 127.0.0.1 for https://${servedName}, preview on 127.0.0.1:${previewPort}, log in ${join(place.repo, HUB_AGENT_LOG)}.`];
+  const said = [`Pinned ${pinned.sha.slice(0, 7)} at ${pinned.folder}, now ${currentLiveOf(live)}.`, `Wrote ${file}: the hub on 127.0.0.1 for https://${servedName}, preview on 127.0.0.1:${previewPort}, log in ${join(place.repo, HUB_AGENT_LOG)}.`];
   said.push(loaded.ok ? "launchd started it, and starts it again at login or if it stops." : `launchd didn't load it: ${loaded.output || "no reason given"}`);
   return { done: loaded.ok, said, ran };
 }

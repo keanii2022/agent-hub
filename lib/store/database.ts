@@ -7,6 +7,8 @@ export const HUB_DATABASE_PATH = "data/hub.sqlite";
 export const IN_MEMORY_DATABASE = ":memory:";
 
 const WAIT_FOR_ANOTHER_WRITER_MS = 5000;
+/** Raise this whenever the schema changes; older records are brought up to it on open. */
+export const HUB_SCHEMA_VERSION = 1;
 
 export class HubStoreError extends Error {
   constructor(message: string, cause: unknown) {
@@ -22,9 +24,14 @@ export function openHubDatabase(databasePath: string): DatabaseSync {
       mkdirSync(dirname(databasePath), { recursive: true });
     }
     database = new DatabaseSync(databasePath);
+    // The wait comes first so the switch to WAL below also waits for a writer
+    // that already holds the file, instead of failing with "database is locked".
     database.exec(`PRAGMA busy_timeout = ${WAIT_FOR_ANOTHER_WRITER_MS}`);
-    database.exec(FEED_LINES_SCHEMA);
-    database.exec(DECISIONS_SCHEMA);
+    // WAL lets readers and one writer work at once across processes; NORMAL is
+    // the usual pairing with WAL (a power cut can lose the last commit, never corrupt).
+    database.exec("PRAGMA journal_mode = WAL");
+    database.exec("PRAGMA synchronous = NORMAL");
+    bringSchemaUpToDate(database);
     return database;
   } catch (cause) {
     if (database?.isOpen) database.close();
@@ -33,6 +40,21 @@ export function openHubDatabase(databasePath: string): DatabaseSync {
       cause,
     );
   }
+}
+
+function schemaVersionOf(database: DatabaseSync): number {
+  return Number((database.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
+}
+
+function bringSchemaUpToDate(database: DatabaseSync): void {
+  if (schemaVersionOf(database) >= HUB_SCHEMA_VERSION) return;
+  inOneTransaction(database, () => {
+    // Asked again under the write lock: another process may have migrated while this one waited.
+    if (schemaVersionOf(database) >= HUB_SCHEMA_VERSION) return;
+    database.exec(FEED_LINES_SCHEMA);
+    database.exec(DECISIONS_SCHEMA);
+    database.exec(`PRAGMA user_version = ${HUB_SCHEMA_VERSION}`);
+  });
 }
 
 /** Everything `work` writes is kept together, or none of it is. */

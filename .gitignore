@@ -21,6 +21,9 @@ playwright-report/
 # The hub's own database file
 data/
 
+# The pinned copies launchd runs the phone hub from (scripts/hub/hub-agent.ts)
+.live/
+
 # Private notes (owner only, never committed)
 private/
 
