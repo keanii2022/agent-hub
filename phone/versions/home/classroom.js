@@ -1,7 +1,10 @@
 // The classroom: the crew's faces in a row, and the desk of whoever's picked.
 // A desk is proof, not prose: goals as keys that light up per step done (tap a
 // lit one to see what earned it), the quiz trend as an arrow, and then vs now
-// as two cards with the winner lit. Everything comes from GET /api/classroom.
+// as two cards with the winner lit. Up top, the school side in plain words:
+// grade, help, next checkpoint, the report card's marks on each goal, the
+// whole record one tap away, and the saved parent conference as plain text.
+// Everything comes from GET /api/classroom.
 
 import { button, make } from "./api.js";
 import { faceOf, nameOf, paint } from "./people.js";
@@ -10,6 +13,8 @@ import { dayOf, topicWordsOf } from "./training.js";
 const SVG = "http://www.w3.org/2000/svg";
 const DAY_MS = 86_400_000;
 const WHY_LETTERS = 110;
+
+const MARKS = ["beginning", "developing", "meeting", "exceeding"];
 
 const TREND = {
   better: { words: "getting better", way: "up" },
@@ -52,6 +57,49 @@ export function shortWhyOf(why) {
   const first = /^.*?[.!?](?=\s|$)/.exec(flat)?.[0] ?? flat;
   const clipped = first.length <= WHY_LETTERS ? first : `${first.slice(0, first.lastIndexOf(" ", WHY_LETTERS)).replace(/[\s,;:]+$/, "")}…`;
   return clipped === "" ? "" : clipped[0].toUpperCase() + clipped.slice(1);
+}
+
+const capital = (words) => (words === "" ? "" : words[0].toUpperCase() + words.slice(1));
+
+/** An ISO time as the owner's own day: "Jan 13". */
+export function localDayOf(iso) {
+  const at = new Date(iso);
+  if (!Number.isFinite(at.getTime())) return "";
+  const pad = (number) => String(number).padStart(2, "0");
+  return dayOf(`${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`);
+}
+
+export const helpWordsOf = (tier) => (tier === 2 ? "Extra help" : "Regular");
+
+/** Grade, help and the next checkpoint, each as a value over a quiet label. Only what the office has on record. */
+export function standingOf(member) {
+  const cells = [];
+  if (member.stage?.name) cells.push({ key: "grade", label: member.stage.band === "Career" ? "Career" : "Grade", value: member.stage.name });
+  if (member.tier === 1 || member.tier === 2) cells.push({ key: "help", label: "Help", value: helpWordsOf(member.tier), lit: member.tier === 2 });
+  const checkpoint = member.checkpoint;
+  if (checkpoint?.start) cells.push(checkpoint.open ? { key: "checkpoint", label: "Checkpoint open", value: `Till ${dayOf(checkpoint.end)}`, lit: true } : { key: "checkpoint", label: "Next checkpoint", value: dayOf(checkpoint.start) });
+  return cells.filter((cell) => cell.value !== "");
+}
+
+/** folder.md as a few plain parts: headings, lines and list items, no markdown marks. */
+export function recordPartsOf(text) {
+  return String(text ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !line.startsWith("<!--") && !/^#\s/.test(line))
+    .map((line) => {
+      // The folder names pieces by path and days by ISO date; the phone says them as words.
+      const plain = (words) =>
+        words
+          .replace(/[*`]+/g, "")
+          .replace(/\b[\w-]+(?:\/[\w.-]+)+/g, (path) => pieceWordsOf(path))
+          .replace(/\b\d{4}-\d{2}-\d{2}\b/g, (day) => dayOf(day) || day)
+          .replace(/ \((?:Early|Elementary|Middle|High|College|Career)\)/g, "")
+          .trim();
+      if (/^#{2,}\s/.test(line)) return { kind: "head", words: plain(line.replace(/^#+\s*/, "")) };
+      if (/^[-*]\s/.test(line)) return { kind: "item", words: plain(line.slice(2)) };
+      return { kind: "line", words: plain(line) };
+    });
 }
 
 // ---- the way in, under Crew chat on the buddy list
@@ -121,11 +169,29 @@ function levelLineOf(member) {
   return box;
 }
 
-function goalOf(goal, index) {
+function markOf(graded) {
+  const rank = MARKS.indexOf(graded.mark);
+  const box = make("span", "mark");
+  box.dataset.mark = graded.mark;
+  const notches = make("span", "notches");
+  notches.setAttribute("aria-hidden", "true");
+  MARKS.forEach((_, at) => {
+    const notch = make("span", "notch");
+    notch.dataset.on = at <= rank ? "yes" : "no";
+    notches.append(notch);
+  });
+  box.append(notches, make("span", "mark-word", capital(graded.label ?? graded.mark)));
+  return box;
+}
+
+function goalOf(goal, index, graded) {
   const row = make("li", "desk-goal");
   row.style.setProperty("--g", String(index));
   const head = make("div", "desk-goal-head");
-  head.append(make("span", "desk-goal-name", goal.goal), make("span", "desk-goal-count", `${Math.min(goal.done, goal.steps)}/${goal.steps}`));
+  const named = make("div", "desk-goal-named");
+  named.append(make("span", "desk-goal-name", goal.goal));
+  if (graded !== undefined && MARKS.includes(graded.mark)) named.append(markOf(graded));
+  head.append(named, make("span", "desk-goal-count", `${Math.min(goal.done, goal.steps)}/${goal.steps}`));
   const keys = make("div", "steps");
   keys.setAttribute("aria-label", `${goal.done} of ${goal.steps} steps done`);
   const said = make("p", "step-proof");
@@ -204,17 +270,106 @@ function blockOf(title, ...children) {
   return block;
 }
 
+function standingStripOf(member) {
+  const cells = standingOf(member);
+  if (cells.length === 0) return null;
+  const strip = make("dl", "standing");
+  for (const cell of cells) {
+    const box = make("div", "stand");
+    box.dataset.key = cell.key;
+    if (cell.lit) box.dataset.lit = "yes";
+    box.append(make("dd", "stand-value", cell.value), make("dt", "stand-label", cell.label));
+    strip.append(box);
+  }
+  return strip;
+}
+
+function recordOf(member) {
+  const parts = recordPartsOf(member.folder);
+  if (parts.length === 0) return null;
+  const box = make("div", "record");
+  const sheet = make("div", "record-sheet");
+  sheet.id = `record-${member.name}`;
+  sheet.hidden = true;
+  let list = null;
+  for (const part of parts) {
+    if (part.kind === "item") {
+      if (list === null) sheet.append((list = make("ul", "record-list")));
+      list.append(make("li", "", part.words));
+      continue;
+    }
+    list = null;
+    sheet.append(part.kind === "head" ? make("h4", "record-head", part.words) : make("p", "record-line", part.words));
+  }
+  const toggle = button("record-toggle", "", () => {
+    const open = toggle.getAttribute("aria-expanded") !== "true";
+    toggle.setAttribute("aria-expanded", String(open));
+    sheet.hidden = !open;
+  });
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.setAttribute("aria-controls", sheet.id);
+  toggle.append(make("span", "record-toggle-words", "Whole record"), make("span", "record-toggle-hint", "every grade, kept for life"));
+  box.append(toggle, sheet);
+  return box;
+}
+
+// ---- the parent conference: the newest report-day rundown, as plain text to read or read aloud
+
+let talkOpen = false;
+
+export function conferenceOf(conference, picked) {
+  const text = String(conference?.text ?? "").trim();
+  if (text === "") return null;
+  const paragraphs = text.split(/\n\s*\n/).map((each) => each.trim()).filter(Boolean);
+  const card = make("section", "talk");
+  const body = make("div", "talk-body");
+  body.id = "talk-body";
+  const toggle = button("talk-top", "", () => {
+    talkOpen = !talkOpen;
+    toggle.setAttribute("aria-expanded", String(talkOpen));
+    card.dataset.open = talkOpen ? "yes" : "no";
+    more.textContent = talkOpen ? "Less" : "Read it all";
+  });
+  toggle.setAttribute("aria-expanded", String(talkOpen));
+  toggle.setAttribute("aria-controls", body.id);
+  const title = make("span", "talk-title");
+  title.append(make("b", "", "Parent conference"), make("span", "talk-day", dayOf(String(conference.at ?? "").slice(0, 10))));
+  const more = make("span", "talk-more", talkOpen ? "Less" : "Read it all");
+  toggle.append(title, more);
+  // Closed, it shows the picked member's paragraph (else the first) as a two-line teaser.
+  const name = nameOf(picked ?? "");
+  const here = Math.max(0, paragraphs.findIndex((paragraph) => name !== "" && paragraph.startsWith(`${name} `)));
+  paragraphs.forEach((paragraph, at) => {
+    const said = make("p", "talk-said", paragraph);
+    if (at === here) said.dataset.here = "yes";
+    body.append(said);
+  });
+  card.dataset.open = talkOpen ? "yes" : "no";
+  card.append(toggle, body);
+  return card;
+}
+
 function deskOf(member) {
   const desk = paint(make("div", "desk"), member.name);
   const top = make("div", "desk-top");
-  top.append(make("h2", "desk-name", nameOf(member.name)), levelLineOf(member));
+  top.append(make("h2", "desk-name", nameOf(member.name)));
+  const standing = standingStripOf(member);
+  if (standing !== null) top.append(standing);
+  top.append(levelLineOf(member));
   desk.append(top);
 
   const goals = member.goals ?? [];
+  const card = member.reportCard;
+  const marks = new Map((card?.goals ?? []).map((graded) => [graded.id, graded]));
   if (goals.length > 0) {
     const list = make("ol", "desk-goals");
-    list.append(...goals.map(goalOf));
-    desk.append(blockOf("Goals", list));
+    list.append(...goals.map((goal, index) => goalOf(goal, index, marks.get(goal.id))));
+    const block = blockOf("Goals", list);
+    if (card?.window?.start && card.window.end) {
+      const span = make("span", "card-span", `Report card ${localDayOf(card.window.start)} to ${localDayOf(card.window.end)}`);
+      block.querySelector("h3").append(span);
+    }
+    desk.append(block);
   }
 
   const hasExams = (member.exams?.series ?? []).length > 0;
@@ -224,6 +379,8 @@ function deskOf(member) {
 
   if (goals.length === 0 && !hasExams && latest === undefined) desk.append(make("p", "desk-empty", "No goals yet."));
   else if (latest === undefined) desk.append(make("p", "desk-quiet", "Then vs now shows up after two things made."));
+  const record = recordOf(member);
+  if (record !== null) desk.append(record);
   return desk;
 }
 
@@ -266,6 +423,8 @@ export function classroomOf(agent, ctx) {
   else stripScroll = 0;
 
   const member = members.find((each) => each.name === picked);
+  const talk = conferenceOf(ctx.state.classroom?.conference, picked);
+  if (talk !== null) body.append(talk);
   body.append(seats);
   if (member !== undefined) body.append(deskOf(member));
   frame.append(body);
