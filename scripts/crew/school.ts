@@ -16,6 +16,7 @@ import { entriesOf, trimLibrary } from "../../lib/crew/library";
 import { folderGateSettingsOf } from "../hub/folder-gate-settings";
 import { crewFeedbackIn } from "../hub/send-back";
 import { mirrorToNotion } from "./notion-mirror";
+import { updateFileLocked, withFileLock, writeFileAtomic } from "./safe-write.mjs";
 import { PERMISSION_PROMPT_TOOL, chatsFolderOf, mcpConfigFor } from "../hub/talk-to-house";
 
 const HUB_FOLDER = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -385,18 +386,27 @@ function linesOf(bullets: readonly string[]): string {
   return bullets.length === 0 ? "" : `${bullets.join("\n")}\n`;
 }
 
+/** Holds one member's shelf (rules.md + candidates.md) through a read-modify-write, so a school run and a promotion can't drop each other's changes. */
+export function withShelfLock<T>(folder: string, work: () => T): T {
+  return withFileLock(join(folder, ".shelf"), work);
+}
+
 export function saveCandidates(folder: string, candidates: readonly Candidate[]): void {
-  writeFileSync(join(folder, "candidates.md"), linesOf(candidates.map((candidate) => `- ${candidate.rule} (lesson: ${candidate.lesson})`)));
+  writeFileAtomic(join(folder, "candidates.md"), linesOf(candidates.map((candidate) => `- ${candidate.rule} (lesson: ${candidate.lesson})`)));
 }
 
 /** Saves the rules to rules.md, each with the day it was earned, and redraws the lessons block (rules plus the ones being tried) in the member's job file, if it has one. */
 export function saveRules(folder: string, jobFilePath: string, rules: readonly Rule[]): void {
-  writeFileSync(join(folder, "rules.md"), linesOf(rules.map((rule) => `- ${rule.rule} (lesson: ${rule.lesson}; promoted ${rule.promoted})`)));
-  if (existsSync(jobFilePath)) writeFileSync(jobFilePath, jobFileWithLessons(readFileSync(jobFilePath, "utf8"), rules, candidatesIn(folder)));
+  writeFileAtomic(join(folder, "rules.md"), linesOf(rules.map((rule) => `- ${rule.rule} (lesson: ${rule.lesson}; promoted ${rule.promoted})`)));
+  if (existsSync(jobFilePath)) updateFileLocked(jobFilePath, (jobFile) => (jobFile === null ? null : jobFileWithLessons(jobFile, rules, candidatesIn(folder))));
 }
 
 /** Runs promotion on one member's shelf; writes only when something moved. Returns the rules earned today. */
 export function promoteEarned(folder: string, jobFilePath: string, today: string): Rule[] {
+  return withShelfLock(folder, () => promoteEarnedUnlocked(folder, jobFilePath, today));
+}
+
+function promoteEarnedUnlocked(folder: string, jobFilePath: string, today: string): Rule[] {
   const rules = rulesIn(folder);
   const candidates = candidatesIn(folder);
   const after = rulesEarned(rules, candidates, usedLinesIn(folder), today);
@@ -412,6 +422,10 @@ export function promoteEarned(folder: string, jobFilePath: string, today: string
  * each takes its entry's topic as its lesson when the counts line up.
  */
 export function rulesMovedToCandidates(folder: string, jobFilePath: string): void {
+  withShelfLock(folder, () => rulesMovedToCandidatesUnlocked(folder, jobFilePath));
+}
+
+function rulesMovedToCandidatesUnlocked(folder: string, jobFilePath: string): void {
   const rules = rulesIn(folder).filter((rule) => rule.promoted === "");
   const log = existsSync(join(folder, "learned.md")) ? readFileSync(join(folder, "learned.md"), "utf8") : "";
   const topics = entriesOf(log).map((entry) => entry.text.split("\n")[0].trim());
@@ -553,9 +567,11 @@ function main(): void {
   const newRule = result.logged ? newRuleOf(said) : null;
   const lesson = entriesOf(log).at(-1)?.text.split("\n")[0].trim() || newRule;
   if (newRule !== null && lesson !== null) {
-    saveCandidates(folder, candidatesWith(candidatesIn(folder), { lesson, rule: newRule }));
-    // The job file shows the rules being tried, so the member can name one in a USED line on a real job.
-    saveRules(folder, join(AGENTS_FOLDER, `${member.name}.md`), rulesIn(folder));
+    withShelfLock(folder, () => {
+      saveCandidates(folder, candidatesWith(candidatesIn(folder), { lesson, rule: newRule }));
+      // The job file shows the rules being tried, so the member can name one in a USED line on a real job.
+      saveRules(folder, join(AGENTS_FOLDER, `${member.name}.md`), rulesIn(folder));
+    });
   }
   // Promotion runs for the whole crew here: a lesson can help on a real job any day, not just on its owner's school day.
   const today = now.toISOString().slice(0, 10);

@@ -18,11 +18,12 @@
 // sends no SubagentStop at all, so every write also sweeps the open runs.
 
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { saveAfterTask } from "../crew/after-task.mjs";
+import { readJsonKeepingBad, withFileLock, writeFileAtomic } from "../crew/safe-write.mjs";
 
 export const STUCK_AFTER_SECONDS = 15 * 60;
 // Open, silent this long, and no transcript saying why: the session died with it running.
@@ -30,9 +31,6 @@ export const LOST_AFTER_SECONDS = 3 * 3600;
 const HISTORY = 8;
 // A hand-back report can carry a whole diff (46 KB seen), plus its tool_result after it.
 const TAIL_BYTES = 262144;
-const LOCK_WAIT_MS = 5000;
-// A lock older than this was left by a hook that died holding it.
-const LOCK_STALE_MS = 10000;
 
 /** data/crew.json in this hub's folder, or HUB_CREW_FILE; null when that is set empty (crew list off). */
 export function crewFileOf(environment = process.env) {
@@ -168,50 +166,22 @@ function secondsQuiet(run, now) {
   }
 }
 
-function sleep(ms) {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
 // Two agents starting in the same second used to lose or interleave each
-// other's writes, so every change holds an exclusive lock file. Node has no
-// flock; creating the file with O_EXCL ("wx") is the atomic step instead.
+// other's writes, so every change holds the shared lock and lands atomically.
 function withLock(file, change) {
-  mkdirSync(dirname(file), { recursive: true });
-  const lock = `${file}.lock`;
-  const giveUpAt = Date.now() + LOCK_WAIT_MS;
-  for (;;) {
-    try {
-      closeSync(openSync(lock, "wx"));
-      break;
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error;
-      try {
-        if (Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS) unlinkSync(lock);
-      } catch {}
-      if (Date.now() > giveUpAt) throw new Error("the crew file stayed locked");
-      sleep(5 + Math.random() * 20);
-    }
-  }
-  try {
+  return withFileLock(file, () => {
     const data = readCrewData(file);
     change(data);
     data.updated = nowSeconds();
-    // Written whole, then renamed into place, so a reader never sees half a file.
-    const draft = join(dirname(file), `.crew.${process.pid}.${Date.now()}.tmp`);
-    writeFileSync(draft, JSON.stringify(data, null, 1));
-    renameSync(draft, file);
+    writeFileAtomic(file, JSON.stringify(data, null, 1));
     return data;
-  } finally {
-    unlinkSync(lock);
-  }
+  });
 }
 
+// A corrupt crew file is kept as .bad-<time> before starting fresh, so run history is never wiped silently.
 function readCrewData(file) {
-  let data;
-  try {
-    data = JSON.parse(readFileSync(file, "utf8"));
-  } catch {}
-  if (typeof data !== "object" || data === null || Array.isArray(data)) data = {};
+  const read = readJsonKeepingBad(file, (value) => typeof value === "object" && value !== null && !Array.isArray(value));
+  const data = /** @type {any} */ (read ?? {});
   if (typeof data.open !== "object" || data.open === null) data.open = {};
   if (typeof data.agents !== "object" || data.agents === null) data.agents = {};
   return data;

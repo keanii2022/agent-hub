@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { mainStreet } from "../../config/houses";
 import { sendsBackForRework } from "../../lib/decisions/command-door";
@@ -7,6 +7,7 @@ import { appendCapped, jsonLinesOf } from "../../lib/hub/capped-log";
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { SYSTEM_AGENT } from "../../lib/feed/format";
 import type { Ask, Stamp } from "../../lib/village/asks";
+import { updateFileLocked } from "../crew/safe-write.mjs";
 import { agentsFolderOf, crewOf } from "./crew";
 import { logHubEvent } from "./hub-events";
 import { sendToHouse, type ChatDesk } from "./talk-to-house";
@@ -138,9 +139,7 @@ export function keepCrewNote(dataFolder: string, claudeHome: string, agent: stri
   const jobFile = join(agentsFolderOf(claudeHome), `${agent}.md`);
   if (!existsSync(jobFile)) return;
   try {
-    const text = readFileSync(jobFile, "utf8");
-    const redrawn = jobFileWithNotes(text, crewFeedbackIn(shelf, NOTES_IN_JOB_FILE));
-    if (redrawn !== text) writeFileSync(jobFile, redrawn);
+    updateFileLocked(jobFile, (text) => (text === null ? null : jobFileWithNotes(text, crewFeedbackIn(shelf, NOTES_IN_JOB_FILE))));
   } catch {
     // The shelf has the note; the job file catches up on the next one.
   }
