@@ -35,6 +35,8 @@ import {
   type PendingApproval,
 } from "./talk-to-house";
 import { answerHallHandoff } from "./hall-handoff";
+import { hallNotesOf } from "./hall-notes";
+import { startWorkshopFix, withWorkshopHouse, workshopOf } from "./workshop";
 import { addHallIdea, addHallPicture, HALL_PICTURE_BYTES_AT_MOST, HALL_PICTURES_AT_MOST, hallNowOf, hallPictureOf, keepHallTopic, newHallTopic, openHallFullView, openHallTopic, sendToHall, stopHall, type HallOptions, type HallSwitchOutcome } from "./hall";
 import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
 import { hubActionDoors, phoneActions, type PhoneActionDoors } from "./phone-actions";
@@ -626,6 +628,7 @@ const MADE_FILE_PREFIX = "/api/whiteboard/made/";
 const NOT_UNDERSTOOD = { sent: false, reason: "The phone sent something the hub didn't understand." };
 
 export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions, previews, lock, hall = {}, voice = voiceOf(hall), moneyFolder = moneyFolderFrom() }: PhoneServerOptions): Server {
+  const workshopFolder = hall.hubFolder ?? process.cwd();
   const allowedHosts = allowedHostsOf(host, port);
   const phoneLock = servedName === null ? null : (lock ?? phoneLockOf({ servedName, tokenFile }));
   // Apple's push service turns down a subject it can't read as a real https URL or mailto.
@@ -751,7 +754,8 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
   }
 
   async function houseCall(method: string, project: string, what: string | undefined, extra: string | undefined, request: IncomingMessage): Promise<[number, unknown]> {
-    const desk = deskNow();
+    // The workshop's chat is agent-hub's, open even while agent-hub has no house on the street.
+    const desk = withWorkshopHouse(deskNow(), workshopFolder);
     if (!desk.street.some((house) => house.project === project)) return [404, { reason: `${project} has no house on the street.` }];
     if (method === "GET" && what === undefined) {
       const read = await readOfAsync(desk, project);
@@ -812,6 +816,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
   async function hallCall(method: string, what: string | undefined, request: IncomingMessage): Promise<[number, unknown]> {
     const desk = deskNow();
     if (method === "GET" && what === undefined) return [200, hallNowOf(desk, hall)];
+    if (method === "GET" && what === "notes") return [200, { notes: hallNotesOf(desk.chatsFolder) }];
     if (method !== "POST" || what === undefined) return [404, NOT_UNDERSTOOD];
     const body = await readBody(request, what === "attach" ? HALL_ATTACH_BODY_BYTES_AT_MOST : BODY_BYTES_AT_MOST);
     if (body === null) return [400, NOT_UNDERSTOOD];
@@ -949,6 +954,13 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       const { chatsFolder } = deskNow();
       const seenAt = seenAtIn(join(hubDataFolderOf(chatsFolder), WHITEBOARD_SEEN_FILE));
       return send(response, 200, whiteboardOf(schoolFolderOf(chatsFolder), Date.now(), join(hubDataFolderOf(chatsFolder), "crew-clock.log"), seenAt));
+    }
+    if (method === "GET" && path === "/api/workshop") return send(response, 200, workshopOf(hubDataFolderOf(deskNow().chatsFolder), new Date()));
+    if (method === "POST" && path === "/api/workshop/fix") {
+      const body = await readBody(request);
+      if (body === null) return send(response, 400, NOT_UNDERSTOOD);
+      const desk = deskNow();
+      return send(response, 200, startWorkshopFix(desk, hubDataFolderOf(desk.chatsFolder), workshopFolder, body));
     }
     // The phone says when the whiteboard sheet closes, so the next open can flag what's new since.
     if (method === "POST" && path === "/api/whiteboard/seen") return send(response, 200, markWhiteboardSeen(join(hubDataFolderOf(deskNow().chatsFolder), WHITEBOARD_SEEN_FILE)));

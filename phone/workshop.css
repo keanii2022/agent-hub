@@ -1,0 +1,30 @@
+/* Step 141: the hub's workshop, the heart's sheet. A short list of what's broken, one "Fix this" each, and a box for anything else. */
+
+.ws-lead { margin: 0 0 var(--space-3); color: var(--mist); font: 500 var(--text-sm)/1.4 var(--font-ui); }
+.ws-list { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.ws-item {
+  display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3);
+  border: 1px solid var(--hairline); border-radius: 16px; background: var(--glass);
+}
+.ws-words { flex: 1; min-width: 0; }
+.ws-words p { margin: 0; overflow-wrap: anywhere; }
+.ws-title { color: var(--cream); font: 600 var(--text-md)/1.3 var(--font-ui); }
+.ws-detail { margin-top: 2px; color: color-mix(in srgb, var(--cream) 70%, transparent); font: 400 var(--text-sm)/1.35 var(--font-ui); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ws-when { margin-top: 4px; color: var(--mist); font: 500 var(--text-xs)/1.2 var(--font-ui); }
+.ws-fix, .ws-send {
+  flex: none; min-height: 44px; padding: 0 var(--space-4); border-radius: 999px;
+  border-color: transparent; background-color: var(--accent); color: var(--ink); font: 600 var(--text-sm)/1 var(--font-ui);
+}
+.ws-fix:disabled, .ws-send:disabled { opacity: 0.6; }
+.ws-empty { padding: var(--space-3) 0; color: var(--mist); font: 500 var(--text-sm)/1.4 var(--font-ui); }
+.ws-said { margin: var(--space-2) 0 0; color: var(--ember); font: 500 var(--text-sm)/1.3 var(--font-ui); }
+.ws-said:empty { display: none; }
+.ws-off { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--hairline); }
+.ws-off-label { color: var(--cream); font: 600 var(--text-md)/1.2 var(--font-ui); }
+.ws-off textarea {
+  min-height: 64px; padding: 10px var(--space-3); resize: none;
+  border: 1px solid var(--hairline-strong); border-radius: 16px; background: var(--glass); color: var(--cream);
+  font: 400 16px/20px var(--font-ui);
+}
+.ws-off textarea:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.ws-send { align-self: flex-end; }

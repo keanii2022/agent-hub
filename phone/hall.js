@@ -92,7 +92,7 @@ const colourOf = (agent) => palette[colourNameFor(agent, plaza.plazaLayout.cotta
 /** As the hub's HALL_PICTURES_AT_MOST. */
 const PICTURES_AT_MOST = 4;
 
-export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, iconButton, showTitle, ding = () => {}, sent = () => {}, moreGlyph, micGlyph, callGlyph, broomGlyph, pictureGlyph, closeGlyph }) {
+export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, iconButton, showTitle, ding = () => {}, sent = () => {}, moreGlyph, micGlyph, callGlyph, closeGlyph }) {
   const screen = $("hall");
   const log = $("hall-log");
   const field = $("hall-field");
@@ -112,6 +112,8 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
   let opened = false;
   let timer = 0;
   let read = null;
+  /** The newest read of the hall, kept across opens so the talk shows at once while a fresh read comes. */
+  let lastRead = null;
   let shownTurns = "";
   let shownCount = { topic: null, turns: 0 };
   let shownRoster = "";
@@ -134,21 +136,20 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
   iconButton($("hall-back"), "back", "Back to the street");
   $("hall-back").addEventListener("click", back);
   iconButton($("hall-send"), "send", "Send to the hall");
-  iconButton($("hall-stop"), "stop", "Stop the crew");
-  iconButton(callButton, callGlyph(), "Call the crew");
+  $("hall-stop").setAttribute("aria-label", "Stop the crew");
+  iconButton(callButton, micGlyph(), "Call the crew");
   iconButton($("hall-call-end"), callGlyph(), "Hang up");
   iconButton(muteButton, micGlyph(), "Mute");
-  iconButton(more, moreGlyph(), "Hall actions");
-  iconButton($("hall-space"), broomGlyph(), "Make space: clear the screen, earlier talk stays a scroll up");
+  iconButton(more, moreGlyph(), "More");
   // Each topic keeps its own spaces, apart from the project chats' ones.
   const spaceKeyOf = (topicId) => `hall:${topicId}`;
-  $("hall-space").addEventListener("click", () => {
+  function makeHallSpace() {
     if (read === null) return;
     makeSpace(localStorage, spaceKeyOf(read.topic.id), read.turns.length);
     shownTurns = "";
     showTurns(read);
     log.scrollTop = log.scrollHeight;
-  });
+  }
 
   function spacer() {
     const item = document.createElement("li");
@@ -206,24 +207,25 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
   function showRead(answer) {
     newRepliersOf(read, answer).forEach((agent, at) => setTimeout(() => ding(agent), at * DING_GAP_MS));
     read = answer;
+    lastRead = answer;
     $("hall-topic").textContent = answer.topic.title;
     showRoster(answer.roster);
     showTurns(answer);
     const talking = answer.answering === true;
-    $("hall-talking").hidden = !talking;
     const waitingOn = typingWhoOf(answer);
     const talkingWords = waitingOn === null || waitingOn.agent === null ? "the crew is talking…" : `${waitingOn.name} is talking…`;
     const talkingLine = $("hall-talking");
-    if (talkingLine.lastChild?.textContent !== talkingWords) talkingLine.lastChild.textContent = talkingWords;
+    const wordsShown = talkingLine.querySelector(".hall-talking-words");
+    if (wordsShown.textContent !== talkingWords) wordsShown.textContent = talkingWords;
     talkingLine.style.setProperty("--agent-colour", waitingOn?.agent ? colourOf(waitingOn.agent) : "");
     showStop();
     screen.dataset.answering = talking ? "yes" : "no";
     speakNewTurns(answer);
   }
 
-  // Stop also hushes the crew's voices, which can still be playing after the crew is done.
+  // Stop sits on the "talking" line, away from Send, and also hushes the crew's voices, which can still be playing after the crew is done.
   function showStop() {
-    $("hall-stop").hidden = read?.answering !== true && !voice.speaking;
+    $("hall-talking").hidden = read?.answering !== true && !voice.speaking;
   }
 
   // ---- the crew strip and the @ list
@@ -307,7 +309,6 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     mentions.hidden = !open || (read?.roster.length ?? 0) === 0;
     at.setAttribute("aria-expanded", String(!mentions.hidden));
   }
-  at.addEventListener("click", () => showMentions(mentions.hidden));
 
   // ---- the talk
 
@@ -477,7 +478,36 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     const shown = withSpaceAfter(items, spaces, spacer, (item) => item.turnsUpTo ?? null);
     if (waitingOn !== null && !waitingOn.live) shown.push(typingBubble(waitingOn));
     log.replaceChildren(...shown);
-    if (firstShow || atNewest) log.scrollTop = log.scrollHeight;
+    if (firstShow) stickToNewestUntil = Date.now() + STICK_TO_NEWEST_MS;
+    if (firstShow || atNewest) toNewest();
+  }
+
+  // Pictures and faces load after the first draw and push the talk down; until the owner scrolls, the hall stays on the newest line.
+  const STICK_TO_NEWEST_MS = 2500;
+  let stickToNewestUntil = 0;
+  function toNewest() {
+    log.scrollTop = log.scrollHeight;
+    requestAnimationFrame(() => {
+      if (Date.now() < stickToNewestUntil) log.scrollTop = log.scrollHeight;
+    });
+  }
+  log.addEventListener("load", () => {
+    if (Date.now() < stickToNewestUntil) log.scrollTop = log.scrollHeight;
+  }, true);
+  for (const name of ["wheel", "touchstart"]) log.addEventListener(name, () => (stickToNewestUntil = 0), { passive: true });
+
+  /** What shows the moment the hall opens: the last read (or one fetched ahead), else a quiet loading line. */
+  function showStraightAway() {
+    if (lastRead === null) {
+      const waiting = document.createElement("li");
+      waiting.className = "note";
+      waiting.textContent = "Loading the hall…";
+      log.replaceChildren(waiting);
+      return;
+    }
+    $("hall-topic").textContent = lastRead.topic.title;
+    showRoster(lastRead.roster);
+    showTurns(lastRead);
   }
 
   // ---- sending
@@ -519,12 +549,9 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
       }),
     );
     $("hall-attached-words").textContent = next.length === 1 ? "1 picture attached" : `${next.length} pictures attached`;
-    $("hall-attach").dataset.on = next.length === 0 ? "no" : "yes";
   }
 
-  iconButton($("hall-attach"), pictureGlyph(), "Add a picture");
   iconButton($("hall-unattach"), closeGlyph(), "Remove the pictures");
-  $("hall-attach").addEventListener("click", () => $("hall-picture-field").click());
   $("hall-unattach").addEventListener("click", () => setPictures([]));
   $("hall-picture-field").addEventListener("change", async () => {
     const pictureField = $("hall-picture-field");
@@ -539,7 +566,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     setPictures([...attached, ...read]);
   });
 
-  // Stop shows up where Send was, so a double tap on Send used to stop the crew a second after sending.
+  // Stop used to show up where Send was, so a double tap on Send stopped the crew a second after sending (12-15). It lives on the talking line now; this stays as a second guard.
   const STOP_IGNORED_AFTER_SEND_MS = 2500;
   let sentAt = 0;
 
@@ -1026,6 +1053,30 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     pollAgain();
   }
 
+  /** The hall's notes: what the crew saved when asked to remember something. */
+  async function showNotes() {
+    const answer = await api("hall/notes").catch(() => null);
+    if (!Array.isArray(answer?.notes)) return say(CANT_REACH_WORDS);
+    if (answer.notes.length === 0) {
+      openPanel("No notes yet. Ask the crew to save something and it lands here.", {});
+      return;
+    }
+    openPanel("Hall notes", {
+      topics: answer.notes.toReversed().map((note) => {
+        const item = document.createElement("li");
+        item.className = "hall-note";
+        const words = document.createElement("p");
+        words.textContent = note.text;
+        const when = document.createElement("span");
+        when.className = "hall-topic-when";
+        const day = new Date(`${note.day}T12:00:00`);
+        when.textContent = Number.isNaN(day.getTime()) ? note.day : day.toLocaleDateString([], { month: "short", day: "numeric" });
+        item.append(words, when);
+        return item;
+      }),
+    });
+  }
+
   function offerTopics() {
     const topics = [...(read?.topics ?? [])].sort((one, other) => String(other.startedAt).localeCompare(String(one.startedAt)));
     if (topics.length === 0) {
@@ -1193,6 +1244,10 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     idea: offerIdea,
     new: () => switchTo("hall/new", {}, "NEW TOPIC"),
     past: offerTopics,
+    picture: () => $("hall-picture-field").click(),
+    mention: () => showMentions(true),
+    notes: showNotes,
+    space: makeHallSpace,
     terminal: openTerminal,
     voices: offerVoices,
     report: reportProblem,
@@ -1204,6 +1259,18 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     setMenu(false);
     actions[chosen.dataset.do]();
   });
+
+  // The hall's first read can take a couple of seconds on a long topic, so it's fetched once ahead, quietly, after the street is up.
+  const PREFETCH_AFTER_MS = 1500;
+  setTimeout(() => {
+    if (lastRead !== null || opened) return;
+    fetch("/api/hall", { credentials: "same-origin" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((answer) => {
+        if (lastRead === null && isHallRead(answer)) lastRead = answer;
+      })
+      .catch(() => {});
+  }, PREFETCH_AFTER_MS);
 
   return {
     get isOpen() {
@@ -1224,6 +1291,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
         field.setSelectionRange(draft.length, draft.length);
       }
       fitField();
+      showStraightAway();
       spoken = null;
       showOutLoud();
       if (talksOutLoud()) voiceStatusNow();

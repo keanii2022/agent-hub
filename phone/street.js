@@ -13,6 +13,7 @@ import { accentOf } from "/phone/game.js";
 import { HOUSE_TOP, OUTER_ROOM, SCAFFOLD_MOST, SKY_HEIGHT, crewTaskOf, houseLookOf, lifeAt, planStageOf, roadXAt, scaffoldOf, scatter, streetFitOf, streetLayout, streetMoves, streetTintsOf, timeOfDay, tirednessAt } from "/phone/street-look.js";
 import { bakeHouseWear, bakeLife, bakeWindowMarks, drawBoardCrew, drawLife, drawLifeGlow, drawSmog, glassShown, letter, planLife } from "/phone/street-life.js";
 import { crewInOrder, onBoard, openWhiteboard, shareOf } from "/phone/whiteboard.js";
+import { openWorkshop } from "/phone/workshop.js";
 
 const palette = engine.palette;
 const FRAME_MS = 1000 / 30;
@@ -176,13 +177,9 @@ const HALL_HEIGHT = 64;
 const HALL_TOWER = { left: 21, width: 30, height: 16 };
 const HALL_NEON = "#ff2bd6";
 const HEART_NEON = "#ffd166";
-const HEART_NEON_WORD = "APPROVALS";
+const HEART_NEON_WORD = "WORKSHOP";
 const HEART_NEON_TOP = 7;
 const HALL_GLASS = ["lamp", "#2de2e6", "#ff2bd6", "lamp"];
-/** The walk-in: every robot reaches the hall door within this, the later ones leaving a beat after the first. */
-const HALL_WALK_MS = 1500;
-const HALL_STAGGER_MS = 250;
-const HALL_DOOR_MS = 150;
 
 // ---- the village whiteboard (step 117): a billboard-sized board across the road, a whole row to itself, just above the hall
 
@@ -280,7 +277,6 @@ let hasSaleLot = false;
 let hallAt = 0;
 let hallLot = null;
 let hallItem = null;
-let walkingIn = null;
 /** The money crew's house as the street sent it (null when it hasn't moved in), its hideout's lot and its button. */
 let denHouse = null;
 let denLot = null;
@@ -443,7 +439,6 @@ function placeOf(member, now) {
     const walked = (Math.max(0, now - member.walk.since) / 1000) * (member.walk.pace ?? crew.CREW_PACE);
     const place = alongPath(member.walk.path, walked);
     if (place !== null) return { ...place, walked };
-    if (member.walk.intoHall) return { at: member.walk.path.points.at(-1), facing: "up", walked: null, inside: true };
     member.walk = null;
   }
   return { at: member.post.at, facing: member.post.facing, walked: null };
@@ -1006,7 +1001,6 @@ function drawCrew(pen, lots, now, reduced) {
     const member = crewOf.get(project);
     if (member === undefined || away.has(project)) continue;
     const place = placeOf(member, now);
-    if (place.inside) continue;
     const isWalking = place.walked !== null;
     const look = { stripe: lot.colour, bulb: lot.colour, isWornOut: false, tiredness };
     const figure = {
@@ -1156,7 +1150,7 @@ const canRun = () => !document.hidden && layout !== null && wrap.offsetParent !=
 function tick(now) {
   frameId = 0;
   if (!canRun()) return;
-  const moving = streetMoves({ reduced: isReduced(), offline: isOffline(), opening: opening !== null || walkingIn !== null });
+  const moving = streetMoves({ reduced: isReduced(), offline: isOffline(), opening: opening !== null });
   if (dirty || (moving && now - lastFrameAt >= FRAME_MS - 1)) {
     draw(now);
     lastFrameAt = now;
@@ -1333,6 +1327,11 @@ function relayout() {
 function openHouse(project) {
   if (opening !== null) return;
   const lot = shown.find((each) => each.house.project === project);
+  // The heart is the hub's own workshop (step 141): its tap shows what's broken in the hub, not a project chat.
+  if (lot?.house.build === "heart") {
+    openWorkshop();
+    return;
+  }
   if (isReduced() || lot === undefined) {
     hooks.onOpen(project);
     return;
@@ -1352,30 +1351,11 @@ function openHouse(project) {
   }, OPEN_MS);
 }
 
-// ---- tapping the hall: every robot out on the street walks to its door, then the hall opens
+// ---- tapping the hall opens it on that one tap. It used to wait 1.6s for the
+// crew to walk over first, and that wait read as a tap that did nothing.
 
 function enterHall() {
-  if (walkingIn !== null) return;
-  const now = clockMs();
-  const walkers = layout === null ? [] : shown.filter((lot) => crewOf.has(lot.house.project) && !away.has(lot.house.project));
-  if (isReduced() || walkers.length === 0) {
-    hooks.onHall?.();
-    return;
-  }
-  const gap = walkers.length > 1 ? Math.min(HALL_STAGGER_MS, HALL_WALK_MS / 2 / (walkers.length - 1)) : 0;
-  walkers.forEach((lot, at) => {
-    const member = crewOf.get(lot.house.project);
-    const from = placeOf(member, now);
-    const path = pathBetween(from.at, member.post.onRoof && member.walk === null ? member.ladder : null, hallLot.door, null);
-    member.walk = { path, since: now + at * gap, pace: path.length / ((HALL_WALK_MS - at * gap) / 1000), intoHall: true };
-  });
-  wake();
-  walkingIn = setTimeout(() => {
-    walkingIn = null;
-    for (const member of crewOf.values()) if (member.walk?.intoHall) member.walk = null;
-    hooks.onHall?.();
-    redraw();
-  }, HALL_WALK_MS + HALL_DOOR_MS);
+  hooks.onHall?.();
 }
 
 function denButtonItem() {
@@ -1534,7 +1514,7 @@ function dressButton(button, house) {
   button.dataset.light = house.light;
   button.dataset.project = house.project;
   button.dataset.build = house.build ?? "";
-  button.setAttribute("aria-label", hooks.labelOf(house));
+  button.setAttribute("aria-label", house.build === "heart" ? "Workshop: what's broken in the hub" : hooks.labelOf(house));
   button.querySelector(".badge").textContent = house.light === "needs-you" ? "!" : "";
   const sign = button.querySelector(".sign");
   showPixelText(sign.querySelector(".name"), house.project, { scales: signScalesAt, upper: true, align: "center", watch: button, roomOf: (around) => around.clientWidth - sidePaddingOf(sign) });
