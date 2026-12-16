@@ -793,13 +793,13 @@ Decided when each starts. The rules in `RULES.md` stay the same.
 Keani: "if somebody was to hand this to me, it would stress me the fuck out." The hub works but is too many buttons in too many places, a confusing chat, a dated look, and no real proof the crew learns. Goal: one hub on the Mac and the phone that a stranger could use without help. Keani asked not to build their words literally: use judgment, keep it simple. Houses are projects. Non-house buildings are core operations. The heart (approval-desk's old spot) is the hub's own workshop, where you fix the hub. Money crew and school stay as decided; only how they're shown changes.
 
 ### 140. Tap a house, see where it's at
-- **Status:** current
+- **Status:** done
 - **Goal:** Tapping a house opens one calm card, then the chat right under it, no hunting. The card: one plain line on where the project is, the last thing built (and when), what's left (next 3), steps done of total, days building (first commit to today, plus active days), how many sessions it's had, and the definition of done. Read from the project's own PLAN.md, git and Claude Code session files; nothing invented, a missing piece shows as missing. House-view buttons that aren't needed every day fold away or go.
 - **Done when:** every current house shows the card with real numbers on phone and desktop widths; tests cover the reader with fixture repos.
 - **Scope:** new `scripts/hub/project-card.ts`, its route in `scripts/hub/phone-api.ts`, new `phone/house-card.js` + `.css`, the house-open path in `phone/phone.js` and `phone/index.html`, tests.
 
 ### 141. A chat that makes sense, and the workshop
-- **Status:** current
+- **Status:** done
 - **Goal:** Hall and house chats feel like one simple messenger: one field, send, mic, everything else behind one "more". Fixes from the 12-15 hall chat: crew intros stripped in code; a send never posts twice; replies build on the thread instead of empty lines ("you ask, we answer"); when the crew says it'll save or remember something, it really does (a notes file Keani can see from the chat), and it never promises what it can't do. Save Keani's "daily 5 minutes" lesson and study-app ideas from that chat into those notes. The heart building becomes the hub's workshop: tapping it shows what's broken or failing in the hub right now (from the hub log), each with one "fix this" that starts an agent-hub chat on it, plus a free "something's off" field.
 - **Done when:** tests cover intro stripping, no double send, notes saving, and the workshop list from a fixture log; the hall and a house chat work end to end with a fake claude.
 - **Scope:** `phone/hall*.js`, `phone/hall.css`, `phone/chat-look.js`, `scripts/hub/hall*.ts`, `scripts/hub/house-chat.ts`, `scripts/hub/house-notes.ts`, new `phone/workshop.js` + `.css`, the heart's tap path, tests.
@@ -811,7 +811,7 @@ Keani: "if somebody was to hand this to me, it would stress me the fuck out." Th
 - **Scope:** new `scripts/crew/role-check.ts` + checks under `config/`, `scripts/hub/phone-learning.ts`, `phone/learning.js` + `.css`, `scripts/hub/crew-clock.ts` (one slot), tests.
 
 ### 143. Calm look, fewer buttons
-- **Status:** pending
+- **Status:** current
 - **Goal:** After 140 to 142 land: one design pass over the whole phone page and its desktop width. Every button audited against the tap log; never-used ones go, rare ones fold behind one menu, nothing duplicated in two places. One modern, consistent style and smooth, quiet motion (reduced-motion respected), keeping the pixel village's charm.
 Money crew and school screens get the same treatment: what they show stays as decided, but it should take fewer taps, read at a glance, with no menu-in-menu. Goal: one place to act from, not buttons scattered across the hub. Also from the 12-15 iPhone test: the first open shows about 10 seconds of blank white before anything renders, so give it an instant dark shell or a loading state.
 - **Done when:** button count is clearly down, phone and desktop screenshots before/after, existing UI specs pass.
