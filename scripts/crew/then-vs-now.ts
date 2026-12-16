@@ -5,7 +5,9 @@
 // pick only counts when both reads agree, else it is "unsure". The judge is
 // Mello's persona on the role-check model; Mello's own pieces go to Jig, so
 // nobody judges themself. Each judging
-// appends one line to data/crew-school/<member>/then-vs-now.jsonl.
+// appends one line to data/crew-school/<member>/then-vs-now.jsonl. Until the
+// judge passes its known-answer check (npm run crew:judge-check, in office.ts)
+// each line carries "judge not trusted yet".
 //   npm run crew:compare -- <member> [--school <crew-school folder>]
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -17,6 +19,7 @@ import { SCHOOL_FOLDER, crewMembersIn } from "./school";
 import { THEN_VS_NOW_FILE, type ThenVsNow } from "./goals";
 import { CHECK_MODEL, agentPromptOf, askClaude, checkArgsOf, type ClaudeAnswer } from "./role-check";
 import { updateFileLocked } from "./safe-write.mjs";
+import { logShelfRead } from "./access-log";
 
 const AGENTS_FOLDER = join(homedir(), ".claude", "agents");
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -50,7 +53,8 @@ export type CompareWorld = {
   /** true puts the newer piece in slot A on the first read; the second read swaps them. */
   coin: () => boolean;
 };
-export type CompareResult = { record: ThenVsNow } | { skipped: string };
+/** `judgeNote` is set while the judge hasn't passed its known-answer check. */
+export type CompareResult = { record: ThenVsNow & { judgeNote?: string } } | { skipped: string };
 
 function filesUnder(folder: string): string[] {
   return readdirSync(folder, { withFileTypes: true })
@@ -142,6 +146,59 @@ function readOf(pick: Pick, newerInA: boolean): Read {
   };
 }
 
+/** Every crew name the judge must not see: the member, the judge, and everyone with a shelf, short and display forms. */
+export function blindNamesOf(schoolFolder: string, ...also: string[]): string[] {
+  const members = [...also, ...readdirSync(schoolFolder)].filter((name) => MEMBER_NAME.test(name));
+  return [...new Set(members.flatMap((name) => [name, hallNameOf(name)]))];
+}
+
+/**
+ * One blind judging of two pieces: twice with the slots swapped, so a pick
+ * that follows the slot, not the piece, shows up as a disagreement. Texts must
+ * already be blind. "newer" means the first piece passed in.
+ */
+export function blindVerdictOf(judgeFile: string, role: string, newerText: string, olderText: string, firstNewerInA: boolean, ask: CompareWorld["ask"]): { winner: ThenVsNow["winner"]; why: string } | { skipped: string } {
+  const reads: Read[] = [];
+  for (const newerInA of [firstNewerInA, !firstNewerInA]) {
+    const answer = ask(checkArgsOf(agentPromptOf(judgeFile), newerInA ? judgePromptOf(role, newerText, olderText) : judgePromptOf(role, olderText, newerText)));
+    if (answer.failure !== null) return { skipped: `the judge's run failed (${answer.failure})` };
+    const pick = pickOf(answer.said);
+    if (pick === null) return { skipped: "the judge gave no Winner line" };
+    reads.push(readOf(pick, newerInA));
+  }
+  const [first, second] = reads;
+  const winner = first.winner === second.winner ? first.winner : "unsure";
+  const why = winner === "unsure" ? `First read picked ${first.winner}: ${first.why} Second read picked ${second.winner}: ${second.why}` : first.why;
+  return { winner, why };
+}
+
+export const JUDGE_CHECK_FILE = "judge-check.jsonl";
+/** Below this share of known-answer pairs judged right, then-vs-now picks aren't trusted. */
+export const JUDGE_TRUSTED_AT_LEAST = 0.8;
+export const JUDGE_NOT_TRUSTED = "judge not trusted yet";
+export type JudgeCheckPair = { member: string; ref: string; judge: string; result: "right" | "wrong" | "unsure" | "skipped"; why: string };
+export type JudgeCheck = { at: string; model: string; correct: number; total: number; accuracy: number; trusted: boolean; pairs: JudgeCheckPair[] };
+
+/** The newest judge check, or null when the judge was never checked. */
+export function latestJudgeCheckIn(schoolFolder: string): JudgeCheck | null {
+  const path = join(schoolFolder, JUDGE_CHECK_FILE);
+  if (!existsSync(path)) return null;
+  const checks = readFileSync(path, "utf8").split("\n").flatMap((line) => {
+    try {
+      const item = JSON.parse(line) as JudgeCheck;
+      return typeof item?.at === "string" && typeof item.accuracy === "number" ? [item] : [];
+    } catch {
+      return [];
+    }
+  });
+  return checks.at(-1) ?? null;
+}
+
+/** A judge never checked isn't trusted yet either. */
+export function judgeTrustedIn(schoolFolder: string): boolean {
+  return latestJudgeCheckIn(schoolFolder)?.trusted === true;
+}
+
 /** Judges one member's newer and older creation blind, twice with A/B swapped; saves and returns the record, or says why it skipped. */
 export function compareThenVsNow(member: string, world: CompareWorld): CompareResult {
   if (!MEMBER_NAME.test(member)) return { skipped: "not a crew member's name" };
@@ -151,24 +208,22 @@ export function compareThenVsNow(member: string, world: CompareWorld): CompareRe
   const judge = judgeOf(member);
   const judgeFile = world.agentFileOf(judge);
   if (judgeFile === null) return { skipped: `no agent file for the judge (${judge})` };
-  const members = [member, judge, ...readdirSync(world.schoolFolder)].filter((name) => MEMBER_NAME.test(name));
-  const names = [...new Set(members.flatMap((name) => [name, hallNameOf(name)]))];
-  const firstNewerInA = world.coin();
+  const names = blindNamesOf(world.schoolFolder, member, judge);
   const role = blindTextOf(world.roleOf(member), names);
   const [newerText, olderText] = [pair.newer, pair.older].map((piece) => blindTextOf(piece.text, names));
-  // Judged twice with the slots swapped: a pick that follows the slot, not the piece, shows up as a disagreement.
-  const reads: Read[] = [];
-  for (const newerInA of [firstNewerInA, !firstNewerInA]) {
-    const answer = world.ask(checkArgsOf(agentPromptOf(judgeFile), newerInA ? judgePromptOf(role, newerText, olderText) : judgePromptOf(role, olderText, newerText)));
-    if (answer.failure !== null) return { skipped: `the judge's run failed (${answer.failure})` };
-    const pick = pickOf(answer.said);
-    if (pick === null) return { skipped: "the judge gave no Winner line" };
-    reads.push(readOf(pick, newerInA));
-  }
-  const [first, second] = reads;
-  const winner = first.winner === second.winner ? first.winner : "unsure";
-  const why = winner === "unsure" ? `First read picked ${first.winner}: ${first.why} Second read picked ${second.winner}: ${second.why}` : first.why;
-  const record: ThenVsNow = { at: world.now.toISOString(), newer: pair.newer.ref, older: pair.older.ref, winner, why, model: CHECK_MODEL, judge, tooSoon: pair.tooSoon };
+  logShelfRead(world.schoolFolder, { member, reader: judge, what: [pair.newer.ref, pair.older.ref], via: "then-vs-now judge", at: world.now });
+  const verdict = blindVerdictOf(judgeFile, role, newerText, olderText, world.coin(), world.ask);
+  if ("skipped" in verdict) return verdict;
+  const record: ThenVsNow & { judgeNote?: string } = {
+    at: world.now.toISOString(),
+    newer: pair.newer.ref,
+    older: pair.older.ref,
+    ...verdict,
+    model: CHECK_MODEL,
+    judge,
+    tooSoon: pair.tooSoon,
+    ...(judgeTrustedIn(world.schoolFolder) ? {} : { judgeNote: JUDGE_NOT_TRUSTED }),
+  };
   updateFileLocked(join(folder, THEN_VS_NOW_FILE), (current: string | null) => `${current ?? ""}${JSON.stringify(record)}\n`);
   return { record };
 }
@@ -204,7 +259,8 @@ function main(): void {
   }
   const { record } = result;
   const outcome = record.winner === "unsure" ? "unsure, the swapped reads disagreed" : record.winner === "tie" ? "tie" : `${record.winner} won`;
-  console.log(`${member}: ${outcome} (${record.newer} vs ${record.older}${record.tooSoon ? ", too soon: under a week apart" : ""}). ${record.why}`);
+  const note = "judgeNote" in record ? ` (${JUDGE_NOT_TRUSTED})` : "";
+  console.log(`${member}: ${outcome}${note} (${record.newer} vs ${record.older}${record.tooSoon ? ", too soon: under a week apart" : ""}). ${record.why}`);
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

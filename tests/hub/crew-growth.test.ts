@@ -118,7 +118,7 @@ describe("then vs now", () => {
       expect(first.indexOf("NEW PIECE") < first.indexOf("OLD PIECE")).toBe(coin);
       expect(second.indexOf("NEW PIECE") < second.indexOf("OLD PIECE")).toBe(!coin);
       expect(world.asked[0]).toContain("haiku");
-      expect(result).toEqual({ record: { at: NOW.toISOString(), newer: "creations/latest-work", older: "creations/first-try", winner: "newer", why: "the newer piece is clearer than the older piece.", model: "haiku", judge: "mello", tooSoon: false } });
+      expect(result).toEqual({ record: { at: NOW.toISOString(), newer: "creations/latest-work", older: "creations/first-try", winner: "newer", why: "the newer piece is clearer than the older piece.", model: "haiku", judge: "mello", tooSoon: false, judgeNote: "judge not trusted yet" } });
     }
     expect(classroomOf("hexx", root, null).thenVsNow).toHaveLength(2);
   });
