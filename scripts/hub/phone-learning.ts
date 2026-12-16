@@ -278,7 +278,7 @@ const MEMBER_FOLDER = /^[a-z][a-z0-9-]*$/;
 /** Files opened on the phone are the owner reading a shelf, which the access log keeps. */
 const OWNER_READER = "owner";
 
-/** The newest report-day conference, when one ran, then every member with a shelf: their honest level (proven uses only), their classroom, latest report card and folder summary when made, and whether the then-vs-now judge is trusted. Read-only. */
+/** The newest report-day conference, when one ran, then every member with a shelf: their honest level (proven uses only), their classroom, school stage, help tier, next checkpoint, latest report card and folder summary when made, and whether the then-vs-now judge is trusted. Read-only. */
 export function phoneClassroomOf(schoolFolder: string, crewFile: string | null = crewFileOf()) {
   let names: string[];
   try {
@@ -293,7 +293,9 @@ export function phoneClassroomOf(schoolFolder: string, crewFile: string | null =
     crew: names.map((name) => {
       const folder = join(schoolFolder, name);
       const provenUses = provenUsesOf(folder, name, crewFile).length;
-      const { goals, exams, thenVsNow } = classroomOf(name, schoolFolder, crewFile);
+      const { goals, exams, thenVsNow, stage, tier, calendar } = classroomOf(name, schoolFolder, crewFile);
+      // An open window is the checkpoint to make now; otherwise the next one coming.
+      const checkpoint = calendar === undefined ? null : calendar.current !== null ? { start: calendar.current.start, end: calendar.current.end, open: true } : { start: calendar.next.start, end: calendar.next.end, open: false };
       const reportCard = latestReportCardIn(folder);
       const summary = folderSummaryIn(folder);
       return {
@@ -304,6 +306,9 @@ export function phoneClassroomOf(schoolFolder: string, crewFile: string | null =
         exams,
         thenVsNow: judgeTrusted ? thenVsNow : thenVsNow.map((each) => ({ ...each, judgeNote: JUDGE_NOT_TRUSTED })),
         judgeTrusted,
+        ...(stage !== undefined && { stage }),
+        ...(tier !== undefined && { tier: tier.now }),
+        ...(checkpoint !== null && { checkpoint }),
         ...(reportCard !== null && { reportCard }),
         ...(summary !== null && { folder: summary }),
       };

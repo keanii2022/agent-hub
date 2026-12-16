@@ -374,3 +374,26 @@ describe("report day", () => {
     expect(pushed).toEqual([]);
   });
 });
+
+describe("the phone classroom", () => {
+  it("carries each member's stage, help tier and next checkpoint", () => {
+    const root = school();
+    student(root);
+    student(root, "sora");
+    put(join(root, "calendar.json"), JSON.stringify({ startsOn: "2099-01-01" }));
+    put(join(root, "stage-history.jsonl"), lines([{ at: "2026-12-16T08:00:00Z", member: "hexx", kind: "start", from: null, to: "Pre-K", reason: "Started.", by: "hub" }]));
+    const record = (tier: number) => ({ tier, since: "2026-12-16T08:00:00Z", reason: "", because: [], override: null, history: [] });
+    put(join(root, "tiers.json"), JSON.stringify({ hexx: record(2), sora: { ...record(2), override: { tier: 1, at: "2026-12-16T09:00:00Z", why: "Keani said so." } } }));
+    const [hexx, sora] = phoneClassroomOf(root, null).crew;
+    expect(hexx).toMatchObject({ stage: { name: "Pre-K", band: "Early" }, tier: 2, checkpoint: { start: "2099-01-29", open: false } });
+    expect(sora).toMatchObject({ tier: 1, checkpoint: { start: "2099-01-29" } });
+    expect(sora).not.toHaveProperty("stage");
+  });
+
+  it("leaves them out before the office has records", () => {
+    const root = school();
+    student(root);
+    const [hexx] = phoneClassroomOf(root, null).crew;
+    for (const key of ["stage", "tier", "checkpoint"]) expect(hexx).not.toHaveProperty(key);
+  });
+});

@@ -142,8 +142,25 @@ test.describe("phone", () => {
             ],
             exams: exams("better", 3),
             thenVsNow: [{ at: iso(0.5), newer: "creations/five-second-test", older: "creations/ux-laws", winner: "newer", why: "The newer piece is a usable layout with a clear first read, while the older one is a generic checklist.", model: "haiku", judge: "mello", tooSoon: false }],
+            stage: { name: "Pre-K", band: "Early", since: "2026-12-16T08:00:00.000Z" },
+            tier: 2,
+            checkpoint: { start: "2027-01-13", end: "2027-01-19", open: false },
+            reportCard: {
+              at: "2026-12-16T22:43:24.556Z",
+              window: { name: "Window 1", start: "2026-12-16T08:00:00.000Z", end: "2027-01-13T08:00:00.000Z" },
+              goals: [
+                { id: "calm-screen", goal: "Ship a calm screen", mark: "developing", label: "developing", done: 2, steps: 4 },
+                { id: "model-3d", goal: "Model a real object in 3D", mark: "beginning", label: "beginning", done: 1, steps: 5 },
+              ],
+            },
+            folder: "# Sora: lifelong folder\n\nRole: Designer. Level 2.\nStage: Pre-K (Early), since 2026-12-16.\n\n## Strengths\n- Newest work beat older work in a blind judging\n\n## Stage record (kept for life)\n\n### Pre-K (Early): 2026-12-16 to now\nBest work:\n- Ship a calm screen: creations/five-second-test (creation, 2026-12-16)\n",
           },
         ],
+        conference: {
+          window: "window-1",
+          at: "2026-12-16T22:43:24.556Z",
+          text: "Mello is in Pre-K. As our Reviewer, they're at level 1. No new proof of growth this window. Next goal: Catch more real bugs, 0 of 3 steps done.\n\nNeo is in Pre-K. As our Researcher, they're at level 0. Nothing stuck right now.\n\nSora is in Pre-K. As our Designer, they're at level 2. Got better at Ship a calm screen with 2 new steps and their role check score. Next goal: Ship a calm screen, 2 of 4 steps done.",
+        },
       };
       await page.route("**/api/classroom", (route) => route.fulfill({ json: classroom }));
       await pair(page);
@@ -175,6 +192,28 @@ test.describe("phone", () => {
       await calm.locator('.step[data-done="yes"]').first().click();
       await expect(calm.locator(".step-proof")).toContainText("Made “Five second test”");
       await shoot(page, "phone-9-classroom-proof");
+
+      // The school side, in plain words: grade, help, next checkpoint, marks, the whole record, the conference.
+      await expect(room.locator(".stand")).toHaveText(["Pre-KGrade", "Extra helpHelp", "Jan 13Next checkpoint"]);
+      await expect(room.locator('.stand[data-lit="yes"]')).toHaveCount(1);
+      await expect(calm.locator(".mark-word")).toHaveText("Developing");
+      await expect(calm.locator('.notch[data-on="yes"]')).toHaveCount(2);
+      await expect(room.locator(".card-span")).toHaveText("Report card Dec 16 to Jan 13");
+      const talk = room.locator(".talk");
+      await expect(talk.locator(".talk-said:visible")).toHaveCount(1);
+      await expect(talk.locator(".talk-said:visible")).toContainText("Sora is in Pre-K.");
+      await talk.locator(".talk-top").click();
+      await expect(talk.locator(".talk-said:visible")).toHaveCount(3);
+      await expect(talk.locator(".talk-more")).toHaveText("Less");
+      await shoot(page, "phone-12-classroom-conference");
+      await room.locator(".record-toggle").click();
+      const sheet = room.locator(".record-sheet");
+      await expect(sheet).toBeVisible();
+      await expect(sheet).toContainText("Ship a calm screen: Five second test (creation, Dec 16)");
+      expect(await sheet.innerText()).not.toMatch(/creations\/|#|2026-/);
+      await sheet.scrollIntoViewIfNeeded();
+      await shoot(page, "phone-13-classroom-record");
+      await talk.locator(".talk-top").click();
       await calm.locator('.step[data-done="yes"]').nth(1).click();
       await expect(calm.locator(".step-proof")).toContainText("Used a lesson on a real job");
       const model = room.locator(".desk-goal").filter({ hasText: "3D" });
