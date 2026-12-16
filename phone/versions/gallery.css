@@ -1,0 +1,39 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100dvh;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+  color: #f6eee8;
+  background:
+    radial-gradient(60% 40% at 50% 0%, rgba(255,128,64,.28), transparent 70%),
+    radial-gradient(50% 40% at 100% 100%, rgba(120,70,220,.25), transparent 70%),
+    #120c14;
+  padding: calc(env(safe-area-inset-top) + 28px) 20px calc(env(safe-area-inset-bottom) + 28px);
+}
+main { max-width: 720px; margin: 0 auto; }
+h1 { font-size: 40px; line-height: 1.05; margin: 0 0 8px; letter-spacing: -.02em; }
+p.lead { margin: 0 0 28px; font-size: 18px; color: rgba(246,238,232,.7); }
+.grid { display: grid; gap: 16px; }
+@media (min-width: 900px) { main { max-width: 1100px; } .grid { grid-template-columns: repeat(3, 1fr); } }
+a.pick {
+  display: block; text-decoration: none; color: inherit;
+  border-radius: 28px; padding: 24px; min-height: 180px;
+  border: 1px solid rgba(255,255,255,.14);
+  backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  position: relative; overflow: hidden;
+  transition: transform .2s ease;
+}
+a.pick:active { transform: scale(.98); }
+a.pick::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: .9; }
+.lobby::before { background: linear-gradient(135deg, #ff3d7f, #7a2cff 70%); }
+.buddy::before { background: linear-gradient(160deg, #5a2448, #2b1d4d); }
+.glow::before  { background: radial-gradient(70% 80% at 50% 10%, #ff8a3d 0%, #4a1c10 55%, #150b0c 100%); }
+.name { font-size: 30px; font-weight: 800; letter-spacing: -.02em; }
+.lobby .name { font-style: italic; text-transform: uppercase; }
+.vibe { margin-top: 8px; font-size: 17px; line-height: 1.35; color: rgba(255,255,255,.85); }
+.go {
+  display: inline-block; margin-top: 18px; padding: 12px 22px; border-radius: 999px;
+  background: rgba(255,255,255,.92); color: #170f17; font-weight: 700; font-size: 16px;
+}
+.note { margin-top: 28px; font-size: 15px; color: rgba(246,238,232,.55); }
+.note a { color: inherit; }
