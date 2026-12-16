@@ -208,6 +208,26 @@ describe("a project's asks command", () => {
     expect(openOf(store, "pager").map((open) => open.request)).toEqual(["lead-2"]);
   });
 
+  it.each([
+    ["an edit", "changes"],
+    ["a no", "reject"],
+  ])("step 136: %s with a note sends the ask back for rework, so the same ask printed again is a fresh one", async (_, choice) => {
+    const store = emptyStore();
+    const list = [house("pager", "two", "yes")];
+    const draft = { ...DRAFT, choices: [...DRAFT.choices, { id: "changes", label: "Make changes", needsNote: true }, { id: "reject", label: "Reject" }] };
+    const project = projectPrinting(draft, SECOND);
+    await catchUpWith(store, [project.feed]);
+    await pick(store, list, "lead-1", choice, "Sounds too AI generated.");
+    const answered = linesOf(store, "pager").find((line) => line.id.endsWith("-answered"));
+    expect(answered?.details).toMatchObject({ note: "Sounds too AI generated.", sent_back_for_rework: true });
+    project.prints(SECOND);
+    await catchUpWith(store, [project.feed]);
+    project.prints(draft, SECOND);
+    project.clock = new Date("2026-12-09T10:09:00Z");
+    await catchUpWith(store, [project.feed]);
+    expect(openOf(store, "pager").find((open) => open.request === "lead-1")?.id).toMatch(/-again-2026-12-09T10:09:00Z$/);
+  });
+
   it("H8: refuses junk lines with a reason, keeps the good ones, and closes nothing that round", async () => {
     const store = emptyStore();
     await catchUp(store, [house("pager", "two")]);

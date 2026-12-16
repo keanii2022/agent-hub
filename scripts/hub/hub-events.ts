@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 // to tell the owner what got skipped and why, and the crew's improvement rounds
 // on agent-hub read it to find where the workflow stalls.
 
-export type HubEventKind = "asked" | "answered" | "timed_out" | "skipped" | "run_started" | "run_stopped" | "clock";
+export type HubEventKind = "asked" | "answered" | "timed_out" | "skipped" | "run_started" | "run_stopped" | "clock" | "sent_back" | "rework_arrived";
 
 export type HubEvent = { at: string; kind: HubEventKind; project?: string; words: string } & Record<string, unknown>;
 

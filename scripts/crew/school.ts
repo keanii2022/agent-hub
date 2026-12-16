@@ -14,6 +14,7 @@ import { CREW_MISSION } from "../../config/crew-mission";
 import { hubDatabasePath } from "../../lib/hub";
 import { entriesOf, trimLibrary } from "../../lib/crew/library";
 import { folderGateSettingsOf } from "../hub/folder-gate-settings";
+import { crewFeedbackIn } from "../hub/send-back";
 import { mirrorToNotion } from "./notion-mirror";
 import { PERMISSION_PROMPT_TOOL, chatsFolderOf, mcpConfigFor } from "../hub/talk-to-house";
 
@@ -82,6 +83,7 @@ export function schoolPromptOf(member: CrewMember, folder: string, now: Date): s
   const creations = creationsOf(folder);
   const rules = rulesIn(folder);
   const candidates = candidatesIn(folder);
+  const feedback = crewFeedbackIn(folder);
   const goals = goalsIn(folder);
   const liveGoals = goals.flatMap((goal, index) => (goal.done < goal.steps ? [`${index + 1}. ${goal.goal} (${goal.kind}, ${goal.done} of ${goal.steps} done)`] : []));
   return [
@@ -111,6 +113,13 @@ export function schoolPromptOf(member: CrewMember, folder: string, now: Date): s
     "Your rules, proven on real work (you follow these on every real job):",
     rules.length === 0 ? "(none yet)" : rules.map((rule, index) => `${index + 1}. ${rule.rule}`).join("\n"),
     "",
+    ...(feedback.length === 0
+      ? []
+      : [
+          "Keani's latest notes on your drafts (feedback.jsonl, from EDIT and HOLD on the phone). If they share a lesson, today's rule can be that lesson:",
+          feedback.map((line) => `- ${line}`).join("\n"),
+          "",
+        ]),
     "Rules waiting to be proven (candidates.md):",
     candidates.length === 0 ? "(none yet)" : candidates.map((candidate) => `- ${candidate.rule} (lesson: ${candidate.lesson})`).join("\n"),
     "",

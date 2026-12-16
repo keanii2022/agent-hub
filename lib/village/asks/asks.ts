@@ -99,6 +99,12 @@ function roleOf(line: Pick<FeedLine, "details">, choice: FeedChoice): StampRole 
   return "go";
 }
 
+/** Which stamp a choice of this line is: an edit sends the draft back for a rewrite, a no sends back the owner's reason. */
+export function stampRoleOf(line: Pick<FeedLine, "details" | "choices">, choiceId: string): StampRole | null {
+  const choice = line.choices?.find((each) => each.id === choiceId);
+  return choice === undefined ? null : roleOf(line, choice);
+}
+
 /**
  * One stamp per choice the line lists. When the choices fall one each onto
  * go, edit and no, and the type has words for them, the stamps say the type's

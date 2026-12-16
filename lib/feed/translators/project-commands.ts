@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { dirname, delimiter } from "node:path";
 import type { HouseCommands } from "../../../config/houses";
 import { checkFeedLine, type FeedProblem } from "../checker";
-import { NOTES_NEEDED_FOR, SYSTEM_AGENT, WAITING_STATUS, type FeedLine } from "../format";
+import { NOTES_NEEDED_FOR, SENT_BACK_FOR_REWORK, SYSTEM_AGENT, WAITING_STATUS, type FeedLine } from "../format";
 import { openRequestsFrom } from "../requests";
 import { fullFolder } from "./house-folders";
 
@@ -261,10 +261,15 @@ export function asksAsLines(
     else if (!keptIds.has(checked.line.id)) result.lines.push(checked.line);
   };
 
-  // Only the hub's own "no longer waiting" brings an ask back: one answered at the desk stays answered (H6).
+  // Only the hub's own "no longer waiting", or an answer that sent it back for
+  // rework, brings an ask back: any other answer at the desk stays answered (H6).
   const wasTakenOffAsGone = (request: string) => {
     const newest = ownLines.findLast((line) => line.request === request);
-    return newest !== undefined && newest.id === `${newest.refers_to}-gone`;
+    if (newest === undefined) return false;
+    if (newest.id === `${newest.refers_to}-gone`) return true;
+    const details = newest.details;
+    const sentBack = typeof details === "object" && details !== null && !Array.isArray(details) && details[SENT_BACK_FOR_REWORK] === true;
+    return newest.id === `${newest.refers_to}-answered` && sentBack;
   };
 
   for (const ask of reading.asks) {

@@ -1,6 +1,7 @@
 import type { HouseCommands, MainStreetEntry, WakeableHouseEntry } from "../../config/houses";
-import { feedTimeOf } from "../feed/format";
+import { SENT_BACK_FOR_REWORK, feedTimeOf } from "../feed/format";
 import { projectsWithCommands } from "../hub/real-feeds";
+import { stampRoleOf } from "../village/asks/asks";
 import {
   ASKS_STEP,
   PROJECT_COMMAND_TIMEOUT_MS,
@@ -67,13 +68,23 @@ export function projectCommandDoor({
             when: feedTimeOf(at),
             id: `${ask.id}-answered`,
             refers_to: ask.id,
-            details: { choice: choice.id, ...(note !== null && { note }), answered: "at the hub's desk" },
+            details: {
+              choice: choice.id,
+              ...(note !== null && { note }),
+              ...(note !== null && sendsBackForRework(stampRoleOf(ask, choice.id)) && { [SENT_BACK_FOR_REWORK]: true }),
+              answered: "at the hub's desk",
+            },
             demo: false,
           },
         ],
       };
     },
   };
+}
+
+/** An edit or a no with the owner's note goes back to the agent who made the ask, who reworks it into a fresh one. */
+export function sendsBackForRework(role: string | null): boolean {
+  return role === "edit" || role === "no";
 }
 
 /** One door for each house or Main Street place that names its own commands. */

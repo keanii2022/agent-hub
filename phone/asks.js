@@ -13,6 +13,7 @@ const PICTURE_QUALITIES = [0.85, 0.7, 0.55];
 /** The hub's cap (phone-actions.ts), as base64 letters. */
 const PICTURE_BASE64_AT_MOST = Math.floor((3 * 1024 * 1024 * 4) / 3);
 const RUN_GLYPH = "terminal";
+const SENT_BACK_SHOWN_MS = 2500;
 
 const $ = (id) => document.getElementById(id);
 
@@ -139,6 +140,7 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
   const from = make("p", "popup-agent");
   const title = make("p", "popup-line");
   title.id = "ask-title";
+  const redraft = make("p", "popup-said ask-redraft");
   const whole = make("pre", "popup-whole ask-whole");
   const choiceList = make("div", "ask-choices");
   choiceList.setAttribute("role", "radiogroup");
@@ -158,7 +160,7 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
   sendIt.type = "button";
   sendIt.disabled = true;
   row.append(notNow, sendIt);
-  card.append(where, from, title, whole, choiceList, note, said, row);
+  card.append(where, from, title, redraft, whole, choiceList, note, said, row);
   panel.append(card);
   document.body.append(panel);
 
@@ -184,6 +186,8 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
     where.textContent = `${ask.project} · waiting ${waitedWords(waitedNow(ask))}${count > 1 ? ` · 1 of ${count}` : ""}`;
     from.textContent = ask.from;
     title.textContent = ask.title ?? "Needs your answer";
+    redraft.textContent = askWords.redraftWords(ask.redraft);
+    redraft.hidden = redraft.textContent === "";
     whole.textContent = ask.fullText;
     choiceList.replaceChildren(
       ...ask.choices.map((choice) => {
@@ -250,7 +254,15 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
       sendIt.disabled = false;
       return;
     }
-    closePanel();
+    if (answer.sentBack !== undefined) {
+      // Stays on the card a moment so the owner sees who it went back to.
+      said.textContent = after.words;
+      setTimeout(() => {
+        if (shown === ask) closePanel();
+      }, SENT_BACK_SHOWN_MS);
+    } else {
+      closePanel();
+    }
     say(after.words);
   });
 

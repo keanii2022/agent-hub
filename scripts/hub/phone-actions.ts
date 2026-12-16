@@ -15,6 +15,7 @@ import { configuredRealFeeds, hubDatabasePath, hubFrozenAt, lookAtRealFeeds, vil
 import { openHubStore } from "../../lib/store";
 import { NOTE_NEEDED, asksFrom, type Ask } from "../../lib/village/asks";
 import { carryingLauncher, hubRunsFolder, runStatus, startRun, type RunLauncher } from "./run-house";
+import { redraftOf, sendBack, type Redraft } from "./send-back";
 import { addScreenshotPart, sendToHouse, type ChatDesk } from "./talk-to-house";
 import { crewPausedWords, pushCrewWindow, unpushCrewWindow } from "./window-budget";
 
@@ -72,7 +73,7 @@ export function hubActionDoors(): PhoneActionDoors {
 }
 
 /** One ask as the phone shows it: the whole draft and every choice's own words, before anything is sent. */
-export function phoneAskOf(ask: Ask) {
+export function phoneAskOf(ask: Ask, redraft: Redraft | null = null) {
   return {
     project: ask.project,
     askId: ask.lineId,
@@ -83,6 +84,7 @@ export function phoneAskOf(ask: Ask) {
     waitedMs: ask.waitedMs,
     isUrgent: ask.isUrgent,
     choices: ask.stamps.map((stamp) => ({ id: stamp.choice.id, label: stamp.choice.label, words: stamp.words, role: stamp.role, needsNote: stamp.needsNote })),
+    redraft,
   };
 }
 
@@ -148,7 +150,9 @@ export function phoneActions(doors: PhoneActionDoors) {
     if (kept.length > NOTE_MAX_LENGTH) return [400, { sent: false, reason: `A note is ${NOTE_MAX_LENGTH} letters at most.` }];
     const outcome = await doors.decide({ project, lineId: askId, choice, ...(kept !== "" && { note: kept }) });
     if ("answer" in outcome) shownAsks.delete(ask.key);
-    return [200, outcome];
+    // Only once the project took the answer: a refused one changed nothing to rework.
+    const sentBack = outcome.outcome === "accepted" ? sendBack(desk, ask, stamp, kept) : null;
+    return [200, sentBack === null ? outcome : { ...outcome, sentBack }];
   }
 
   async function runHouse(desk: ChatDesk, project: string, request: IncomingMessage): Promise<ActionReply> {
@@ -178,7 +182,7 @@ export function phoneActions(doors: PhoneActionDoors) {
       const desk = deskNow();
       const asks = asksOnStreet(desk);
       for (const ask of asks) shownAsks.add(ask.key);
-      return [200, { asks: asks.map(phoneAskOf) }];
+      return [200, { asks: asks.map((ask) => phoneAskOf(ask, redraftOf(desk, ask))) }];
     }
     if (path === "/api/asks/answer" && method === "POST") return answerAsk(deskNow(), request);
     if (path === "/api/runs" && method === "GET") {

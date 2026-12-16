@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { request as httpRequest, type Server } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -23,11 +23,12 @@ afterEach(async () => {
   for (const folder of temporaryFolders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
-function askOf(project: string, lineId: string): Ask {
+function askOf(project: string, lineId: string, agent = "Quill"): Ask {
   const line = {
     project,
     id: lineId,
-    agent: "Quill",
+    request: "row-1",
+    agent,
     what: "Reply to the kite club",
     details: { draft: "Hi club,\n\nThe red kites are back in stock.\n\nKite shop" },
     choices: [
@@ -138,7 +139,7 @@ async function actionHub({ wake = true } = {}) {
     });
   }
 
-  return { root, call, launched, decided, chatLaunch, signOut: () => (cookie = "") };
+  return { root, call, asks, launched, decided, chatLaunch, signOut: () => (cookie = "") };
 }
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
@@ -200,6 +201,42 @@ describe("decision asks on the phone", () => {
     expect(reply.status).toBe(200);
     expect(reply.body.outcome).toBe("accepted");
     expect(hub.decided).toEqual([{ project: PROJECT, lineId: "7", choice: "reject", note: "Not this week." }]);
+  });
+});
+
+describe("step 136: a HOLD or EDIT note goes back to the agent who made the ask", () => {
+  const readLines = (file: string) => readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+
+  it("sends the note back for rework, logs it, keeps it on the agent's shelf, and the fresh ask says v2 and the note", async () => {
+    const hub = await actionHub();
+    hub.asks[0] = askOf(PROJECT, "7", "big-bro");
+    await hub.call("GET", "/api/asks");
+    const reply = await hub.call("POST", "/api/asks/answer", { project: PROJECT, askId: "7", choice: "reject", note: "This sounds way too AI generated" });
+    expect(reply.status).toBe(200);
+    expect(reply.body.sentBack).toMatchObject({ to: "Big Bro", fromVersion: 1, toVersion: 2, sent: true });
+    expect(reply.body.sentBack.words).toBe("Sent back to Big Bro — reworking it with your reason.");
+    expect(hub.chatLaunch).toHaveBeenCalledTimes(1);
+
+    const data = join(hub.root, "chats", "..");
+    const [sent] = readLines(join(data, "send-backs.jsonl"));
+    expect(sent).toMatchObject({ kind: "sent_back", project: PROJECT, request: "row-1", askLineId: "7", agent: "big-bro", to: "Big Bro", note: "This sounds way too AI generated", fromVersion: 1, toVersion: 2, outcome: "reworking" });
+    expect(readLines(join(data, "crew-school", "big-bro", "feedback.jsonl"))).toMatchObject([{ stamp: "no", note: "This sounds way too AI generated" }]);
+    expect(readLines(join(data, "hub-events.jsonl")).find((event) => event.kind === "sent_back")).toMatchObject({ to: "Big Bro", fromVersion: 1, toVersion: 2 });
+
+    hub.asks[0] = askOf(PROJECT, "7-v2", "big-bro");
+    const { body } = await hub.call("GET", "/api/asks");
+    expect(body.asks[0].redraft).toEqual({ version: 2, note: "This sounds way too AI generated", stamp: "no" });
+    await hub.call("GET", "/api/asks");
+    expect(readLines(join(data, "send-backs.jsonl")).filter((entry) => entry.kind === "arrived")).toHaveLength(1);
+  });
+
+  it("keeps today's answer for a go: nothing goes back and no run starts", async () => {
+    const hub = await actionHub();
+    await hub.call("GET", "/api/asks");
+    const reply = await hub.call("POST", "/api/asks/answer", { project: PROJECT, askId: "7", choice: "approve" });
+    expect(reply.body).toEqual({ outcome: "accepted", words: "ok", answer: { choice: "approve" } });
+    expect(hub.chatLaunch).not.toHaveBeenCalled();
+    expect(existsSync(join(hub.root, "send-backs.jsonl"))).toBe(false);
   });
 });
 

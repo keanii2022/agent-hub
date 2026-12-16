@@ -9,6 +9,8 @@ import {
   askerReach,
   askersInVillage,
   asksFrom,
+  redraftWords,
+  stampRoleOf,
   stampsFor,
   wordsAfterAnswer,
   type Asker,
@@ -240,5 +242,17 @@ describe("what the agent says once a stamp is pressed", () => {
       wasTaken: true,
     });
     expect(wordsAfterAnswer("unreachable", "garden").words).toBe("Can't reach the hub. Nothing was sent.");
+  });
+
+  it("step 136: says who a note went back to, and a fresh card says its version and the note", () => {
+    const sentBack = { words: "Sent back to Big Bro — rewriting." };
+    expect(wordsAfterAnswer({ outcome: "accepted", words: "", answer, sentBack }, "garden")).toEqual({ words: sentBack.words, wasTaken: true });
+    expect(redraftWords({ version: 2, note: "Too AI generated" })).toBe("v2, from your note: Too AI generated");
+    expect(redraftWords(null)).toBe("");
+  });
+
+  it("step 136: knows an edit and a no among a line's own choices", () => {
+    const line = { details: {}, choices: [{ id: "send", label: "I'll send it" }, { id: "reply-changes", label: "Make changes" }, { id: "skip", label: "Skip" }] };
+    expect(["send", "reply-changes", "skip", "nope"].map((id) => stampRoleOf({ ...line, details: { [NOTES_NEEDED_FOR]: ["reply-changes"] } }, id))).toEqual(["go", "edit", "no", null]);
   });
 });

@@ -10,6 +10,8 @@ export const FEED_STATUSES = [
 export type FeedStatus = (typeof FEED_STATUSES)[number];
 
 export const WAITING_STATUS = "needs_human";
+/** On the hub's "-answered" line: the owner's note sent the ask back for rework, so the same ask printed again is a fresh one. */
+export const SENT_BACK_FOR_REWORK = "sent_back_for_rework";
 
 export const FINISH_STATUSES = [
   "done",
