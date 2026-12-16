@@ -17,7 +17,8 @@ const TOAST_MS = 1600;
 // Two replies landing in one read ding one after the other, not on top of each other.
 const DING_GAP_MS = 260;
 const NEWEST_SLACK_PX = 24;
-const FIELD_MOST_PX = 6 * 20;
+// Three lines of 20px plus the 22px of padding, then it scrolls.
+const FIELD_MOST_PX = 3 * 20 + 22;
 const FACE_SIZE = { width: 32, height: 40, feetX: 16, feetY: 36 };
 const CANT_REACH_WORDS = "The phone couldn't reach the hub.";
 const NO_HALL_WORDS = "The hall isn't open on this hub yet.";

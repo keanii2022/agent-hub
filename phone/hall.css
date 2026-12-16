@@ -166,3 +166,12 @@ body[data-offline="yes"] .hall-house { opacity: 0.6; }
 .attached .attached-thumbs { flex: none; display: flex; min-width: auto; }
 .attached-thumbs img { width: 44px; height: 44px; object-fit: cover; border-radius: 10px; box-shadow: 0 0 0 2px var(--glass-strong), 0 4px 10px -4px rgba(0, 0, 0, 0.8); }
 .attached-thumbs img + img { margin-left: -26px; }
+
+/* Step 134c: once there's text, call steps aside so the words get the room; on a phone the box takes its own row above the buttons. */
+#hall-composer:has(#hall-field:not(:placeholder-shown)) #hall-call-start { display: none; }
+#hall-field { max-height: 82px; overflow-y: auto; }
+@media (max-width: 520px) {
+  #hall-composer:has(#hall-field:not(:placeholder-shown)) { flex-wrap: wrap; row-gap: var(--space-2); }
+  #hall-composer:has(#hall-field:not(:placeholder-shown)) #hall-field { order: -1; flex: 1 1 100%; }
+  #hall-composer:has(#hall-field:not(:placeholder-shown)) #hall-send { margin-left: auto; }
+}
