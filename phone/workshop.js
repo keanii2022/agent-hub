@@ -3,6 +3,7 @@
 // the hub's own logs), a "Fix this" on each that starts a chat with agent-hub's
 // crew about it, and a free "Something's off?" box that does the same with the
 // owner's own words. Sending opens that chat (by its #hash, as a house link does).
+// The owner's own reports also get a "Fixed" tick, which takes them off the list.
 
 import { lineIcon } from "./line-icons.js";
 
@@ -94,6 +95,11 @@ function makeSheet() {
     const outcome = await post("/api/workshop/fix", what).catch(() => null);
     busy = false;
     button.disabled = false;
+    if (outcome?.marked === true) {
+      button.closest(".ws-item")?.remove();
+      if (list.children.length === 0) list.append(element("li", "ws-empty", "Nothing's broken right now."));
+      return;
+    }
     if (outcome?.sent !== true) {
       said.textContent = outcome?.reason ?? CANT_REACH_WORDS;
       return;
@@ -122,7 +128,17 @@ function makeSheet() {
     fix.type = "button";
     fix.setAttribute("aria-label", `Fix this: ${item.title}`);
     fix.addEventListener("click", () => start({ id: item.id }, fix));
-    row.append(words, fix);
+    if (typeof item.report !== "string") {
+      row.append(words, fix);
+      return row;
+    }
+    const done = element("button", "ws-done", "Fixed");
+    done.type = "button";
+    done.setAttribute("aria-label", `Tick off as fixed: ${item.title}`);
+    done.addEventListener("click", () => start({ fixed: item.id }, done));
+    const buttons = element("div", "ws-buttons");
+    buttons.append(fix, done);
+    row.append(words, buttons);
     return row;
   }
 

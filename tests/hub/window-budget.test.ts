@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { CREW_SHARE_OF_WINDOW, crewPausedWords, ownerPausedWords, crewWindowOf, pushCrewWindow, rememberWindowUse, unpushCrewWindow, windowUseInStream } from "../../scripts/hub/window-budget";
+import { CREW_SHARE_OF_WINDOW, UNKNOWN_RESET_REST_MS, crewPausedWords, resetAfter, restingNow, ownerPausedWords, crewWindowOf, pushCrewWindow, rememberWindowUse, unpushCrewWindow, windowUseInStream } from "../../scripts/hub/window-budget";
 
 const NOW = new Date("2026-12-14T10:00:00Z");
 const IN_AN_HOUR = NOW.getTime() / 1000 + 3600;
@@ -126,5 +126,59 @@ describe("Keani's own use of the window", () => {
     expect(ownerPausedWords(chats, NOW)).toBeNull();
     writeFileSync(join(chats, "approval-desk.stream.jsonl"), limitLine(0.95, IN_AN_HOUR, "rejected"));
     expect(ownerPausedWords(chats, NOW)).toMatch(/^This 5-hour window is used up\. It picks back up at \d{1,2}:\d{2} [AP]M\.$/);
+  });
+});
+
+describe("resting on the account's own limits (P1)", () => {
+  const WEEKLY = "You've hit your weekly limit · resets 6pm (America/Los_Angeles)";
+  const FIVE_HOUR = "You've hit your 5-hour limit · resets 12:30am (America/Los_Angeles)";
+
+  function logRuns(chats: string, runs: object[]): string {
+    const data = join(chats, "..");
+    writeFileSync(join(data, "hub-log.jsonl"), runs.map((run) => JSON.stringify({ kind: "run_finished", ...run })).join("\n") + "\n");
+    return data;
+  }
+
+  it("reads the reset time claude names, in its time zone, as the next such moment after the run", () => {
+    expect(resetAfter(WEEKLY, new Date("2026-12-16T00:45:00Z"))?.toISOString()).toBe("2026-12-16T02:00:00.000Z");
+    expect(resetAfter(FIVE_HOUR, new Date("2026-12-16T05:59:00Z"))?.toISOString()).toBe("2026-12-16T08:30:00.000Z");
+    expect(resetAfter("You've hit your weekly limit · resets Dec 20, 6pm (America/Los_Angeles)", new Date("2026-12-16T05:59:00Z"))?.toISOString()).toBe("2026-12-21T02:00:00.000Z");
+    expect(resetAfter("You've hit your weekly limit · resets 6:15pm (Not/AZone)", new Date("2026-12-16T00:45:00Z"))).not.toBeNull();
+    expect(resetAfter("You've hit your weekly limit", new Date())).toBeNull();
+  });
+
+  it("rests until a weekly limit resets, and the crew and the owner both hear why", () => {
+    const chats = chatsFolder();
+    const data = logRuns(chats, [
+      { at: "2026-12-16T00:00:00.000Z", outcome: "ok", job: "clock parallel" },
+      { at: "2026-12-16T00:45:00.000Z", outcome: "failed", job: "clock parallel", error: WEEKLY },
+    ]);
+    const now = new Date("2026-12-16T01:00:00Z");
+    expect(restingNow(data, now)).toMatchObject({ until: "2026-12-16T02:00:00.000Z", limit: "weekly" });
+    expect(crewPausedWords(chats, now)).toMatch(/^The weekly usage limit is used up, so the crew's resting\. It picks back up at /);
+    expect(ownerPausedWords(chats, now)).toBe(restingNow(data, now)?.reason);
+    expect(restingNow(data, new Date("2026-12-16T02:00:00Z"))).toBeNull();
+  });
+
+  it("stops resting once a run goes through, and looks past other failures to the limit", () => {
+    const chats = chatsFolder();
+    const now = new Date("2026-12-16T06:10:00Z");
+    const data = logRuns(chats, [
+      { at: "2026-12-16T05:59:00.000Z", outcome: "failed", job: "improve round", error: FIVE_HOUR },
+      { at: "2026-12-16T06:05:00.000Z", outcome: "failed", job: "hall", error: "exit 1" },
+    ]);
+    expect(restingNow(data, now)).toMatchObject({ limit: "5-hour", until: "2026-12-16T08:30:00.000Z" });
+    logRuns(chats, [
+      { at: "2026-12-16T05:59:00.000Z", outcome: "failed", job: "improve round", error: FIVE_HOUR },
+      { at: "2026-12-16T06:05:00.000Z", outcome: "ok", job: "hall" },
+    ]);
+    expect(restingNow(data, now)).toBeNull();
+  });
+
+  it("rests a while when the words name no reset time, and knows nothing with no log", () => {
+    const chats = chatsFolder();
+    const data = logRuns(chats, [{ at: "2026-12-16T05:00:00.000Z", outcome: "failed", error: "You've hit your weekly limit" }]);
+    expect(restingNow(data, new Date("2026-12-16T05:10:00Z"))?.until).toBe(new Date(Date.parse("2026-12-16T05:00:00Z") + UNKNOWN_RESET_REST_MS).toISOString());
+    expect(restingNow(join(chatsFolder(), "nowhere"), NOW)).toBeNull();
   });
 });

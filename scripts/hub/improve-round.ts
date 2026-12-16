@@ -36,7 +36,7 @@ import {
   type ChatDesk,
   type EndedChat,
 } from "./talk-to-house";
-import { crewPausedWords, rememberWindowUse } from "./window-budget";
+import { clockWordsOf, crewPausedWords, crewWindowOf, rememberWindowUse } from "./window-budget";
 
 export const IMPROVEMENTS_FILE = "IMPROVEMENTS.md";
 /** Same variable the mail crew reads: projects listed there never get a round. */
@@ -239,6 +239,16 @@ export function roundArgsOf(prompt: string, sessionId: string, rule: HouseChatRu
   ];
 }
 
+/** A round can run half an hour, so it starts only with this much of the crew's share still free; one that ran out of window mid-way was lost. */
+export const ROUND_NEEDS_OF_WINDOW = 0.15;
+
+/** Why a round shouldn't start this late in the window, or null when there's room. */
+export function roundRoomWords(chatsFolder: string, now: Date): string | null {
+  const window = crewWindowOf(chatsFolder, now);
+  if (window.resetsAt === null || window.pushed || window.used <= window.share - ROUND_NEEDS_OF_WINDOW) return null;
+  return `An improvement round runs long and the crew's near its share of this 5-hour window, so it waits. It can start after ${clockWordsOf(window.resetsAt)}.`;
+}
+
 export type RoundOptions = { git?: GitRunner; makeId?: () => string; carrierOf?: (pid: number) => string | null };
 
 export type RoundOutcome = { started: true; worktree: string } | { started: false; reason: string };
@@ -253,6 +263,8 @@ export function startRound(desk: ChatDesk, project: string, { git = realGit, mak
   if (!PLAIN_PROJECT.test(project) || frozenProjects(desk.environment).has(project)) return { started: false, reason: `${project} doesn't get improvement rounds.` };
   const resting = crewPausedWords(desk.chatsFolder, desk.now);
   if (resting !== null) return { started: false, reason: resting };
+  const noRoom = roundRoomWords(desk.chatsFolder, desk.now);
+  if (noRoom !== null) return { started: false, reason: noRoom };
   const house = desk.street.find((picked) => picked.project === project);
   if (house?.folder === undefined || !isAbsolute(house.folder) || !isFolder(house.folder)) return { started: false, reason: `The hub doesn't know ${project}'s folder.` };
   const folder = realpathSync(house.folder);

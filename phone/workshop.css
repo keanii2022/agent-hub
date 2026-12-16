@@ -32,3 +32,10 @@
 .ws-item.ws-paused { background: transparent; border-style: dashed; }
 .ws-paused .ws-title { color: var(--cloud); font-weight: 500; }
 .ws-paused .ws-title::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: var(--space-2); border-radius: 50%; background: var(--neon-amber); vertical-align: 1px; }
+/* Step P1: the owner's own report can be ticked off; the tick is quieter than "Fix this". */
+.ws-buttons { flex: none; display: flex; flex-direction: column; gap: var(--space-2); }
+.ws-done {
+  min-height: 44px; padding: 0 var(--space-4); border-radius: 999px;
+  border: 1px solid var(--hairline-strong); background: transparent; color: var(--cream); font: 600 var(--text-sm)/1 var(--font-ui);
+}
+.ws-done:disabled { opacity: 0.6; }

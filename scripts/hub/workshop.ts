@@ -1,14 +1,19 @@
 import { createHash } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { callLogOf, type CallEvent } from "../../lib/hub/call-log";
 import { hubLogOf, type HubLogEntry } from "../../lib/hub/hub-log";
-import { reportsOf } from "../../lib/hub/issue-status";
+import { markReport, reportsOf } from "../../lib/hub/issue-status";
 import { sendToHouse, type ChatDesk, type ChatOutcome } from "./talk-to-house";
+import { limitNameOf, resetAfter, untilWordsOf, type LimitName } from "./window-budget";
 
 // The hub's workshop (step 141): the heart building on the street. Tapping it
 // shows what's broken or failing in the hub right now, read from the hub's own
 // logs (runs that failed or timed out, asks nobody answered, problems the owner
 // reported that aren't fixed), each with a "fix this" that starts a chat with
 // agent-hub's crew about it. The owner's "something's off" goes the same way.
+// Step P1 adds call turns the hub turned down (data/call-log.jsonl), hub
+// restarts (data/phone-hub.log), and for a usage limit what used it up.
 
 export const WORKSHOP_PROJECT = "agent-hub";
 /** How far back a failure still counts as "right now". */
@@ -17,8 +22,8 @@ const ITEMS_AT_MOST = 12;
 const DETAIL_LETTERS_AT_MOST = 200;
 const OFF_LETTERS_AT_MOST = 1000;
 
-/** `paused`: a usage limit, not a bug: the phone shows it calmly with no "fix this". */
-export type WorkshopItem = { id: string; title: string; detail: string; count: number; lastAt: string; projects: string[]; paused?: boolean };
+/** `paused`: a usage limit, not a bug: the phone shows it calmly with no "fix this". `report`: the owner's own report, which they can tick off as fixed. */
+export type WorkshopItem = { id: string; title: string; detail: string; count: number; lastAt: string; projects: string[]; paused?: boolean; report?: string };
 export type WorkshopNow = { items: WorkshopItem[]; checkedAt: string };
 
 const cut = (text: string, letters: number) => (text.length <= letters ? text : `${text.slice(0, letters - 1).trimEnd()}…`);
@@ -27,33 +32,100 @@ const idOf = (key: string) => createHash("sha256").update(key).digest("hex").sli
 // Times and counts change between two lines of the same failure; the grouping ignores them.
 const sameKindOf = (text: string) => text.toLowerCase().replace(/\d+/g, "#");
 
-type Group = { key: string; title: (count: number, projects: string[]) => string; detail: string; at: string; project?: string; paused?: boolean };
+type Group = { key: string; title: (count: number, projects: string[]) => string; detail: string | ((now: Date) => string); at: string; project?: string; paused?: boolean };
 
 /** Jobs whose log names aren't plain words. */
 const JOB_WORDS: Record<string, string> = { "improve round": "Hub self-improve" };
 const jobWordsOf = (job: string) => JOB_WORDS[job] ?? `${/^[aeiou]/i.test(job) ? "An" : "A"} ${job}`;
 const USAGE_LIMIT = /hit your .*limit/i;
-/** "You've hit your 5-hour limit · resets 12:30am (America/Los_Angeles)" -> "12:30am". */
-const resetOf = (error: string) => /resets\s+([^(·]+?)\s*(?:\(|·|$)/i.exec(error)?.[1] ?? null;
 const inProjects = (projects: string[]) => (projects.length === 0 ? "" : ` (${projects.join(", ")})`);
+/** How far back "what used it" looks from the moment a limit was hit. */
+const LIMIT_SPAN_MS: Record<LimitName, number> = { weekly: 7 * 24 * 60 * 60 * 1000, "5-hour": 5 * 60 * 60 * 1000 };
+const USED_IT_LISTED = 3;
+const LIMIT_WORDS: Record<LimitName, string> = { weekly: "weekly usage limit", "5-hour": "5-hour usage limit" };
 
-function groupsOf(entries: readonly HubLogEntry[]): Group[] {
+/** The jobs that cost the most in the span before a limit was hit, as "clock parallel in boxcutter ($51.18)". */
+export function whatUsedItOf(entries: readonly HubLogEntry[], hitAt: string, spanMs: number): string[] {
+  const end = Date.parse(hitAt);
+  const costs = new Map<string, number>();
+  for (const entry of entries) {
+    const at = Date.parse(entry.at);
+    if (entry.kind !== "run_finished" || typeof entry.costUsd !== "number" || entry.costUsd <= 0 || at > end || at <= end - spanMs) continue;
+    const name = `${entry.job ?? "run"}${entry.project === undefined ? "" : ` in ${entry.project}`}`;
+    costs.set(name, (costs.get(name) ?? 0) + entry.costUsd);
+  }
+  return [...costs.entries()]
+    .sort((one, other) => other[1] - one[1])
+    .slice(0, USED_IT_LISTED)
+    .map(([name, cost]) => `${name} ($${cost.toFixed(2)})`);
+}
+
+function limitGroupOf(entry: HubLogEntry, error: string, costed: readonly HubLogEntry[]): Group {
+  const limit = limitNameOf(error);
+  const reset = resetAfter(error, new Date(entry.at));
+  const usedIt = limit === null ? [] : whatUsedItOf(costed, entry.at, LIMIT_SPAN_MS[limit]);
+  return {
+    key: `limit:${limit ?? sameKindOf(error)}`,
+    title: (_count, projects) => `Paused: ${limit === null ? "usage limit" : LIMIT_WORDS[limit]}${inProjects(projects)}`,
+    detail: (now) => {
+      const back = reset === null ? "Back when the limit resets." : reset.getTime() > now.getTime() ? `Back ${untilWordsOf(reset, now)}.` : `Was back ${untilWordsOf(reset, reset)}.`;
+      return usedIt.length === 0 ? back : `${back} What used it: ${usedIt.join(", ")}.`;
+    },
+    at: entry.at,
+    project: entry.project,
+    paused: true,
+  };
+}
+
+/** Call turns the hub heard from the owner but sent to nobody (the crew resting, the hall busy): dead air on a call. */
+function refusedTurnsOf(events: readonly CallEvent[]): Group[] {
+  return events.flatMap((event): Group[] => {
+    if (event.from !== "mac" || event.kind !== "heard" || event.sent !== false || typeof event.reason !== "string" || event.reason.trim() === "") return [];
+    const reason = headlineOf(event.reason);
+    return [{
+      key: `call:${sameKindOf(reason)}`,
+      title: (count) => `${count === 1 ? "A call turn" : `${count} call turns`} got no answer`,
+      detail: `The hub told the call: ${reason}`,
+      at: event.at,
+    }];
+  });
+}
+
+/** Written each time the hub starts (scripts/hub/hub-agent.ts sends its output to data/phone-hub.log). */
+const HUB_START_LINE = /^Phone hub on /;
+
+/** How often the hub restarted, from its own output. The log has no times, so its last write stands in for the latest one. */
+function restartsOf(dataFolder: string): WorkshopItem[] {
+  const file = join(dataFolder, "phone-hub.log");
+  let text: string;
+  let written: { since: Date; last: Date };
+  try {
+    text = readFileSync(file, "utf8");
+    const stats = statSync(file);
+    written = { since: stats.birthtime.getTime() > 0 ? stats.birthtime : stats.mtime, last: stats.mtime };
+  } catch {
+    return [];
+  }
+  const restarts = text.split("\n").filter((line) => HUB_START_LINE.test(line)).length - 1;
+  if (restarts < 1) return [];
+  const since = written.since.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return [{
+    id: idOf(`restarts:${restarts}`),
+    title: `The hub restarted ${restarts === 1 ? "once" : `${restarts} times`}`,
+    detail: `Counted from its log since ${since}. The log has no times, so when each one happened isn't known.`,
+    count: restarts,
+    lastAt: written.last.toISOString(),
+    projects: [],
+  }];
+}
+
+function groupsOf(entries: readonly HubLogEntry[], costed: readonly HubLogEntry[]): Group[] {
   return entries.flatMap((entry): Group[] => {
     if (entry.kind === "run_finished" && (entry.outcome === "failed" || entry.outcome === "timed_out")) {
       const job = entry.job ?? "run";
       const error = headlineOf(entry.error ?? "");
       const how = entry.outcome === "failed" ? "failed" : "ran out of time";
-      if (USAGE_LIMIT.test(error)) {
-        const reset = resetOf(error);
-        return [{
-          key: `limit:${sameKindOf(error)}`,
-          title: (_count, projects) => `Paused: usage limit${inProjects(projects)}`,
-          detail: reset === null ? "Back when the limit resets." : `Back at ${reset}.`,
-          at: entry.at,
-          project: entry.project,
-          paused: true,
-        }];
-      }
+      if (USAGE_LIMIT.test(error)) return [limitGroupOf(entry, error, costed)];
       return [{
         key: error === "" ? `run:${entry.outcome}:${entry.project}:${job}` : `run:${entry.outcome}:${sameKindOf(error)}`,
         title: (count, projects) => `${count === 1 ? jobWordsOf(job) : `${count} runs`} ${how}${inProjects(projects)}`,
@@ -78,8 +150,10 @@ function groupsOf(entries: readonly HubLogEntry[]): Group[] {
 /** What's broken or failing in the hub now, newest first. */
 export function workshopOf(dataFolder: string, now: Date): WorkshopNow {
   const since = new Date(now.getTime() - WORKSHOP_LOOKS_BACK_MS);
+  const costed = hubLogOf(dataFolder, new Date(since.getTime() - LIMIT_SPAN_MS.weekly));
+  const recent = costed.filter((entry) => Date.parse(entry.at) > since.getTime());
   const merged = new Map<string, { group: Group; count: number; lastAt: string; projects: Set<string> }>();
-  for (const group of groupsOf(hubLogOf(dataFolder, since))) {
+  for (const group of [...groupsOf(recent, costed), ...refusedTurnsOf(callLogOf(dataFolder, since))]) {
     const seen = merged.get(group.key) ?? { group, count: 0, lastAt: group.at, projects: new Set<string>() };
     seen.count += 1;
     if (group.at >= seen.lastAt) {
@@ -91,12 +165,13 @@ export function workshopOf(dataFolder: string, now: Date): WorkshopNow {
   }
   const fromLogs = [...merged.values()].map(({ group, count, lastAt, projects }): WorkshopItem => {
     const named = [...projects].sort();
-    return { id: idOf(group.key), title: group.title(count, named), detail: group.detail, count, lastAt, projects: named, ...(group.paused ? { paused: true } : {}) };
+    const detail = typeof group.detail === "string" ? group.detail : group.detail(now);
+    return { id: idOf(group.key), title: group.title(count, named), detail, count, lastAt, projects: named, ...(group.paused ? { paused: true } : {}) };
   });
   const reported = reportsOf(dataFolder)
     .filter((report) => report.status !== "fixed")
-    .map((report): WorkshopItem => ({ id: idOf(`report:${report.id}`), title: `You reported: ${cut(report.text.replace(/\s+/g, " ").trim(), 80)}`, detail: `On the ${report.screen} screen. ${report.note}`, count: 1, lastAt: report.at, projects: [] }));
-  const items = [...fromLogs, ...reported].sort((one, other) => other.lastAt.localeCompare(one.lastAt)).slice(0, ITEMS_AT_MOST);
+    .map((report): WorkshopItem => ({ id: idOf(`report:${report.id}`), title: `You reported: ${cut(report.text.replace(/\s+/g, " ").trim(), 80)}`, detail: `On the ${report.screen} screen. ${report.note}`, count: 1, lastAt: report.at, projects: [], report: report.id }));
+  const items = [...fromLogs, ...restartsOf(dataFolder), ...reported].sort((one, other) => other.lastAt.localeCompare(one.lastAt)).slice(0, ITEMS_AT_MOST);
   return { items, checkedAt: now.toISOString() };
 }
 
@@ -124,11 +199,23 @@ export function withWorkshopHouse(desk: ChatDesk, hubFolder: string): ChatDesk {
   return { ...desk, street: [...desk.street, { project: WORKSHOP_PROJECT, folder: realpathSync(hubFolder) }] };
 }
 
-export type WorkshopFixOutcome = ChatOutcome & { house?: string };
+/** `marked`: the owner ticked their own report off as fixed; no chat starts. */
+export type WorkshopFixOutcome = (ChatOutcome & { house?: string }) | { sent: false; marked: true; reason: string };
 
-/** "Fix this" on an item, or the owner's own "something's off": one message to agent-hub's crew. */
-export function startWorkshopFix(desk: ChatDesk, dataFolder: string, hubFolder: string, asked: { id?: unknown; text?: unknown }): WorkshopFixOutcome {
+export const OWNER_FIXED_NOTE = "You ticked it off as fixed.";
+
+/**
+ * "Fix this" on an item, or the owner's own "something's off": one message to agent-hub's crew.
+ * `fixed` with an item's id ticks the owner's own report off instead.
+ */
+export function startWorkshopFix(desk: ChatDesk, dataFolder: string, hubFolder: string, asked: { id?: unknown; text?: unknown; fixed?: unknown }): WorkshopFixOutcome {
   let message: string;
+  if (typeof asked.fixed === "string") {
+    const report = workshopOf(dataFolder, desk.now).items.find((each) => each.id === asked.fixed)?.report;
+    if (report === undefined) return { sent: false, reason: "That one isn't on the workshop's list any more." };
+    markReport(dataFolder, report, "fixed", OWNER_FIXED_NOTE, desk.now);
+    return { sent: false, marked: true, reason: "Ticked off as fixed." };
+  }
   if (typeof asked.id === "string") {
     const item = workshopOf(dataFolder, desk.now).items.find((each) => each.id === asked.id);
     if (item === undefined) return { sent: false, reason: "That one isn't on the workshop's list any more." };

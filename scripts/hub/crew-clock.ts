@@ -19,7 +19,7 @@ import { projectFoldersUnder, projectsFoldersFrom } from "../../lib/hub/street-f
 import type { StreetHouse } from "../../lib/village/houses/street";
 import { logSkipOnce } from "./hub-events";
 import { chatOfHouse, chatsFolderOf, isParallelRunning, runParallel, type ChatDesk } from "./talk-to-house";
-import { crewPausedWords } from "./window-budget";
+import { crewPausedWords, restingNow } from "./window-budget";
 import { SCHOOL_FOLDER, crewMembersIn, nextMemberOf, stateOf as schoolStateOf } from "../crew/school";
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { nextNewReportOf } from "../../lib/hub/issue-status";
@@ -430,7 +430,12 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
       now,
       state,
       world: () => ({ buildable: buildable(), roundable: roundableHouses(desk), scripts: scriptNamesOf(repo), crewCount: crewMembersIn().length, newReport: nextNewReportOf(hubDataFolderOf(chatsFolder))?.id }),
-      resting: () => crewPausedWords(chatsFolder, now),
+      resting: () => {
+        // An account limit is told once per reset, so the owner hears why the crew went quiet.
+        const limit = restingNow(hubDataFolderOf(chatsFolder), now);
+        if (limit !== null) told("agent-hub", limit.reason);
+        return crewPausedWords(chatsFolder, now);
+      },
       stillRunning: (running, at) => {
         if (running.job.kind === "build") return isParallelRunning(chatsFolder, running.job.project);
         if (running.job.kind === "round") return isRoundRunning(chatsFolder, running.job.project);
