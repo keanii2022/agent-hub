@@ -698,8 +698,9 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Done when:** with the Mac awake, the clock starts work at a window reset, stops at the share, and picks the right kind of work for the time of day; tests drive it with a fake clock and fake launcher.
   - **Depends on:** 68.
 
-- [ ] **Step 93: Job leads and BoxCutter leads, once a day**
-  - **Status:** not started
+- [x] **Step 93: Job leads and BoxCutter leads, once a day**
+  - **Status:** done
+  - **What changed:** `crew:outreach` (scripts/crew/outreach.ts) tops each board back up to 20 waiting drafts with two unattended runs (Big Bro's /jobhunt, BoxCutter's Maya + Big Bro batch) and writes their rows to Notion with the desk key; owner ticks "Insert content" on the desk connection.
   - **Goal (Keani 2026-12-14):** at about 9am the crew finds 20 job leads for Keani and 20 leads for BoxCutter, drafts what goes with each, and updates Notion the same way Big Bro's Job Leads flow already works. Keani only approves, denies or edits (through steps 39 and 40 on the hub desk).
   - **Depends on:** 39, 40 (both wait on the owner's Notion connection), 92.
 
