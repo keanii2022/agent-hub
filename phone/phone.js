@@ -81,6 +81,11 @@ document.addEventListener(
 );
 /** The community hall's link, #hall. */
 const HALL_HASH = "hall";
+/** The report card alert's name (step report day): it opens Home's classroom, never a chat with this name. */
+const CLASSROOM_HASH = "classroom";
+const HOME_CLASSROOM_ADDRESS = "/phone/versions/home/index.html#classroom";
+// Replace, not assign: back from the classroom shouldn't land on #classroom and bounce there again.
+const openClassroom = () => location.replace(HOME_CLASSROOM_ADDRESS);
 const palette = engine.palette;
 
 for (const [name, colour] of Object.entries(palette)) document.documentElement.style.setProperty(`--${name}`, colour);
@@ -387,7 +392,8 @@ alertsWorker
   .catch(() => {});
 // A tapped alert while the app is already open: the worker asks the page to open that house.
 navigator.serviceWorker?.addEventListener("message", (event) => {
-  if (typeof event.data?.open === "string" && event.data.open !== "") openChat(event.data.open);
+  if (event.data?.open === CLASSROOM_HASH) openClassroom();
+  else if (typeof event.data?.open === "string" && event.data.open !== "") openChat(event.data.open);
 });
 showAlerts();
 
@@ -1901,6 +1907,7 @@ $("back").addEventListener("click", backHome);
 $("gone").addEventListener("click", backHome);
 
 function openChat(project, { push = true } = {}) {
+  if (project === CLASSROOM_HASH) return openClassroom();
   if (push) history.pushState({ house: project }, "", `#${encodeURIComponent(project)}`);
   hall.close();
   openHouse = project;
@@ -1970,6 +1977,7 @@ window.addEventListener("hashchange", () => {
   } catch {
     return;
   }
+  if (house === CLASSROOM_HASH) return openClassroom();
   if (house === HALL_HASH) {
     if (hall.isOpen) return;
     history.replaceState({ hall: true }, "", location.hash);
@@ -2064,6 +2072,9 @@ const lock = startLock({
     if (houseAfterUnlock === HALL_HASH) {
       houseAfterUnlock = null;
       openHall({ push: false });
+    } else if (houseAfterUnlock === CLASSROOM_HASH) {
+      houseAfterUnlock = null;
+      openClassroom();
     } else if (houseAfterUnlock !== null) {
       openChat(houseAfterUnlock, { push: false });
       houseAfterUnlock = null;
@@ -2123,7 +2134,11 @@ async function start() {
     // A malformed link (a lone %): the houses, not a blank page.
     history.replaceState(null, "", "/");
   }
-  if (house === HALL_HASH) {
+  if (house === CLASSROOM_HASH) {
+    history.replaceState(null, "", "/");
+    if (lockedNow) houseAfterUnlock = CLASSROOM_HASH;
+    else openClassroom();
+  } else if (house === HALL_HASH) {
     history.replaceState(null, "", "/");
     history.pushState({ hall: true }, "", `#${HALL_HASH}`);
     if (lockedNow) houseAfterUnlock = HALL_HASH;

@@ -614,6 +614,21 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && view !== null && !event.target.closest?.("input, textarea")) open(null);
 });
 
+// ---- the report card alert: phone/sw.js opens #classroom cold, or messages an open page
+
+const CLASSROOM_HASH = "#classroom";
+function openClassroomFromAlert() {
+  history.replaceState(null, "", location.pathname);
+  open({ kind: "classroom", agent: null });
+}
+if (location.hash === CLASSROOM_HASH) openClassroomFromAlert();
+window.addEventListener("hashchange", () => {
+  if (location.hash === CLASSROOM_HASH) openClassroomFromAlert();
+});
+navigator.serviceWorker?.addEventListener("message", (event) => {
+  if (event.data?.open === CLASSROOM_HASH.slice(1)) openClassroomFromAlert();
+});
+
 // ---- pairing
 
 whenUnpaired((locked, reason) => {

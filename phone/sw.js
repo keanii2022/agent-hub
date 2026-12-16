@@ -61,10 +61,14 @@ self.addEventListener("push", (event) => {
   event.waitUntil(showAlone(house, typeof alert.title === "string" ? alert.title : "A house needs you", typeof alert.body === "string" ? alert.body : ""));
 });
 
+const CLASSROOM_HOUSE = "classroom";
+const HOME_CLASSROOM_ADDRESS = "/phone/versions/home/index.html#classroom";
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const house = event.notification.data?.house ?? "";
-  const address = house === "" ? "/" : `/#${encodeURIComponent(house)}`;
+  // The classroom lives on Home, not on the street page "/" serves.
+  const address = house === "" ? "/" : house === CLASSROOM_HOUSE ? HOME_CLASSROOM_ADDRESS : `/#${encodeURIComponent(house)}`;
   event.waitUntil(
     (async () => {
       const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });

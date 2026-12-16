@@ -17,6 +17,9 @@ export const HUB_PROJECTS_FOLDERS_VARIABLE = "HUB_PROJECTS_FOLDERS";
 
 const STREET_FILE_NAME = "street.json";
 
+/** The phone's alert taps open the classroom on this name, so no project may take it as a house. */
+export const CLASSROOM_HOUSE = "classroom";
+
 type Environment = Record<string, string | undefined>;
 
 /** The state file of the hub whose record is at `databasePath`. */
@@ -101,7 +104,7 @@ function streetFrom(text: string): StreetHouse[] | null {
   for (const entry of (body as { street: unknown[] }).street) {
     if (typeof entry !== "object" || entry === null) continue;
     const { project, folder } = entry as { project?: unknown; folder?: unknown };
-    if (typeof project !== "string" || project === "" || project === THIS_HUB || street.some((house) => house.project === project)) continue;
+    if (typeof project !== "string" || project === "" || project === THIS_HUB || project === CLASSROOM_HOUSE || street.some((house) => house.project === project)) continue;
     street.push(typeof folder === "string" ? { project, folder } : { project });
   }
   return street.slice(0, STREET_HOLDS);
@@ -146,6 +149,7 @@ export function foldersToMoveIn(street: readonly StreetHouse[], projectsFolders:
   if (street.length >= streetHoldsFor(street, houseLooks)) return [];
   return projectFoldersUnder(projectsFolders).filter(
     (offered) =>
+      offered.project !== CLASSROOM_HOUSE &&
       !street.some((house) => house.project === offered.project) &&
       street.length < streetHoldsFor([...street, offered], houseLooks) &&
       canStand([...street, offered]),
@@ -185,6 +189,7 @@ export function moveOut(file: string, project: string, projectsFolders: readonly
 export function foldersToSwapIn(street: readonly StreetHouse[], project: string, projectsFolders: readonly string[]): StreetHouse[] {
   if (!street.some((house) => house.project === project)) return [];
   return projectFoldersUnder(projectsFolders).filter((offered) => {
+    if (offered.project === CLASSROOM_HOUSE) return false;
     if (street.some((house) => house.project === offered.project)) return false;
     const swapped = street.map((house) => (house.project === project ? offered : house));
     // A swap never pushes a house off the end of the street, which bringing a heart onto a full street would.

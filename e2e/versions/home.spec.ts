@@ -205,6 +205,29 @@ test.describe("phone", () => {
       await backToList(page);
       await expect(page.locator("#app")).toHaveAttribute("data-view", "list");
     });
+
+    test("the report card alert opens Home's classroom, cold or already open, never a chat called classroom", async ({ page }) => {
+      const onClassroom = async () => {
+        await expect(page).toHaveURL(`${hub.origin}${PAGE}`);
+        await expect(chat(page).locator(".frame.classroom")).toBeVisible();
+      };
+      await pair(page);
+
+      // Cold: the alert opens the street page "/" on #classroom (an alert from before this fix).
+      await page.goto(`${hub.origin}/#classroom`);
+      await onClassroom();
+
+      // Home already open: the hash changes under it.
+      await backToList(page);
+      await page.evaluate(() => (location.hash = "classroom"));
+      await onClassroom();
+
+      // The street page already open: the hash changes under it.
+      await page.goto(`${hub.origin}/`);
+      await expect(page.locator(".house").first()).toBeVisible();
+      await page.evaluate(() => (location.hash = "classroom"));
+      await onClassroom();
+    });
   });
 
   test("8am: nothing waiting, most of the crew away, one line and one button", async ({ page }) => {

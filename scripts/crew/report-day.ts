@@ -10,6 +10,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hubDatabasePath } from "../../lib/hub";
+import { CLASSROOM_HOUSE } from "../../lib/hub/street-file";
 import { tokenFileOf, writePrivately } from "../hub/phone-api";
 import { pushKeeperOf, type PushPayload } from "../hub/push";
 import { crewFileOf } from "./goals";
@@ -21,9 +22,8 @@ import { compareThenVsNow, latestJudgeCheckIn, type CompareWorld } from "./then-
 const AGENTS_FOLDER = join(homedir(), ".claude", "agents");
 /** The judge is rechecked on every 3rd window, so a drifting judge is caught without paying for it every month. */
 export const JUDGE_CHECK_EVERY_WINDOWS = 3;
-/** The phone opens the app on this "house"; the classroom is where the conference lives. */
-export const CLASSROOM_HOUSE = "classroom";
 
+/** Its house is the reserved classroom name: the phone opens Home's classroom on it, never a chat. */
 export const reportPushOf = (): PushPayload => ({ title: "Report cards are in", body: "Tap to open the classroom.", house: CLASSROOM_HOUSE });
 
 export type ReportDayWorld = { office: OfficeWorld; compare: CompareWorld; push: (payload: PushPayload) => Promise<void> };

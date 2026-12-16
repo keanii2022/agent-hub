@@ -4,6 +4,7 @@ import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { startingStreet } from "../../config/houses";
 import {
+  CLASSROOM_HOUSE,
   STREET_IS_FULL_WORDS,
   foldersToMoveIn,
   foldersToSwapIn,
@@ -107,6 +108,17 @@ describe("the folders the \"+\" offers", () => {
     expect(moveIn(file, join(projects, "agent-hub"), [projects])).toMatchObject({ moved: false });
     mkdirSync(join(home, "data"));
     writeFileSync(file, JSON.stringify({ street: [{ project: "agent-hub" }, { project: "boxcutter" }] }));
+    expect(readStreet(file, [projects])).toEqual([{ project: "boxcutter" }]);
+  });
+
+  it("never offers a project named classroom: the phone's report card alert owns that name", () => {
+    const classroom = project(CLASSROOM_HOUSE);
+    project("kite-shop");
+    expect(names(foldersToMoveIn(readStreet(file, [projects]), [projects]))).toEqual(["kite-shop"]);
+    expect(moveIn(file, classroom, [projects])).toMatchObject({ moved: false });
+    expect(names(foldersToSwapIn(readStreet(file, [projects]), "boxcutter", [projects]))).not.toContain(CLASSROOM_HOUSE);
+    mkdirSync(join(home, "data"));
+    writeFileSync(file, JSON.stringify({ street: [{ project: CLASSROOM_HOUSE }, { project: "boxcutter" }] }));
     expect(readStreet(file, [projects])).toEqual([{ project: "boxcutter" }]);
   });
 
