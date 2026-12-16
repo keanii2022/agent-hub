@@ -704,8 +704,8 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Goal (Keani 2026-12-14):** at about 9am the crew finds 20 job leads for Keani and 20 leads for BoxCutter, drafts what goes with each, and updates Notion the same way Big Bro's Job Leads flow already works. Keani only approves, denies or edits (through steps 39 and 40 on the hub desk).
   - **Depends on:** 39, 40 (both wait on the owner's Notion connection), 92.
 
-- [ ] **Step 94: Email replies, twice a day**
-  - **Status:** not started
+- [x] **Step 94: Email replies, twice a day**
+  - **Status:** done in big-bro-pager (`src/Replies.js`, desk lists "Reply drafted" rows); runs once the owner pushes it to Apps Script and runs setup()
   - **Goal (Keani 2026-12-14):** at about 9am and 3pm Big Bro checks email for replies to leads, drafts responses and updates the matching Notion rows. Nothing is sent without Keani's yes on the desk.
   - **Depends on:** 92, 93.
 
@@ -942,3 +942,5 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **107:** a purple door like the cottage's, cream window frames, two small windows in the lobes.
 - **107:** approval-desk gets the green tick sign with a rubber stamp and stamped papers outside. It only shows once you move approval-desk in with the "+"; the starting street was left as it is.
 - **Step 40:** BoxCutter has no "approved" status, so a pick adds one: "I'll send it" sets `ready to send`, "Make changes" sets `needs changes` with the note in My notes, "Skip" sets `skipped`. Nothing is ever sent.
+- **Step 94:** a desk yes on a reply never sends: the draft waits in Gmail and the owner sends it. "Make changes" sets "Reply needs changes" so the job scout never rewrites it.
+- **Step 93:** top up, don't pile on: each morning finds only enough to bring waiting drafts back to 20 per side. Runs use sonnet, $3 cap, 40 minutes.
