@@ -1,0 +1,578 @@
+// Home: the crew as a buddy list in an empty mall at night. One big line on
+// top says what needs Keani, with one button. Below, the list folds into
+// AIM groups: waiting on you, online, away (with real away messages), idle.
+// Asks arrive as IMs with a 3-second Undo; level-ups are revealed once; a
+// bot carries the eyes of whoever is talking. Everything comes from the hub.
+
+import { at, button, get, make, post, whenUnpaired } from "./api.js";
+import { askThreadOf } from "./answer.js";
+import { botOf } from "./bot.js";
+import { play, setSound, soundIsOn } from "./chime.js";
+import { growthOf, levelsOf, markSeen, nextReveal, POINTS_PER_LEVEL } from "./levels.js";
+import { mallOf } from "./mall.js";
+import { CREW, faceOf, nameOf, paint, standeeOf } from "./people.js";
+import { dollarsOf, hallTurnsOf, isOnTheJob, presenceOf } from "./presence.js";
+import { facesOfRoom, groupOf, imOf, levelStampOf, profileOf } from "./window.js";
+
+const FAST_MS = 4000;
+const TALKING_MS = 2000;
+const SLOW_MS = 60_000;
+const CARDS_MS = 120_000;
+const GLOW_MS = 6000;
+const TOAST_MS = 3500;
+const SPEAKING_MS = 9000;
+const FOLD_KEY = "home-folded";
+const GROUPS = [
+  ["needs", "Waiting on you"],
+  ["online", "Online"],
+  ["away", "Away"],
+  ["idle", "Idle"],
+];
+const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
+const $ = (id) => document.getElementById(id);
+const wide = matchMedia("(min-width: 1000px)");
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+
+const state = { houses: [], asks: [], reads: new Map(), cards: new Map(), money: null, whiteboard: null, learning: null, workshop: null, hall: null };
+let fastReady = false;
+let slowReady = false;
+let reachable = true;
+let view = null;
+let growth = null;
+const answers = new Map();
+const threads = new Map();
+const glowing = new Set();
+let before = null;
+let listSig = "";
+let heroSig = "";
+let windowSig = "";
+let firstList = true;
+
+// ---- the bots: a small one by the big line, a bigger one over the chat
+
+const heroBot = botOf("hero-bot", { screenAt: 0.42 });
+const chatBot = botOf("chat-bot", { screenAt: 0.45 });
+let speaker = null;
+let speakerTimer = 0;
+let hallSeen = null;
+
+/** Someone just spoke: their eyes show until they go quiet again. */
+function speaking(agent) {
+  speaker = agent;
+  clearTimeout(speakerTimer);
+  speakerTimer = setTimeout(() => {
+    speaker = null;
+    showSpeakers();
+  }, SPEAKING_MS);
+  showSpeakers();
+}
+
+function showSpeakers() {
+  heroBot.say(speaker);
+  // In an IM, the member you're talking to is the one speaking through it.
+  chatBot.say(view?.kind === "im" || view?.kind === "profile" ? view.agent : speaker);
+}
+
+function noticeHall() {
+  const turns = hallTurnsOf(state.hall);
+  const count = turns.length;
+  if (hallSeen !== null && count > hallSeen) {
+    const newest = turns.at(-1);
+    if (newest?.who === "agent") speaking(newest.agent);
+  }
+  hallSeen = count;
+}
+
+// ---- talking to the crew
+
+async function sendAndFollow(path, body) {
+  try {
+    const outcome = await post(path, body);
+    if (outcome?.sent === false || typeof outcome?.reason === "string") return { ok: false, words: outcome.reason ?? "The crew didn't get that." };
+    setTimeout(pollFast, 600);
+    return { ok: true, words: "" };
+  } catch {
+    return { ok: false, words: "Can't reach the hub. Nothing was sent." };
+  }
+}
+
+async function fixThis(id) {
+  try {
+    const outcome = await post("workshop/fix", { id });
+    if (outcome?.sent !== true) return { ok: false, words: outcome?.reason ?? "The crew didn't get that." };
+    setTimeout(pollFast, 600);
+    return { ok: true, words: `Sent to the crew in ${outcome.house ?? "the hub"}.` };
+  } catch {
+    return { ok: false, words: "Can't reach the hub. Nothing was sent." };
+  }
+}
+
+function crewNow() {
+  const roster = state.hall?.roster ?? [];
+  return roster.length > 0 ? roster.map((member) => member.agent) : CREW;
+}
+
+function contextNow() {
+  const crew = crewNow();
+  const { people, callers } = presenceOf(state, crew, answers);
+  const levels = levelsOf(state.learning, crew);
+  if (growth === null && state.learning !== null) growth = growthOf(levels);
+  return {
+    state,
+    people,
+    callers,
+    levels,
+    open,
+    close: () => open(null),
+    talkToHall: (text) => sendAndFollow("hall/send", { text }),
+    talkToHouse: (project, text) => sendAndFollow(`houses/${at(project)}/send`, { message: text }),
+    fixThis,
+    /** Threads Keani answered here whose ask the hub has since closed: they stay in the chat for this visit. */
+    pastThreads: (agent, open) => [...threads.values()].filter((thread) => thread.dataset.from === agent && thread.dataset.answered === "yes" && !open.has(thread.dataset.key)),
+    // The same thread element stays put across redraws, so a picked choice or a half-written note survives a poll.
+    askThread(caller) {
+      if (!threads.has(caller.key)) {
+        threads.set(
+          caller.key,
+          askThreadOf(caller, {
+            answered: (words) => {
+              answers.set(caller.key, words);
+              setTimeout(pollFast, 300);
+              render();
+            },
+          }),
+        );
+      }
+      return threads.get(caller.key);
+    },
+  };
+}
+
+function open(next) {
+  view = next;
+  windowSig = "";
+  if (next?.kind === "profile") seeGrowthOf(next.agent);
+  render();
+  showSpeakers();
+  if (next !== null) $("window").querySelector(".talk, .profile")?.scrollTo?.({ top: 0 });
+}
+
+/** Opening someone's profile is looking at their level-up: it stops being news. */
+function seeGrowthOf(agent) {
+  const grown = (growth ?? []).find((each) => each.member.agent === agent);
+  if (grown === undefined) return;
+  markSeen(grown.member);
+  growth = growth.filter((each) => each !== grown);
+  listSig = "";
+  heroSig = "";
+}
+
+// ---- the one big line
+
+const namesOf = (agents) => {
+  const names = agents.map(nameOf);
+  return names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+};
+
+function heroOf(ctx) {
+  if (!reachable) return { mood: "quiet", line: "Can't reach the hub.", sub: "It picks up when the Mac is back.", go: null };
+  const waiting = ctx.callers.filter((caller) => !answers.has(caller.key));
+  if (waiting.length === 1) {
+    const first = waiting[0];
+    return { mood: "needs", line: `${nameOf(first.from)} needs your yes.`, sub: `${first.title} · ${first.project}`, go: { words: `Answer ${nameOf(first.from)}`, press: () => open({ kind: "im", agent: first.from }) } };
+  }
+  if (waiting.length > 1) {
+    const from = [...new Set(waiting.map((caller) => caller.from))];
+    const count = NUMBER_WORDS[waiting.length] ?? String(waiting.length);
+    return { mood: "needs", line: `${count} things need you.`, sub: `From ${namesOf(from)}.`, go: { words: `Start with ${nameOf(waiting[0].from)}`, press: () => open({ kind: "im", agent: waiting[0].from }) } };
+  }
+  const grown = (growth ?? [])[0];
+  if (grown !== undefined) {
+    const { member, before: was } = grown;
+    const levelled = member.level > (was.level ?? 1);
+    return { mood: "level", line: levelled ? `${nameOf(member.agent)} hit level ${member.level}.` : `${nameOf(member.agent)} learned something.`, sub: `+${member.points - (was.points ?? 0)} since you looked`, go: { words: `See ${nameOf(member.agent)}`, press: () => open({ kind: "profile", agent: member.agent }) } };
+  }
+  const online = [...ctx.people.values()].filter((person) => person.presence === "online");
+  if (online.length > 0) return { mood: "working", line: `${namesOf(online.slice(0, 2).map((person) => person.agent))}${online.length > 2 ? ` +${online.length - 2}` : ""} ${online.length === 1 ? "is" : "are"} on it.`, sub: online[0].line, go: { words: "Crew chat", press: () => open({ kind: "group" }) } };
+  return { mood: "quiet", line: "All quiet.", sub: "Nothing needs you.", go: { words: "Say hi", press: () => open({ kind: "group" }) } };
+}
+
+/** The line types itself in, letter by letter, when it changes. */
+function typeIn(target, words) {
+  target.replaceChildren();
+  target.setAttribute("aria-label", words);
+  [...words].forEach((letter, index) => {
+    const each = make("span", "letter", letter);
+    each.setAttribute("aria-hidden", "true");
+    each.style.setProperty("--n", String(index));
+    target.append(each);
+  });
+}
+
+function renderHero(ctx) {
+  const hero = heroOf(ctx);
+  const sig = JSON.stringify([hero.mood, hero.line, hero.sub, hero.go?.words]);
+  if (sig === heroSig) return;
+  const lineChanged = !heroSig.includes(JSON.stringify(hero.line));
+  heroSig = sig;
+  $("hero").dataset.mood = hero.mood;
+  if (lineChanged) typeIn($("hero-line"), hero.line);
+  $("hero-sub").textContent = hero.sub;
+  $("hero-go").replaceChildren(...(hero.go === null ? [] : [button("go", hero.go.words, hero.go.press)]));
+}
+
+function winsOf() {
+  const wins = [];
+  const used = state.whiteboard?.payoffsThisWeek ?? 0;
+  if (used > 0) wins.push(`${used} ${used === 1 ? "lesson" : "lessons"} used this week`);
+  const lanes = state.money?.set === true ? (state.money.lanes ?? []) : [];
+  const profit = lanes.reduce((sum, lane) => sum + (lane.profit ?? 0), 0);
+  if (profit > 0) wins.push(`${dollarsOf(profit)} profit`);
+  const stepped = state.houses.find((house) => house.steps !== null && house.steps?.done > 0);
+  if (stepped) wins.push(`${stepped.project} · ${stepped.steps.done}/${stepped.steps.total} steps`);
+  if (answers.size > 0) wins.push(`${answers.size} answered`);
+  return wins.slice(0, 3).map((words) => {
+    const chip = make("span", "chip");
+    const tick = make("span", "tick");
+    tick.setAttribute("aria-hidden", "true");
+    chip.append(tick, make("span", "", words));
+    return chip;
+  });
+}
+
+// ---- the list
+
+function folded() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(FOLD_KEY) ?? '["idle"]'));
+  } catch {
+    return new Set(["idle"]);
+  }
+}
+
+function toggleFold(presence) {
+  const now = folded();
+  if (now.has(presence)) now.delete(presence);
+  else now.add(presence);
+  try {
+    localStorage.setItem(FOLD_KEY, JSON.stringify([...now]));
+  } catch {
+    // Without storage the fold lasts this visit only.
+  }
+  listSig = "";
+  render();
+}
+
+function buddyRowOf(person, order, ctx) {
+  const character = ctx.levels.get(person.agent);
+  const grown = (growth ?? []).some((each) => each.member.agent === person.agent);
+  const row = button("buddy", "", () => open({ kind: grown ? "profile" : "im", agent: person.agent }), `${nameOf(person.agent)}, ${person.presence === "needs" ? "waiting on you" : person.presence}: ${person.line}`);
+  row.dataset.presence = person.presence;
+  row.dataset.agent = person.agent;
+  if (glowing.has(person.agent)) row.dataset.glow = "yes";
+  if (view?.agent === person.agent) row.setAttribute("aria-current", "true");
+  if (firstList) row.style.setProperty("--i", String(order));
+  const words = make("span", "buddy-words");
+  words.append(make("b", "", nameOf(person.agent)), make("span", "buddy-line", person.line));
+  row.append(faceOf(person.agent, { size: 44, presence: person.presence }), words);
+  if (person.waiting.length > 0) row.append(make("span", "badge", String(person.waiting.length)));
+  else if (grown) row.append(make("span", "level-stamp up", "Level up"));
+  else if (character !== undefined && character.level > 1) row.append(levelStampOf(character.level, "small"));
+  return row;
+}
+
+function crewChatRowOf() {
+  const hall = state.hall;
+  const last = hallTurnsOf(hall).at(-1);
+  const preview = hall?.answering === true ? "Someone's typing…" : last ? `${last.who === "you" ? "You" : nameOf(last.agent)}: ${last.text}` : "Say hi. Everyone hears it.";
+  const row = button("buddy room", "", () => open({ kind: "group" }), `Crew chat: ${preview}`);
+  if (view?.kind === "group") row.setAttribute("aria-current", "true");
+  const faces = make("span", "stack");
+  faces.setAttribute("aria-hidden", "true");
+  for (const agent of facesOfRoom(hall, crewNow()).slice(0, 3)) faces.append(faceOf(agent, { size: 28 }));
+  const words = make("span", "buddy-words");
+  words.append(make("b", "", "Crew chat"), make("span", "buddy-line", preview));
+  row.append(faces, words);
+  if (hall?.answering === true) row.dataset.live = "yes";
+  return row;
+}
+
+function renderList(ctx) {
+  const people = [...ctx.people.values()];
+  const sig = JSON.stringify([people.map((person) => [person.agent, person.presence, person.line, person.waiting.length, ctx.levels.get(person.agent)?.level]), [...glowing], view, answers.size, state.hall?.turns?.length, state.hall?.answering, reachable, (growth ?? []).length]);
+  if (sig === listSig) return;
+  listSig = sig;
+
+  const around = people.filter((person) => person.presence === "online" || person.presence === "needs").length;
+  $("signed").textContent = !reachable ? "Trying the hub again…" : around > 0 ? `Signed on · ${around} around` : "Signed on";
+  $("wins").replaceChildren(...winsOf());
+
+  const shut = folded();
+  const list = [crewChatRowOf()];
+  let order = 1;
+  for (const [presence, title] of GROUPS) {
+    const members = people.filter((person) => person.presence === presence);
+    if (presence === "needs") members.sort((one, other) => ctx.callers.indexOf(one.waiting[0]) - ctx.callers.indexOf(other.waiting[0]));
+    if (members.length === 0) continue;
+    const group = make("section", "group");
+    group.dataset.presence = presence;
+    const isShut = shut.has(presence);
+    const head = button("group-title", "", () => toggleFold(presence));
+    head.setAttribute("aria-expanded", String(!isShut));
+    head.append(make("span", "fold"), make("span", "", `${title} (${members.length}/${people.length})`));
+    group.append(head);
+    if (!isShut) group.append(...members.map((person) => buddyRowOf(person, order++, ctx)));
+    else {
+      // A shut group still shows who's in it, as a row of small faces.
+      const faces = make("div", "folded-faces");
+      for (const person of members) faces.append(faceOf(person.agent, { size: 26 }));
+      group.append(faces);
+    }
+    list.push(group);
+  }
+  $("buddies").dataset.arrive = firstList && !still.matches ? "yes" : "no";
+  $("buddies").replaceChildren(...list);
+  firstList = false;
+}
+
+// ---- the window
+
+function keepInputs(root) {
+  const kept = new Map();
+  for (const field of root.querySelectorAll("[data-keep]")) kept.set(field.dataset.keep, { value: field.value, focused: field === document.activeElement });
+  const scrolled = root.querySelector(".talk, .profile");
+  const pinnedToEnd = scrolled !== null && scrolled.scrollHeight - scrolled.scrollTop - scrolled.clientHeight < 40;
+  const offset = scrolled?.scrollTop ?? 0;
+  return () => {
+    for (const field of root.querySelectorAll("[data-keep]")) {
+      const was = kept.get(field.dataset.keep);
+      if (was === undefined) continue;
+      field.value = was.value;
+      if (was.focused) field.focus();
+    }
+    const fresh = root.querySelector(".talk, .profile");
+    if (fresh !== null) fresh.scrollTop = pinnedToEnd && fresh.classList.contains("talk") ? fresh.scrollHeight : offset;
+  };
+}
+
+function defaultView(ctx) {
+  const first = ctx.callers.find((caller) => !answers.has(caller.key));
+  return first ? { kind: "im", agent: first.from } : { kind: "group" };
+}
+
+function renderWindow(ctx) {
+  const shown = view ?? (wide.matches ? defaultView(ctx) : null);
+  $("app").dataset.view = view === null ? "list" : "window";
+  const box = $("window");
+  box.inert = shown === null;
+  if (shown === null) {
+    if (windowSig !== "none") box.replaceChildren();
+    windowSig = "none";
+    return;
+  }
+  if (view === null && shown.kind === "im") chatBot.say(shown.agent);
+  const person = shown.agent ? ctx.people.get(shown.agent) : null;
+  const read = person?.jobs.map((house) => state.reads.get(house.project)?.turns?.length) ?? [];
+  const sig = JSON.stringify([shown, person?.presence, person?.line, person?.waiting.map((caller) => caller.key), ctx.callers.filter((caller) => caller.from === shown.agent).map((caller) => caller.key), read, answers.size, shown.kind === "group" ? [state.hall?.turns?.length, state.hall?.answering, state.hall?.topic?.title, [...ctx.people.values()].map((each) => each.presence)] : null, shown.kind === "profile" ? [person?.member, ctx.levels.get(shown.agent), state.workshop?.items?.length, state.money?.lanes] : null]);
+  if (sig === windowSig) return;
+  const fresh = !windowSig.startsWith(JSON.stringify([shown]).slice(0, -1));
+  const restore = fresh ? () => box.querySelector(".talk")?.scrollTo({ top: box.querySelector(".talk").scrollHeight }) : keepInputs(box);
+  windowSig = sig;
+  const frame = shown.kind === "group" ? groupOf(ctx, shown.prefill ?? "") : shown.kind === "profile" ? profileOf(shown.agent, ctx) : imOf(shown.agent, ctx);
+  // The bot stands between the header and the talk, the same element across redraws so its eyes don't restart.
+  if (shown.kind !== "profile") frame.querySelector(".window-top")?.after(chatBot.element);
+  box.replaceChildren(frame);
+  restore();
+  if (fresh && shown.prefill) box.querySelector(".composer input")?.focus();
+}
+
+// ---- who just came back: the AIM door
+
+function noticeArrivals(ctx) {
+  const now = new Map([...ctx.people.values()].map((person) => [person.agent, person.presence]));
+  if (before !== null) {
+    for (const [agent, presence] of now) {
+      const was = before.get(agent);
+      if (was === presence || (presence !== "needs" && presence !== "online")) continue;
+      if (was === "needs" && presence === "online") continue;
+      glowing.add(agent);
+      setTimeout(() => {
+        glowing.delete(agent);
+        render();
+      }, GLOW_MS);
+      play(presence === "needs" ? "message" : "signOn");
+      toast(agent, presence === "needs" ? `${nameOf(agent)} sent you an IM` : `${nameOf(agent)} signed on`);
+      speaking(agent);
+    }
+  }
+  before = now;
+}
+
+let toastTimer = 0;
+function toast(agent, words) {
+  const note = $("toast");
+  const door = make("span", "door");
+  door.setAttribute("aria-hidden", "true");
+  door.append(make("span", "door-leaf"));
+  note.replaceChildren(door, faceOf(agent, { size: 30 }), make("span", "", words));
+  note.hidden = false;
+  note.classList.remove("show");
+  void note.offsetWidth;
+  note.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (note.hidden = true), TOAST_MS);
+}
+
+// ---- the level-up reveal: once per level-up, on this phone
+
+function maybeReveal(ctx) {
+  if (growth === null || growth.length === 0 || still.matches || document.querySelector(".reveal") !== null) return;
+  const growing = nextReveal(growth);
+  if (growing === null) return;
+  const { member, before: was } = growing;
+  const levelled = member.level > (was.level ?? 1);
+  const fill = make("span", "bar-fill");
+  fill.style.setProperty("--fill", levelled ? "100%" : `${Math.round(((POINTS_PER_LEVEL - member.toNext) / POINTS_PER_LEVEL) * 100)}%`);
+  const bar = make("span", "bar reveal-bar");
+  bar.append(fill);
+  const card = paint(make("div", "reveal-card"), member.agent);
+  const slab = make("span", "slab");
+  const pedestal = make("span", "pedestal");
+  card.append(slab, pedestal, standeeOf(member.agent), make("p", "reveal-stamp", levelled ? `Level ${member.level}` : "+XP"), make("p", "reveal-name", nameOf(member.agent)), bar, make("span", "reveal-plus", `+${member.points - (was.points ?? 0)}`));
+  const overlay = make("div", "reveal");
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-label", `${nameOf(member.agent)} levelled up`);
+  const close = () => {
+    overlay.classList.add("leaving");
+    setTimeout(() => overlay.remove(), 300);
+  };
+  const nice = button("go", "Nice", close);
+  overlay.append(card, nice);
+  overlay.addEventListener("click", (event) => event.target === overlay && close());
+  document.body.append(overlay);
+  nice.focus();
+  void ctx;
+}
+
+function render() {
+  if (!fastReady || !slowReady) return;
+  const ctx = contextNow();
+  noticeArrivals(ctx);
+  noticeHall();
+  renderHero(ctx);
+  renderList(ctx);
+  renderWindow(ctx);
+  maybeReveal(ctx);
+}
+
+// ---- reading the hub
+
+async function pollFast() {
+  try {
+    const [houses, asks, hall] = await Promise.all([get("houses"), get("asks"), get("hall")]);
+    state.houses = Array.isArray(houses?.houses) ? houses.houses : [];
+    state.asks = Array.isArray(asks?.asks) ? asks.asks : [];
+    state.hall = hall;
+    // Reading a house is also what lets its waiting yes/no be answered.
+    const wanted = state.houses.filter((house) => house.light === "needs-you" || isOnTheJob(house)).map((house) => house.project);
+    const reads = await Promise.all(wanted.map(async (project) => [project, await get(`houses/${at(project)}`).catch(() => null)]));
+    state.reads = new Map(reads.filter(([, read]) => read !== null && Array.isArray(read.turns)));
+    reachable = true;
+  } catch (problem) {
+    if (problem?.message === "not paired") return;
+    reachable = false;
+  }
+  fastReady = true;
+  if (Date.now() - cardsAt > CARDS_MS) readCards();
+  ready();
+  render();
+}
+
+let cardsAt = 0;
+async function readCards() {
+  cardsAt = Date.now();
+  for (const house of state.houses) {
+    const card = await get(`houses/${at(house.project)}/card`).catch(() => null);
+    if (card !== null && card.project === house.project) state.cards.set(house.project, card);
+  }
+  render();
+}
+
+async function pollSlow() {
+  const [money, whiteboard, learning, workshop] = await Promise.all(["money", "whiteboard", "learning", "workshop"].map((path) => get(path).catch(() => null)));
+  state.money = money;
+  state.whiteboard = whiteboard;
+  state.learning = learning;
+  state.workshop = workshop;
+  slowReady = true;
+  ready();
+  render();
+}
+
+function ready() {
+  if (fastReady && slowReady && document.body.dataset.ready !== "yes") {
+    document.body.dataset.ready = "yes";
+    play("signOn");
+  }
+}
+
+let fastTimer = 0;
+function loopFast() {
+  clearTimeout(fastTimer);
+  const busy = state.hall?.answering === true || [...state.reads.values()].some((read) => read.running === true);
+  fastTimer = setTimeout(async () => {
+    if (!document.hidden) await pollFast();
+    loopFast();
+  }, busy ? TALKING_MS : FAST_MS);
+}
+setInterval(() => !document.hidden && pollSlow(), SLOW_MS);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) pollFast();
+});
+wide.addEventListener("change", () => {
+  windowSig = "";
+  render();
+});
+
+// ---- the place, sound, keys
+
+$("backdrop").prepend(mallOf());
+$("hero-bot").append(heroBot.element);
+
+function showSound() {
+  const on = soundIsOn();
+  $("sound").setAttribute("aria-pressed", String(on));
+  $("sound").textContent = on ? "Sound on" : "Sound off";
+}
+$("sound").addEventListener("click", () => {
+  setSound(!soundIsOn());
+  showSound();
+});
+showSound();
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && view !== null && !event.target.closest?.("input, textarea")) open(null);
+});
+
+// ---- pairing
+
+whenUnpaired((locked, reason) => {
+  clearTimeout(fastTimer);
+  $("app").hidden = true;
+  $("pair").hidden = false;
+  $("pair-words").textContent = locked ? "The hub is locked. Unlock it with Face ID in the main hub, then come back." : (reason ?? "This phone isn't paired yet.");
+  $("pair-form").hidden = locked;
+});
+
+$("pair-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const code = $("pair-code").value.replace(/\D/g, "");
+  const outcome = await post("pair", { code }).catch(() => null);
+  if (outcome?.paired === true) location.reload();
+  else $("pair-words").textContent = outcome?.reason ?? "Can't reach the hub.";
+});
+
+pollFast().then(loopFast);
+pollSlow();

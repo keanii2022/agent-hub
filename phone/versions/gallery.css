@@ -28,6 +28,8 @@ a.pick::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity
 .lobby::before { background: linear-gradient(135deg, #ff3d7f, #7a2cff 70%); }
 .buddy::before { background: linear-gradient(160deg, #5a2448, #2b1d4d); }
 .glow::before  { background: radial-gradient(70% 80% at 50% 10%, #ff8a3d 0%, #4a1c10 55%, #150b0c 100%); }
+.home::before { background: linear-gradient(115deg, transparent 58%, #e4243b 58%, #e4243b 74%, transparent 74%), linear-gradient(180deg, #4a535d, #1c2025); }
+@media (min-width: 900px) { .home { grid-column: 1 / -1; } }
 .name { font-size: 30px; font-weight: 800; letter-spacing: -.02em; }
 .lobby .name { font-style: italic; text-transform: uppercase; }
 .vibe { margin-top: 8px; font-size: 17px; line-height: 1.35; color: rgba(255,255,255,.85); }
