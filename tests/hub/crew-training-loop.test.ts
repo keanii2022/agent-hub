@@ -71,6 +71,30 @@ describe("after every task: USED and LESSON lines land on the member's shelf", (
     expect(used).toMatchObject({ lesson: "outside-view", how: "sized the plan from past steps", project: "agent-hub" });
   });
 
+  it("the crew hook files a SubagentHandback report, past its tool_result turn", () => {
+    const data = freshFolder();
+    mkdirSync(join(data, "crew-school", "hexx"), { recursive: true });
+    const transcript = join(data, "agent.jsonl");
+    const report = "Built the fix.\nTests pass.\nUSED: read-the-shape | checked a real transcript first\nLESSON: Crew replies live in the hand-back call.";
+    // Shaped like a real subagent transcript: one line per content block, then the tool_result and an attachment.
+    const lines = [
+      { type: "user", message: { role: "user", content: "Build step 3." } },
+      { type: "assistant", message: { id: "msg_earlier", role: "assistant", content: [{ type: "text", text: "USED: stale | from a mid-run turn" }] } },
+      { type: "assistant", message: { id: "msg_earlier", role: "assistant", content: [{ type: "tool_use", id: "toolu_1", name: "Bash", input: { command: "true" } }] } },
+      { type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_1", content: "" }] } },
+      { type: "assistant", message: { id: "msg_closing", role: "assistant", content: [{ type: "text", text: "Handing back." }] } },
+      { type: "assistant", message: { id: "msg_closing", role: "assistant", content: [{ type: "tool_use", id: "toolu_2", name: "SubagentHandback", input: { message: report }, caller: { type: "direct" } }] } },
+      { type: "user", toolEndsTurn: true, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_2", content: [{ type: "text", text: "{\"success\":true,\"message\":\"Report delivered to your caller.\"}" }] }] } },
+      { type: "attachment", attachment: { type: "hook_success" } },
+    ];
+    writeFileSync(transcript, lines.map((line) => JSON.stringify(line)).join("\n") + "\n");
+    expect(finalWordsOf(transcript)).toBe(`Handing back.\n${report}`);
+    fileAfterTask(join(data, "crew.json"), "hexx", "agent-hub", transcript);
+    const used = readFileSync(join(data, "crew-school", "hexx", "used.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(used).toEqual([expect.objectContaining({ lesson: "read-the-shape", how: "checked a real transcript first", project: "agent-hub" })]);
+    expect(jobLessonsIn(join(data, "crew-school", "hexx"))).toEqual([expect.stringContaining("(agent-hub): Crew replies live in the hand-back call.")]);
+  });
+
   it("the house-chat carrier files a finished reply, and not a failed one", () => {
     const data = freshFolder();
     mkdirSync(join(data, "crew-school", "hexx"), { recursive: true });

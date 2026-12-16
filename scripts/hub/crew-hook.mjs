@@ -28,7 +28,8 @@ export const STUCK_AFTER_SECONDS = 15 * 60;
 // Open, silent this long, and no transcript saying why: the session died with it running.
 export const LOST_AFTER_SECONDS = 3 * 3600;
 const HISTORY = 8;
-const TAIL_BYTES = 65536;
+// A hand-back report can carry a whole diff (46 KB seen), plus its tool_result after it.
+const TAIL_BYTES = 262144;
 const LOCK_WAIT_MS = 5000;
 // A lock older than this was left by a hook that died holding it.
 const LOCK_STALE_MS = 10000;
@@ -75,8 +76,8 @@ function projectOf(cwd) {
   return basename(resolve(cwd || "/")) || "?";
 }
 
-// The transcript's last user/assistant line (attachments and the like come after it), read from the tail.
-function lastTurn(path) {
+// The transcript's user/assistant lines, newest first (attachments and the like are skipped), read from the tail.
+function turnsFromTail(path) {
   let lines;
   try {
     const fd = openSync(path, "r");
@@ -90,24 +91,56 @@ function lastTurn(path) {
       closeSync(fd);
     }
   } catch {
-    return null;
+    return [];
   }
+  const turns = [];
   for (const line of lines.reverse()) {
     try {
       const turn = JSON.parse(line);
-      if (turn?.type === "user" || turn?.type === "assistant") return turn;
+      if (turn?.type === "user" || turn?.type === "assistant") turns.push(turn);
     } catch {}
   }
-  return null;
+  return turns;
 }
 
-/** The text of the agent's closing reply, where its USED and LESSON lines are. */
-export function finalWordsOf(path) {
-  const turn = lastTurn(path);
-  if (turn?.type !== "assistant") return "";
+function lastTurn(path) {
+  return turnsFromTail(path)[0] ?? null;
+}
+
+const partsOf = (turn) => {
   const content = turn.message?.content;
-  if (typeof content === "string") return content;
-  return (Array.isArray(content) ? content : []).map((part) => (part?.type === "text" && typeof part.text === "string" ? part.text : "")).join("\n");
+  if (typeof content === "string") return [{ type: "text", text: content }];
+  return Array.isArray(content) ? content : [];
+};
+
+const wordsOfPart = (part) => {
+  if (part?.type === "text" && typeof part.text === "string") return part.text;
+  if (part?.type === "tool_use" && part.name === "SubagentHandback" && typeof part.input?.message === "string") return part.input.message;
+  return "";
+};
+
+const isToolResult = (turn) => partsOf(turn).length > 0 && partsOf(turn).every((part) => part?.type === "tool_result");
+
+/**
+ * The words of the agent's closing reply, where its USED and LESSON lines are:
+ * its text, or the SubagentHandback report crew agents end with. A hand-back is
+ * followed by its tool_result turn, and one reply is split across several lines
+ * (one per content block), so this walks back to the closing reply and keeps
+ * every line of that same message.
+ */
+export function finalWordsOf(path) {
+  const turns = turnsFromTail(path);
+  let at = 0;
+  while (at < turns.length && turns[at].type === "user" && isToolResult(turns[at])) at += 1;
+  const closing = turns[at];
+  if (closing?.type !== "assistant") return "";
+  const messageId = closing.message?.id;
+  const reply = [];
+  for (const turn of turns.slice(at)) {
+    if (turn.type !== "assistant" || (turn !== closing && (messageId === undefined || turn.message?.id !== messageId))) break;
+    reply.unshift(...partsOf(turn).map(wordsOfPart).filter((words) => words !== ""));
+  }
+  return reply.join("\n");
 }
 
 function interrupted(turn) {
