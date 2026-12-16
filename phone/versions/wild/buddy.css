@@ -291,9 +291,15 @@ textarea {
 
 .wins {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
-  margin: 14px 0 6px;
+  margin: 14px -16px 6px;
+  padding: 4px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.wins::-webkit-scrollbar {
+  display: none;
 }
 
 .wins:empty {
@@ -308,6 +314,9 @@ textarea {
   border-radius: 999px;
   background: rgba(10, 4, 16, 0.55);
   border: 1px solid rgba(255, 255, 255, 0.1);
+  flex: none;
+  height: 32px;
+  white-space: nowrap;
   font: 500 0.78rem/1 var(--mono);
   color: var(--soft);
   animation: float 6s ease-in-out infinite;
@@ -430,6 +439,10 @@ details[open] > summary.group-title::after {
   white-space: nowrap;
 }
 
+.buddy[data-presence="away"] .buddy-words span {
+  font-style: italic;
+}
+
 .buddy[data-presence="idle"] .buddy-words b {
   color: var(--soft);
 }
@@ -452,7 +465,16 @@ details[open] > summary.group-title::after {
 }
 
 .buddy[data-glow="yes"] {
-  animation: glow 2s ease-out 3;
+  animation:
+    door 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
+    glow 2s ease-out 3;
+}
+
+@keyframes door {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
 }
 
 @keyframes glow {
@@ -478,6 +500,71 @@ details[open] > summary.group-title::after {
   }
 }
 
+/* ---- idle: one quiet row of marks */
+
+.idle-row {
+  padding: 4px 6px 8px;
+}
+
+.idle-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.idle-mark {
+  padding: 2px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0.6;
+  filter: saturate(0.6);
+  transition: opacity 0.2s;
+}
+
+.idle-mark:hover {
+  opacity: 1;
+}
+
+/* ---- the AIM door: a toast when someone signs on */
+
+.toast {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  left: 50%;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px 8px 8px;
+  border-radius: 999px;
+  font-weight: 650;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.toast.show {
+  animation: toast 3.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes toast {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -24px);
+  }
+  10%,
+  85% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -12px);
+  }
+}
+
 /* ---- avatars: a round glowing badge with an initial and a presence dot */
 
 .avatar {
@@ -494,6 +581,13 @@ details[open] > summary.group-title::after {
     inset 0 1px 1px rgba(255, 255, 255, 0.6),
     inset 0 -3px 8px rgba(0, 0, 0, 0.2),
     0 6px 16px rgba(0, 0, 0, 0.3);
+}
+
+.emblem {
+  width: calc(var(--size) * 0.52);
+  height: calc(var(--size) * 0.52);
+  fill: #fff;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.35));
 }
 
 .initial {
@@ -622,6 +716,44 @@ details[open] > summary.group-title::after {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* The empty top of a chat: one warm glow in their colour, far off, and one line. */
+.liminal {
+  position: relative;
+  flex: 1 0 140px;
+  display: grid;
+  place-items: center;
+  margin: -16px -14px 0;
+  overflow: hidden;
+}
+
+.liminal-glow {
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--light) 0%, var(--deep) 35%, transparent 70%);
+  opacity: 0.32;
+  filter: blur(30px);
+  animation: hum 7s ease-in-out infinite alternate;
+}
+
+.liminal-line {
+  position: relative;
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--soft);
+  font-size: 0.85rem;
+}
+
+@keyframes hum {
+  to {
+    opacity: 0.45;
+    transform: scale(1.08);
+  }
 }
 
 .row {
@@ -773,9 +905,9 @@ details[open] > summary.group-title::after {
   padding-left: 38px;
 }
 
-/* Like Messages: a short chat sits by the composer, not at the top. */
-.talk > :first-child {
-  margin-top: auto;
+/* Like Messages: a short chat sits by the composer; the glow fills the space above. */
+.talk > .empty {
+  margin: 0 auto 24px;
 }
 
 .ask-title {
@@ -852,6 +984,14 @@ textarea,
   border: 1px solid var(--edge);
   background: rgba(0, 0, 0, 0.28);
   resize: vertical;
+}
+
+textarea:focus,
+.composer input:focus,
+.pair input:focus {
+  outline: none;
+  border-color: rgba(255, 140, 170, 0.8);
+  box-shadow: 0 0 0 2px rgba(255, 79, 123, 0.45), 0 0 18px rgba(255, 79, 123, 0.25);
 }
 
 textarea::placeholder,
@@ -1055,6 +1195,17 @@ input::placeholder {
   background: rgba(0, 0, 0, 0.25);
 }
 
+.made-title {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 10px;
+  border-radius: 16px;
+  background: radial-gradient(circle at 30% 25%, var(--light), var(--deep) 80%);
+  font-weight: 750;
+  text-align: center;
+}
+
 .made figcaption {
   margin-top: 4px;
   font-size: 0.85rem;
@@ -1140,6 +1291,7 @@ input::placeholder {
     display: grid;
     grid-template-columns: 1fr 1fr;
     align-content: start;
+    align-items: start;
   }
 
   .profile .hero,

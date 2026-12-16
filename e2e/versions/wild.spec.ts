@@ -125,9 +125,14 @@ test.describe("phone", () => {
     // Presence from real data: waiting, online, away with a real away message.
     await expect(buddy(page, "Mars")).toHaveAttribute("data-presence", "needs");
     await expect(buddy(page, "Jig")).toHaveAttribute("data-presence", "needs");
-    await expect(buddy(page, "Sora")).toContainText("Studying “Quiet motion”");
-    await expect(buddy(page, "Benjamin")).toContainText("1 money lane · $90 profit");
-    await expect(buddy(page, "C")).toContainText("Found 1 broken thing");
+    await expect(buddy(page, "Jig")).toContainText("Wants to read your plan");
+    // Sora used a lesson minutes ago, so she counts as online.
+    await expect(buddy(page, "Sora")).toHaveAttribute("data-presence", "online");
+    // Her line is whichever she did last: the lesson she used or the card she made.
+    await expect(buddy(page, "Sora")).toContainText(/Used Quiet motion on kite-shop|Made Calm card/);
+    await expect(buddy(page, "Benjamin")).toContainText("brb, counting $90 across 1 lane");
+    await expect(buddy(page, "C")).toContainText("brb, chasing 1 broken thing");
+    await expect(page.locator(".idle-mark").first()).toBeVisible();
     await expect(page.locator(".next-card")).toContainText("Mars sent you an IM");
     await expect(page.locator("#wins")).toContainText("1 lesson used this week");
     await shoot(page, "phone-1-list");
@@ -135,6 +140,7 @@ test.describe("phone", () => {
     // The one next thing opens Mars's IM; the note goes back to Mars.
     await page.locator(".next-card").getByRole("button", { name: "Open" }).click();
     await expect(chat(page)).toBeInViewport();
+    await expect(chat(page).locator(".liminal-line")).toContainText("Mars · ");
     const ask = chat(page).locator(".ask");
     await expect(ask).toContainText("Launch post");
     await expect(ask.locator(".draft")).toHaveText("Kites are back for spring.");
@@ -181,7 +187,11 @@ test.describe("phone", () => {
     await page.locator(".buddy.room").click();
     await chat(page).getByRole("textbox").fill("Nice work today");
     await chat(page).getByRole("button", { name: "Send" }).click();
-    await expect(chat(page).locator(".bubble.them").last()).toContainText("You said: Nice work today", { timeout: 15_000 });
+    await expect(chat(page).locator(".bubble.me").last()).toHaveText("Nice work today");
+    // The fake crew only echoes; an echo isn't a reply, so it never shows.
+    await expect.poll(async () => (await (await page.request.get(`${hub.origin}/api/hall`)).json()).turns.length, { timeout: 15_000 }).toBeGreaterThan(1);
+    await expect(chat(page).locator(".bubble.them", { hasText: "You said" })).toHaveCount(0);
+    await expect(page.locator(".buddy.room")).not.toContainText("You said");
     await shoot(page, "phone-4-chat");
 
     // Sound stays off until tapped on.
@@ -195,6 +205,7 @@ test.describe("phone", () => {
     const again = await page.request.post(`${hub.origin}/api/houses/${PHONE_PROJECT}/send`, { data: { message: "read the plan" }, headers: { origin: hub.origin } });
     expect(await again.json()).toMatchObject({ sent: true });
     await expect(buddy(page, "Jig")).toHaveAttribute("data-glow", "yes", { timeout: 15_000 });
+    await expect(page.locator("#toast")).toHaveText("Jig sent you an IM");
 
     // Plain words only: no ids or rule codes on screen (H12).
     const words = await page.locator("body").innerText();
@@ -225,7 +236,7 @@ test.describe("desktop", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await shoot(page, "desktop-1-im");
     await page.locator(".buddy.room").click();
-    await expect(chat(page).locator(".bubble.them").last()).toContainText("You said: Nice work today");
+    await expect(chat(page).locator(".bubble.me").last()).toHaveText("Nice work today");
     await shoot(page, "desktop-2-chat");
     await buddy(page, "Sora").click();
     await chat(page).getByRole("tab", { name: "Profile" }).click();

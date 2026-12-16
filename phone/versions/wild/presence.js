@@ -1,8 +1,12 @@
 // Who's online, away or idle, built only from what the hub reports. Online
-// means on a job right now; away carries a real away message (their current
-// lesson, money or last job); anyone with an ask for Keani is waiting on them.
+// means on a job now or active in the last two hours; away carries a real
+// away message (their lesson, money or last job); anyone with an ask for
+// Keani is waiting on them.
 
 import { asks as askWords } from "/village/index.js";
+import { nameOf } from "./people.js";
+
+const ONLINE_MS = 2 * 60 * 60 * 1000;
 
 const PERMISSION_CHOICES = [
   { id: "allow", words: "Allow", label: "Let them do it", role: "go", needsNote: false },
@@ -69,11 +73,61 @@ export function onWordsOf(house, card) {
 /** "$90" from a number of dollars. */
 export const dollarsOf = (amount) => `${amount < 0 ? "-" : ""}$${Math.abs(Math.round(amount)).toLocaleString("en")}`;
 
+const lowerFirst = (words) => words.charAt(0).toLowerCase() + words.slice(1);
+const timeOf = (when) => (typeof when === "string" ? Date.parse(when) : NaN);
+
+/** "Jig wants to read your plan" on Jig's own row reads "Wants to read your plan". */
+function withoutOwnName(agent, words) {
+  const name = `${nameOf(agent)} `;
+  if (!words.startsWith(name)) return words;
+  const rest = words.slice(name.length);
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
+/**
+ * The crew chat's turns worth showing. A reply that only says Keani's words
+ * back ("You said: …") is an echo, not an answer, so it's left out.
+ */
+export function hallTurnsOf(hall) {
+  let lastYou = null;
+  const shown = [];
+  for (const turn of hall?.turns ?? []) {
+    if (typeof turn.text !== "string" || turn.text.trim() === "") continue;
+    if (turn.who === "you") lastYou = turn.text.trim();
+    else if (lastYou !== null && (turn.text.trim() === lastYou || turn.text.trim() === `You said: ${lastYou}`)) continue;
+    shown.push(turn);
+  }
+  return shown;
+}
+
+/** Everything a member did that the hub has a time for, newest first, in a few words. */
+function doingsOf(agent, state, member) {
+  const doings = [];
+  for (const turn of hallTurnsOf(state.hall)) if (turn.who === "agent" && turn.agent === agent) doings.push({ at: timeOf(turn.at), words: "In crew chat" });
+  for (const payoff of member?.payoffs ?? []) doings.push({ at: timeOf(payoff.at), words: `Used ${payoff.title ?? payoff.lesson} on ${payoff.project}` });
+  for (const piece of state.whiteboard?.gallery ?? []) if (piece.agent === agent) doings.push({ at: timeOf(piece.at), words: `Made ${piece.title}` });
+  if (member?.lastActive) doings.push({ at: timeOf(member.lastActive), words: member.newestLesson ? `Studying ${member.newestLesson}` : "At school" });
+  return doings.filter((doing) => Number.isFinite(doing.at)).sort((one, other) => other.at - one.at);
+}
+
+/** The AIM-style away line, from the newest real thing they're on. */
+function awayLineOf(agent, { member, lanes, broken, lastJob }) {
+  if (agent === "benjamin" && lanes.length > 0) {
+    const profit = lanes.reduce((sum, lane) => sum + (lane.profit ?? 0), 0);
+    return `brb, counting ${dollarsOf(profit)} across ${lanes.length} ${lanes.length === 1 ? "lane" : "lanes"}`;
+  }
+  if (agent === "carmina" && broken.length > 0) return `brb, chasing ${broken.length} broken ${broken.length === 1 ? "thing" : "things"}`;
+  if (member?.newestLesson) return `brb, studying ${lowerFirst(member.newestLesson)}`;
+  if (member?.latestMade?.title) return `brb, making ${lowerFirst(member.latestMade.title)}`;
+  if (lastJob !== null) return `brb, last on ${lastJob.project}`;
+  return null;
+}
+
 /**
  * Every crew member's place on the list. `answers` holds the callers Keani
  * already answered here, so they stop counting as waiting the moment they're sent.
  */
-export function presenceOf(state, crew, answers) {
+export function presenceOf(state, crew, answers, now = Date.now()) {
   const callers = callersOf(state.asks, state.reads);
   const board = new Map((state.whiteboard?.crew ?? []).map((member) => [member.agent, member]));
   const broken = (state.workshop?.items ?? []).filter((item) => item.paused !== true);
@@ -84,33 +138,25 @@ export function presenceOf(state, crew, answers) {
     const jobs = state.houses.filter((house) => isOnTheJob(house) && (house.answering?.agent ?? house.lastAgent?.agent) === agent);
     const lastJob = state.houses.find((house) => house.lastAgent?.agent === agent) ?? null;
     const member = board.get(agent);
+    const latest = doingsOf(agent, state, member)[0] ?? null;
+    const away = awayLineOf(agent, { member, lanes, broken, lastJob });
     let presence = "idle";
     let line = "Idle";
     if (jobs.length > 0) {
       presence = "online";
       line = `${onWordsOf(jobs[0], state.cards.get(jobs[0].project))} · ${jobs[0].project}`;
-    } else if (agent === "benjamin" && lanes.length > 0) {
+    } else if (latest !== null && now - latest.at < ONLINE_MS) {
+      presence = "online";
+      line = latest.words;
+    } else if (away !== null) {
       presence = "away";
-      const profit = lanes.reduce((sum, lane) => sum + (lane.profit ?? 0), 0);
-      line = `${lanes.length} money ${lanes.length === 1 ? "lane" : "lanes"} · ${dollarsOf(profit)} profit`;
-    } else if (agent === "carmina" && broken.length > 0) {
-      presence = "away";
-      line = `Found ${broken.length} broken ${broken.length === 1 ? "thing" : "things"}`;
-    } else if (member?.newestLesson) {
-      presence = "away";
-      line = `Studying “${member.newestLesson}”`;
-    } else if (member?.latestMade?.title) {
-      presence = "away";
-      line = `Made “${member.latestMade.title}”`;
-    } else if (lastJob !== null) {
-      presence = "away";
-      line = `Last on ${lastJob.project}`;
+      line = away;
     }
     if (waiting.length > 0) {
       presence = "needs";
-      line = waiting.length === 1 ? waiting[0].title : `${waiting.length} things for you`;
+      line = waiting.length === 1 ? withoutOwnName(agent, waiting[0].title) : `${waiting.length} things for you`;
     }
-    people.set(agent, { agent, presence, line, waiting, jobs, member });
+    people.set(agent, { agent, presence, line, waiting, jobs, member, activeAt: latest?.at ?? null });
   }
   return { people, callers };
 }

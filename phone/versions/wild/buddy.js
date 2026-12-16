@@ -7,7 +7,7 @@ import { at, button, get, make, post, whenUnpaired } from "./api.js";
 import { askThreadOf } from "./answer.js";
 import { play, setSound, soundIsOn } from "./chime.js";
 import { avatarOf, CREW, nameOf } from "./people.js";
-import { dollarsOf, isOnTheJob, presenceOf } from "./presence.js";
+import { dollarsOf, hallTurnsOf, isOnTheJob, presenceOf } from "./presence.js";
 import { facesOfRoom, groupOf, imOf, profileOf } from "./window.js";
 
 const FAST_MS = 4000;
@@ -19,8 +19,8 @@ const GROUPS = [
   ["needs", "Waiting on you"],
   ["online", "Online"],
   ["away", "Away"],
-  ["idle", "Idle"],
 ];
+const TOAST_MS = 3500;
 
 const $ = (id) => document.getElementById(id);
 const wide = matchMedia("(min-width: 1000px)");
@@ -36,7 +36,6 @@ const glowing = new Set();
 let before = null;
 let listSig = "";
 let windowSig = "";
-let idleOpen = false;
 let firstList = true;
 
 // ---- talking to the crew
@@ -165,7 +164,7 @@ function buddyRowOf(person, order) {
 
 function crewChatRowOf() {
   const hall = state.hall;
-  const last = (hall?.turns ?? []).findLast((turn) => typeof turn.text === "string" && turn.text.trim() !== "");
+  const last = hallTurnsOf(hall).at(-1);
   const preview = hall?.answering === true ? "Someone's typing…" : last ? `${last.who === "you" ? "You" : nameOf(last.agent)}: ${last.text}` : "The whole crew, one room";
   const row = button("buddy room", "", () => open({ kind: "group" }), `Crew chat: ${preview}`);
   if (view?.kind === "group") row.setAttribute("aria-current", "true");
@@ -181,7 +180,7 @@ function crewChatRowOf() {
 
 function renderList(ctx) {
   const people = [...ctx.people.values()];
-  const sig = JSON.stringify([people.map((person) => [person.agent, person.presence, person.line, person.waiting.length]), [...glowing], view, answers.size, idleOpen, state.hall?.turns?.length, state.hall?.answering, reachable, state.whiteboard?.payoffsThisWeek, state.money?.lanes?.length]);
+  const sig = JSON.stringify([people.map((person) => [person.agent, person.presence, person.line, person.waiting.length]), [...glowing], view, answers.size, state.hall?.turns?.length, state.hall?.answering, reachable, state.whiteboard?.payoffsThisWeek, state.money?.lanes?.length]);
   if (sig === listSig) return;
   listSig = sig;
 
@@ -198,17 +197,20 @@ function renderList(ctx) {
     if (presence === "needs") members.sort((one, other) => ctx.callers.indexOf(one.waiting[0]) - ctx.callers.indexOf(other.waiting[0]));
     if (members.length === 0) continue;
     const rows = members.map((person) => buddyRowOf(person, order++));
-    if (presence === "idle") {
-      const fold = make("details", "group");
-      fold.open = idleOpen;
-      fold.addEventListener("toggle", () => (idleOpen = fold.open));
-      fold.append(make("summary", "group-title", `${title} · ${members.length}`), ...rows);
-      list.push(fold);
-      continue;
-    }
     const group = make("div", "group");
     group.append(make("h2", "group-title", `${title} · ${members.length}`), ...rows);
     list.push(group);
+  }
+  const idle = people.filter((person) => person.presence === "idle");
+  if (idle.length > 0) {
+    // Idle members fold into one quiet row of marks; a tap still opens their chat.
+    const strip = make("div", "idle-row");
+    strip.append(make("h2", "group-title", `Idle · ${idle.length}`));
+    const marks = make("div", "idle-marks");
+    for (const person of idle) marks.append(button("idle-mark", "", () => open({ kind: "im", agent: person.agent }), `${nameOf(person.agent)}, idle`));
+    marks.querySelectorAll(".idle-mark").forEach((mark, at) => mark.append(avatarOf(idle[at].agent, { size: 34 })));
+    strip.append(marks);
+    list.push(strip);
   }
   $("buddies").dataset.arrive = firstList ? "yes" : "no";
   $("buddies").replaceChildren(...list);
@@ -278,9 +280,23 @@ function noticeArrivals(ctx) {
         render();
       }, GLOW_MS);
       play(presence === "needs" ? "message" : "signOn");
+      toast(agent, presence === "needs" ? `${nameOf(agent)} sent you an IM` : `${nameOf(agent)} signed on`);
     }
   }
   before = now;
+}
+
+let toastTimer = 0;
+/** The AIM door: a small note at the top when someone signs on or comes back with something. */
+function toast(agent, words) {
+  const note = $("toast");
+  note.replaceChildren(avatarOf(agent, { size: 28 }), make("span", "", words));
+  note.hidden = false;
+  note.classList.remove("show");
+  void note.offsetWidth;
+  note.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (note.hidden = true), TOAST_MS);
 }
 
 function render() {

@@ -3,8 +3,8 @@
 // the hub; facts about a member sit on their profile, not in their mouth.
 
 import { agoOf, button, make } from "./api.js";
-import { avatarOf, nameOf, roleOf } from "./people.js";
-import { dollarsOf, lastWordsOf } from "./presence.js";
+import { avatarOf, coloursOfMember, nameOf, roleOf } from "./people.js";
+import { dollarsOf, hallTurnsOf, lastWordsOf } from "./presence.js";
 
 const PRESENCE_WORDS = { needs: "Waiting on you", online: "Online", away: "Away", idle: "Idle" };
 const HALL_SHOWN = 30;
@@ -100,13 +100,37 @@ function houseTalkOf(read) {
 
 // ---- an IM with one member
 
+const clockOf = (at) => new Date(at).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" }).replace(" ", "").toLowerCase();
+
+/** When the hub last saw them, in plain words. Only real times; none means no time shown. */
+function seenWordsOf(person) {
+  if (person.jobs.length > 0) return `on ${person.jobs[0].project} now`;
+  const asked = person.waiting.find((caller) => caller.waitedMs !== null);
+  if (asked !== undefined) return `asked ${clockOf(Date.now() - asked.waitedMs)}`;
+  if (person.activeAt === null) return person.presence === "idle" ? "idle" : "away";
+  const today = new Date(person.activeAt).toDateString() === new Date().toDateString();
+  return `last seen ${today ? clockOf(person.activeAt) : agoOf(person.activeAt)}`;
+}
+
+/** The empty top of a chat: one warm glow in their colour, like a vending machine in an empty mall, and one line. */
+function liminalOf(agents, words) {
+  const space = make("div", "liminal");
+  space.setAttribute("aria-hidden", "true");
+  const [light, deep] = coloursOfMember(agents[0]);
+  space.style.setProperty("--light", light);
+  space.style.setProperty("--deep", deep);
+  space.append(make("span", "liminal-glow"), make("p", "liminal-line", words));
+  return space;
+}
+
 export function imOf(agent, ctx) {
   const person = ctx.people.get(agent);
   const frame = make("div", "frame");
-  frame.append(headOf(ctx, { avatar: avatarOf(agent, { size: 44, presence: person.presence }), title: nameOf(agent), line: person.presence === "needs" ? PRESENCE_WORDS.needs : person.line, tabs: tabsOf(ctx, agent, "im") }));
+  frame.append(headOf(ctx, { avatar: avatarOf(agent, { size: 44, presence: person.presence }), title: nameOf(agent), line: person.presence === "online" ? person.line : PRESENCE_WORDS[person.presence], tabs: tabsOf(ctx, agent, "im") }));
 
   const talk = make("div", "talk");
-  if (person.presence === "away") talk.append(make("p", "system away-message", `Away message: ${person.line}`));
+  talk.append(liminalOf([agent], `${nameOf(agent)} · ${seenWordsOf(person)}`));
+  if (person.presence === "away") talk.append(make("p", "system away-message", person.line));
   for (const house of person.jobs) {
     const read = ctx.state.reads.get(house.project);
     const said = houseTalkOf(read);
@@ -122,7 +146,7 @@ export function imOf(agent, ctx) {
   const asking = ctx.callers.filter((each) => each.from === agent);
   talk.append(...ctx.pastThreads(agent, new Set(asking.map((caller) => caller.key))));
   for (const caller of asking) talk.append(ctx.askThread(caller));
-  if (talk.children.length === 0) talk.append(make("p", "empty", `Nothing new from ${nameOf(agent)}.`));
+  if (talk.querySelector(".row, .ask") === null) talk.append(make("p", "empty", `Nothing new from ${nameOf(agent)}.`));
   frame.append(talk);
 
   const job = person.jobs[0] ?? null;
@@ -181,20 +205,18 @@ export function profileOf(agent, ctx) {
     const stats = make("div", "stats");
     stats.append(statOf("learned this week", member.learnedThisWeek ?? 0), statOf("used on real work", member.usedThisWeek ?? 0), statOf("made", member.madeThisWeek ?? 0));
     body.append(stats);
-    if (member.newestLesson) body.append(sectionOf("Newest lesson", make("p", "big", member.newestLesson)));
-    if (member.newRule) body.append(sectionOf("New rule", make("p", "", typeof member.newRule === "string" ? member.newRule : (member.newRule.rule ?? ""))));
-    if (member.payoffs.length > 0) {
-      body.append(
-        sectionOf(
-          "Where it paid off",
-          ...member.payoffs.slice(0, 3).map((payoff) => {
-            const row = make("div", "payoff");
-            row.append(make("b", "", payoff.title ?? payoff.lesson), make("span", "", `Used on ${payoff.project}: ${payoff.result}`), make("span", "meta", agoOf(payoff.at)));
-            return row;
-          }),
-        ),
-      );
+    // The newest lesson and where lessons paid off are one story: what they learned and what it did.
+    const lesson = [];
+    if (member.newestLesson) lesson.push(make("p", "big", member.newestLesson));
+    for (const payoff of member.payoffs.slice(0, 3)) {
+      const row = make("div", "payoff");
+      const same = payoff.title === member.newestLesson || payoff.lesson === member.newestLesson;
+      if (!same) row.append(make("b", "", payoff.title ?? payoff.lesson));
+      row.append(make("span", "", `Used on ${payoff.project}: ${payoff.result}`), make("span", "meta", agoOf(payoff.at)));
+      lesson.push(row);
     }
+    if (lesson.length > 0) body.append(sectionOf(member.newestLesson ? "Newest lesson" : "Where it paid off", ...lesson));
+    if (member.newRule) body.append(sectionOf("New rule", make("p", "", typeof member.newRule === "string" ? member.newRule : (member.newRule.rule ?? ""))));
     if (member.goals.length > 0) body.append(sectionOf("Goals", ...member.goals.map(barOf)));
   }
 
@@ -204,9 +226,12 @@ export function profileOf(agent, ctx) {
     for (const piece of made) {
       const figure = make("figure");
       const image = make("img");
-      image.src = piece.url;
       image.alt = piece.title;
-      image.loading = "lazy";
+      // A piece that won't load becomes its title on their colour, never a blank tile.
+      image.addEventListener("error", () => image.replaceWith(make("span", "made-title", piece.title)));
+      image.src = piece.url;
+      figure.style.setProperty("--light", coloursOfMember(agent)[0]);
+      figure.style.setProperty("--deep", coloursOfMember(agent)[1]);
       figure.append(image, make("figcaption", "", piece.title));
       shelf.append(figure);
     }
@@ -280,7 +305,7 @@ function brokenRowOf(item, ctx) {
 
 /** Who spoke last in the crew chat, newest first, then everyone else. */
 export function facesOfRoom(hall, crew) {
-  const speakers = (hall?.turns ?? []).filter((turn) => turn.who === "agent").map((turn) => turn.agent).reverse();
+  const speakers = hallTurnsOf(hall).filter((turn) => turn.who === "agent").map((turn) => turn.agent).reverse();
   return [...new Set([...speakers, ...crew])];
 }
 
@@ -306,10 +331,12 @@ export function groupOf(ctx, prefill) {
   frame.append(headOf(ctx, { avatar: faces, title: "Crew chat", line: topic }), roomStripOf(ctx));
 
   const talk = make("div", "talk");
-  const turns = (hall?.turns ?? []).filter((turn) => typeof turn.text === "string" && turn.text.trim() !== "").slice(-HALL_SHOWN);
+  const online = [...ctx.people.values()].filter((person) => person.presence === "online").length;
+  talk.append(liminalOf(["hexx"], online > 0 ? `The crew · ${online} online` : "The crew"));
+  const turns = hallTurnsOf(hall).slice(-HALL_SHOWN);
   for (const turn of turns) talk.append(turn.who === "you" ? myBubbleOf(turn.text) : theirBubbleOf(turn.agent, turn.text, agoOf(turn.at), { showName: true }));
   if (hall?.answering === true) talk.append(typingOf(null));
-  if (turns.length === 0) talk.append(make("p", "empty", "Say hi. The whole crew hears it."));
+  if (turns.length === 0 && hall?.answering !== true) talk.append(make("p", "empty", "Say hi. The whole crew hears it."));
   frame.append(talk);
   frame.append(composerOf({ placeholder: "Message the crew", keep: "hall", prefill, send: (text) => ctx.talkToHall(text) }));
   return frame;
