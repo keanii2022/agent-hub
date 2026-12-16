@@ -15,6 +15,7 @@ import { dollarsOf, hallTurnsOf, isOnTheJob, presenceOf } from "./presence.js";
 import { trainingOf } from "./training.js";
 import { classroomOf, classroomRowOf } from "./classroom.js";
 import { facesOfRoom, groupOf, imOf, levelStampOf, profileOf } from "./window.js";
+import { walkersOf } from "./walkers.js";
 
 const FAST_MS = 4000;
 const TALKING_MS = 2000;
@@ -52,6 +53,8 @@ let firstList = true;
 // ---- who's talking: their bust stands over the chat
 
 const speakerStage = speakerStageOf();
+const walkers = walkersOf();
+$("hero").prepend(walkers.root);
 
 /** In an IM, the member you're talking to. In the crew chat, the last one who spoke; nobody yet, the crew who are around. */
 function showSpeakerFor(shown, ctx) {
@@ -520,6 +523,7 @@ function render() {
   const ctx = contextNow();
   noticeArrivals(ctx);
   renderHero(ctx);
+  walkers.update(ctx.people, ctx.callers);
   renderList(ctx);
   renderWindow(ctx);
   maybeReveal(ctx);
