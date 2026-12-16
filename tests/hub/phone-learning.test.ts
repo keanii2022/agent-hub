@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROLE_CHECKS } from "../../config/role-checks";
-import { changeWordsOf } from "../../phone/learning.js";
+import { abWordsOf, changeWordsOf, verdictWordsOf } from "../../phone/learning.js";
 import { checkProofOf, lessonOf, memberProofOf, notesProofOf, phoneLearningOf, topicSlugOf } from "../../scripts/hub/phone-learning";
 
 const entry = [
@@ -25,6 +25,7 @@ describe("learning by crew member", () => {
       why: "every claim I hand the crew gets a clear trail.",
     });
     expect(lessonOf("just a topic")).toEqual({ topic: "just a topic", summary: "", why: "" });
+    expect(lessonOf("test pyramid\n\nTitle: The test pyramid\n\nMostly small tests.").summary).toBe("Mostly small tests.");
   });
 
   it("clips a long reason at a word", () => {
@@ -67,38 +68,46 @@ describe("learning by crew member", () => {
 
 describe("proof the crew learns", () => {
   const task = (id: string, pass: boolean) => ({ id, pass, missed: [], said: pass ? "right" : "wrong" });
-  const run = (at: string, passes: boolean[], checks = "v1") => ({
+  const ids = ["wrong-order", "bad-math", "outside-view"];
+  const side = (passes: boolean[]) => ({ passed: passes.filter(Boolean).length, total: passes.length, score: 0, tasks: passes.map((pass, index) => task(ids[index], pass)) });
+  const run = (at: string, passes: boolean[], checks = "v1", without: boolean[] | null = null) => ({
     at,
     model: "haiku",
     checks,
-    passed: passes.filter(Boolean).length,
-    total: passes.length,
-    score: 0,
-    tasks: passes.map((pass, index) => task(["wrong-order", "bad-math"][index], pass)),
+    lessons: without === null ? 0 : 2,
+    ...side(passes),
+    without: without === null ? null : side(without),
     costUsd: 0.001,
   });
   const lessons = [
     { date: "2026-12-14", text: "estimates\n\nOld lesson." },
     { date: "2026-12-18", text: "ordering\n\nBuild what others read from first. Then the rest." },
     { date: "2026-12-20", text: "dependency-graphs\n\nDraw what needs what." },
+    { date: "2026-12-21", text: "outside-view\n\nLook at how long similar past steps took. Then size it." },
   ];
 
   it("is empty with no checks", () => {
     expect(checkProofOf([], lessons)).toEqual({ runs: [], latest: null, change: null, flips: [] });
   });
 
-  it("shows the score over time, the change and the flip with the lesson logged just before", () => {
-    const proof = checkProofOf([run("2026-12-15T12:00:00Z", [false, true]), run("2026-12-22T12:00:00Z", [true, true])], lessons, ROLE_CHECKS.jig);
-    expect(proof.runs).toEqual([{ date: "2026-12-15", passed: 1, total: 2 }, { date: "2026-12-22", passed: 2, total: 2 }]);
-    expect(proof.change).toBe(1);
-    expect(proof.flips).toEqual([{ date: "2026-12-22", title: "Finds the step that must go first", to: "pass", lesson: { date: "2026-12-20", topic: "dependency-graphs", summary: "Draw what needs what." } }]);
-    expect(proof.latest?.tasks[0]).toMatchObject({ title: "Finds the step that must go first", bar: "Names step 3 (the table the page reads from)", pass: true });
+  it("leads with the same-day score with lessons against without, and names the lesson behind each flip", () => {
+    const proof = checkProofOf([run("2026-12-15T12:00:00Z", [false, true, false]), run("2026-12-22T12:00:00Z", [true, true, true], "v1", [true, false, false])], lessons, ROLE_CHECKS.jig);
+    expect(proof.runs).toEqual([{ date: "2026-12-15", passed: 1, total: 3 }, { date: "2026-12-22", passed: 3, total: 3 }]);
+    expect(proof.change).toBe(2);
+    expect(proof.latest).toMatchObject({ passed: 3, without: 1, total: 3 });
+    expect(proof.flips).toEqual([
+      { title: "Catches the bad math", to: "pass", lesson: null },
+      { title: "Sizes a step by past steps", to: "pass", lesson: { date: "2026-12-21", topic: "outside-view", summary: "Look at how long similar past steps took. Then size it." } },
+    ]);
+    expect(proof.latest?.tasks[2]).toMatchObject({ title: "Sizes a step by past steps", pass: true, passWithout: false, lesson: { topic: "outside-view" } });
   });
 
-  it("says when no lesson was logged between two checks, and marks a slip", () => {
-    const proof = checkProofOf([run("2026-12-21T12:00:00Z", [true, true]), run("2026-12-28T12:00:00Z", [true, false])], lessons);
-    expect(proof.flips).toEqual([{ date: "2026-12-28", title: "bad-math", to: "fail", lesson: null }]);
-    expect(proof.change).toBe(-1);
+  it("marks a task the lessons made worse, and has nothing to compare before any lesson", () => {
+    expect(checkProofOf([run("2026-12-28T12:00:00Z", [true, false], "v1", [true, true])], lessons).flips).toEqual([{ title: "bad-math", to: "fail", lesson: null }]);
+    const first = checkProofOf([run("2026-12-15T12:00:00Z", [true, false])], lessons);
+    expect(first.latest).toMatchObject({ without: null });
+    expect(first.latest?.tasks[0].passWithout).toBeNull();
+    expect(first.flips).toEqual([]);
   });
 
   it("compares only runs of the same tasks", () => {
@@ -155,5 +164,16 @@ describe("the proof in words", () => {
     expect(changeWordsOf({ runs, latest, change: 2 })).toMatch(/^Up 2 since /);
     expect(changeWordsOf({ runs, latest, change: -1 })).toMatch(/^Down 1 since /);
     expect(changeWordsOf({ runs, latest, change: 0 })).toMatch(/^Same as /);
+  });
+
+  it("puts with lessons against without, and says so plainly when lessons did nothing", () => {
+    expect(abWordsOf({ ...latest, without: 1 })).toBe("With lessons 3/3 vs without 1/3");
+    expect(abWordsOf({ ...latest, without: null })).toBe("3/3, no lessons yet to compare");
+    const flip = (to: string) => ({ title: "x", to, lesson: null });
+    expect(verdictWordsOf({ latest: { ...latest, without: 3 }, flips: [] })).toBe("The lessons made no difference this time.");
+    expect(verdictWordsOf({ latest: { ...latest, without: 1 }, flips: [flip("pass"), flip("pass")] })).toBe("The lessons turned 2 tasks from fail to pass.");
+    expect(verdictWordsOf({ latest: { ...latest, without: 3 }, flips: [flip("pass"), flip("fail")] })).toBe("The lessons turned 1 task from fail to pass and turned 1 from pass to fail.");
+    expect(verdictWordsOf({ latest: { ...latest, without: 3 }, flips: [flip("fail")] })).toBe("The lessons turned 1 task from pass to fail.");
+    expect(verdictWordsOf({ latest: { ...latest, without: null }, flips: [] })).toBe("Nothing studied yet, so nothing to compare.");
   });
 });

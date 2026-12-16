@@ -171,49 +171,77 @@ function scoreBarsOf(runs) {
   return bars;
 }
 
+/** The same-day A/B as the card's headline: "With lessons 4/5 vs without 2/5". */
+export function abWordsOf(latest) {
+  if (latest.without === null) return `${latest.passed}/${latest.total}, no lessons yet to compare`;
+  return `With lessons ${latest.passed}/${latest.total} vs without ${latest.without}/${latest.total}`;
+}
+
+/** What the lessons did, said plainly, including when they did nothing. */
+export function verdictWordsOf(proof) {
+  if (proof.latest.without === null) return "Nothing studied yet, so nothing to compare.";
+  const won = proof.flips.filter((flip) => flip.to === "pass").length;
+  const lost = proof.flips.length - won;
+  if (won === 0 && lost === 0) return "The lessons made no difference this time.";
+  const parts = [];
+  if (won > 0) parts.push(`turned ${won} ${won === 1 ? "task" : "tasks"} from fail to pass`);
+  if (lost > 0) parts.push(`turned ${lost}${won > 0 ? "" : lost === 1 ? " task" : " tasks"} from pass to fail`);
+  return `The lessons ${parts.join(" and ")}.`;
+}
+
 function flipRowOf(flip) {
   const row = element("li", `proof-flip proof-${flip.to}`);
-  row.append(element("p", "proof-flip-what", `${flip.to === "pass" ? "Now passes" : "Now fails"}: ${flip.title}`), element("span", "proof-when", dayOf(flip.date)));
+  row.append(element("p", "proof-flip-what", `${flip.to === "pass" ? "Passes only with lessons" : "Fails only with lessons"}: ${flip.title}`));
   const lesson = element("p", "proof-flip-lesson");
-  if (flip.lesson === null) lesson.textContent = "No lesson logged between these checks.";
-  else lesson.append(element("b", "", `Lesson ${dayOf(flip.lesson.date)}: `), flip.lesson.topic);
+  if (flip.lesson === null) lesson.textContent = "Not tied to one lesson.";
+  else lesson.append(element("b", "", `Lesson ${dayOf(flip.lesson.date)}, ${flip.lesson.topic}: `), flip.lesson.summary);
   row.append(lesson);
   return row;
 }
 
+const markOf = (pass) => (pass === null ? "" : pass ? "Pass" : "Fail");
+
 function taskRowOf(task) {
-  const row = element("li", `proof-task proof-${task.pass ? "pass" : "fail"}`);
-  const mark = element("span", "proof-mark", task.pass ? "Pass" : "Fail");
+  const row = element("li", "proof-task");
+  const marks = element("div", "proof-marks");
+  marks.append(element("span", `proof-mark proof-${task.pass ? "pass" : "fail"}`, task.passWithout === null ? markOf(task.pass) : `${markOf(task.pass)} with`));
+  if (task.passWithout !== null) marks.append(element("span", `proof-mark proof-without proof-${task.passWithout ? "pass" : "fail"}`, `${markOf(task.passWithout)} without`));
   const words = element("div", "proof-task-words");
   words.append(element("p", "proof-task-title", task.title));
   if (task.bar) words.append(element("p", "proof-task-bar", `Bar: ${task.bar}`));
+  if (task.lesson) words.append(element("p", "proof-task-bar", `Tests: ${task.lesson.topic}`));
   if (task.said) words.append(element("p", "proof-task-said", task.said));
-  row.append(mark, words);
+  row.append(marks, words);
   return row;
 }
 
-/** One member's check card: the latest score, a bar per run, what changed; a tap opens the answers behind it. */
+/** One member's check card: with lessons vs without, then a bar per run; a tap opens what flipped and the answers. */
 export function proofCardOf(member) {
   const proof = member.proof;
   const card = element("li", "proof-card");
   const top = element("div", "proof-top");
   top.append(element("span", "proof-name", member.agent));
-  const change = element("p", "proof-change", changeWordsOf(proof));
-  const flips = element("ul", "proof-flips");
-  flips.append(...proof.flips.map(flipRowOf));
   if (proof.latest === null) {
     card.dataset.empty = "yes";
-    card.append(top, change);
+    card.append(top, element("p", "proof-change", changeWordsOf(proof)));
     return card;
   }
-  top.append(scoreBarsOf(proof.runs), element("span", "proof-score", `${proof.latest.passed}/${proof.latest.total}`), lineIcon("chevron"));
+  top.append(element("span", "proof-ab", abWordsOf(proof.latest)), lineIcon("chevron"));
+  const verdict = element("p", "proof-verdict", verdictWordsOf(proof));
+  const trend = element("div", "proof-trend");
+  trend.append(scoreBarsOf(proof.runs), element("span", "proof-change", changeWordsOf(proof)));
   const answers = element("details", "proof-answers");
   const summary = element("summary");
-  summary.append(top, change);
-  if (proof.flips.length > 0) summary.append(flips);
+  summary.append(top, verdict, trend);
+  const inside = [];
+  if (proof.flips.length > 0) {
+    const flips = element("ul", "proof-flips");
+    flips.append(...proof.flips.map(flipRowOf));
+    inside.push(flips);
+  }
   const tasks = element("ul", "proof-tasks");
   tasks.append(...proof.latest.tasks.map(taskRowOf));
-  answers.append(summary, tasks);
+  answers.append(summary, ...inside, tasks);
   card.append(answers);
   return card;
 }
@@ -236,7 +264,7 @@ function noteRowOf(note) {
 /** The proof the sheet leads with: role checks for the whole crew, then the owner's notes and what came of them. */
 export function proofViewOf(learning) {
   const crew = [...learning.crew].filter((member) => member.proof !== undefined).sort((one, other) => Number(other.proof.latest !== null) - Number(one.proof.latest !== null) || one.agent.localeCompare(other.agent));
-  const rows = [element("p", "learning-kind", "Role checks"), element("p", "proof-lead", "The same short tasks for each job, graded by script, not by the crew.")];
+  const rows = [element("p", "learning-kind", "Role checks"), element("p", "proof-lead", "The same tasks, model and day, once with what each member studied and once without. Graded by script, not by the crew.")];
   if (crew.every((member) => member.proof.latest === null)) rows.push(element("p", "sheet-said", "No role checks yet."));
   else {
     const list = element("ul", "proof-list");
