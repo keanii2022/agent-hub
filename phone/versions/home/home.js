@@ -232,12 +232,10 @@ function winsOf() {
   const stepped = state.houses.find((house) => house.steps !== null && house.steps?.done > 0);
   if (stepped) wins.push(`${stepped.project} · ${stepped.steps.done}/${stepped.steps.total} steps`);
   if (answers.size > 0) wins.push(`${answers.size} answered`);
-  return wins.slice(0, 3).map((words) => {
-    const chip = make("span", "chip");
-    const tick = make("span", "tick");
-    tick.setAttribute("aria-hidden", "true");
-    chip.append(tick, make("span", "", words));
-    return chip;
+  return wins.slice(0, 3).map((words, index) => {
+    const win = make("p", "win", words);
+    win.style.setProperty("--i", String(index));
+    return win;
   });
 }
 
@@ -306,7 +304,13 @@ function renderList(ctx) {
 
   const around = people.filter((person) => person.presence === "online" || person.presence === "needs").length;
   $("signed").textContent = !reachable ? "Trying the hub again…" : around > 0 ? `Signed on · ${around} around` : "Signed on";
-  $("wins").replaceChildren(...winsOf());
+  const wins = winsOf();
+  const winsSig = wins.map((win) => win.textContent).join("|");
+  // Only a new win re-runs the arrival; the poll alone shouldn't make them drift in again.
+  if (winsSig !== $("wins").dataset.sig) {
+    $("wins").dataset.sig = winsSig;
+    $("wins").replaceChildren(...wins);
+  }
 
   const shut = folded();
   const list = [crewChatRowOf()];

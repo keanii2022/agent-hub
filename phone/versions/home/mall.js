@@ -43,7 +43,7 @@ function grid(y, step, until, colour, opacity) {
   return node("g", {}, ...lines);
 }
 
-/** Shopfronts down one wall: shut grilles, dark glass, pale pillars between. */
+/** Shopfronts down one wall: shut grilles, dark glass, pillars between. */
 function wall(side) {
   const x = side * HALF;
   const parts = [shape([[x, FLOOR, NEAR], [x, CEILING, NEAR], [x, CEILING, FAR], [x, FLOOR, FAR]], { fill: `url(#wall-${side < 0 ? "l" : "r"})` })];
@@ -52,10 +52,10 @@ function wall(side) {
   while (z < FAR - 2) {
     const depth = 2.6;
     const shut = shop % 3 !== 1;
-    parts.push(shape([[x, FLOOR, z], [x, 0.62, z], [x, 0.62, z + depth], [x, FLOOR, z + depth]], { fill: shut ? "#3b403e" : "#0f1516", "fill-opacity": fade(z) }));
-    if (shut) for (let y = FLOOR + 0.1; y < 0.6; y += 0.11) parts.push(line([x, y, z], [x, y, z + depth], { stroke: "#5f6562", "stroke-opacity": 0.55 * fade(z), "stroke-width": 0.8 }));
-    else parts.push(shape([[x, -0.2, z + 0.4], [x, 0.3, z + 0.4], [x, 0.3, z + 1.2], [x, -0.2, z + 1.2]], { fill: "#2f4a4c", "fill-opacity": 0.5 * fade(z) }));
-    parts.push(shape([[x, FLOOR, z + depth], [x, CEILING, z + depth], [x, CEILING, z + depth + 0.35], [x, FLOOR, z + depth + 0.35]], { fill: "#9a9b92", "fill-opacity": 0.55 * fade(z) }));
+    parts.push(shape([[x, FLOOR, z], [x, 0.62, z], [x, 0.62, z + depth], [x, FLOOR, z + depth]], { fill: shut ? "#1b1a18" : "#090a0a", "fill-opacity": fade(z) }));
+    if (shut) for (let y = FLOOR + 0.1; y < 0.6; y += 0.11) parts.push(line([x, y, z], [x, y, z + depth], { stroke: "#34312d", "stroke-opacity": 0.55 * fade(z), "stroke-width": 0.8 }));
+    else parts.push(shape([[x, -0.2, z + 0.4], [x, 0.3, z + 0.4], [x, 0.3, z + 1.2], [x, -0.2, z + 1.2]], { fill: "#1d2222", "fill-opacity": 0.5 * fade(z) }));
+    parts.push(shape([[x, FLOOR, z + depth], [x, CEILING, z + depth], [x, CEILING, z + depth + 0.35], [x, FLOOR, z + depth + 0.35]], { fill: "#3a3733", "fill-opacity": 0.55 * fade(z) }));
     z += depth + 0.35;
     shop += 1;
   }
@@ -74,31 +74,31 @@ function lights() {
     ]) {
       const corners = [[left, CEILING, z], [right, CEILING, z], [right, CEILING, z + 0.85], [left, CEILING, z + 0.85]];
       const flicker = row === 5 && left > 0;
-      panels.push(shape(corners, { fill: "#f6f8f0", "fill-opacity": fade(z), class: flicker ? "flicker" : "" }));
-      glows.push(shape(corners, { fill: "#dfeee6", "fill-opacity": 0.7 * fade(z) }));
+      panels.push(shape(corners, { fill: "#4a4640", "fill-opacity": 0.35 * fade(z), class: flicker ? "flicker" : "" }));
+      glows.push(shape(corners, { fill: "#6b645a", "fill-opacity": 0.12 * fade(z) }));
       // On wet-looking tile the panel shows again below the floor line, stretched toward you.
       const low = 2 * FLOOR - CEILING;
-      mirrored.push(shape([[left, low, z - 0.5], [right, low, z - 0.5], [right, low, z + 1.6], [left, low, z + 1.6]], { fill: "#e9efe6", "fill-opacity": 0.22 * fade(z) }));
+      mirrored.push(shape([[left, low, z - 0.5], [right, low, z - 0.5], [right, low, z + 1.6], [left, low, z + 1.6]], { fill: "#6b645a", "fill-opacity": 0.05 * fade(z) }));
     }
     row += 1;
   }
   return { panels: node("g", {}, ...panels), glows: node("g", { filter: "url(#bloom)" }, ...glows), mirrored: node("g", { filter: "url(#smear)" }, ...mirrored) };
 }
 
-/** The one colour in the place: a lit drinks machine against the right wall, far down. */
+/** The one light left on after close: a drinks machine glowing warm against the right wall, far down. */
 function vendingMachine() {
   const z = 6.5;
   const left = 0.6;
   const right = 1.1;
   const back = 0.7;
   const top = 0.32;
-  const face = shape([[left, FLOOR, z], [left, top, z], [right, top, z], [right, FLOOR, z]], { fill: "#E4243B" });
-  const side = shape([[left, FLOOR, z], [left, top, z], [left, top, z + back], [left, FLOOR, z + back]], { fill: "#7a0f1d" });
-  const window = shape([[left + 0.07, -0.05, z], [left + 0.07, top - 0.08, z], [right - 0.16, top - 0.08, z], [right - 0.16, -0.05, z]], { fill: "#ffe9ec", "fill-opacity": 0.85 });
-  const buttons = shape([[right - 0.12, -0.3, z], [right - 0.12, top - 0.08, z], [right - 0.05, top - 0.08, z], [right - 0.05, -0.3, z]], { fill: "#fff", "fill-opacity": 0.7 });
-  const slot = shape([[left + 0.1, -0.85, z], [left + 0.1, -0.68, z], [right - 0.2, -0.68, z], [right - 0.2, -0.85, z]], { fill: "#3a0710" });
-  const halo = shape([[left - 0.3, FLOOR, z], [left - 0.3, top + 0.35, z], [right + 0.3, top + 0.35, z], [right + 0.3, FLOOR, z]], { fill: "#ff3b52", "fill-opacity": 0.55, filter: "url(#bloom)" });
-  const pool = shape([[left - 0.2, 2 * FLOOR - top, z - 1.5], [right + 0.2, 2 * FLOOR - top, z - 1.5], [right, FLOOR, z], [left, FLOOR, z]], { fill: "#E4243B", "fill-opacity": 0.4, filter: "url(#smear)" });
+  const face = shape([[left, FLOOR, z], [left, top, z], [right, top, z], [right, FLOOR, z]], { fill: "#3a2517" });
+  const side = shape([[left, FLOOR, z], [left, top, z], [left, top, z + back], [left, FLOOR, z + back]], { fill: "#1e130c" });
+  const window = shape([[left + 0.07, -0.05, z], [left + 0.07, top - 0.08, z], [right - 0.16, top - 0.08, z], [right - 0.16, -0.05, z]], { fill: "#ffd3a0", "fill-opacity": 0.95 });
+  const buttons = shape([[right - 0.12, -0.3, z], [right - 0.12, top - 0.08, z], [right - 0.05, top - 0.08, z], [right - 0.05, -0.3, z]], { fill: "#ffb36a", "fill-opacity": 0.7 });
+  const slot = shape([[left + 0.1, -0.85, z], [left + 0.1, -0.68, z], [right - 0.2, -0.68, z], [right - 0.2, -0.85, z]], { fill: "#120b07" });
+  const halo = shape([[left - 0.3, FLOOR, z], [left - 0.3, top + 0.35, z], [right + 0.3, top + 0.35, z], [right + 0.3, FLOOR, z]], { fill: "#ff9e50", "fill-opacity": 0.45, filter: "url(#bloom)" });
+  const pool = shape([[left - 0.2, 2 * FLOOR - top, z - 1.5], [right + 0.2, 2 * FLOOR - top, z - 1.5], [right, FLOOR, z], [left, FLOOR, z]], { fill: "#ff9e50", "fill-opacity": 0.3, filter: "url(#smear)" });
   return node("g", { class: "machine" }, halo, pool, side, face, window, buttons, slot);
 }
 
@@ -107,12 +107,12 @@ export function mallOf() {
   const defs = node(
     "defs",
     {},
-    gradient("ceiling", [["0", "#15191a"], ["1", "#5b605a"]]),
-    gradient("floor", [["0", "#8a8172"], ["0.35", "#4b4237"], ["1", "#1d1915"]]),
-    gradient("wall-l", [["0", "#1c201f"], ["1", "#6d706a"]], { x2: 1, y2: 0 }),
-    gradient("wall-r", [["0", "#6d706a"], ["1", "#1c201f"]], { x2: 1, y2: 0 }),
-    node("radialGradient", { id: "haze", cx: 0.5, cy: HORIZON / HIGH, r: 0.32 }, node("stop", { offset: "0", "stop-color": "#c9d3cc", "stop-opacity": 0.55 }), node("stop", { offset: "1", "stop-color": "#c9d3cc", "stop-opacity": 0 })),
-    node("radialGradient", { id: "dark-edges", cx: 0.5, cy: 0.5, r: 0.75 }, node("stop", { offset: "0.55", "stop-color": "#050607", "stop-opacity": 0 }), node("stop", { offset: "1", "stop-color": "#050607", "stop-opacity": 0.75 })),
+    gradient("ceiling", [["0", "#050505"], ["1", "#1a1917"]]),
+    gradient("floor", [["0", "#2e271f"], ["0.35", "#17130f"], ["1", "#080706"]]),
+    gradient("wall-l", [["0", "#070707"], ["1", "#22211e"]], { x2: 1, y2: 0 }),
+    gradient("wall-r", [["0", "#22211e"], ["1", "#070707"]], { x2: 1, y2: 0 }),
+    node("radialGradient", { id: "haze", cx: 0.5, cy: HORIZON / HIGH, r: 0.32 }, node("stop", { offset: "0", "stop-color": "#ffb36a", "stop-opacity": 0.08 }), node("stop", { offset: "1", "stop-color": "#ffb36a", "stop-opacity": 0 })),
+    node("radialGradient", { id: "dark-edges", cx: 0.5, cy: 0.5, r: 0.75 }, node("stop", { offset: "0.55", "stop-color": "#050607", "stop-opacity": 0 }), node("stop", { offset: "1", "stop-color": "#050505", "stop-opacity": 0.9 })),
     node("filter", { id: "bloom", x: "-50%", y: "-50%", width: "200%", height: "200%" }, node("feGaussianBlur", { stdDeviation: 7 })),
     node("filter", { id: "smear", x: "-30%", y: "-30%", width: "160%", height: "160%" }, node("feGaussianBlur", { stdDeviation: "3 10" })),
   );
@@ -121,15 +121,15 @@ export function mallOf() {
     "svg",
     { class: "mall", viewBox: `0 0 ${WIDE} ${HIGH}`, preserveAspectRatio: "xMidYMin slice", "aria-hidden": "true", focusable: "false" },
     defs,
-    node("rect", { width: WIDE, height: HIGH, fill: "#2a2e2c" }),
+    node("rect", { width: WIDE, height: HIGH, fill: "#0b0a09" }),
     shape([[-HALF, CEILING, NEAR], [HALF, CEILING, NEAR], [HALF, CEILING, FAR], [-HALF, CEILING, FAR]], { fill: "url(#ceiling)" }),
     shape([[-HALF, FLOOR, NEAR], [HALF, FLOOR, NEAR], [HALF, FLOOR, FAR], [-HALF, FLOOR, FAR]], { fill: "url(#floor)" }),
     grid(FLOOR, 0.24, 18, "#16120e", 0.55),
     grid(CEILING, 0.48, 20, "#0c0f10", 0.4),
     wall(-1),
     wall(1),
-    shape([[-HALF, FLOOR, FAR], [-HALF, CEILING, FAR], [HALF, CEILING, FAR], [HALF, FLOOR, FAR]], { fill: "#7f8780" }),
-    node("rect", { x: far[0] - 6, y: far[1] - 4, width: 12, height: 14, fill: "#e8efe9", "fill-opacity": 0.8 }),
+    shape([[-HALF, FLOOR, FAR], [-HALF, CEILING, FAR], [HALF, CEILING, FAR], [HALF, FLOOR, FAR]], { fill: "#1a1816" }),
+    node("rect", { x: far[0] - 6, y: far[1] - 4, width: 12, height: 14, fill: "#3a352f", "fill-opacity": 0.6 }),
     mirrored,
     glows,
     panels,
