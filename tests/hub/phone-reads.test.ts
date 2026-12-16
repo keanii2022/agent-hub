@@ -290,3 +290,30 @@ describe("the phone's Learning routes (step 113)", () => {
     expect(body.health.jobs).toEqual([]);
   });
 });
+
+describe("the art review routes (step 101)", () => {
+  it("list waiting art, serve its picture and take an answer, only for a paired phone and only from the art folder", async () => {
+    const hub = await phoneHub();
+    const art = join(hub.hub.projectFolder, ".hub", "art");
+    mkdirSync(art, { recursive: true });
+    writeFileSync(join(art, "robot.png"), "png-bytes");
+    writeFileSync(join(hub.hub.projectFolder, "secret.png"), "secret");
+    writeFileSync(join(art, "review.json"), JSON.stringify([{ id: "robot", file: "robot.png", title: "Friendly robot" }, { id: "sneaky", file: "../../secret.png" }]));
+    for (const [method, path] of [["GET", "/api/art"], ["GET", "/api/art/kite-shop/robot/picture"], ["POST", "/api/art/kite-shop/robot"]]) {
+      expect((await hub.call(method, path, method === "POST" ? { answer: "approve" } : undefined)).status, path).toBe(401);
+    }
+    await hub.pair();
+    expect((await hub.call("GET", "/api/art")).body).toEqual({ pieces: [expect.objectContaining({ project: PHONE_PROJECT, id: "robot", picture: "/api/art/kite-shop/robot/picture" })], more: 0 });
+    const picture = await hub.call("GET", "/api/art/kite-shop/robot/picture");
+    expect(picture.status).toBe(200);
+    expect(picture.text).toBe("png-bytes");
+    for (const path of ["/api/art/kite-shop/sneaky/picture", "/api/art/kite-shop/..%2F..%2Fsecret.png/picture", "/api/art/kite-shop/%2E%2E/picture", "/api/art/other/robot/picture", "/api/art/kite-shop/robot/other"]) {
+      expect((await hub.call("GET", path)).status, path).toBe(404);
+    }
+    expect((await hub.call("POST", "/api/art/kite-shop/robot", { answer: "edit" })).status).toBe(400);
+    expect((await hub.call("POST", "/api/art/kite-shop/robot", { answer: "edit", note: "Bigger smile" })).body).toEqual({ saved: true });
+    expect((await hub.call("GET", "/api/art")).body).toEqual({ pieces: [], more: 0 });
+    expect((await hub.call("GET", "/api/art/kite-shop/robot/picture")).status).toBe(404);
+    expect((await hub.call("POST", "/api/art/kite-shop/robot", { answer: "deny" })).status).toBe(404);
+  });
+});

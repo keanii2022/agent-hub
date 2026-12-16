@@ -22,6 +22,7 @@ import { startMoney } from "/phone/money.js";
 import "/phone/shelf.js";
 import { tapOf } from "/phone/learning.js";
 import "/phone/pulse.js";
+import "/phone/art.js";
 import { startLock } from "/phone/lock.js";
 import { startMail } from "/phone/mail.js";
 import { lineIcon, speakerIconAt } from "/phone/line-icons.js";

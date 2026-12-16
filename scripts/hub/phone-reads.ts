@@ -10,6 +10,7 @@ import { planFoldersOf, projectPlanOf } from "../../lib/hub/plans-on-disk";
 import { plansFolderFrom, type PlanStep } from "../../lib/village/clipboard";
 import { isForSale } from "../../lib/village/houses";
 import { readLedger } from "./ledger";
+import { phoneArtReadOf } from "./phone-art";
 import { phoneShelfReadOf } from "./phone-shelf";
 import { phonePulseReadOf } from "./pulse";
 import type { ChatDesk } from "./talk-to-house";
@@ -114,6 +115,7 @@ export function phoneReadOf(method: string, path: string, desk: () => ChatDesk):
   }
   if (path === "/api/shelf") return phoneShelfReadOf(desk().environment);
   if (path === "/api/pulse") return phonePulseReadOf(desk().chatsFolder);
+  if (path === "/api/art") return phoneArtReadOf(desk());
   const [, , houses, project, what, ...more] = path.split("/");
   if (houses !== "houses" || what !== "plan" || more.length > 0 || project === undefined || project === "") return null;
   const name = decodeURIComponent(project);
