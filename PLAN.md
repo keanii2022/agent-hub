@@ -362,14 +362,14 @@ in through an MCP server and wake up only when the owner presses a button.
   - **Out of scope:** the projects' own commands (steps 39 and 40); Gmail drafts (Big Bro's mail stays in Gmail, Keani sends it there).
 
 - [ ] **Step 39: Big Bro's job drafts at the desk** (lands in `~/Projects/big-bro-pager`)
-  - **Status:** built 2026-12-15 (big-bro-pager `hub/desk.mjs`, the post office names it); the live run waits on the owner's Notion key in the Keychain (`agent-hub-notion-desk`)
+  - **Status:** built 2026-12-15 (big-bro-pager `hub/desk.mjs`, the post office names it); live 2026-12-15 with the Notion key in the Keychain (`agent-hub-notion-desk`)
   - **Goal:** big-bro-pager gets `hub:asks` and `hub:decide`. Asks are Job Leads rows at Draft ready. Choices match the Notion flow: Approve (To apply), Make changes (Needs changes, the owner's note goes in My notes), Reject (Passed). The Notion token is read from the macOS Keychain, never from a file.
   - **Done when:** the post office's pinboard and the desk show real Draft ready jobs; a pick changes the row's Status in Notion; tests mock Notion.
   - **Needs the owner:** a Notion connection with access to Job Leads only, and one Keychain command they run themselves.
   - **Hub side first (found in step 38):** the desk and widget show a note box only for `reject`; they should show one for any choice with `needsNote` ("Make changes"). Main Street places (the post office) need to accept `commands` like houses do.
 
 - [ ] **Step 40: BoxCutter's drafts at the desk** (lands in `~/Projects/boxcutter`)
-  - **Status:** built 2026-12-15 (boxcutter `hub/desk.mjs`, the BoxCutter house names it); the live run waits on the same Notion key
+  - **Status:** built 2026-12-15 (boxcutter `hub/desk.mjs`, the BoxCutter house names it); live 2026-12-15 on the same Notion key
   - **Goal:** Same two commands for BoxCutter's Ready for Keani drafts in Notion, using the same Keychain token (the connection also gets that one board).
   - **Done when:** BoxCutter's room and the desk show its real drafts; a pick moves the draft in Notion; tests mock Notion.
 
