@@ -882,7 +882,8 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
       showTurns(read);
       log.scrollTop = log.scrollHeight;
     }
-    if (opened) field.focus();
+    // On a phone, focusing would pop the keyboard over the talk Keani just heard.
+    if (opened && matchMedia("(pointer: fine)").matches) field.focus();
   }
 
   callButton.addEventListener("click", startCall);

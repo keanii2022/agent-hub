@@ -354,7 +354,9 @@ test("after a call the hall stays open on the talk: replies unfolded, newest in 
   await page.getByRole("button", { name: "Hang up" }).tap();
   await expect(page.locator("#hall-call")).toBeHidden();
   await expect(page.locator("#hall")).toBeVisible();
-  await expect(page.locator("#hall-field")).toBeFocused();
+  // A phone keeps the keyboard down after a call; the box stays ready to tap.
+  await expect(page.locator("#hall-field")).toBeVisible();
+  await expect(page.locator("#hall-field")).not.toBeFocused();
   // Through the next read of the hall too, not just the redraw at hang-up.
   await page.waitForRequest((request) => new URL(request.url()).pathname === "/api/hall", { timeout: 8000 });
   await expect(reaction).toBeVisible();
