@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   IMPROVEMENTS_FILE,
+  ROUND_NEEDS_OF_WINDOW,
   ensureRoundWorktree,
   isRoundRunning,
   roundArgsOf,
@@ -180,5 +181,20 @@ describe("startRound", () => {
     const { desk, launched } = deskWith({ "kite-shop": DONE_PLAN });
     expect(startRound(desk, "kite-shop", { git: fakeGit([]).git })).toEqual({ started: false, reason: "kite-shop has no main branch to start meta/kite-shop-next from." });
     expect(launched).toEqual([]);
+  });
+  it("never starts while the account's weekly limit is resting, and waits when the window hasn't room for a long round", () => {
+    const { desk, launched } = deskWith({ "kite-shop": DONE_PLAN });
+    const data = join(desk.chatsFolder, "..");
+    mkdirSync(desk.chatsFolder, { recursive: true });
+    const hitAt = new Date(desk.now.getTime() - 10 * 60_000).toISOString();
+    writeFileSync(join(data, "hub-log.jsonl"), `${JSON.stringify({ at: hitAt, kind: "run_finished", job: "clock parallel", outcome: "failed", error: "You've hit your weekly limit" })}\n`);
+    expect(startRound(desk, "kite-shop", { git: fakeGit().git })).toMatchObject({ started: false, reason: expect.stringContaining("weekly usage limit") });
+    writeFileSync(join(data, "hub-log.jsonl"), "");
+    const resetsAt = desk.now.getTime() / 1000 + 3600;
+    writeFileSync(join(desk.chatsFolder, "window-use.json"), JSON.stringify({ used: 0.6 - ROUND_NEEDS_OF_WINDOW + 0.05, resetsAt }));
+    expect(startRound(desk, "kite-shop", { git: fakeGit().git })).toMatchObject({ started: false, reason: expect.stringContaining("runs long") });
+    expect(launched).toEqual([]);
+    writeFileSync(join(desk.chatsFolder, "window-use.json"), JSON.stringify({ used: 0.6 - ROUND_NEEDS_OF_WINDOW - 0.05, resetsAt }));
+    expect(startRound(desk, "kite-shop", { git: fakeGit().git })).toMatchObject({ started: true });
   });
 });

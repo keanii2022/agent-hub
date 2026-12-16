@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { appendCapped } from "../../lib/hub/capped-log";
-import { hubDigestOf, hubHealthOf, hubLogFileOf, hubLogOf, hubReportOf, type HubLogEntry } from "../../lib/hub/hub-log";
+import { hubDigestOf, hubHealthOf, hubLogFileOf, hubLogOf, hubReportOf, perRunCostsOf, type HubLogEntry } from "../../lib/hub/hub-log";
 import { knownButtonsOf, logOwnerSaid, logOwnerTap, ownerLogOf, ownerUsageOf, typedOftenOf, type OwnerSaid } from "../../lib/hub/owner-log";
 import { entriesOf, libraryOf } from "../../lib/crew/library";
 import { learningFileOf, phoneLearningOf } from "../../scripts/hub/phone-learning";
@@ -27,12 +27,12 @@ afterEach(() => {
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 14, 10, minute)).toISOString();
 
 /** Runs the real carrier on a stand-in command that prints `stream` lines and exits with `code`. */
-function carry(data: string, stream: object[], code: number, stderr = ""): void {
+function carry(data: string, stream: object[], code: number, stderr = "", claudeFlags: string[] = []): void {
   const script = `${stream.map((line) => `console.log(${JSON.stringify(JSON.stringify(line))});`).join("")}${stderr === "" ? "" : `console.error(${JSON.stringify(stderr)});`}process.exit(${code});`;
   const spec = {
     runId: "run-1",
     folder: data,
-    command: [process.execPath, "-e", script],
+    command: [process.execPath, "-e", script, ...(claudeFlags.length === 0 ? [] : ["--", ...claudeFlags])],
     streamFile: join(data, "stream.jsonl"),
     logFile: join(data, "log.txt"),
     doneFile: join(data, "done.json"),
@@ -57,6 +57,43 @@ describe("the hub's training log (step 113)", () => {
     ]);
     expect(ends.every((entry) => typeof entry.durationMs === "number")).toBe(true);
     expect(ends[0]).not.toHaveProperty("error");
+  });
+
+  it("logs a resumed session's run at its own cost, not the session's running total", () => {
+    const data = freshFolder();
+    const result = (total: number) => [{ type: "result", is_error: false, total_cost_usd: total, result: "done" }];
+    carry(data, result(1.5), 0, "", ["--session-id", "s1"]);
+    carry(data, result(1.75), 0, "", ["--resume", "s1"]);
+    carry(data, result(0.25), 0, "", ["--session-id", "s2"]);
+    carry(data, result(2.5), 0, "", ["--resume", "s1"]);
+    expect(hubLogOf(data, new Date(0)).map((entry) => [entry.sessionId, entry.costUsd, entry.sessionCostUsd])).toEqual([
+      ["s1", 1.5, 1.5],
+      ["s1", 0.25, 1.75],
+      ["s2", 0.25, 0.25],
+      ["s1", 0.75, 2.5],
+    ]);
+  });
+
+  it("a resumed session first seen after the change counts from the last old line for its project and job", () => {
+    const data = freshFolder();
+    appendCapped(hubLogFileOf(data), { at: at(0), kind: "run_finished", project: "kite-shop", job: "house chat", outcome: "ok", costUsd: 4 });
+    carry(data, [{ type: "result", is_error: false, total_cost_usd: 4.5, result: "done" }], 0, "", ["--resume", "s9"]);
+    expect(hubLogOf(data, new Date(0)).at(-1)).toMatchObject({ costUsd: 0.5, sessionCostUsd: 4.5, sessionId: "s9" });
+  });
+
+  it("reads old lines that logged the session total as each run's own cost, and leaves new lines alone", () => {
+    const run = (minute: number, job: string, costUsd: number, more: Partial<HubLogEntry> = {}): HubLogEntry => ({ at: at(minute), kind: "run_finished", project: "kite", job, outcome: "ok", costUsd, ...more });
+    const read = perRunCostsOf([
+      run(0, "hall", 5),
+      run(1, "hall", 5.25),
+      run(2, "house chat", 3),
+      run(3, "hall", 5.25),
+      run(4, "hall", 1),
+      run(5, "improve round", 4),
+      run(6, "improve round", 6),
+      run(7, "hall", 0.5, { sessionCostUsd: 9 }),
+    ]);
+    expect(read.map((entry) => entry.costUsd)).toEqual([5, 0.25, 3, 0, 1, 4, 6, 0.5]);
   });
 
   it("weaves in the diary's asks and waits without writing them twice", () => {

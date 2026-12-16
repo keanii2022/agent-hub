@@ -6,6 +6,9 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { jsonLinesOf } from "../../lib/hub/capped-log";
+import { hubLogFileOf, type HubLogEntry } from "../../lib/hub/hub-log";
+import { hubDatabasePath } from "../../lib/hub/running";
 
 /** How much of each 5-hour window the crew may use. Tweak once it's been lived with. */
 export const CREW_SHARE_OF_WINDOW = 0.6;
@@ -122,6 +125,8 @@ export function clockWordsOf(resetsAt: number): string {
 
 /** Why new crew work can't start now, or null when it can. */
 export function crewPausedWords(chatsFolder: string, now: Date, share = CREW_SHARE_OF_WINDOW): string | null {
+  const limit = restingNow(dirname(chatsFolder), now);
+  if (limit !== null) return limit.reason;
   const window = crewWindowOf(chatsFolder, now, share);
   if (!window.paused || window.resetsAt === null) return null;
   if (window.pushed) return `This 5-hour window is used up, so the crew's resting. It picks back up at ${clockWordsOf(window.resetsAt)}.`;
@@ -134,7 +139,113 @@ export function crewPausedWords(chatsFolder: string, now: Date, share = CREW_SHA
  * when the whole window is used up.
  */
 export function ownerPausedWords(chatsFolder: string, now: Date): string | null {
+  const limit = restingNow(dirname(chatsFolder), now);
+  if (limit !== null) return limit.reason;
   const window = crewWindowOf(chatsFolder, now, 1);
   if (!window.paused || window.resetsAt === null) return null;
   return `This 5-hour window is used up. It picks back up at ${clockWordsOf(window.resetsAt)}.`;
+}
+
+// The account's own limits (weekly and 5-hour). A run that hits one ends with
+// claude's words, "You've hit your weekly limit · resets 6pm (America/Los_Angeles)",
+// which the carrier writes into the hub log. That line is the record: the hub
+// rests until the time it names, so the crew clock and improve rounds stop
+// instead of failing again every tick.
+
+export type LimitName = "weekly" | "5-hour";
+export type Resting = { until: string; limit: LimitName; reason: string };
+
+const HIT_LIMIT = /hit your (weekly|5-hour|five-hour|session) limit/i;
+/** "resets 6pm", "resets 12:30am", "resets Dec 20, 6pm", "resets Dec 20 at 6:15pm", each maybe with "(Zone/Name)" after. */
+const RESETS = /resets\s+(?:([a-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*(?:\(([^)]+)\))?/i;
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+/** When the words name no reset time, the hub tries again after this long rather than every tick. */
+export const UNKNOWN_RESET_REST_MS = 60 * 60 * 1000;
+const LIMIT_LOOKS_BACK_MS = 8 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function zoneOrLocal(zone: string | undefined): string | undefined {
+  if (zone === undefined) return undefined;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return zone;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The wall clock in `zone` at `ms`: year, month (1-12), day, hour, minute. */
+function wallClockOf(ms: number, zone: string | undefined): number[] {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(new Date(ms));
+  const part = (type: string) => Number(parts.find((each) => each.type === type)?.value);
+  return [part("year"), part("month"), part("day"), part("hour"), part("minute")];
+}
+
+/** The moment `zone`'s wall clock reads this date and time. Checked twice so a daylight-saving change lands right. */
+function momentOf(year: number, month: number, day: number, hour: number, minute: number, zone: string | undefined): number {
+  const wanted = Date.UTC(year, month - 1, day, hour, minute);
+  let guess = wanted;
+  for (let pass = 0; pass < 2; pass += 1) {
+    const [y, mo, d, h, mi] = wallClockOf(guess, zone);
+    guess += wanted - Date.UTC(y, mo - 1, d, h, mi);
+  }
+  return guess;
+}
+
+/** When a limit named in claude's words resets: the first such moment after the run ended. Null when the words name no time. */
+export function resetAfter(words: string, endedAt: Date): Date | null {
+  const found = RESETS.exec(words);
+  if (found === null) return null;
+  const [, monthName, dayWord, hourWord, minuteWord, half, zoneWord] = found;
+  const zone = zoneOrLocal(zoneWord?.trim());
+  const hour = (Number(hourWord) % 12) + (half.toLowerCase() === "pm" ? 12 : 0);
+  const minute = minuteWord === undefined ? 0 : Number(minuteWord);
+  const month = monthName === undefined ? -1 : MONTHS.indexOf(monthName.toLowerCase()) + 1;
+  if (hour > 23 || minute > 59 || month === 0) return null;
+  const start = endedAt.getTime();
+  for (let days = 0; days <= 366; days += 1) {
+    const [year, onMonth, onDay] = wallClockOf(start + days * DAY_MS, zone);
+    if (month > 0 && (onMonth !== month || onDay !== Number(dayWord))) continue;
+    const at = momentOf(year, onMonth, onDay, hour, minute, zone);
+    if (at > start) return new Date(at);
+    if (month > 0) return null;
+  }
+  return null;
+}
+
+export function limitNameOf(words: string): LimitName | null {
+  const hit = HIT_LIMIT.exec(words);
+  if (hit === null) return null;
+  return hit[1].toLowerCase() === "weekly" ? "weekly" : "5-hour";
+}
+
+/** "at 6:00 PM" when it's within the day, else "Friday at 6:00 PM", on the Mac's clock. */
+export function untilWordsOf(until: Date, now: Date): string {
+  const clock = clockWordsOf(until.getTime() / 1000);
+  if (until.getTime() - now.getTime() < 20 * 60 * 60 * 1000) return `at ${clock}`;
+  return `${until.toLocaleDateString("en-US", { weekday: "long" })} at ${clock}`;
+}
+
+/** The account limit the hub is resting on, from the newest run that hit one, or null when nothing has run fine since or its reset has passed. */
+export function restingFrom(entries: readonly HubLogEntry[], now: Date): Resting | null {
+  const runs = entries.filter((entry) => entry.kind === "run_finished" && Date.parse(entry.at) <= now.getTime()).sort((one, other) => one.at.localeCompare(other.at));
+  for (let index = runs.length - 1; index >= 0; index -= 1) {
+    const run = runs[index];
+    if (run.outcome === "ok") return null;
+    const limit = limitNameOf(run.error ?? "");
+    if (limit === null) continue;
+    const endedAt = new Date(run.at);
+    const reset = resetAfter(run.error ?? "", endedAt);
+    const until = reset ?? new Date(endedAt.getTime() + UNKNOWN_RESET_REST_MS);
+    if (until.getTime() <= now.getTime()) return null;
+    const which = limit === "weekly" ? "The weekly usage limit" : "The 5-hour usage limit";
+    const when = reset === null ? `The hub tries again ${untilWordsOf(until, now)}.` : `It picks back up ${untilWordsOf(until, now)}.`;
+    return { until: until.toISOString(), limit, reason: `${which} is used up, so the crew's resting. ${when}` };
+  }
+  return null;
+}
+
+/** The account limit the hub is resting on right now, read from the hub log in `dataFolder` (the live hub's data folder when not given). */
+export function restingNow(dataFolder: string = dirname(hubDatabasePath()), now: Date = new Date()): Resting | null {
+  return restingFrom(jsonLinesOf<HubLogEntry>(hubLogFileOf(dataFolder), new Date(now.getTime() - LIMIT_LOOKS_BACK_MS)), now);
 }

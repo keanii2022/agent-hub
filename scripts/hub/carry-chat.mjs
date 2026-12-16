@@ -67,6 +67,37 @@ function resultOf() {
   return null;
 }
 
+/** The value after `flag` in claude's command, or null. */
+function flagOf(flag) {
+  const at = command.indexOf(flag);
+  return at === -1 || typeof command[at + 1] !== "string" ? null : command[at + 1];
+}
+
+/**
+ * claude's total_cost_usd counts the whole session, so a resumed run reports
+ * everything before it too. The run's own cost is the rise since the session's
+ * last logged total. Lines from before sessions were logged carry only
+ * costUsd (that same total), so the last one for this project and job stands in.
+ */
+function runCostOf(sessionCostUsd) {
+  const resumed = flagOf("--resume");
+  if (resumed === null) return sessionCostUsd;
+  let before = null;
+  let older = null;
+  for (const line of tailOf(hubLog.file, 1024 * 1024).split("\n")) {
+    if (!line.includes('"run_finished"')) continue;
+    try {
+      const entry = JSON.parse(line);
+      if (entry.sessionId === resumed && typeof entry.sessionCostUsd === "number") before = Math.max(before ?? 0, entry.sessionCostUsd);
+      else if (entry.sessionId === undefined && entry.project === hubLog.project && entry.job === hubLog.job && typeof entry.costUsd === "number") older = entry.costUsd;
+    } catch {
+      // A torn line is skipped.
+    }
+  }
+  const last = before ?? (older !== null && older <= sessionCostUsd ? older : null);
+  return last === null ? sessionCostUsd : Math.max(0, sessionCostUsd - last);
+}
+
 function logRunEnd(exitCode) {
   if (typeof hubLog?.file !== "string") return;
   try {
@@ -75,6 +106,7 @@ function logRunEnd(exitCode) {
     const outcome = stopped === "owner" ? "stopped" : stopped === "timeout" ? "timed_out" : failed ? "failed" : "ok";
     const lastLogLine = tailOf(logFile, 4096).trim().split("\n").pop() ?? "";
     const error = outcome !== "failed" ? "" : result?.is_error === true && typeof result.result === "string" ? result.result : lastLogLine || `exit ${exitCode}`;
+    const sessionId = flagOf("--resume") ?? flagOf("--session-id");
     const entry = {
       at: new Date().toISOString(),
       kind: "run_finished",
@@ -84,7 +116,8 @@ function logRunEnd(exitCode) {
       outcome,
       exitCode,
       durationMs: Date.now() - startedMs,
-      ...(typeof result?.total_cost_usd === "number" && { costUsd: result.total_cost_usd }),
+      ...(typeof result?.total_cost_usd === "number" && { costUsd: runCostOf(result.total_cost_usd), sessionCostUsd: result.total_cost_usd }),
+      ...(sessionId !== null && { sessionId }),
       ...(error !== "" && { error: error.slice(0, ERROR_LETTERS_AT_MOST) }),
     };
     appendFileSync(hubLog.file, `${JSON.stringify(entry)}\n`);

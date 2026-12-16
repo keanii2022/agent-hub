@@ -23,6 +23,11 @@ test.beforeAll(async () => {
   mkdirSync(data, { recursive: true });
   const at = new Date(Date.now() - 60 * 60_000).toISOString();
   appendFileSync(join(data, "hub-log.jsonl"), `${JSON.stringify({ at, kind: "run_finished", project: "kite", job: "clock parallel", outcome: "failed", error: "Error: spawn claude ENOENT" })}\n`);
+  // One report per width, so each width ticks off its own.
+  for (const [index, width] of WIDTHS.entries()) {
+    const reportedAt = new Date(Date.now() - (2 + index) * 60 * 60_000).toISOString();
+    appendFileSync(join(data, "issues.jsonl"), `${JSON.stringify({ at: reportedAt, text: `The ${width.name} street looks blank`, screen: "home", recent: [] })}\n`);
+  }
 });
 test.afterAll(async () => hub?.close());
 
@@ -82,6 +87,19 @@ for (const width of WIDTHS) {
       await expect(sheet).toBeHidden();
       await expect(page.locator("#house-name")).toHaveText("agent-hub");
       await expect(page.locator("#log .turn.agent").last()).toContainText("From the workshop", { timeout: 15_000 });
+    });
+
+    test("the owner ticks their own report off as fixed in the workshop", async ({ page }) => {
+      await page.goto(hub.pairLink);
+      await press(page, "Workshop: what's broken in the hub", isPhone);
+      const sheet = page.getByRole("dialog", { name: "Workshop" });
+      const report = sheet.locator(".ws-item", { hasText: `The ${width.name} street looks blank` });
+      await expect(report).toBeVisible();
+      await page.screenshot({ path: join(SHOTS, `result-workshop-report-${width.name}.png`) });
+      const tick = report.getByRole("button", { name: /^Tick off as fixed/ });
+      await (isPhone ? tick.tap() : tick.click());
+      await expect(report).toHaveCount(0);
+      await expect(sheet.locator(".ws-said")).toBeEmpty();
     });
   });
 }

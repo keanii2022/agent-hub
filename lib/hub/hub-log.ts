@@ -23,7 +23,11 @@ export type HubLogEntry = {
   outcome?: RunOutcome;
   durationMs?: number;
   waitedMs?: number;
+  /** The run's own cost. Lines without `sessionCostUsd` were written before step P1 and hold the session's running total here instead. */
   costUsd?: number;
+  /** claude's total for the whole session so far, kept so the next resumed run's own cost can be worked out. */
+  sessionCostUsd?: number;
+  sessionId?: string;
   error?: string;
 };
 
@@ -43,9 +47,31 @@ export function hubLogPlaceOf(chatsFolder: string, project: string, job: string)
   return { file: hubLogFileOf(hubDataFolderOf(chatsFolder)), project, job };
 }
 
-/** The diary and the run ends since `since`, oldest first. */
+/** Jobs that start a new session every run, so their total was always their own. */
+const FRESH_SESSION_JOBS = new Set(["improve round", "report fix"]);
+
+/**
+ * Old run ends logged claude's session total as the run's cost, so a resumed
+ * session counted everything before it again. Their own cost is the rise
+ * since the last run of the same project and job; a total that dropped means
+ * a new session began, so it counts whole. Newer lines are already per run.
+ */
+export function perRunCostsOf(entries: readonly HubLogEntry[]): HubLogEntry[] {
+  const lastTotal = new Map<string, number>();
+  return entries.map((entry) => {
+    if (entry.kind !== "run_finished" || typeof entry.costUsd !== "number" || typeof entry.sessionCostUsd === "number") return entry;
+    if (FRESH_SESSION_JOBS.has(entry.job ?? "")) return entry;
+    const key = `${entry.project ?? ""}\n${entry.job ?? ""}`;
+    const before = lastTotal.get(key);
+    lastTotal.set(key, entry.costUsd);
+    return before === undefined || entry.costUsd < before ? entry : { ...entry, costUsd: entry.costUsd - before };
+  });
+}
+
+/** The diary and the run ends since `since`, oldest first, each run with its own cost. */
 export function hubLogOf(dataFolder: string, since: Date): HubLogEntry[] {
-  return [...jsonLinesOf<HubLogEntry>(join(dataFolder, "hub-events.jsonl"), since), ...jsonLinesOf<HubLogEntry>(hubLogFileOf(dataFolder), since)].sort((one, other) => one.at.localeCompare(other.at));
+  const runEnds = perRunCostsOf(jsonLinesOf<HubLogEntry>(hubLogFileOf(dataFolder), new Date(0)).sort((one, other) => one.at.localeCompare(other.at))).filter((entry) => Date.parse(entry.at) > since.getTime());
+  return [...jsonLinesOf<HubLogEntry>(join(dataFolder, "hub-events.jsonl"), since), ...runEnds].sort((one, other) => one.at.localeCompare(other.at));
 }
 
 export type JobRecord = { job: string; runs: number; ok: number; failed: number; timedOut: number; stopped: number; successRate: number | null; averageMs: number; costUsd: number };

@@ -186,15 +186,66 @@ describe("the workshop", () => {
     const { items } = workshopOf(dataFolder, new Date(AT));
     expect(items.map((item) => item.title)).toEqual([
       "A chat ran out of time (kite)",
-      "Paused: usage limit (agent-hub, demo-day)",
+      "Paused: weekly usage limit (agent-hub, demo-day)",
       "An ask timed out with nobody answering (kite)",
       "You reported: Voice not working",
     ]);
     // A usage limit is resting, not broken: a calm row saying when it's back, nothing to fix.
-    expect(items[1]).toMatchObject({ count: 2, detail: "Back at 7pm.", lastAt: "2026-12-15T09:00:00.000Z", paused: true });
+    expect(items[1]).toMatchObject({ count: 2, lastAt: "2026-12-15T09:00:00.000Z", paused: true });
+    expect(items[1].detail).toMatch(/^Back (\w+day )?at 7:00\sPM\.$/);
     expect(items.filter((item) => item.paused)).toHaveLength(1);
     expect(new Set(items.map((item) => item.id)).size).toBe(items.length);
     expect(workshopOf(join(temporaryFolder(), "none"), new Date(AT)).items).toEqual([]);
+  });
+
+  it("a usage limit says when it's back and what used it up: the 3 costliest jobs that week", () => {
+    const dataFolder = join(temporaryFolder(), "data");
+    mkdirSync(dataFolder, { recursive: true });
+    const run = (at: string, project: string, job: string, costUsd: number) => ({ at, kind: "run_finished", project, job, outcome: "ok", costUsd, sessionCostUsd: costUsd });
+    const runs = [
+      run("2026-12-07T09:00:00.000Z", "kite", "clock parallel", 99),
+      run("2026-12-12T09:00:00.000Z", "kite", "clock parallel", 30),
+      run("2026-12-13T09:00:00.000Z", "kite", "clock parallel", 21.5),
+      run("2026-12-13T10:00:00.000Z", "hall", "hall", 2),
+      run("2026-12-14T09:00:00.000Z", "agent-hub", "improve round", 12),
+      run("2026-12-14T10:00:00.000Z", "lamp", "clock parallel", 1),
+      { at: "2026-12-15T09:00:00.000Z", kind: "run_finished", project: "kite", job: "clock parallel", outcome: "failed", error: "You've hit your weekly limit · resets 6pm (America/Los_Angeles)" },
+    ];
+    writeFileSync(join(dataFolder, "hub-log.jsonl"), runs.map((line) => JSON.stringify(line)).join("\n") + "\n");
+    const [item] = workshopOf(dataFolder, new Date(AT)).items;
+    expect(item).toMatchObject({ title: "Paused: weekly usage limit (kite)", paused: true });
+    expect(item.detail).toMatch(/^Back (\w+day )?at \d{1,2}:00\s[AP]M\. What used it: clock parallel in kite \(\$51\.50\), improve round in agent-hub \(\$12\.00\), hall in hall \(\$2\.00\)\.$/);
+  });
+
+  it("lists call turns the hub turned down, and hub restarts from its own output", () => {
+    const dataFolder = join(temporaryFolder(), "data");
+    mkdirSync(dataFolder, { recursive: true });
+    const heard = (at: string, from: string, sent: boolean, reason: string | null) => ({ at, call: "c1", from, kind: "heard", heard: "hey", sent, reason });
+    const calls = [
+      heard("2026-12-15T09:10:00.000Z", "mac", false, "The crew's used its 60% of this 5-hour window, so it's resting. It picks back up at 9:30 AM."),
+      heard("2026-12-15T09:10:00.100Z", "phone", false, "The crew's used its 60% of this 5-hour window, so it's resting. It picks back up at 9:30 AM."),
+      heard("2026-12-15T09:11:00.000Z", "mac", false, "The crew's used its 60% of this 5-hour window, so it's resting. It picks back up at 9:45 AM."),
+      heard("2026-12-15T09:12:00.000Z", "mac", true, null),
+    ];
+    writeFileSync(join(dataFolder, "call-log.jsonl"), calls.map((line) => JSON.stringify(line)).join("\n") + "\n");
+    const start = "Phone hub on http://127.0.0.1:4180\nPair a phone: http://127.0.0.1:4180/pair\n";
+    writeFileSync(join(dataFolder, "phone-hub.log"), `${start}some warning\n${start}${start}`);
+    const { items } = workshopOf(dataFolder, new Date(AT));
+    const titles = items.map((item) => item.title);
+    expect(titles).toContain("2 call turns got no answer");
+    expect(items.find((item) => item.title === "2 call turns got no answer")?.detail).toBe("The hub told the call: The crew's used its 60% of this 5-hour window, so it's resting. It picks back up at 9:45 AM.");
+    expect(items.find((item) => item.title.startsWith("The hub restarted"))).toMatchObject({ title: "The hub restarted 2 times", count: 2 });
+  });
+
+  it("the owner can tick their own report off as fixed, and it leaves the list", () => {
+    const hub = inventedHub();
+    writeLogs(hub.dataFolder);
+    const report = workshopOf(hub.dataFolder, new Date(AT)).items.find((item) => item.report !== undefined);
+    expect(report?.title).toBe("You reported: Voice not working");
+    expect(startWorkshopFix(hub.desk, hub.dataFolder, hub.hubFolder, { fixed: report?.id })).toEqual({ sent: false, marked: true, reason: "Ticked off as fixed." });
+    expect(workshopOf(hub.dataFolder, new Date(AT)).items.some((item) => item.report !== undefined)).toBe(false);
+    expect(startWorkshopFix(hub.desk, hub.dataFolder, hub.hubFolder, { fixed: report?.id })).toMatchObject({ sent: false });
+    expect(hub.launched).toEqual([]);
   });
 
   it("names jobs in plain words: the self-improve round by what it is, others with the right article", () => {
