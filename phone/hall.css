@@ -162,12 +162,8 @@ body[data-offline="yes"] .hall-house { opacity: 0.6; }
 /* Green like a phone app call button, so it reads as "call", not another teal arrow. */
 .hall-log .turn.you .hall-pictures { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-bottom: var(--space-1); }
 .hall-log .turn.you .hall-pictures:only-child { margin-bottom: 0; }
-.hall-log .turn.you .hall-picture { display: block; max-width: 220px; max-height: 260px; border-radius: 14px; }
+.hall-log .turn.you .hall-picture { cursor: zoom-in; display: block; max-width: 220px; max-height: 260px; border-radius: 14px; }
 .hall-log .turn.you .hall-pictures:not([data-count="1"]) .hall-picture { width: calc(50% - var(--space-1) / 2); max-width: 140px; height: 110px; object-fit: cover; }
-/* Several pictures fan into an overlapping stack so the words beside them keep their room. */
-.attached .attached-thumbs { flex: none; display: flex; min-width: auto; }
-.attached-thumbs img { width: 44px; height: 44px; object-fit: cover; border-radius: 10px; box-shadow: 0 0 0 2px var(--glass-strong), 0 4px 10px -4px rgba(0, 0, 0, 0.8); }
-.attached-thumbs img + img { margin-left: -26px; }
 
 /* Step 141: one simple messenger row, More · the field · mic · Send. Once there's text the mic steps aside, the way a messenger swaps it for Send. */
 #hall-composer:has(#hall-field:not(:placeholder-shown)) #hall-call-start { display: none; }

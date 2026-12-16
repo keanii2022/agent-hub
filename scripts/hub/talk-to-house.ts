@@ -127,7 +127,7 @@ type Environment = Record<string, string | undefined>;
 export type SessionTurn = { who: "you" | "agent" | "clock"; text: string; at: string };
 
 /** One turn as the chat box shows it: the owner's, or a crew agent's signed "Hexx · builder". */
-export type ChatTurn = { who: "you"; text: string; screenshot?: string } | { who: "agent"; agent: string; label: string; text: string } | { who: "clock"; text: string };
+export type ChatTurn = { who: "you"; text: string; screenshot?: string; screenshots?: string[] } | { who: "agent"; agent: string; label: string; text: string } | { who: "clock"; text: string };
 
 /** The quiet line in place of a /parallel the crew clock sent: Keani didn't type it. */
 export const CLOCK_BUILD_WORDS = "Crew clock started a build";
@@ -350,10 +350,14 @@ function cut(text: string, letters: number): string {
   return text.length <= letters ? text : `${text.slice(0, letters - 1)}…`;
 }
 
+function screenshotsNoteOf(count: number): string {
+  return count === 0 ? "" : count === 1 ? " (with a screenshot)" : ` (with ${count} screenshots)`;
+}
+
 function threadLineOf(turn: ChatTurn): string {
   if (turn.who === "agent") return `${turn.label}: ${cut(turn.text, THREAD_TURN_LETTERS_AT_MOST)}`;
   if (turn.who === "clock") return turn.text;
-  return `Owner: ${cut(turn.text, THREAD_TURN_LETTERS_AT_MOST)}${turn.screenshot ? " (with a screenshot)" : ""}`.trimEnd();
+  return `Owner: ${cut(turn.text, THREAD_TURN_LETTERS_AT_MOST)}${screenshotsNoteOf(turn.screenshots?.length ?? (turn.screenshot ? 1 : 0))}`.trimEnd();
 }
 
 /**
@@ -403,6 +407,10 @@ const SCREENSHOT_KINDS = [
   { extension: "jpg", type: "image/jpeg", opening: [0xff, 0xd8, 0xff] },
 ];
 const SCREENSHOT_NOTE = /(?:^|\n\n)\[The owner sent a screenshot: (\/.*\/([0-9a-f-]{36}\.(?:png|jpg)))\. Look at it with the Read tool before you answer\.\]$/;
+
+/** All the pictures in one message together, so a long run of phone photos can't choke the hub or Tailscale. */
+export const PICTURES_BYTES_AT_MOST_IN_ONE_MESSAGE = 24 * 1024 * 1024;
+export const PICTURES_TOO_BIG_TOGETHER_WORDS = `Those pictures are too big together: ${PICTURES_BYTES_AT_MOST_IN_ONE_MESSAGE / 1024 / 1024} MB at most in one message. Send some now and the rest next.`;
 
 export type ScreenshotOutcome = { added: true } | { added: false; reason: string };
 
@@ -473,14 +481,19 @@ export function messageWithScreenshot(words: string, path: string): string {
   return `${words}${words === "" ? "" : "\n\n"}[The owner sent a screenshot: ${path}. Look at it with the Read tool before you answer.]`;
 }
 
-/** The owner's turn as the chat shows it: the words, and the screenshot's file name apart from them. */
+/** The owner's turn as the chat shows it: the words, and every screenshot's file name apart from them, in the order they were sent. `screenshot` (the first) stays for a page loaded before several could be sent. */
 export function ownerTurnOf(text: string): ChatTurn {
-  const note = SCREENSHOT_NOTE.exec(text);
-  if (note === null) return { who: "you", text };
-  return { who: "you", text: text.slice(0, note.index).trim(), screenshot: note[2] };
+  const screenshots: string[] = [];
+  let words = text;
+  for (let note = SCREENSHOT_NOTE.exec(words); note !== null; note = SCREENSHOT_NOTE.exec(words)) {
+    screenshots.unshift(note[2]);
+    words = words.slice(0, note.index);
+  }
+  if (screenshots.length === 0) return { who: "you", text };
+  return { who: "you", text: words.trim(), screenshot: screenshots[0], screenshots };
 }
 
-/** The house's rule for one reply, plus reading its screenshots: written "//" + the path, as Claude Code writes a rule from the disk's root. */
+/** The house's rule for one reply, plus reading its screenshots (all kept in one folder): written "//" + the path, as Claude Code writes a rule from the disk's root. */
 function ruleWithScreenshots(rule: HouseChatRule, screenshotPath: string): HouseChatRule {
   return { ...rule, allowedTools: [...rule.allowedTools, `Read(/${dirname(screenshotPath)}/**)`] };
 }
@@ -940,7 +953,7 @@ export function approvalWordsOf(display: string, tool: string, input: Record<str
 }
 
 /** `unattended`: started by the crew clock, so nobody is watching and asks are skipped instead of waited on. */
-export type SendOptions = { screenshot?: string; makeId?: () => string; parallel?: boolean; unattended?: boolean };
+export type SendOptions = { screenshots?: readonly string[]; makeId?: () => string; parallel?: boolean; unattended?: boolean };
 
 /** A plain message this soon after a Parallel run (one that names no agent and asks no job) goes on in that run's session ("why did you stop?"), not a crew agent's. */
 export const PARALLEL_FOLLOW_UP_MS = 6 * 60 * 60 * 1000;
@@ -964,18 +977,19 @@ export function isParallelRunning(chatsFolder: string, project: string): boolean
 }
 
 /**
- * One message from the owner, maybe with a screenshot the widget has already
- * sent (by its id): the crew agent it is for starts one reply in its session
+ * One message from the owner, maybe with screenshots the widget or phone has
+ * already sent (by their ids): the crew agent it is for starts one reply in its session
  * for the house, unless one is still coming.
  */
-export function sendToHouse(desk: ChatDesk, project: string, message: string, { screenshot, makeId = randomUUID, parallel: asked = false, unattended = false }: SendOptions = {}): ChatOutcome {
+export function sendToHouse(desk: ChatDesk, project: string, message: string, { screenshots = [], makeId = randomUUID, parallel: asked = false, unattended = false }: SendOptions = {}): ChatOutcome {
   let parallel = asked;
+  const hasScreenshot = screenshots.length > 0;
   const text = message.trim();
   if (!asked && !unattended) logOwnerSaid(hubDataFolderOf(desk.chatsFolder), project, text);
   // A typed /parallel is the Parallel button's run: same rule, clock and session, never a crew agent's.
-  if (!parallel && /^\/parallel(?![\w-])/i.test(text)) return sendToHouse(desk, project, message, { screenshot, makeId, parallel: true });
-  if (parallel && (text !== PARALLEL_MESSAGE || screenshot !== undefined)) return { sent: false, reason: "A Parallel run takes no other words or screenshot." };
-  if (text === "" && screenshot === undefined) return { sent: false, reason: "There was nothing to send." };
+  if (!parallel && /^\/parallel(?![\w-])/i.test(text)) return sendToHouse(desk, project, message, { screenshots, makeId, parallel: true });
+  if (parallel && (text !== PARALLEL_MESSAGE || hasScreenshot)) return { sent: false, reason: "A Parallel run takes no other words or screenshot." };
+  if (text === "" && !hasScreenshot) return { sent: false, reason: "There was nothing to send." };
   if (text.length > MESSAGE_LETTERS_AT_MOST) return { sent: false, reason: "That message is too long for the chat box. Open the full view for it." };
   // Keani typing in a house chat is the use the crew share saves room for; Parallel runs and the clock stay on the share.
   const resting = parallel || unattended ? crewPausedWords(desk.chatsFolder, desk.now) : ownerPausedWords(desk.chatsFolder, desk.now);
@@ -992,11 +1006,15 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
     const last = startedOf(files);
     if (isRunning(last, readJson<EndedChat>(files.done))) return stillComing;
     const plainFollowUp = () => ["default", "followed"].includes(routeMessage(crew, text, { lastAgent: last?.agent })?.how ?? "");
-    if (!parallel && last?.parallel === true && screenshot === undefined && desk.now.getTime() - Date.parse(last.startedAt) < PARALLEL_FOLLOW_UP_MS && plainFollowUp()) parallel = true;
-    const route = parallel ? parallelRouteOf(crew) : routeMessage(crew, text, { lastAgent: last?.agent, hasScreenshot: screenshot !== undefined });
+    if (!parallel && last?.parallel === true && !hasScreenshot && desk.now.getTime() - Date.parse(last.startedAt) < PARALLEL_FOLLOW_UP_MS && plainFollowUp()) parallel = true;
+    const route = parallel ? parallelRouteOf(crew) : routeMessage(crew, text, { lastAgent: last?.agent, hasScreenshot });
     if (route === null) return { sent: false, reason: parallel ? `There's no ${DEFAULT_AGENT} in the crew to run Parallel.` : noCrewWords(desk.claudeHome) };
-    const kept = screenshot === undefined ? null : finishedScreenshot(desk.chatsFolder, project, screenshot);
-    if (kept !== null && "reason" in kept) return { sent: false, reason: kept.reason };
+    const kept: string[] = [];
+    for (const id of screenshots) {
+      const finished = finishedScreenshot(desk.chatsFolder, project, id);
+      if ("reason" in finished) return { sent: false, reason: finished.reason };
+      kept.push(finished.path);
+    }
     // Its own session, never the builder's: resuming a crew agent's session without --agent would mix the two.
     const agent = parallel ? PARALLEL_SESSION : route.agent.name;
     const answering = answeringOf(crew, agent);
@@ -1012,10 +1030,10 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
     writeFileSync(files.stream, "");
     const notifier = desk.notifier ?? null;
     const waitingNotice = notifier === null ? {} : { notice: noticeCommandOf(notifier, waitingWords(answering.display, project)) };
-    const folders = { write: [house.folder, subagentWorktreesOf(house.folder)], read: kept === null ? [] : [dirname(kept.path)] };
+    const folders = { write: [house.folder, subagentWorktreesOf(house.folder)], read: kept.length === 0 ? [] : [dirname(kept[0])] };
     const mcpConfig = mcpConfigFor({ chatsFolder: desk.chatsFolder, project, runId, agent, folders, ...waitingNotice, ...(unattended && { unattended: true }) });
-    const sent = kept === null ? text : messageWithScreenshot(text, kept.path);
-    const rule = parallel ? parallelRuleOf(house.rule) : kept === null ? house.rule : ruleWithScreenshots(house.rule, kept.path);
+    const sent = kept.reduce(messageWithScreenshot, text);
+    const rule = parallel ? parallelRuleOf(house.rule) : kept.length === 0 ? house.rule : ruleWithScreenshots(house.rule, kept[0]);
     const pid = desk.launch({
       runId,
       folder: house.folder,

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { houseListOf } from "../../lib/hub/street-file";
 import { crewOf } from "../../scripts/hub/crew";
 import {
+  HALL_PICTURE_BYTES_AT_MOST,
   addHallIdea,
   hallArgsFor,
   hallFolderOf,
@@ -24,7 +25,7 @@ import {
   writeCurrentNote,
 } from "../../scripts/hub/hall";
 import { createPhoneServer, tokenOrNew } from "../../scripts/hub/phone-api";
-import { sessionFileOf, type ChatDesk, type ChatToLaunch } from "../../scripts/hub/talk-to-house";
+import { PICTURES_BYTES_AT_MOST_IN_ONE_MESSAGE, PICTURES_TOO_BIG_TOGETHER_WORDS, sessionFileOf, type ChatDesk, type ChatToLaunch } from "../../scripts/hub/talk-to-house";
 import { writeInventedCrew } from "./crew-fixture";
 import { PHONE_PROJECT, writeFakeHub } from "./phone-fixture";
 
@@ -422,17 +423,22 @@ describe("the hall's routes on the phone hub", () => {
     expect((await hub.call("POST", "/api/hall/picture", { file: "../state.json" })).body).toEqual({ picture: null });
   });
 
-  it("takes several pictures with one message, keeps their order, and refuses more than four", async () => {
+  it("takes any number of pictures with one message, keeps their order, and refuses too many bytes together", async () => {
     const hub = await hallHub();
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString("base64");
     const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 5, 6, 7, 8]).toString("base64");
-    expect((await hub.call("POST", "/api/hall/attach", { text: "too many", images: [png, png, png, png, png] })).body).toEqual({ sent: false, reason: "4 pictures at most in one message." });
+    const nearlyFull = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(HALL_PICTURE_BYTES_AT_MOST - 3)]).toString("base64");
+    const tooMuch = [...Array.from({ length: PICTURES_BYTES_AT_MOST_IN_ONE_MESSAGE / HALL_PICTURE_BYTES_AT_MOST }, () => nearlyFull), png];
+    const refused = await hub.call("POST", "/api/hall/attach", { text: "too much", images: tooMuch });
+    expect(refused.status).toBe(413);
+    expect(refused.body).toEqual({ sent: false, reason: PICTURES_TOO_BIG_TOGETHER_WORDS });
     expect((await hub.call("POST", "/api/hall/attach", { text: "", images: [] })).status).toBe(400);
-    expect((await hub.call("POST", "/api/hall/attach", { text: "", images: [png, jpg] })).body).toEqual({ sent: true });
+    expect((await hub.call("POST", "/api/hall/attach", { text: "", images: [png, jpg, png, jpg, png, jpg] })).body).toEqual({ sent: true });
     const message = hub.launched[0].command.at(-1) ?? "";
-    expect(message).toMatch(/^\[The owner sent a screenshot: \/.*\.png\. Look at it with the Read tool before you answer\.\]\n\n\[The owner sent a screenshot: \/.*\.jpg\. Look at it with the Read tool before you answer\.\]$/);
+    expect(message.split("\n\n").map((note) => /\.(png|jpg)\. Look at it/.exec(note)?.[1])).toEqual(["png", "jpg", "png", "jpg", "png", "jpg"]);
     const [asked] = (await hub.call("GET", "/api/hall")).body.turns;
-    expect(asked.pictures).toEqual([expect.stringMatching(/\.png$/), expect.stringMatching(/\.jpg$/)]);
+    expect(asked.pictures).toHaveLength(6);
+    expect(asked.pictures.slice(0, 2)).toEqual([expect.stringMatching(/\.png$/), expect.stringMatching(/\.jpg$/)]);
     expect(asked.picture).toBe(asked.pictures[0]);
 
     const [chat] = hub.launched;

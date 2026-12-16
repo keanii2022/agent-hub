@@ -6,7 +6,7 @@
 import { crew, engine, plaza } from "/village/index.js";
 import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
 import { colourNameFor, foldsOf, ideaStartOf, isHallRead, mentionPartsOf, newRepliersOf, turnLookOf, typingWhoOf, withMention } from "/phone/hall-look.js";
-import { shrunkPicture } from "/phone/asks.js";
+import { opensBig, startPictureTray } from "/phone/picture-tray.js";
 import { handoffItem } from "/phone/hall-handoff.js";
 import { CALL_START, MOST_HEAR_MS, NOT_READY, NOT_SET_UP_WORDS, callGateFor, callRefusalOf, createVoice, nextCallState, turnsToSpeak } from "/phone/voice.js";
 
@@ -89,9 +89,6 @@ const colourOf = (agent) => palette[colourNameFor(agent, plaza.plazaLayout.cotta
  * `lost(problem, said)` handles an unpaired or locked phone (true when it
  * did); `back()` leaves for the street; `lockNow()` locks the app.
  */
-/** As the hub's HALL_PICTURES_AT_MOST. */
-const PICTURES_AT_MOST = 4;
-
 export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, iconButton, showTitle, ding = () => {}, sent = () => {}, moreGlyph, micGlyph, callGlyph, closeGlyph }) {
   const screen = $("hall");
   const log = $("hall-log");
@@ -121,8 +118,6 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
   const openFolds = new Set();
   let panelYes = null;
   let busy = false;
-  /** The pictures waiting to go with the next message, shrunk: { base64, dataUrl } each. */
-  let attached = [];
   const pictures = new Map();
   let outLoud = localStorage.getItem(OUT_LOUD_KEY) === "yes";
   let call = null;
@@ -517,13 +512,14 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     field.style.height = `${Math.min(field.scrollHeight, FIELD_MOST_PX)}px`;
   }
 
-  // ---- a picture sent with the next message
+  // ---- the pictures sent with the next message
 
   /** The thumbnail on the owner's turn, fetched once per file; the page's CSP lets images load from data: only. */
   function pictureOf(file) {
     const image = document.createElement("img");
     image.className = "hall-picture";
     image.alt = "The picture you sent";
+    opensBig(image);
     const known = pictures.get(file);
     if (known !== undefined) image.src = known;
     else
@@ -537,34 +533,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     return image;
   }
 
-  function setPictures(next) {
-    attached = next;
-    $("hall-attached").hidden = next.length === 0;
-    $("hall-attached-thumbs").replaceChildren(
-      ...next.map(({ dataUrl }) => {
-        const thumb = document.createElement("img");
-        thumb.src = dataUrl;
-        thumb.alt = "";
-        return thumb;
-      }),
-    );
-    $("hall-attached-words").textContent = next.length === 1 ? "1 picture attached" : `${next.length} pictures attached`;
-  }
-
-  iconButton($("hall-unattach"), closeGlyph(), "Remove the pictures");
-  $("hall-unattach").addEventListener("click", () => setPictures([]));
-  $("hall-picture-field").addEventListener("change", async () => {
-    const pictureField = $("hall-picture-field");
-    const files = [...(pictureField.files ?? [])];
-    pictureField.value = "";
-    if (files.length === 0) return;
-    const room = PICTURES_AT_MOST - attached.length;
-    const shrunk = await Promise.all(files.slice(0, room).map((file) => shrunkPicture(file).catch(() => null)));
-    const read = shrunk.filter((each) => each !== null);
-    if (read.length < shrunk.length) say("A picture couldn't be read. Try a screenshot or a JPG.");
-    else if (files.length > room) say(`${PICTURES_AT_MOST} pictures at most in one message.`);
-    setPictures([...attached, ...read]);
-  });
+  const tray = startPictureTray({ row: $("hall-attached"), field, dropOn: screen, picker: $("hall-picture-field"), say, closeGlyph });
 
   // Stop used to show up where Send was, so a double tap on Send stopped the crew a second after sending (12-15). It lives on the talking line now; this stays as a second guard.
   const STOP_IGNORED_AFTER_SEND_MS = 2500;
@@ -572,14 +541,14 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
 
   async function send() {
     const text = field.value;
-    if ((text.trim() === "" && attached.length === 0) || busy) return;
+    if ((text.trim() === "" && tray.count() === 0) || busy) return;
     busy = true;
-    const outcome = await (attached.length === 0 ? api("hall/send", { text }) : api("hall/attach", { text, images: attached.map(({ base64 }) => base64) })).catch(() => null);
+    const outcome = await (tray.count() === 0 ? api("hall/send", { text }) : api("hall/attach", { text, images: tray.images() })).catch(() => null);
     busy = false;
     if (outcome?.sent === true) {
       sentAt = Date.now();
       sent();
-      setPictures([]);
+      tray.clear();
       field.value = "";
       fitField();
       say("");

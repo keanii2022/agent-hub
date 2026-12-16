@@ -34,7 +34,7 @@ describe("screenshot size and type", () => {
   it("takes exactly 5 MB and sends it", () => {
     const place = breakPlace();
     expect(sendPng(place.desk.chatsFolder, SCREENSHOT_BYTES_AT_MOST).every((outcome) => outcome.added)).toBe(true);
-    expect(sendToHouse(place.desk, P, "look", { screenshot: ID })).toMatchObject({ sent: true });
+    expect(sendToHouse(place.desk, P, "look", { screenshots: [ID] })).toMatchObject({ sent: true });
   });
 
   it("refuses one byte over 5 MB as it arrives, and leaves no piece behind", () => {
@@ -42,14 +42,14 @@ describe("screenshot size and type", () => {
     const outcomes = sendPng(place.desk.chatsFolder, SCREENSHOT_BYTES_AT_MOST + 1);
     expect(outcomes.at(-1)).toMatchObject({ added: false, reason: expect.stringMatching(/too big/) });
     expect(readdirSync(screenshotsFolderOf(place.desk.chatsFolder, P))).toEqual([]);
-    expect(sendToHouse(place.desk, P, "look", { screenshot: ID })).toMatchObject({ sent: false });
+    expect(sendToHouse(place.desk, P, "look", { screenshots: [ID] })).toMatchObject({ sent: false });
     expect(place.launches).toHaveLength(0);
   });
 
   it("refuses a zero-byte screenshot at send time", () => {
     const place = breakPlace();
     expect(addScreenshotPart(place.desk.chatsFolder, P, ID, "0", "")).toEqual({ added: true });
-    expect(sendToHouse(place.desk, P, "", { screenshot: ID })).toMatchObject({ sent: false, reason: expect.stringMatching(/PNG or JPG/) });
+    expect(sendToHouse(place.desk, P, "", { screenshots: [ID] })).toMatchObject({ sent: false, reason: expect.stringMatching(/PNG or JPG/) });
     expect(place.launches).toHaveLength(0);
   });
 
@@ -58,7 +58,7 @@ describe("screenshot size and type", () => {
       const place = breakPlace();
       const padded = Buffer.concat([bytes, Buffer.alloc((3 - (bytes.length % 3)) % 3)]);
       expect(addScreenshotPart(place.desk.chatsFolder, P, ID, "0", base64Of(padded))).toEqual({ added: true });
-      expect(sendToHouse(place.desk, P, "x", { screenshot: ID })).toMatchObject({ sent: false, reason: expect.stringMatching(/PNG or JPG/) });
+      expect(sendToHouse(place.desk, P, "x", { screenshots: [ID] })).toMatchObject({ sent: false, reason: expect.stringMatching(/PNG or JPG/) });
     }
   });
 
@@ -71,7 +71,7 @@ describe("screenshot size and type", () => {
     expect(addScreenshotPart(chats, P, ID, "0", "AA$(id)A")).toMatchObject({ added: false });
     expect(addScreenshotPart(chats, P, ID, "0", "AAA")).toMatchObject({ added: false });
     expect(addScreenshotPart(chats, P, ID, "1", "AAAA")).toMatchObject({ added: false, reason: expect.stringMatching(/broken/) });
-    expect(sendToHouse(place.desk, P, "x", { screenshot: "../../../etc/passwd" })).toMatchObject({ sent: false });
+    expect(sendToHouse(place.desk, P, "x", { screenshots: ["../../../etc/passwd"] })).toMatchObject({ sent: false });
   });
 
   it("show-screenshot never reads outside the house's images", () => {
@@ -84,7 +84,7 @@ describe("a screenshot kept in a folder with spaces, quotes and shell letters", 
   it("reaches claude whole, gets a read rule, and shows on the owner's turn", () => {
     const place = breakPlace([P], { chatsFolderName: `chats with 'quotes' "and" $(dollars) \`ticks\`` });
     sendPng(place.desk.chatsFolder, 64);
-    expect(sendToHouse(place.desk, P, "what's wrong?", { screenshot: ID })).toMatchObject({ sent: true, answering: { agent: "hexx" } });
+    expect(sendToHouse(place.desk, P, "what's wrong?", { screenshots: [ID] })).toMatchObject({ sent: true, answering: { agent: "hexx" } });
     const command = place.launches[0].command;
     const message = command.at(-1)!;
     const path = /screenshot: (\/.*\.png)\./.exec(message)?.[1];
@@ -92,7 +92,7 @@ describe("a screenshot kept in a folder with spaces, quotes and shell letters", 
     expect(existsSync(path!)).toBe(true);
     expect(path).toContain("'quotes'");
     expect(command.some((word) => word.startsWith("Read(//") && word.includes("$(dollars)"))).toBe(true);
-    expect(ownerTurnOf(message)).toEqual({ who: "you", text: "what's wrong?", screenshot: `${ID}.png` });
+    expect(ownerTurnOf(message)).toEqual({ who: "you", text: "what's wrong?", screenshot: `${ID}.png`, screenshots: [`${ID}.png`] });
     expect(argAfter(command, "--agent")).toBe("hexx");
   });
 });

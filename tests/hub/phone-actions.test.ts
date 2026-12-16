@@ -11,7 +11,7 @@ import type { FeedLine } from "../../lib/feed/format";
 import { PHONE_SCREENSHOT_BYTES_AT_MOST, type DecisionRequest } from "../../scripts/hub/phone-actions";
 import { cookieValueOf, createPhoneServer, tokenOrNew } from "../../scripts/hub/phone-api";
 import type { RunToLaunch } from "../../scripts/hub/run-house";
-import { screenshotsFolderOf, type ChatDesk } from "../../scripts/hub/talk-to-house";
+import { ownerTurnOf, PICTURES_BYTES_AT_MOST_IN_ONE_MESSAGE, PICTURES_TOO_BIG_TOGETHER_WORDS, screenshotsFolderOf, type ChatDesk, type ChatToLaunch } from "../../scripts/hub/talk-to-house";
 import { writeInventedCrew } from "./crew-fixture";
 
 const PROJECT = "kite-shop";
@@ -314,6 +314,35 @@ describe("a screenshot sent from the phone", () => {
       expect(kept[0].endsWith(extension)).toBe(true);
       expect(hub.chatLaunch).toHaveBeenCalledOnce();
     }
+  });
+
+  it("sends any number of pictures as one message, in order, and the crew's run gets every one", async () => {
+    const hub = await actionHub();
+    const images = [PNG, JPEG, PNG, JPEG, PNG].map((each) => each.toString("base64"));
+    const reply = await hub.call("POST", `/api/houses/${PROJECT}/attach`, { message: "these screens", images });
+    expect(reply.body).toMatchObject({ sent: true });
+    expect(readdirSync(screenshotsFolderOf(join(hub.root, "chats"), PROJECT))).toHaveLength(5);
+    expect(hub.chatLaunch).toHaveBeenCalledOnce();
+    const [launched] = hub.chatLaunch.mock.calls[0] as unknown as [ChatToLaunch];
+    const sent = launched.command.find((arg) => arg.startsWith("these screens")) ?? "";
+    expect(sent.split("\n\n").slice(1).map((note) => /\.(png|jpg)\. Look at it with the Read tool/.exec(note)?.[1])).toEqual(["png", "jpg", "png", "jpg", "png"]);
+    const turn = ownerTurnOf(sent);
+    expect(turn).toMatchObject({ who: "you", text: "these screens" });
+    expect(turn.who === "you" && turn.screenshots?.map((file) => file.slice(-3))).toEqual(["png", "jpg", "png", "jpg", "png"]);
+  });
+
+  it("checks every picture before keeping any, and caps the pictures in one message together", async () => {
+    const hub = await actionHub();
+    const gif = Buffer.from("GIF89a-not-allowed-here");
+    expect((await hub.call("POST", `/api/houses/${PROJECT}/attach`, { message: "x", images: [PNG.toString("base64"), gif.toString("base64")] })).status).toBe(415);
+    const nearlyFull = Buffer.concat([JPEG, Buffer.alloc(PHONE_SCREENSHOT_BYTES_AT_MOST - JPEG.length)]).toString("base64");
+    const tooMuch = [...Array.from({ length: PICTURES_BYTES_AT_MOST_IN_ONE_MESSAGE / PHONE_SCREENSHOT_BYTES_AT_MOST }, () => nearlyFull), PNG.toString("base64")];
+    const refused = await hub.call("POST", `/api/houses/${PROJECT}/attach`, { message: "x", images: tooMuch });
+    expect(refused.status).toBe(413);
+    expect(refused.body).toEqual({ sent: false, reason: PICTURES_TOO_BIG_TOGETHER_WORDS });
+    expect((await hub.call("POST", `/api/houses/${PROJECT}/attach`, { message: "x", images: [] })).status).toBe(400);
+    expect(existsSync(screenshotsFolderOf(join(hub.root, "chats"), PROJECT))).toBe(false);
+    expect(hub.chatLaunch).not.toHaveBeenCalled();
   });
 
   it("refuses bytes that aren't a PNG or JPEG, broken base64 and oversized pictures", async () => {
