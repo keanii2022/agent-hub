@@ -217,7 +217,12 @@ export function installHubAgent(place: HubAgentPlace, doors: HubAgentDoors): Hub
   const ran: string[] = [];
   // A hub the agent already runs is stopped first, so the new plist is the one launchd loads.
   runAndNote(doors, ran, "launchctl", ["bootout", `gui/${doors.uid}/${HUB_AGENT_LABEL}`]);
-  const loaded = runAndNote(doors, ran, "launchctl", ["bootstrap", `gui/${doors.uid}`, file]);
+  // bootout returns before launchd finishes unloading, so an immediate bootstrap can fail (exit 5); retry briefly.
+  let loaded = runAndNote(doors, ran, "launchctl", ["bootstrap", `gui/${doors.uid}`, file]);
+  for (let tries = 1; !loaded.ok && tries < 6; tries += 1) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+    loaded = doors.run("launchctl", ["bootstrap", `gui/${doors.uid}`, file]);
+  }
   const said = [`Pinned ${pinned.sha.slice(0, 7)} at ${pinned.folder}, now ${currentLiveOf(live)}.`, `Wrote ${file}: the hub on 127.0.0.1 for https://${servedName}, preview on 127.0.0.1:${previewPort}, log in ${join(place.repo, HUB_AGENT_LOG)}.`];
   said.push(loaded.ok ? "launchd started it, and starts it again at login or if it stops." : `launchd didn't load it: ${loaded.output || "no reason given"}`);
   return { done: loaded.ok, said, ran };
