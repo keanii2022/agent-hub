@@ -32,6 +32,9 @@ export const MONEY_SCRIPT = "money:run";
 export const PULSE_SCRIPT = "crew:pulse";
 /** Every crew member's own learning and making, apart from any project. */
 export const SCHOOL_SCRIPT = "crew:school";
+/** The crew's role check (step 142): after school runs, a week apart at most. */
+export const CHECK_SCRIPT = "crew:check";
+export const CHECK_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
 /** After this long the clock stops waiting on a /parallel it started and goes on (the run itself keeps going until its own limit). */
 export const BUILD_WAIT_AT_MOST_MS = 90 * 60 * 1000;
 /** A house skipped for the same reason is told to the owner once in this long, not every tick. */
@@ -65,6 +68,8 @@ export type ClockState = {
   lastWasBuild?: boolean;
   /** School runs started on `day`: every crew member gets one a day ahead of the queue. */
   schoolToday?: { day: string; runs: number };
+  /** When the role check last started. */
+  lastCheckAt?: string | null;
   /** Whether the last job was school, so a school slot never runs twice in a row and the rest keeps moving. */
   lastWasSchool?: boolean;
   /** Each project whose last clock build ended with no new commit, by its PLAN.md's hash then: what's left is on the owner, so it waits until the plan changes. */
@@ -116,6 +121,13 @@ function schoolSlotDue(state: ClockState, now: Date, world: ClockWorld): boolean
   return world.scripts.has(SCHOOL_SCRIPT) && state.lastWasSchool !== true && schoolRunsToday(state, now) < (world.crewCount ?? 0);
 }
 
+/** The role check is owed: the crew went to school since the last one, and that one is a week old. */
+function checkDue(state: ClockState, now: Date, world: ClockWorld): boolean {
+  if (!world.scripts.has(CHECK_SCRIPT) || !state.lastSchoolAt) return false;
+  if (!state.lastCheckAt) return true;
+  return Date.parse(state.lastSchoolAt) > Date.parse(state.lastCheckAt) && now.getTime() - Date.parse(state.lastCheckAt) >= CHECK_EVERY_MS;
+}
+
 function lastAnyRoundAt(state: ClockState): number | null {
   const times = Object.values(state.lastRoundAt).map((at) => Date.parse(at));
   return times.length === 0 ? null : Math.max(...times);
@@ -134,7 +146,7 @@ function restJobOf(state: ClockState, world: ClockWorld): ClockJob | null {
 
 /**
  * The one job the clock starts now: pulse when due, then the owner's oldest
- * new problem report, then a crew member's daily school slot, then an outreach slot that's due, then build, then an
+ * new problem report, then a crew member's daily school slot, then an outreach slot that's due, then the weekly role check, then build, then an
  * improvement round, school or the money crew, taking turns. With nothing to build and no round, the crew studies
  * past its daily slots (never twice in a row; the window share still caps it all).
  */
@@ -146,6 +158,7 @@ export function nextJob(state: ClockState, now: Date, world: ClockWorld): ClockJ
   if (schoolSlotDue(state, now, world)) return { kind: "script", script: SCHOOL_SCRIPT };
   const slot = dueSlots(state, now, world.scripts)[0];
   if (slot !== undefined) return { kind: "script", script: slot.script };
+  if (checkDue(state, now, world)) return { kind: "script", script: CHECK_SCRIPT };
   const build = buildProjectOf(state, now, world.buildable);
   if (nothingToWorkOn(world, build) && world.scripts.has(SCHOOL_SCRIPT) && state.lastWasSchool !== true) return { kind: "script", script: SCHOOL_SCRIPT };
   const rest = restJobOf(state, world);
@@ -174,6 +187,8 @@ export function startedState(state: ClockState, job: ClockJob, now: Date, pid: n
     return { ...state, lastSchoolAt: now.toISOString(), lastWasBuild, schoolToday, lastWasSchool: true, running };
   }
   const notSchool = { ...state, lastWasSchool: false };
+  // A check is small and weekly: like an outreach slot, it leaves the build/rest turn where it was.
+  if (job.kind === "script" && job.script === CHECK_SCRIPT) return { ...notSchool, lastCheckAt: now.toISOString(), running };
   if (job.kind === "build") return { ...notSchool, lastWasBuild: true, running };
   if (job.kind === "round") return { ...roundStamped(notSchool, job.project, now), lastWasBuild: false, running };
   if (job.script === MONEY_SCRIPT) return { ...notSchool, lastMoneyAt: now.toISOString(), lastWasBuild: false, running };

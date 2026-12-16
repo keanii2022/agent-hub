@@ -389,3 +389,30 @@ describe("the crew studies when there's no work (step 128)", () => {
     expect(resting.scripts).toEqual([]);
   });
 });
+
+describe("the weekly role check (step 142)", () => {
+  const scripts = new Set(["crew:school", "crew:check"]);
+  const checkWorld = (): ClockWorld => ({ buildable: ["boxcutter"], roundable: [], scripts, crewCount: 3 });
+  const studied = { ...pulsedAt(at(11)), slotsRan: { "crew:outreach@9": "2026-12-14", "crew:email@9": "2026-12-14" }, schoolToday: { day: "2026-12-14", runs: 3 }, lastSchoolAt: at(10).toISOString(), lastWasSchool: true };
+
+  it("runs once school has run, ahead of a build", () => {
+    expect(nextJob(studied, at(11), checkWorld())).toEqual({ kind: "script", script: "crew:check" });
+    expect(nextJob({ ...studied, lastSchoolAt: undefined }, at(11), checkWorld())).toEqual({ kind: "build", project: "boxcutter" });
+  });
+
+  it("runs again only after a week and a school run since", () => {
+    const checked = { ...studied, lastCheckAt: at(10, 30).toISOString() };
+    expect(nextJob(checked, at(11), checkWorld())).toEqual({ kind: "build", project: "boxcutter" });
+    expect(nextJob(checked, at(11, 0, 22), checkWorld())).toEqual({ kind: "build", project: "boxcutter" });
+    const schoolSince = { ...checked, lastSchoolAt: at(9, 0, 20).toISOString(), schoolToday: { day: "2026-12-22", runs: 3 } };
+    expect(nextJob(schoolSince, at(11, 0, 22), checkWorld())).toEqual({ kind: "script", script: "crew:check" });
+    expect(nextJob(schoolSince, at(11, 0, 16), checkWorld())).toEqual({ kind: "build", project: "boxcutter" });
+  });
+
+  it("stamps the check and leaves the build turn where it was", () => {
+    const clock = fakeDoors(at(11), studied, { world: checkWorld });
+    expect(tickClock(clock.doors)).toMatchObject({ outcome: "started" });
+    expect(clock.scripts).toEqual(["crew:check"]);
+    expect(clock.saved.at(-1)).toMatchObject({ lastCheckAt: at(11).toISOString(), lastWasSchool: false });
+  });
+});

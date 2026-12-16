@@ -2,9 +2,17 @@
 // and the files they kept under data/crew-school/<member>/, plus the hub
 // report (how runs went, which buttons the owner uses). Files are served only
 // from inside the school folder, by member name and a path inside their folder.
+// Step 142 puts proof first: each member's role check scores over time, which
+// task flipped and the lesson logged just before, and the owner's send-back
+// notes with the rule written after and whether the next draft got through.
 
 import { realpathSync, statSync } from "node:fs";
-import { extname, join, resolve, sep } from "node:path";
+import { dirname, extname, join, resolve, sep } from "node:path";
+import { ROLE_CHECKS, type RoleTask } from "../../config/role-checks";
+import { jsonLinesOf } from "../../lib/hub/capped-log";
+import { checksIn, localDayOf, type CheckRecord } from "../crew/role-check";
+import { candidatesIn, rulesIn, type Candidate } from "../crew/school";
+import { crewFeedbackFileOf, sendBacksFileOf, type ReworkArrived, type SentBack } from "./send-back";
 import { hubDataFolderOf, hubReportOf } from "../../lib/hub/hub-log";
 import { logOwnerTap } from "../../lib/hub/owner-log";
 import { logPhoneCallEvents, reportIssue } from "../../lib/hub/call-log";
@@ -71,10 +79,116 @@ export function fileIsFromLesson(path: string, lessonText: string, slug: string)
     .some((name) => name === slug || name.startsWith(`${slug}-`));
 }
 
+export const RUNS_SHOWN_AT_MOST = 12;
+export const FLIPS_SHOWN_AT_MOST = 6;
+export const NOTES_SHOWN_AT_MOST = 5;
+
+export type CheckProof = {
+  runs: { date: string; passed: number; total: number }[];
+  latest: { date: string; passed: number; total: number; tasks: { id: string; title: string; bar: string; pass: boolean; said: string }[] } | null;
+  /** Tasks passed in the latest run minus the run before it; null with fewer than two runs. */
+  change: number | null;
+  flips: { date: string; title: string; to: "pass" | "fail"; lesson: { date: string; topic: string; summary: string } | null }[];
+};
+
+/**
+ * A member's check history read as proof. Only runs of the same tasks as the
+ * latest are compared. Each flip names the newest lesson logged between the
+ * run before and the run where it flipped, or none when nothing was logged.
+ */
+export function checkProofOf(checks: readonly CheckRecord[], entries: readonly LibraryEntry[], tasks: readonly RoleTask[] = []): CheckProof {
+  const newest = checks.at(-1);
+  if (newest === undefined) return { runs: [], latest: null, change: null, flips: [] };
+  const same = checks.filter((record) => record.checks === newest.checks);
+  const titleOf = (id: string) => tasks.find((task) => task.id === id)?.title ?? id;
+  const flips: CheckProof["flips"] = [];
+  for (let index = 1; index < same.length; index++) {
+    const before = same[index - 1];
+    const run = same[index];
+    const from = localDayOf(before.at);
+    const to = localDayOf(run.at);
+    const lessonEntry = [...entries].filter((entry) => entry.date >= from && entry.date <= to).sort((one, other) => other.date.localeCompare(one.date))[0];
+    const lesson = lessonEntry === undefined ? null : { date: lessonEntry.date, topic: lessonOf(lessonEntry.text).topic, summary: lessonOf(lessonEntry.text).summary };
+    for (const task of run.tasks) {
+      const was = before.tasks.find((earlier) => earlier.id === task.id);
+      if (was === undefined || was.pass === task.pass) continue;
+      flips.push({ date: to, title: titleOf(task.id), to: task.pass ? "pass" : "fail", lesson });
+    }
+  }
+  const previous = same.at(-2);
+  return {
+    runs: same.slice(-RUNS_SHOWN_AT_MOST).map((record) => ({ date: localDayOf(record.at), passed: record.passed, total: record.total })),
+    latest: {
+      date: localDayOf(newest.at),
+      passed: newest.passed,
+      total: newest.total,
+      tasks: newest.tasks.map((task) => ({ id: task.id, title: titleOf(task.id), bar: tasks.find((one) => one.id === task.id)?.bar ?? "", pass: task.pass, said: task.said })),
+    },
+    change: previous === undefined ? null : newest.passed - previous.passed,
+    flips: flips.reverse().slice(0, FLIPS_SHOWN_AT_MOST),
+  };
+}
+
+export type FeedbackNote = { at: string; project: string; title: string; stamp: string; note: string };
+export type NextDraft = "followed" | "sent back again" | "waiting" | "not sent" | "unknown";
+export type NoteProof = { date: string; project: string; title: string; stamp: string; note: string; rule: { rule: string; lesson: string; date: string; earned: boolean } | null; next: NextDraft; version: number | null };
+
+/**
+ * The owner's notes to one member, newest first: the first rule the member
+ * wrote on or after the note's day, and what happened to the reworked draft.
+ * "followed" means the reworked version came back and wasn't sent back again.
+ */
+export function notesProofOf(
+  member: string,
+  notes: readonly FeedbackNote[],
+  sendBacks: readonly (SentBack | ReworkArrived)[],
+  entries: readonly LibraryEntry[],
+  rules: readonly (Candidate & { earned: boolean })[],
+): NoteProof[] {
+  const lessons = [...entries].sort((one, other) => one.date.localeCompare(other.date));
+  return [...notes]
+    .sort((one, other) => other.at.localeCompare(one.at))
+    .slice(0, NOTES_SHOWN_AT_MOST)
+    .map((note) => {
+      const date = localDayOf(note.at);
+      let rule: NoteProof["rule"] = null;
+      for (const entry of lessons) {
+        if (entry.date < date) continue;
+        const topic = lessonOf(entry.text).topic.toLowerCase();
+        const found = rules.find((one) => one.lesson.toLowerCase() === topic);
+        if (found !== undefined) {
+          rule = { rule: found.rule, lesson: found.lesson, date: entry.date, earned: found.earned };
+          break;
+        }
+      }
+      const sent = sendBacks.find((one): one is SentBack => one.kind === "sent_back" && one.agent === member && one.at === note.at && one.note === note.note);
+      let next: NextDraft = "unknown";
+      if (sent !== undefined) {
+        const sentAgain = sendBacks.some((one) => one.kind === "sent_back" && one.project === sent.project && one.request === sent.request && one.fromVersion === sent.toVersion);
+        const arrived = sendBacks.some((one) => one.kind === "arrived" && one.id === sent.id);
+        next = sent.outcome === "not sent" ? "not sent" : sentAgain ? "sent back again" : arrived ? "followed" : "waiting";
+      }
+      return { date, project: note.project, title: note.title, stamp: note.stamp, note: note.note, rule, next, version: sent?.toVersion ?? null };
+    });
+}
+
+const ALL_OF_IT = new Date(0);
+
+/** One member's proof from their school folder and the hub's send-back record. */
+export function memberProofOf(schoolFolder: string, agent: string, entries: readonly LibraryEntry[]) {
+  const folder = join(schoolFolder, agent);
+  const dataFolder = dirname(schoolFolder);
+  const rules = [...rulesIn(folder).map((rule) => ({ ...rule, earned: true })), ...candidatesIn(folder).map((candidate) => ({ ...candidate, earned: false }))];
+  return {
+    ...checkProofOf(checksIn(folder), entries, ROLE_CHECKS[agent]),
+    notes: notesProofOf(agent, jsonLinesOf<FeedbackNote>(crewFeedbackFileOf(dataFolder, agent), ALL_OF_IT), jsonLinesOf<SentBack | ReworkArrived>(sendBacksFileOf(dataFolder), ALL_OF_IT), entries, rules),
+  };
+}
+
 const phoneFileOf = (file: LibraryFile) => ({ path: file.path, kind: file.kind, bytes: file.bytes, at: new Date(file.changedMs).toISOString() });
 
 /** The library trimmed for the phone: newest entries and files first, each file under the lesson it came from, the rest in `files`. */
-export function phoneLearningOf(schoolFolder: string, readLibrary: (schoolFolder: string) => CrewLibrary = libraryOf) {
+export function phoneLearningOf(schoolFolder: string, readLibrary: (schoolFolder: string) => CrewLibrary = libraryOf, readProof: typeof memberProofOf = memberProofOf) {
   return {
     crew: readLibrary(schoolFolder).map(({ agent, entries, files }) => {
       const shownEntries = [...entries].sort((one, other) => other.date.localeCompare(one.date)).slice(0, ENTRIES_SHOWN_AT_MOST);
@@ -93,6 +207,7 @@ export function phoneLearningOf(schoolFolder: string, readLibrary: (schoolFolder
         moreEntries: Math.max(0, entries.length - ENTRIES_SHOWN_AT_MOST),
         files: other.slice(0, FILES_SHOWN_AT_MOST).map(phoneFileOf),
         moreFiles: Math.max(0, other.length - FILES_SHOWN_AT_MOST),
+        proof: readProof(schoolFolder, agent, entries),
       };
     }),
   };

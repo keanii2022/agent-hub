@@ -34,3 +34,42 @@
 .notion-link { display: inline-flex; align-items: center; min-height: 32px; margin-top: var(--space-3); padding: 0 var(--space-3); border: 1px solid var(--hairline-strong); border-radius: 999px; color: var(--mist); font: 600 var(--text-xs)/1 var(--font-ui); text-decoration: none; }
 .notion-link::after { content: "\2197"; margin-left: var(--space-1); }
 .notion-link:active { background: var(--fill-press); }
+
+/* Step 142: proof first. One calm card per member: name, a bar per check run, the latest score, then what changed. */
+.proof-lead { margin: calc(-1 * var(--space-1)) 0 var(--space-2); color: var(--mist); font-size: var(--text-xs); line-height: 1.4; }
+.proof-list, .proof-notes, .proof-flips, .proof-tasks { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.proof-card, .proof-note { padding: var(--space-3); border: 1px solid var(--hairline); border-radius: 16px; background: var(--fill); box-shadow: var(--shine); }
+.proof-card[data-empty="yes"] { opacity: 0.55; padding-block: var(--space-2); }
+.proof-card p, .proof-note p { margin: 0; }
+.proof-top { display: flex; align-items: center; gap: var(--space-3); }
+.proof-name { flex: 1; min-width: 0; font: 600 var(--text-md)/1.2 var(--font-ui); text-transform: capitalize; }
+.proof-bars { display: flex; align-items: flex-end; gap: 3px; height: 24px; }
+.proof-bar { position: relative; width: 8px; height: 100%; border-radius: 3px; background: var(--fill-press); overflow: hidden; }
+.proof-bar::after { content: ""; position: absolute; inset: auto 0 0; height: calc(var(--filled, 0) * 100%); border-radius: 3px; background: var(--accent); }
+.proof-score { min-width: 2.6em; font: 600 var(--text-lg)/1 var(--font-ui); font-variant-numeric: tabular-nums; text-align: right; }
+.proof-change { margin-top: var(--space-1); color: var(--mist); font-size: var(--text-sm); }
+.proof-flips { gap: var(--space-1); margin-top: var(--space-2); }
+.proof-flip { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--space-2); padding-left: var(--space-2); border-left: 2px solid var(--grass); font-size: var(--text-sm); }
+.proof-flip.proof-fail { border-left-color: var(--ember); }
+.proof-flip-lesson { grid-column: 1 / -1; color: color-mix(in srgb, var(--cream) 75%, transparent); line-height: 1.4; }
+.proof-flip-lesson b { color: var(--accent); font-weight: 600; }
+.proof-when { color: var(--mist); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.proof-answers summary { display: block; list-style: none; cursor: pointer; }
+.proof-answers summary::-webkit-details-marker { display: none; }
+.proof-top svg { flex: none; width: 16px; height: 16px; color: var(--mist); transition: transform 0.15s; }
+.proof-answers[open] .proof-top svg { transform: rotate(90deg); }
+.proof-tasks { margin-top: var(--space-2); }
+.proof-task { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--text-sm); }
+.proof-mark { flex: none; min-width: 3.2em; padding: 2px 0; border-radius: 999px; font: 600 var(--text-xs)/1.4 var(--font-ui); text-align: center; }
+.proof-task.proof-pass .proof-mark { background: color-mix(in srgb, var(--grass) 22%, transparent); color: var(--grass); }
+.proof-task.proof-fail .proof-mark { background: color-mix(in srgb, var(--ember) 22%, transparent); color: var(--ember); }
+.proof-task-words { flex: 1; min-width: 0; }
+.proof-task-bar { color: var(--mist); font-size: var(--text-xs); }
+.proof-task-said { margin-top: 2px; color: color-mix(in srgb, var(--cream) 75%, transparent); font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+.proof-note-who { text-transform: capitalize; }
+.proof-note-said { margin-top: var(--space-1); font-size: var(--text-sm); line-height: 1.45; }
+.proof-note-step { margin-top: var(--space-1); color: color-mix(in srgb, var(--cream) 80%, transparent); font-size: var(--text-sm); line-height: 1.4; }
+.proof-note-step b { color: var(--accent); font-weight: 600; }
+.proof-next-followed b { color: var(--grass); }
+.proof-next-sent-back-again b { color: var(--ember); }
+.proof-list + .learning-kind, .proof-notes + .learning-kind { margin-top: var(--space-5, 24px); }
