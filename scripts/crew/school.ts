@@ -15,6 +15,7 @@ import { hubDatabasePath } from "../../lib/hub";
 import { entriesOf, trimLibrary } from "../../lib/crew/library";
 import { folderGateSettingsOf } from "../hub/folder-gate-settings";
 import { crewFeedbackIn } from "../hub/send-back";
+import { crewFileOf, goalsAfterRun, goalsIn, jobsWithUsedLinesOf, passingExamsOf } from "./goals";
 import { mirrorToNotion } from "./notion-mirror";
 import { updateFileLocked, withFileLock, writeFileAtomic } from "./safe-write.mjs";
 import { PERMISSION_PROMPT_TOOL, chatsFolderOf, mcpConfigFor } from "../hub/talk-to-house";
@@ -160,7 +161,7 @@ export function schoolPromptOf(member: CrewMember, folder: string, now: Date): s
     candidates.length === 0 ? "(none yet)" : candidates.map((candidate) => `- ${candidate.rule} (lesson: ${candidate.lesson})`).join("\n"),
     "",
     `Turn today's lesson into one rule you'd follow on real jobs: a short plain-words order, like \`Label every review note must-fix, nit, consider or FYI.\` Write it as one line in your reply: \`Rule: <the rule>\`. It waits in candidates.md under today's topic and becomes a real rule after it helps on ${USES_TO_EARN} real jobs, each logged in used.jsonl with that topic as "lesson". Don't edit rules.md or candidates.md yourself; the hub saves them.`,
-    liveGoals.length === 0 ? "" : "Add one line `Goal: <number>` if this session was real progress on that goal, or `Goal: none` if it wasn't. Be honest: it moves the goal on Keani's whiteboard.",
+    liveGoals.length === 0 ? "" : "Add one line `Goal: <number>` if this session was real progress on that goal, or `Goal: none` if it wasn't. Be honest: it moves the goal on Keani's whiteboard only when today left proof, like a new creation.",
     "End your reply with one line: `LEARNED: <one short line for Keani, plain words>`, or `LEARNED: nothing` when you made nothing.",
   ].join("\n");
 }
@@ -451,36 +452,11 @@ export function jobLessonsIn(folder: string, atMost = 8): string[] {
     .slice(-atMost);
 }
 
-/** One goal on the member's whiteboard, as kept in goals.json. */
-export type Goal = { goal: string; kind: string; steps: number; done: number; updated: string };
-
-export function goalsIn(folder: string): Goal[] {
-  try {
-    const list: unknown = JSON.parse(readFileSync(join(folder, "goals.json"), "utf8"));
-    return Array.isArray(list) ? list.filter((item): item is Goal => typeof item?.goal === "string" && Number.isFinite(item?.steps) && Number.isFinite(item?.done)) : [];
-  } catch {
-    return [];
-  }
-}
-
-/** The goal number from a `Goal: <n>` line, or null for `Goal: none` or no line. */
-export function goalPickOf(said: string): number | null {
-  const pick = /^Goal:\s*`?(\d+)/m.exec(said)?.[1];
-  return pick === undefined ? null : Number(pick);
-}
-
-/** Goal `pick` (1-based) moves one step, never past its steps; an unknown or finished goal leaves the list as it was. */
-export function goalsBumped(goals: readonly Goal[], pick: number, today: string): Goal[] {
-  const at = pick - 1;
-  if (at < 0 || at >= goals.length || goals[at].done >= goals[at].steps) return [...goals];
-  return goals.map((goal, index) => (index === at ? { ...goal, done: Math.min(goal.steps, goal.done + 1), updated: today } : goal));
-}
-
-/** A goal only moves when the run added a real log entry, whatever the member claims. */
-export function goalsAfterRun(goals: readonly Goal[], said: string, logBefore: string, logAfter: string, today: string): Goal[] {
-  const pick = goalPickOf(said);
-  if (pick === null || entriesOf(logAfter).length <= entriesOf(logBefore).length) return [...goals];
-  return goalsBumped(goals, pick, today);
+/** creations/<slug> folders that didn't exist before the run, from the files it changed. */
+export function newCreationsOf(before: ReadonlyMap<string, string>, created: readonly string[]): string[] {
+  const slugOf = (path: string) => path.split(/[\\/]/).slice(0, 2).join("/");
+  const had = new Set([...before.keys()].filter((name) => name.startsWith("creations/")).map(slugOf));
+  return [...new Set(created.map(slugOf))].filter((slug) => !had.has(slug));
 }
 
 export type SchoolResult = { logged: boolean; helps: boolean; created: string[] };
@@ -541,7 +517,6 @@ function main(): void {
   mkdirSync(folder, { recursive: true });
   const before = shelfSnapshotOf(folder);
   const logPath = join(folder, "learned.md");
-  const logBefore = existsSync(logPath) ? readFileSync(logPath, "utf8") : "";
   // The turn is taken before the run, so a run that fails doesn't keep the same member stuck at school.
   const started = withTryStarted(state, member.name, now);
   writeFileSync(join(SCHOOL_FOLDER, "school.json"), JSON.stringify(started, null, 2));
@@ -560,9 +535,8 @@ function main(): void {
     const latest = stateOf(SCHOOL_FOLDER);
     if (tried !== undefined) writeFileSync(join(SCHOOL_FOLDER, "school.json"), JSON.stringify({ ...latest, tries: { ...latest.tries, [member.name]: { ...tried, ok: true } } }, null, 2));
   }
-  const goals = goalsIn(folder);
-  const movedGoals = goalsAfterRun(goals, said, logBefore, log, now.toISOString().slice(0, 10));
-  if (movedGoals.some((goal, index) => goal !== goals[index])) writeFileSync(join(folder, "goals.json"), `${JSON.stringify(movedGoals, null, 2)}\n`);
+  const crewFile = crewFileOf();
+  goalsAfterRun(folder, member.name, said, { creations: newCreationsOf(before, result.created), exams: passingExamsOf(folder), jobs: jobsWithUsedLinesOf(folder, member.name, crewFile) }, crewFile, now);
   renderBlender(folder, result.created);
   const newRule = result.logged ? newRuleOf(said) : null;
   const lesson = entriesOf(log).at(-1)?.text.split("\n")[0].trim() || newRule;
