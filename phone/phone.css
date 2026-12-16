@@ -376,6 +376,22 @@ body[data-offline="yes"] .house * { animation: none; }
 .road:active { transform: none; background-color: var(--glass); }
 body[data-offline="yes"] .road { filter: grayscale(1); }
 
+/* The crew out of usage: one calm line over the road, no alarm, back by itself when the limit resets. */
+.resting-strip {
+  flex: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--hairline-strong);
+  background-color: var(--glass);
+  color: var(--cloud);
+  font: 500 var(--text-sm)/1.4 var(--font-ui);
+  text-align: center;
+}
+.resting-strip[hidden] { display: none; }
+
+/* Sends held by phone/send-gate.js while the Mac is asleep or the crew is resting. */
+body[data-cant-send="yes"] :is(#hall-send, #hall-call-start, .ask-panel .popup-yes) { opacity: 0.4; }
+
 /* ---- chat */
 
 .who { flex: 1; min-width: 0; }

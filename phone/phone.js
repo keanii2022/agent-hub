@@ -33,6 +33,8 @@ import "/phone/keyboard-fit.js";
 import { startActions } from "/phone/asks.js";
 import { opensBig } from "/phone/picture-tray.js";
 import { startThemePicker } from "/phone/theme.js";
+import { canSendNow, onSendGate, restingNow, restingWordsOf, setMacQuiet, setResting } from "/phone/send-gate.js";
+import { forgetStreet, keepStreet, lastStreet } from "/phone/offline-street.js";
 
 const CHAT_EVERY_MS = 2000;
 const HOME_EVERY_MS = 6000;
@@ -458,23 +460,47 @@ function lost(problem, said) {
 
 // ---- the Mac asleep or out of reach: a grey street, no sending, back by itself with the next poll that lands
 
-let lastHeard = null;
+// Opened with the Mac already asleep, the kept street's time is the last time the hub was heard.
+let lastHeard = lastStreet()?.at ?? null;
 let quietSince = null;
 
 function macAnswered() {
   lastHeard = new Date();
   if (quietSince === null) return;
   quietSince = null;
-  delete document.body.dataset.offline;
+  setMacQuiet(false);
 }
 
 function macWentQuiet() {
   if (quietSince !== null) return;
   quietSince = lastHeard ?? new Date();
-  document.body.dataset.offline = "yes";
-  // The next chat read that lands sets these again from the house's state.
-  for (const button of document.querySelectorAll("#quick button, #send")) button.disabled = true;
+  setMacQuiet(true);
 }
+
+// ---- the crew resting out of usage: a calm strip on the street, no sending till it's back
+
+/** Only the Face ID lock known off lets the street be kept for offline opens. */
+let lockKnownOff = false;
+
+function showResting() {
+  const rest = restingNow();
+  const strip = $("resting");
+  strip.hidden = rest === null;
+  const words = rest === null ? "" : restingWordsOf(rest);
+  if (strip.textContent !== words) strip.textContent = words;
+}
+
+async function readResting() {
+  const answer = await api("resting").catch(() => null);
+  if (answer !== null) setResting(answer.resting ?? null);
+}
+
+onSendGate(({ canSend }) => {
+  showResting();
+  // A chat read sets these again from the house's state; when it can't land, they stay shut.
+  if (!canSend) for (const button of document.querySelectorAll("#quick button, #send")) button.disabled = true;
+  else if (lastRead !== null && openHouse !== null) showRunning(lastRead);
+});
 
 // ---- home: the street
 
@@ -558,6 +584,7 @@ function openHall({ push = true, draft = null } = {}) {
   knocks.moveTo("chat", null);
   show("hall");
   hall.open({ draft });
+  readResting();
   money.openedHouse(null);
 }
 // The whiteboard can't reach the hall itself, so "ask about it" on a lesson comes through here.
@@ -710,15 +737,35 @@ streetYes.addEventListener("click", () => {
   then?.();
 });
 
+/** Opened while the Mac is quiet: the kept street, greyed by the offline look, with the road saying it's not live. */
+let showingKept = false;
+function showKeptStreet() {
+  if (streetHouses.length > 0 || showingKept) return;
+  const kept = lastStreet();
+  if (kept === null) return;
+  showingKept = true;
+  showStreet(kept.houses);
+  const road = $("road");
+  road.hidden = false;
+  road.disabled = true;
+  road.dataset.tone = "quiet";
+  road.textContent = "The street as it last was.";
+}
+
 async function homeStep() {
+  if (quietSince !== null) showKeptStreet();
   try {
     const answer = await api("houses");
     crewOutNow = answer.crewOut ?? null;
+    setResting(answer.resting ?? null);
+    showingKept = false;
     showHouses(answer.houses);
+    if (lockKnownOff) keepStreet(answer.houses);
     const words = answer.houses.length === 0 ? "No houses on the street yet." : "";
     if (Date.now() >= homeKeptUntil && $("home-said").textContent !== words) $("home-said").textContent = words;
   } catch (problem) {
     if (lost(problem, $("home-said"))) return;
+    if (quietSince !== null) showKeptStreet();
   }
   if (openHouse === null && !hall.isOpen) pollAgain(homeStep, HOME_EVERY_MS);
 }
@@ -1672,7 +1719,7 @@ $("switcher").addEventListener("click", (event) => {
 
 function showRunning(read) {
   const running = read.running;
-  for (const button of [...quickButtons, parallelButton, $("send")]) button.disabled = running;
+  for (const button of [...quickButtons, parallelButton, $("send")]) button.disabled = running || !canSendNow();
   showEnded(read);
   resumeButton.hidden = running || (!read.resumable && resumeButton.dataset.parallel !== "yes");
   nextButton.hidden = !resumeButton.hidden;
@@ -1750,7 +1797,7 @@ async function chatStep() {
 }
 
 async function sendMessage(text) {
-  if (openHouse === null || lastRead?.running) return;
+  if (openHouse === null || lastRead?.running || !canSendNow()) return;
   if (text.length > HUB_MESSAGE_LETTERS_AT_MOST) {
     keepSaying(TOO_LONG_WORDS);
     return;
@@ -1880,6 +1927,7 @@ function openChat(project, { push = true } = {}) {
   houseCard.open(project);
   $("elsewhere").hidden = true;
   showSwitcher([]);
+  readResting();
   // A house opened by link has no street read yet.
   if (streetHouses.length === 0) {
     api("houses")
@@ -2025,6 +2073,10 @@ const lock = startLock({
   house: () => houseCanvas(houses.buildNames[0], false),
   showTitle,
   lockIsOn(on) {
+    if (on) {
+      lockKnownOff = false;
+      forgetStreet();
+    }
     $("lock-now").hidden = !on;
   },
 });
@@ -2051,6 +2103,7 @@ async function start() {
   }
   // A pair made from an older page never showed the setup screen; its setup ticket still lasts 10 minutes.
   const lockState = await api("lock/state").catch(() => null);
+  lockKnownOff = lockState !== null && lockState.on !== true;
   if (lockState?.canSetUp === true) {
     lock.offerSetup(lockState.on);
     return;
