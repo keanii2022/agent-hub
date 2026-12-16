@@ -811,13 +811,31 @@ Keani: "if somebody was to hand this to me, it would stress me the fuck out." Th
 - **Scope:** new `scripts/crew/role-check.ts` + checks under `config/`, `scripts/hub/phone-learning.ts`, `phone/learning.js` + `.css`, `scripts/hub/crew-clock.ts` (one slot), tests.
 
 ### 143. Calm look, fewer buttons
-- **Status:** current
+- **Status:** done
 - **Goal:** After 140 to 142 land: one design pass over the whole phone page and its desktop width. Every button audited against the tap log; never-used ones go, rare ones fold behind one menu, nothing duplicated in two places. One modern, consistent style and smooth, quiet motion (reduced-motion respected), keeping the pixel village's charm.
 Money crew and school screens get the same treatment: what they show stays as decided, but it should take fewer taps, read at a glance, with no menu-in-menu. Goal: one place to act from, not buttons scattered across the hub. Also from the 12-15 iPhone test: the first open shows about 10 seconds of blank white before anything renders, so give it an instant dark shell or a loading state.
 - **Done when:** button count is clearly down, phone and desktop screenshots before/after, existing UI specs pass.
 - **Dependencies:** 140, 141, 142.
 
 ## Calls to review
+
+- 140: house card top line reads "Building step N, Name." / "Waiting on you: …"; tiles are steps done, days building (active days), sessions. Plain at a glance.
+- 140: card folds when the keyboard opens and once the house has talk. Chat gets the room.
+- 140: music, Make space and plan details moved behind the house ⋯. Rare actions, one place.
+- 141: crew intros stripped in code, not just asked for in the prompt. Prompts kept slipping.
+- 141: Stop moved off the Send row onto the "crew is talking" line. That was the triple post.
+- 141: composer is field, mic, Send, one More. Mic keeps the "Call the crew" label.
+- 141: the heart building is the WORKSHOP: what's failing, with "Fix this", plus a "Something's off?" box.
+- 141: crew walk-in animation into the hall dropped. The hall opens instantly.
+- 142b: Learning cards stay A-Z, not sorted by gain. No flattering order.
+- 142b: the verdict says when lessons made an agent worse.
+- 143: Music moved into the street ⋯; Pulse is just the strip; theme swatches fold behind "Look".
+- 143: house thumb row is one Next pill; Link, Commit + push, Parallel, Run, Add a picture live in the house ⋯, risky ones in ember.
+- 143: pixel room is a 64px strip above the card.
+- 143: money lanes and school goals show inline; the Lanes sheet and "Show goals" are cut.
+- 143: "Something the crew asked to do wasn't allowed" line dropped (nothing to act on).
+- 143: usage-limit failures show as "Paused · Back at …" with no Fix button.
+- 143: dark shell with a breathing bar on first load.
 
 Choices made for the owner during the parallel run. Each is a best guess that can be changed.
 
