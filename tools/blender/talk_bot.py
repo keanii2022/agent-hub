@@ -78,7 +78,7 @@ def rubber(name, color):
     add_bump(nt, p, w.outputs["Fac"], 0.5, 0.02)
     return m
 
-SHELL = plastic("shell", (0.80, 0.81, 0.82))
+SHELL = plastic("shell", (0.2, 0.085, 0.036))
 DARK = plastic("dark", (0.13, 0.14, 0.15), 0.42, 0.2)
 VISOR = glass("visor", (0.008, 0.01, 0.012))
 EYE = glow("eye", (0.04, 1.0, 0.22), 2.2)
@@ -208,21 +208,66 @@ if bake_face:
         cut(e, (side * 0.06, VISOR_FRONT, VISOR_Z + 0.06), (0.12, 0.05, 0.05), rot=(0, R(-24 * side), 0))
         head_parts.append(e)
 
-# SF cap: crown, brim, button, lettering
+# SF fitted cap (59FIFTY style): tall structured crown with an upright front, six stitched
+# panels, eyelets, top button, a dead-flat brim and a round gold sticker on it.
 CAP_BASE = HEAD[2] - 0.1
-crown = blob((0, 0.02, CAP_BASE), (0.42, 0.41, 0.34), CAP)
+CAP_C = (0, 0.03, CAP_BASE)
+CAP_R = (0.43, 0.41, 0.5)
+crown = blob(CAP_C, CAP_R, CAP, rot=(R(-4), 0, 0))
 cut(crown, (0, 0, CAP_BASE - 0.5), (1, 1, 0.5))
 head_parts.append(crown)
-head_parts.append(blob((0, 0.02, CAP_BASE + 0.335), (0.035, 0.035, 0.02), CAP))
-# Brim: a flat disc pushed forward; its back half hides inside the crown and head.
-brim = disc((0, -0.3, 0), 0.36, 0.032, ORANGE, (0, 0, 0), bevel=0.45, verts=96)
-brim.scale = (1.05, 1.0, 1); apply_all(brim)
-active(brim); bpy.ops.object.transform_apply(scale=True)
-brim.location = (0, 0, CAP_BASE + 0.02); brim.rotation_euler = (R(3), 0, R(-22))
-active(brim); bpy.ops.object.transform_apply(location=True, rotation=True)
-head_parts.append(brim)
 
-bpy.ops.object.text_add(location=(-0.04, -0.55, CAP_BASE + 0.2), rotation=(R(62), 0, R(-10)))
+def on_crown(az, el, lift=1.006):
+    """Point on the crown surface; az 0 = front (-y), el 0 = rim, 90 = top."""
+    v = Vector((CAP_R[0] * math.cos(el) * math.sin(az), -CAP_R[1] * math.cos(el) * math.cos(az), CAP_R[2] * math.sin(el)))
+    v.rotate(Euler((R(-4), 0, 0)))
+    return tuple(Vector(CAP_C) + v * lift)
+
+SEAM = principled("seam", (0.07, 0.07, 0.075), 0.7)[0]
+for az in (60, 120, 180, 240, 300):
+    pts = [on_crown(R(az), R(e)) for e in (12, 35, 58, 80)]
+    if min(p[2] for p in pts) >= CAP_BASE: head_parts.append(noodle(pts, 0.0045, SEAM))
+for az in (30, 90, 150, 210, 270, 330):
+    head_parts.append(blob(on_crown(R(az), R(62), 0.995), (0.017, 0.017, 0.017), SEAM))
+top = on_crown(0, R(90), 1.0)
+head_parts.append(blob((top[0], top[1], top[2] + 0.006), (0.04, 0.04, 0.022), CAP))
+
+def brim_mesh(reach=0.37, sweep=80, droop=0.12, tilt=0.03, thick=0.042):
+    import bmesh
+    bm = bmesh.new(); rows = []
+    A, S = 72, 8
+    for i in range(A + 1):
+        t = R(-sweep + 2 * sweep * i / A)
+        r_in = 1 / math.sqrt((math.sin(t) / CAP_R[0]) ** 2 + (math.cos(t) / CAP_R[1]) ** 2) - 0.03
+        L = reach * max(0.0, math.cos(t * 90 / sweep))
+        row = []
+        for j in range(S + 1):
+            k = j / S; r = r_in + k * L
+            x, y = math.sin(t) * r, CAP_C[1] - math.cos(t) * r
+            z = CAP_BASE + 0.015 - droop * x * x * k - tilt * k * math.cos(t)
+            row.append(bm.verts.new((x, y, z)))
+        rows.append(row)
+    for i in range(A):
+        for j in range(S):
+            bm.faces.new((rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]))
+    me = bpy.data.meshes.new("brim"); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new("brim", me); link(o)
+    sol = o.modifiers.new("thick", "SOLIDIFY"); sol.thickness = thick; sol.offset = 0
+    bev = o.modifiers.new("soft", "BEVEL"); bev.width = 0.008; bev.segments = 3; bev.limit_method = "ANGLE"
+    sub = o.modifiers.new("smooth", "SUBSURF"); sub.levels = 1
+    apply_all(o)
+    o.rotation_euler = (0, 0, R(-18)); active(o); bpy.ops.object.transform_apply(rotation=True)
+    return finish(o, ORANGE)
+head_parts.append(brim_mesh())
+GOLD = principled("gold", (1.0, 0.7, 0.22), 0.28)[0]
+GOLD.node_tree.nodes["Principled BSDF"].inputs["Metallic"].default_value = 1.0
+st_t = R(28); st_rin = 1 / math.sqrt((math.sin(st_t) / CAP_R[0]) ** 2 + (math.cos(st_t) / CAP_R[1]) ** 2) - 0.03
+st_r = st_rin + 0.5 * 0.36 * math.cos(st_t * 90 / 80)
+st = Vector((math.sin(st_t) * st_r, CAP_C[1] - math.cos(st_t) * st_r, CAP_BASE + 0.015 - 0.025 * 0.5 * math.cos(st_t) + 0.026))
+st.rotate(Euler((0, 0, R(-18))))
+head_parts.append(disc(tuple(st), 0.06, 0.005, GOLD, (0, 0, 0), bevel=0.3))
+
+bpy.ops.object.text_add(location=(-0.03, -0.6, CAP_BASE + 0.23), rotation=(R(82), 0, R(-8)))
 sf = bpy.context.object
 sf.data.body = "SF"
 try:
@@ -230,7 +275,7 @@ try:
 except RuntimeError:
     pass
 sf.data.body = "SF"; sf.data.align_x = "CENTER"; sf.data.align_y = "CENTER"
-sf.data.size = 0.19; sf.data.extrude = 0.012; sf.data.space_character = 0.95
+sf.data.size = 0.22; sf.data.extrude = 0.012; sf.data.space_character = 0.95
 sf.data.materials.append(ORANGE)
 active(sf); bpy.ops.object.convert(target="MESH")
 sw = sf.modifiers.new("hug", "SHRINKWRAP"); sw.target = crown; sw.offset = 0.006; sw.wrap_mode = "ABOVE_SURFACE"
