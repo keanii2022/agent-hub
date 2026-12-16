@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
@@ -8,8 +8,10 @@ import {
   currentLiveOf,
   hubAgentFileOf,
   installHubAgent,
+  liveFolderOf,
   logRollScriptOf,
   pinLiveCopy,
+  pruneLiveCopies,
   uninstallHubAgent,
   type CommandRun,
 } from "../../scripts/hub/hub-agent";
@@ -155,6 +157,33 @@ describe("the hub's pinned copy", () => {
     expect(existsSync(join(next.folder, "next.ts"))).toBe(true);
     expect(existsSync(join(pinLive, firstSha, "package.json"))).toBe(true);
     expect(readlinkSync(currentLiveOf(pinLive))).toBe(pinLiveCopy(repo, next.sha, pinLive).sha);
+  });
+
+  it("lives in the repo's own .live folder by default", () => {
+    expect(liveFolderOf(repo)).toBe(join(repo, ".live"));
+  });
+
+  it("keeps the current copy and the two newest others, and never follows a copy's links into the repo", () => {
+    const pinLive = mkdtempSync(join(tmpdir(), "agent-hub-live-"));
+    temporaryFolders.push(pinLive);
+    const shas = ["a", "b", "c", "d", "e"].map((letter) => letter.repeat(40));
+    shas.forEach((sha, age) => {
+      mkdirSync(join(pinLive, sha));
+      utimesSync(join(pinLive, sha), 1000 + age, 1000 + age);
+    });
+    mkdirSync(join(repo, "data"), { recursive: true });
+    writeFileSync(join(repo, "data", "keep.txt"), "the record");
+    const shared = (sha: string) => {
+      const link = join(pinLive, sha, "data");
+      execFileSync("ln", ["-s", join(repo, "data"), link]);
+    };
+    shared(shas[0]);
+    // The oldest is current: it stays, as do d and e; b and c go.
+    expect(pruneLiveCopies(pinLive, shas[0]).sort()).toEqual([shas[1], shas[2]]);
+    expect(readdirSync(pinLive).sort()).toEqual([shas[0], shas[3], shas[4]]);
+    pruneLiveCopies(pinLive, shas[3], 0);
+    expect(readdirSync(pinLive)).toEqual([shas[3]]);
+    expect(readFileSync(join(repo, "data", "keep.txt"), "utf8")).toBe("the record");
   });
 });
 

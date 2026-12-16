@@ -2,13 +2,13 @@
 // again whenever it dies, on loopback behind `tailscale serve`, with the
 // dev server preview. Written by `npm run hub:install`, never by the hub itself.
 //
-// launchd runs a pinned copy of one commit (~/.agent-hub/live/<sha>, reached
+// launchd runs a pinned copy of one commit (<repo>/.live/<sha>, reached
 // through the `current` link), never the working folder: a crash restart must
 // not pick up whatever half-built branch is checked out. The copy's data/,
 // private/ and node_modules/ are links back to the repo, so there is one record.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { PHONE_HOST, PHONE_PORT, servedNameRefusal } from "./phone-api";
@@ -18,11 +18,13 @@ export const HUB_AGENT_LABEL = "local.agent-hub.phone";
 export const HUB_AGENT_LOG = join("data", "phone-hub.log");
 export const HUB_AGENT_LOG_CAP_BYTES = 5 * 1024 * 1024;
 export const HUB_AGENT_LOGS_KEPT = 3;
+/** Pinned copies kept besides the current one, to switch back to. */
+export const OLDER_COPIES_KEPT = 2;
 /** What a pinned copy links back to the repo instead of carrying its own. */
 export const SHARED_WITH_REPO = ["node_modules", "data", "private"] as const;
 
-export function liveFolderOf(home: string = homedir()): string {
-  return join(home, ".agent-hub", "live");
+export function liveFolderOf(repo: string): string {
+  return join(repo, ".live");
 }
 
 export function currentLiveOf(live: string): string {
@@ -110,7 +112,19 @@ export function pinLiveCopy(repo: string, ref: string, live: string, run: Comman
   rmSync(next, { force: true });
   symlinkSync(sha, next);
   renameSync(next, currentLiveOf(live));
+  pruneLiveCopies(live, sha);
   return { sha, folder };
+}
+
+/** Removes all but the current copy and the newest `kept` others. Each is a copy of a commit git still has. */
+export function pruneLiveCopies(live: string, currentSha: string, kept: number = OLDER_COPIES_KEPT): string[] {
+  const older = readdirSync(live)
+    .filter((name) => /^[0-9a-f]{40}$/.test(name) && name !== currentSha)
+    .map((name) => ({ name, madeMs: lstatSync(join(live, name)).mtimeMs }))
+    .sort((a, b) => b.madeMs - a.madeMs);
+  const removed = older.slice(kept).map(({ name }) => name);
+  for (const name of removed) rmSync(join(live, name), { recursive: true, force: true });
+  return removed;
 }
 
 function shellQuoted(words: string): string {
@@ -145,7 +159,7 @@ function xml(words: string): string {
 export type HubAgentPlace = { repo: string; nodePath: string; servedName: string; path?: string; notifier?: string; previewPort?: number; ref?: string; live?: string };
 
 /** `repo` is where data/ and the log live; `pinned` is the code launchd runs. */
-export function hubAgentPlistOf({ repo, nodePath, servedName, path, notifier, previewPort, live = liveFolderOf() }: HubAgentPlace, pinned: string): string {
+export function hubAgentPlistOf({ repo, nodePath, servedName, path, notifier, previewPort, live = liveFolderOf(repo) }: HubAgentPlace, pinned: string): string {
   const strings = (list: readonly string[]) => list.map((each) => `\t\t<string>${xml(each)}</string>`).join("\n");
   const environment: [string, string][] = [["PATH", agentPathOf(nodePath, path)], ...(notifier === undefined ? [] : [["HUB_NOTIFIER", notifier] as [string, string]])];
   const log = join(repo, HUB_AGENT_LOG);
@@ -190,7 +204,7 @@ export function installHubAgent(place: HubAgentPlace, doors: HubAgentDoors): Hub
   if (!Number.isInteger(previewPort) || previewPort < 1024 || previewPort > 65535 || previewPort === PHONE_PORT) return { done: false, said: [`--preview-port ${previewPort} can't be used: pick a free port from 1024 up, not the hub's own.`], ran: [] };
   const file = hubAgentFileOf(doors.folder);
   mkdirSync(join(place.repo, "data"), { recursive: true });
-  const live = place.live ?? liveFolderOf();
+  const live = place.live ?? liveFolderOf(place.repo);
   const ref = place.ref ?? "HEAD";
   let pinned: PinnedCopy;
   try {
