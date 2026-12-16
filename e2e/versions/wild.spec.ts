@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { openHubStore } from "../../lib/store";
 import { bootHub, iPhone15, PHONE_PROJECT, REPO, type BootedHub } from "../break-phone/boot";
 
-// The "wild" trial phone page (phone/versions/wild/): the crew's huddle. On the
+// The "wild" trial phone page (phone/versions/wild/): the crew's buddy list. On the
 // real hub:phone server with the fake claude and an invented hub: one project
 // ask, one crew member wanting a yes, a money lane, a reported problem, two
 // members' school logs and one role check. Every line here is made up and
@@ -107,118 +107,130 @@ async function shoot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
 }
 
-const card = (page: Page) => page.locator("#stage .card");
-const next = (page: Page) => page.locator("#nav").getByRole("button", { name: /^(Next|Done)$/ });
+const buddy = (page: Page, name: string) => page.locator("#buddies .buddy").filter({ has: page.locator("b", { hasText: new RegExp(`^${name}$`) }) });
+const chat = (page: Page) => page.locator("#window");
+const backToList = (page: Page) => chat(page).getByRole("button", { name: "Back to the buddy list" }).click();
 
 test.describe.configure({ mode: "serial" });
 
 test.describe("phone", () => {
   test.use({ ...iPhone15, viewport: { width: 390, height: 844 } });
 
-  test("a whole huddle: the rundown, an ask sent back with a note, a yes, the money, what broke, school, proof, then talk", async ({ page }) => {
+  test("the list, an IM answered with a note, a yes, a profile, then the crew chat", async ({ page }) => {
     test.setTimeout(90_000);
     await pairAndAsk(page);
     await page.goto(`${hub.origin}${PAGE}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Buddy List");
 
-    // Big Bro opens with every project.
-    await expect(card(page)).toHaveAttribute("data-kind", "open");
-    await expect(card(page).locator(".who b")).toHaveText("Big Bro");
-    await expect(card(page).locator(".project")).toHaveCount(2);
-    await expect(page.locator(".seat[data-hand=yes]")).not.toHaveCount(0);
-    await expect(page.locator(".seat[data-working=yes]")).toHaveCount(1);
-    await shoot(page, "phone-1-rundown");
-    await next(page).click();
+    // Presence from real data: waiting, online, away with a real away message.
+    await expect(buddy(page, "Mars")).toHaveAttribute("data-presence", "needs");
+    await expect(buddy(page, "Jig")).toHaveAttribute("data-presence", "needs");
+    await expect(buddy(page, "Sora")).toContainText("Studying “Quiet motion”");
+    await expect(buddy(page, "Benjamin")).toContainText("1 money lane · $90 profit");
+    await expect(buddy(page, "C")).toContainText("Found 1 broken thing");
+    await expect(page.locator(".next-card")).toContainText("Mars sent you an IM");
+    await expect(page.locator("#wins")).toContainText("1 lesson used this week");
+    await shoot(page, "phone-1-list");
 
-    // Mars holds up the ask: EDIT wants a note, which goes back to Mars.
-    await expect(card(page)).toHaveAttribute("data-kind", "ask");
-    await expect(card(page).locator(".who b")).toHaveText("Mars");
-    await expect(card(page).locator(".ask-text")).toHaveText("Kites are back for spring.");
-    await card(page).getByRole("radio", { name: /EDIT/ }).click();
-    await expect(card(page).locator(".note-hint")).toContainText("goes back to Mars");
-    await card(page).locator("textarea").fill("Say which day.");
-    await shoot(page, "phone-2-ask");
-    await card(page).getByRole("button", { name: /^Send: EDIT/ }).click();
-    await expect(card(page).locator(".said")).not.toHaveText(/Sending/);
-    await expect(card(page).locator(".said")).not.toBeEmpty();
+    // The one next thing opens Mars's IM; the note goes back to Mars.
+    await page.locator(".next-card").getByRole("button", { name: "Open" }).click();
+    await expect(chat(page)).toBeInViewport();
+    const ask = chat(page).locator(".ask");
+    await expect(ask).toContainText("Launch post");
+    await expect(ask.locator(".draft")).toHaveText("Kites are back for spring.");
+    await ask.getByRole("radio", { name: "Change it" }).click();
+    await ask.getByRole("textbox").fill("Say which day.");
+    await shoot(page, "phone-2-im");
+    await ask.getByRole("button", { name: /^Send/ }).click();
+    // The test hub's kite-shop has no answer door, so the hub's own words show and the ask stays open.
+    await expect(ask.locator(".said")).toHaveText(`${PHONE_PROJECT} can't take answers from here yet.`);
+    await expect(ask.getByRole("button", { name: /^Send/ })).toBeEnabled();
+    await backToList(page);
 
-    // Whatever kite-shop's door said, the huddle moves on to the yes the crew wants.
-    if ((await card(page).getAttribute("data-kind")) === "ask" && (await card(page).locator(".who b").textContent()) === "Mars") await next(page).click();
-    await expect(card(page).locator(".tag")).toHaveText("Wants a yes");
-    await card(page).getByRole("radio", { name: /Allow/ }).click();
-    await card(page).getByRole("button", { name: "Send: Allow" }).click();
-    await expect(card(page).locator(".said")).toContainText("can go ahead");
+    // Jig wants a yes to read the plan.
+    await buddy(page, "Jig").click();
+    const yes = chat(page).locator(".ask");
+    await yes.getByRole("radio", { name: "Allow" }).click();
+    await yes.getByRole("button", { name: /^Send/ }).click();
+    await expect(yes.locator(".system")).toHaveText("Jig can go ahead.");
+    await backToList(page);
 
-    // Then the rest of the deck, card by card, until the end.
-    const seen: string[] = [];
-    for (let turn = 0; turn < 12; turn += 1) {
-      await expect(card(page)).toBeVisible();
-      const kind = (await card(page).getAttribute("data-kind")) ?? "";
-      if (seen.at(-1) !== kind || kind === "learned") seen.push(kind);
-      if (kind === "money") {
-        await expect(card(page)).toContainText("Starter kit");
-        await expect(card(page)).toContainText("€90 profit");
-        await shoot(page, "phone-3-money");
-      }
-      if (kind === "broken") await expect(card(page)).toContainText("The chat froze after a send");
-      if (kind === "learned" && (await card(page).locator(".who b").textContent()) === "Sora") {
-        await expect(card(page)).toContainText("caught 2 jumpy screens");
-        await shoot(page, "phone-4-studied");
-      }
-      if (kind === "proof") await expect(card(page)).toContainText("1/2 without");
-      if (kind === "close") break;
-      await next(page).click();
-    }
-    expect(seen).toEqual(expect.arrayContaining(["money", "broken", "learned", "proof", "close"]));
+    // Profiles hold what they learned, made and proved.
+    await buddy(page, "Sora").click();
+    await chat(page).getByRole("tab", { name: "Profile" }).click();
+    await expect(chat(page)).toContainText("Quiet motion");
+    await expect(chat(page)).toContainText(`Used on ${PHONE_PROJECT}: caught 2 jumpy screens`);
+    await expect(chat(page).locator(".goal")).toContainText("Ship a calm screen");
+    await shoot(page, "phone-3-profile");
+    await backToList(page);
+    await buddy(page, "Jig").click();
+    await chat(page).getByRole("tab", { name: "Profile" }).click();
+    await expect(chat(page)).toContainText("2 of 2 with lessons");
+    await expect(chat(page)).toContainText("1 of 2 without them");
+    await backToList(page);
+    await buddy(page, "Benjamin").click();
+    await chat(page).getByRole("tab", { name: "Profile" }).click();
+    await expect(chat(page)).toContainText("Starter kit");
+    await backToList(page);
+    await buddy(page, "C").click();
+    await chat(page).getByRole("tab", { name: "Profile" }).click();
+    await expect(chat(page)).toContainText("The chat froze after a send");
+    await backToList(page);
 
-    // Talk to the whole crew; the reply lands as a speech bubble.
-    await card(page).getByRole("textbox").fill("Nice work today");
-    await card(page).getByRole("button", { name: "Send" }).click();
-    await expect(card(page).locator(".bubble")).toContainText("You said: Nice work today", { timeout: 15_000 });
-    await shoot(page, "phone-5-close");
-    await next(page).click();
-    await expect(card(page)).toHaveAttribute("data-kind", "done");
-    await expect(page.locator("#nav")).toContainText(/All caught up|new since/);
+    // The crew chat: a message in, a real reply back.
+    await page.locator(".buddy.room").click();
+    await chat(page).getByRole("textbox").fill("Nice work today");
+    await chat(page).getByRole("button", { name: "Send" }).click();
+    await expect(chat(page).locator(".bubble.them").last()).toContainText("You said: Nice work today", { timeout: 15_000 });
+    await shoot(page, "phone-4-chat");
+
+    // Sound stays off until tapped on.
+    await backToList(page);
+    const sound = page.locator("#sound");
+    await expect(sound).toHaveAttribute("aria-pressed", "false");
+    await sound.click();
+    await expect(sound).toHaveAttribute("aria-pressed", "true");
+
+    // Someone comes back with something for Keani: their row lights up.
+    const again = await page.request.post(`${hub.origin}/api/houses/${PHONE_PROJECT}/send`, { data: { message: "read the plan" }, headers: { origin: hub.origin } });
+    expect(await again.json()).toMatchObject({ sent: true });
+    await expect(buddy(page, "Jig")).toHaveAttribute("data-glow", "yes", { timeout: 15_000 });
 
     // Plain words only: no ids or rule codes on screen (H12).
     const words = await page.locator("body").innerText();
-    expect(words).not.toMatch(/wild-ask-1|[0-9a-f]{8}-[0-9a-f]{4}-|\bH\d{1,2}\b/);
-
-    // The next open brings back only what's new: no rundown, at most the ask still waiting.
-    await page.reload();
-    await expect(card(page)).toBeVisible();
-    await expect(card(page)).not.toHaveAttribute("data-kind", "open");
-
-    // Anyone at the table opens their own card.
-    await page.getByRole("button", { name: /^Sora, designer/ }).click();
-    const sheet = page.getByRole("dialog");
-    await expect(sheet).toContainText("Quiet motion");
-    await expect(sheet).toContainText(`Used on ${PHONE_PROJECT}: caught 2 jumpy screens`);
-    await shoot(page, "phone-6-member");
-    await page.keyboard.press("Escape");
-    await expect(sheet).toBeHidden();
+    expect(words).not.toMatch(/wild-ask-1|[0-9a-f]{8}-[0-9a-f]{4}-|\bH\d{1,2}\b|undefined|NaN|\[object/);
   });
 
-  test("reduced motion keeps the table still", async ({ page }) => {
+  test("reduced motion keeps everything still", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await pair(page);
     await page.goto(`${hub.origin}${PAGE}`);
-    await expect(card(page)).toBeVisible();
+    await expect(buddy(page, "Sora")).toBeVisible();
     await page.waitForTimeout(400);
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   });
 });
 
 test.describe("desktop", () => {
-  test.use({ viewport: { width: 1280, height: 800 } });
+  test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("the table sits beside the card, nothing spills sideways", async ({ page }) => {
+  test("the list sits beside an open window, nothing spills sideways", async ({ page }) => {
     await pair(page);
     await page.goto(`${hub.origin}${PAGE}`);
-    await expect(card(page)).toHaveAttribute("data-kind", "open");
-    const table = await page.locator(".scene").boundingBox();
-    const stage = await page.locator("#stage").boundingBox();
-    expect(table !== null && stage !== null && table.x + table.width <= stage.x).toBe(true);
+    // Something still waits (Mars's ask has no door here), so that IM is open beside the list.
+    await expect(chat(page).locator(".ask")).toContainText("Launch post");
+    const list = await page.locator("#list").boundingBox();
+    const window = await chat(page).boundingBox();
+    expect(list !== null && window !== null && list.x + list.width <= window.x).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await shoot(page, "desktop-1-rundown");
+    await shoot(page, "desktop-1-im");
+    await page.locator(".buddy.room").click();
+    await expect(chat(page).locator(".bubble.them").last()).toContainText("You said: Nice work today");
+    await shoot(page, "desktop-2-chat");
+    await buddy(page, "Sora").click();
+    await chat(page).getByRole("tab", { name: "Profile" }).click();
+    await expect(chat(page)).toContainText("Ship a calm screen");
+    await shoot(page, "desktop-3-profile");
   });
 });
+

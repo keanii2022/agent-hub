@@ -3,33 +3,40 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#16121d" />
-    <title>Huddle</title>
-    <link rel="stylesheet" href="./wild.css" />
-    <script type="module" src="./brand.js"></script>
-    <script type="module" src="./huddle.js"></script>
+    <meta name="theme-color" content="#1a0f24" />
+    <title>Buddy List</title>
+    <link rel="stylesheet" href="./buddy.css" />
+    <script type="module" src="./buddy.js"></script>
   </head>
   <body>
-    <div class="app" id="app">
-      <header class="top">
-        <h1 class="brand" id="brand">Huddle</h1>
-        <span class="when" id="when"></span>
-      </header>
-      <section class="scene-box" aria-label="The crew at the table">
-        <div id="scene"></div>
-      </section>
-      <main class="stage" id="stage" tabindex="-1" aria-live="polite">
-        <p class="loading">Pulling up chairs…</p>
-      </main>
-      <nav class="nav" id="nav" aria-label="The huddle"></nav>
+    <div class="backdrop" aria-hidden="true">
+      <span class="glow one"></span>
+      <span class="glow two"></span>
+      <span class="glow three"></span>
+      <span class="glow four"></span>
     </div>
-    <section class="pair" id="pair" hidden>
-      <h2>Not paired</h2>
+    <div class="app" id="app" data-view="list">
+      <section class="list glass" id="list" aria-label="Buddy list">
+        <header class="list-top">
+          <div>
+            <h1>Buddy List</h1>
+            <p class="signed" id="signed">Signing on…</p>
+          </div>
+          <button class="pill quiet sound" id="sound" type="button" aria-pressed="false">Sound off</button>
+        </header>
+        <div id="next" class="next-up"></div>
+        <div id="wins" class="wins" aria-label="Wins"></div>
+        <div id="buddies" class="buddies"></div>
+      </section>
+      <section class="window glass" id="window" aria-live="polite"></section>
+    </div>
+    <section class="pair glass" id="pair" hidden>
+      <h2>Not signed on</h2>
       <p id="pair-words"></p>
       <form id="pair-form">
         <p>Open your pair link once in this browser, or run <code>npm run hub:phone -- pair</code> on the Mac and type the code.</p>
         <input id="pair-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Pair code" placeholder="6-digit code" />
-        <button class="next" type="submit">Pair</button>
+        <button class="pill send" type="submit">Sign on</button>
       </form>
     </section>
   </body>

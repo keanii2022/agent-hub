@@ -1,75 +1,81 @@
-# Huddle
+# Buddy List
 
-Open the hub, and the crew is sitting around a table waiting for you: a
-morning stand-up. Nothing to navigate. Big Bro opens with where every project
-stands, then the crew steps up one at a time, each holding up one card: the
-member who needs a yes holds up their ask and you answer it right there
-(approve, or send it back with a note that goes to them to learn from); a
-member mid-job shows what they're on; Benjamin shows the money; C shows what
-broke in the hub; members who studied show the lesson and where it paid off
-on real work; Neo shows the role checks and which of your notes became rules.
-Then "That's everyone." You say one thing to the crew (or to one project) and
-watch them answer at the table. Next time you open it, only what's new steps
-up; if nothing is, the huddle is already done and the table just shows who's
-working (typing), who has a hand up (needs you), and who's resting. Tap anyone
-at the table to see their own card: what they're on, what they studied, their
-goals, the notes of yours they turned into rules.
+The crew as an instant-messenger buddy list, in the spirit of AIM and dressed
+like iOS 26 glass. You open it and the crew is already there: who's online
+(on a job right now), who's away (with a real away message: the lesson
+they're studying, Benjamin's money, what C found broken, their last job),
+who's idle. An ask is an IM from the member who wrote it. You answer right in
+the chat with the ask's own choices, and a change note goes back to them to
+learn from. The hall is the crew chat. Every member has a profile with what
+they learned, used on real work, made and proved.
 
-Why this and not screens: Keani directs ten people, not ten pages. Today's hub
-is organised by place (a street of houses, a hall, a workshop), so checking in
-means visiting places and hunting for "!". A huddle is organised by people and
-by moments, one thing on screen at a time, and it ends. Finishing it is the
-"inbox zero" feeling that makes checking in the best five minutes of the day,
-not a chore. It's calm because there's only ever one card and one obvious
-button; it's fun because it's the crew, with faces, blinks, raised hands and
-little laptops, delivering their own news.
+Why: Keani checks the crew three ways (about 20 minutes on the phone in the
+morning, a few seconds at lunch, hours on the Mac at night), and the pixel
+hub had gone stale: plain, small, and something you had to zoom into. A
+buddy list answers the quick glance in one look (dots and one line per
+person) and holds up for a long session (chats and profiles). It also brings
+back the feeling AIM had: a community that's already alive when you sign on.
 
 ## The loop
 
-```
-open ─▶ Big Bro: the rundown (every project, one line each)
-      ─▶ each ask: the asker steps up ─▶ pick ─▶ (note) ─▶ Send ─▶ next
-      ─▶ each crew mid-job: what they're on, say something to that project
-      ─▶ Benjamin: money lanes · C: what broke (Fix this)
-      ─▶ members who studied: lesson ─▶ where it paid off
-      ─▶ Neo: role checks + your notes ─▶ rules
-      ─▶ "That's everyone." say one thing ─▶ replies at the table
-later ─▶ only new cards step up; else the table, live
-```
+1. Open: the list signs on (rows arrive one by one, a soft chime if sound is
+   on) over a slow sunset glow.
+2. One card on top says the one next thing: "Mars sent you an IM · Open".
+   With nothing waiting, it says who's working, or "All quiet · Say hi".
+3. Open the IM. Their words arrive as their bubble. Tap a pill, add a note if
+   it wants one, Send. Your answer becomes your bubble.
+4. When someone comes back with something new (or signs on to a job), their
+   row glows, and it chimes if sound is on.
+5. Tap anyone for their IM or their profile. The crew chat sits at the top of
+   the list, with everyone in the room along its top edge.
+
+## Look
+
+Frosted glass panels over four blurred lights drifting slowly (pink, violet,
+orange, blue), big system type, pill buttons, small mono "win" chips with an
+orange tick floating under the next action. Members are round glowing badges
+with an initial and a presence dot: green online, amber away, grey idle, and
+a pulsing pink when they're waiting on you. No pixel art. Reduced motion
+stops all of it.
 
 ## Honesty rules
 
-Real data only. A crew member's speech bubble is only ever words they really
-wrote (chat replies). Everything else a member "holds up" is a card of hub
-facts with a different look, never a made-up quote. Empty is empty.
+- Bubbles hold only words the crew or Keani really wrote (ask text, thread
+  replies, crew chat). Facts like steps or money sit in away messages and
+  profiles.
+- "{Name} saved your note" shows only when the hub says the note really went
+  back to them. Otherwise the hub's own words show.
+- Sound stays off until Keani turns it on.
 
 ## Dropped, and why
 
-- The street of houses, the hall screen, house cards, the ⋯ menus: places to
-  visit. The huddle brings the news to you instead.
-- Chat history browsing, hall topics: the huddle keeps only the latest
-  exchange in view. The full threads still live in the main hub.
-- Ledger, mail, music, the voice call, Parallel, run buttons, swapping
-  houses, themes: rare or power-user actions that added buttons. Still in the
-  main hub.
-- Taps aren't sent to the hub's tap log: this is a trial version and would
-  skew the usage report.
+- The street of houses, the project tabs and house cards: the list is about
+  people, not places. A member's away message and their job line say which
+  project they're on.
+- Huddle's deck and Back/Next: a buddy list is open-ended. The single next
+  action on top does the guiding.
+- Ledger, mail, music, voice call, Parallel, run buttons, themes and the hub
+  tap log: none of them fit a quick look, and the brief was fewer things.
+- Talking to an idle member one-to-one: the hub has no per-member inbox, so
+  their IM offers "Ask them in crew chat" (an @mention) instead of faking one.
 
-Not available from the server (no server changes in this trial): a member's
-own list of what they've done today across projects, so a member card shows
-only the projects they're answering right now.
+## What the hub doesn't give (no server changes)
+
+- No list of what each member did across projects, so "away" is built from
+  their school log, money, workshop or last job.
+- No real sign-on times: the glow and chime fire on changes seen while the
+  page is open.
 
 ## Passes
 
-1. First idea was a radio, "Crew FM", one station per project. Thrown out: it
-   was the old tab strip of projects with a dial painted on it.
-2. Huddle, first build. Critique at 390x844: the name wrapped, the window on
-   the wall was white blocks, the working laptop hid under the table, the
-   faces outside the spotlight went too dark to read, and on desktop the
-   table was small with a dead gap under it. Fixed all five.
-3. Second critique: is it alive? Answering a member now puts a small sign
-   over their head (a tick, a pencil for "note on its way", a cross), anyone
-   writing gets typing dots, and "That's everyone" ends with the table giving
-   a little hop. All of it stops under reduced motion. The window is drawn in
-   pixels and follows the real hour, and the header's "morning / night" now
-   agrees with it.
+1. Huddle (a pixel stand-up at a table) was built and then thrown out after
+   Keani's taste notes: pixel art as the whole look was the burnt part.
+2. Buddy List, first build. Critique at 390x844 and 1440x900: the draft was
+   white on white, the list read through the phone's chat glass, waiting
+   members were lumped into "Online", the hero said Mars but the list put Jig
+   first, and "0 online" sounded sad. Fixed all five.
+3. Second critique: the crew chat felt empty, so everyone in the room now sits
+   along its top with their dots. Asks didn't look like IMs, so they now have
+   the sender's badge and how long they've waited. Short chats were stuck at
+   the top of a tall pane, so they now sit by the composer like Messages. The
+   overlapping badges were too tight to read.
