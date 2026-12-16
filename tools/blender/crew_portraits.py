@@ -1009,8 +1009,10 @@ def render(name):
     shrink_png(scene.render.filepath)
 
 
-os.makedirs(out_dir, exist_ok=True)
-for name in CREW:
-    if only and name not in only.split(","):
-        continue
-    render(name)
+# guarded so crew_bodies.py can import the builders without rendering busts
+if __name__ == "__main__":
+    os.makedirs(out_dir, exist_ok=True)
+    for name in CREW:
+        if only and name not in only.split(","):
+            continue
+        render(name)
