@@ -67,3 +67,13 @@ describe("plainWordsOf", () => {
     expect(usedRowsOf(data)).toEqual([expect.objectContaining({ outcome: "used", agent: "maya", what: "Used: SIFT check" })]);
   });
 });
+
+describe("syncLogsToNotion", () => {
+  it("names the Notion database the way it reads in Notion (Crew Log)", async () => {
+    const { LOG_DATABASE_NAME, syncLogsToNotion } = await import("../../scripts/hub/notion-logs");
+    const folder = mkdtempSync(join(tmpdir(), "notion-sync-"));
+    expect(LOG_DATABASE_NAME).toBe("Crew Log");
+    expect(syncLogsToNotion(folder)).toBe("Crew Log: no Notion database set");
+    rmSync(folder, { recursive: true, force: true });
+  });
+});

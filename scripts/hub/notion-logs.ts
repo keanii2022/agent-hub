@@ -1,4 +1,4 @@
-// Adds new hub log lines as rows in the owner's "Agent Brain" Notion database (every project, not just the hub),
+// Adds new hub log lines as rows in the owner's "Crew Log" Notion database, under the Agent Brain page (every project, not just the hub),
 // one database tagged by concern (Clock, Runs, You, Education) so each has its
 // own view. The Mac logs and the crew library stay the real copy; Notion is a
 // window, only ever appended to. Runs after each pulse (every 2 hours).
@@ -30,6 +30,8 @@ const NOTION_CREATE_TOOL = "mcp__claude_ai_Notion__notion-create-pages";
 const SYNC_BUDGET_USD = "0.80";
 const SYNC_TIMEOUT_MS = 8 * 60 * 1000;
 const MARKS_FILE = "notion-log-marks.json";
+/** The database's title in Notion, so the pulse line names what Keani sees there. */
+export const LOG_DATABASE_NAME = "Crew Log";
 
 type Raw = Record<string, unknown>;
 
@@ -211,12 +213,12 @@ function dataSourceOf(dataFolder: string): string | null {
 /** Best effort: a failed sync never fails the pulse, and unsent rows wait for the next one. */
 export function syncLogsToNotion(dataFolder: string): string {
   const dataSourceId = dataSourceOf(dataFolder);
-  if (dataSourceId === null) return "Agent Brain: no Notion database set";
+  if (dataSourceId === null) return `${LOG_DATABASE_NAME}: no Notion database set`;
   const marks = marksOf(dataFolder);
   const rows = unsentRowsOf([...clockRowsOf(dataFolder), ...runRowsOf(dataFolder), ...ownerRowsOf(dataFolder), ...educationRowsOf(dataFolder), ...usedRowsOf(dataFolder)], marks);
-  if (rows.length === 0) return "Agent Brain: nothing new";
+  if (rows.length === 0) return `${LOG_DATABASE_NAME}: nothing new`;
   const ran = spawnSync("claude", syncArgsOf(dataSourceId, rows), { cwd: dataFolder, encoding: "utf8", timeout: SYNC_TIMEOUT_MS });
-  if (ran.status !== 0 || !/DONE/.test(ran.stdout ?? "")) return `Agent Brain: Notion not updated (${ran.error?.message ?? `exit ${ran.status}`})`;
+  if (ran.status !== 0 || !/DONE/.test(ran.stdout ?? "")) return `${LOG_DATABASE_NAME}: Notion not updated (${ran.error?.message ?? `exit ${ran.status}`})`;
   writeFileSync(join(dataFolder, MARKS_FILE), JSON.stringify(marksAfter(marks, rows), null, 2));
-  return `Agent Brain: ${rows.length} rows added`;
+  return `${LOG_DATABASE_NAME}: ${rows.length} rows added`;
 }
