@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { headlineOf, madeFileOf, whiteboardOf } from "../../scripts/hub/whiteboard";
+import { headlineOf, lessonTitleOf, madeFileOf, markWhiteboardSeen, seenAtIn, whiteboardOf } from "../../scripts/hub/whiteboard";
 
 const NOW = Date.parse("2026-12-15T12:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
@@ -25,13 +25,13 @@ describe("whiteboardOf", () => {
     mkdirSync(join(school, ".hidden"));
     writeFileSync(join(school, "stray.txt"), "x");
     expect(whiteboardOf(school, NOW).crew).toEqual([
-      { agent: "amy", name: "Amy", goals: [], newestLesson: null, usedThisWeek: 0, learnedThisWeek: 0, madeThisWeek: 0, learnedToday: null, latestMade: null, newRule: null, lastActive: null },
-      { agent: "zed", name: "Zed", goals: [], newestLesson: null, usedThisWeek: 0, learnedThisWeek: 0, madeThisWeek: 0, learnedToday: null, latestMade: null, newRule: null, lastActive: null },
+      { agent: "amy", name: "Amy", goals: [], newestLesson: null, usedThisWeek: 0, learnedThisWeek: 0, madeThisWeek: 0, learnedToday: null, latestMade: null, newRule: null, lastActive: null, lessonTitle: null, payoffs: [], askAbout: null },
+      { agent: "zed", name: "Zed", goals: [], newestLesson: null, usedThisWeek: 0, learnedThisWeek: 0, madeThisWeek: 0, learnedToday: null, latestMade: null, newRule: null, lastActive: null, lessonTitle: null, payoffs: [], askAbout: null },
     ]);
   });
 
   it("returns no crew when the school folder is missing", () => {
-    expect(whiteboardOf(join(school, "nope"), NOW)).toEqual({ crew: [], schoolToday: [] });
+    expect(whiteboardOf(join(school, "nope"), NOW)).toEqual({ crew: [], schoolToday: [], gallery: [], payoffsThisWeek: 0, seenAt: null });
   });
 
   it("missing, broken, or non-array goals.json gives []", () => {
@@ -145,8 +145,8 @@ describe("school today on the board (step 127)", () => {
       "crew school: jig learned yesterday's lesson",
     ].join("\n"));
     expect(whiteboardOf(school, NOW, log).schoolToday).toEqual([
-      { agent: "neo", name: "Neo", at: hourAgo, line: "learned Cold calls open with why you called.", headline: "Cold calls open with why…" },
-      { agent: "hexx", name: "Hexx", at: twoHoursAgo, line: "learned Give each case its own small type.", headline: "Give each case its own…" },
+      { agent: "neo", name: "Neo", at: hourAgo, line: "learned Cold calls open with why you called.", headline: "Cold calls open with why…", title: "Cold calls open with why…", newSinceSeen: true },
+      { agent: "hexx", name: "Hexx", at: twoHoursAgo, line: "learned Give each case its own small type.", headline: "Give each case its own…", title: "Give each case its own…", newSinceSeen: true },
     ]);
   });
 
@@ -154,7 +154,7 @@ describe("school today on the board (step 127)", () => {
     put("hexx", "learned.md", "## 2026-12-15 illegal-states\nLearned small types.\n");
     mkdirSync(join(school, "neo"));
     writeFileSync(join(school, "school.json"), JSON.stringify({ last: { hexx: hourAgo, neo: hourAgo } }));
-    expect(whiteboardOf(school, NOW).schoolToday).toEqual([{ agent: "hexx", name: "Hexx", at: hourAgo, line: "studied illegal-states", headline: "Illegal states" }]);
+    expect(whiteboardOf(school, NOW).schoolToday).toEqual([{ agent: "hexx", name: "Hexx", at: hourAgo, line: "studied illegal-states", headline: "Illegal states", title: "Illegal states", newSinceSeen: true }]);
   });
 
   it("keeps a long lesson to one line", () => {
@@ -248,5 +248,88 @@ describe("one glance row per member (step 130b)", () => {
     expect(madeFileOf(school, "hexx", ["..", "learned.md"])).toBeNull();
     expect(madeFileOf(school, "hexx", ["../learned.md"])).toBeNull();
     expect(madeFileOf(school, "..", ["hexx", "learned.md"])).toBeNull();
+  });
+});
+
+describe("titles, new since seen, payoffs, gallery (step 133)", () => {
+  const hourAgo = new Date(NOW - 60 * 60 * 1000).toISOString();
+  const used = (line: Record<string, string>) => JSON.stringify(line);
+  const touch = (agent: string, name: string, body: string, ms: number) => {
+    put(agent, name, body);
+    utimesSync(join(school, agent, name), ms / 1000, ms / 1000);
+  };
+
+  it("a lesson's title is its Title: line, at most four words, else a few words of its topic", () => {
+    expect(lessonTitleOf("illegal-states\nTitle: Make illegal states impossible always\nLearned.")).toBe("Make illegal states impossible");
+    expect(lessonTitleOf("test pyramid\nTitle: `The test pyramid`\n")).toBe("The test pyramid");
+    expect(lessonTitleOf("recurring-charges\nLearned it.")).toBe("Recurring charges");
+    expect(lessonTitleOf("x\nTitle:   \n")).toBe("X");
+  });
+
+  it("uses today's Title: for the glance, the school row and the ask-about text", () => {
+    put("hexx", "learned.md", "## 2026-12-15 illegal-states\nTitle: Make illegal states impossible\n\nLearned small types.\n");
+    writeFileSync(join(school, "school.json"), JSON.stringify({ last: { hexx: hourAgo } }));
+    const board = whiteboardOf(school, NOW);
+    const hexx = board.crew[0];
+    expect(hexx.lessonTitle).toBe("Make illegal states impossible");
+    expect(hexx.learnedToday).toBe("Make illegal states impossible");
+    expect(hexx.newestLesson).toBe("illegal-states");
+    expect(board.schoolToday[0].title).toBe("Make illegal states impossible");
+    expect(hexx.askAbout).toEqual({ route: "/api/hall/send", text: "@Hexx Tell me about your lesson: Make illegal states impossible" });
+  });
+
+  it("flags only what came after the last look, and still returns the whole day", () => {
+    put("hexx", "learned.md", "## 2026-12-15 a\nx\n");
+    put("neo", "learned.md", "## 2026-12-15 b\nx\n");
+    writeFileSync(join(school, "school.json"), JSON.stringify({ last: { hexx: new Date(NOW - 3 * 3600_000).toISOString(), neo: hourAgo } }));
+    const seenAt = new Date(NOW - 2 * 3600_000).toISOString();
+    const board = whiteboardOf(school, NOW, undefined, seenAt);
+    expect(board.seenAt).toBe(seenAt);
+    expect(board.schoolToday.map((run) => [run.agent, run.newSinceSeen])).toEqual([["neo", true], ["hexx", false]]);
+  });
+
+  it("keeps the last look in a file, and a missing or broken file means never looked", () => {
+    const file = join(school, "data", "whiteboard-seen.json");
+    expect(seenAtIn(file)).toBeNull();
+    expect(markWhiteboardSeen(file, NOW)).toEqual({ seenAt: new Date(NOW).toISOString() });
+    expect(seenAtIn(file)).toBe(new Date(NOW).toISOString());
+    writeFileSync(file, "{nope");
+    expect(seenAtIn(file)).toBeNull();
+  });
+
+  it("lists each member's newest payoffs with the lesson's title, project and result, and counts the crew's week", () => {
+    put("hexx", "learned.md", "## 2026-12-14 illegal-states\nTitle: Make illegal states impossible\nx\n");
+    put("hexx", "used.jsonl", [
+      used({ at: new Date(NOW - 2 * DAY).toISOString(), lesson: "Illegal states", how: "Split the type.", project: "approval-desk", result: "caught 2 bugs" }),
+      used({ at: hourAgo, lesson: "test pyramid", how: "Wrote unit tests first." }),
+      used({ at: new Date(NOW - 10 * DAY).toISOString(), lesson: "old", how: "Old use." }),
+      "not json",
+    ].join("\n"));
+    put("neo", "used.jsonl", used({ at: hourAgo, lesson: "spacing", how: "Spaced the quiz." }));
+    const board = whiteboardOf(school, NOW, undefined, new Date(NOW - DAY).toISOString());
+    const hexx = board.crew.find((m) => m.agent === "hexx")!;
+    expect(hexx.payoffs).toEqual([
+      { lesson: "test pyramid", title: "Test pyramid", project: null, result: "Wrote unit tests first.", at: hourAgo, newSinceSeen: true },
+      { lesson: "Illegal states", title: "Make illegal states impossible", project: "approval-desk", result: "caught 2 bugs", at: new Date(NOW - 2 * DAY).toISOString(), newSinceSeen: false },
+      { lesson: "old", title: "Old", project: null, result: "Old use.", at: new Date(NOW - 10 * DAY).toISOString(), newSinceSeen: false },
+    ]);
+    expect(board.payoffsThisWeek).toBe(3);
+  });
+
+  it("shows this week's svg, png and md creations across the crew, newest first, with a title and a url", () => {
+    put("hexx", "learned.md", "## 2026-12-14 illegal-states\nTitle: Make illegal states impossible\nx\n");
+    mkdirSync(join(school, "hexx", "creations", "illegal-states"), { recursive: true });
+    mkdirSync(join(school, "sora", "creations", "ux"), { recursive: true });
+    touch("hexx", "creations/illegal-states/agent state.svg", "<svg/>", NOW - 3 * 3600_000);
+    touch("hexx", "creations/illegal-states/scene.py", "print()", NOW - 3600_000);
+    touch("hexx", "creations/old.md", "# Old", NOW - 8 * DAY);
+    touch("sora", "creations/ux/card.md", "intro\n## A calmer card\n", NOW - 3600_000);
+    touch("sora", "creations/ux/glance-row.png", "png", NOW - 2 * 3600_000);
+    const board = whiteboardOf(school, NOW, undefined, new Date(NOW - 2.5 * 3600_000).toISOString());
+    expect(board.gallery).toEqual([
+      { agent: "sora", name: "Sora", title: "A calmer card", path: "ux/card.md", url: "/api/whiteboard/made/sora/ux/card.md", kind: "md", at: new Date(NOW - 3600_000).toISOString(), newSinceSeen: true },
+      { agent: "sora", name: "Sora", title: "Glance row", path: "ux/glance-row.png", url: "/api/whiteboard/made/sora/ux/glance-row.png", kind: "png", at: new Date(NOW - 2 * 3600_000).toISOString(), newSinceSeen: true },
+      { agent: "hexx", name: "Hexx", title: "Make illegal states impossible", path: "illegal-states/agent state.svg", url: "/api/whiteboard/made/hexx/illegal-states/agent%20state.svg", kind: "svg", at: new Date(NOW - 3 * 3600_000).toISOString(), newSinceSeen: false },
+    ]);
   });
 });

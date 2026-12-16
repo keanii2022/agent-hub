@@ -91,6 +91,7 @@ describe("the school prompt", () => {
     expect(prompt).toContain(CREW_MISSION);
     expect(prompt).toContain("get better at your role");
     expect(prompt).toContain("## 2026-12-14 <topic>");
+    expect(prompt).toContain("`Title: <4 words max>`");
     expect(prompt).toContain("Sources:");
     expect(prompt).toContain(HELPS_LINE);
     expect(prompt).toContain("summaries/<topic>.md");

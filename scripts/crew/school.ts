@@ -103,7 +103,7 @@ export function schoolPromptOf(member: CrewMember, folder: string, now: Date): s
     liveGoals.length === 0 ? "" : "When it fits, pick today's topic so it moves one of your goals forward.",
     "Do three things, small:",
     "1. Study from real sources on the web. Save what you read worth keeping to research/<topic>/, and a short summary in your own words to summaries/<topic>.md (same topic word: raw research is dropped once its summary exists).",
-    `2. Add an entry at the end of learned.md: a \`## ${now.toISOString().slice(0, 10)} <topic>\` heading, what you learned in plain words, a \`Sources:\` list of the links you actually read, and one line \`${HELPS_LINE} <how this makes the team's work better>\`.`,
+    `2. Add an entry at the end of learned.md: a \`## ${now.toISOString().slice(0, 10)} <topic>\` heading, then a line \`Title: <4 words max>\` naming the lesson in plain words (it's what the whiteboard shows), what you learned in plain words, a \`Sources:\` list of the links you actually read, and one line \`${HELPS_LINE} <how this makes the team's work better>\`.`,
     "3. Make one thing that proves you learned it, in creations/<topic>/: a short story or paper (.md), a design or drawing of a real-world object (.svg), or a Blender scene as a .py script that ends by rendering a still to the path in os.environ[\"RENDER_PNG\"] (the hub renders it to a .png next to the script). Pick what fits your role.",
     "Everything must be real: real sources you read, real work you made. No placeholders, no mock content. If you couldn't learn or make anything, write nothing at all and say so.",
     "Write only inside your shelf. No accounts, no money, nothing public, no projects.",
@@ -202,6 +202,8 @@ export type Candidate = { lesson: string; rule: string };
 export type Rule = Candidate & { promoted: string };
 /** One line of used.jsonl: a lesson (or rule) that changed what the member did on a real job. */
 export type UsedLine = { at: string; lesson: string; rule: string };
+/** The whole used.jsonl line: also what it changed, and on which project with what result (step 133, both optional). */
+export type UsedRecord = UsedLine & { how: string; project: string | null; result: string | null };
 
 const RULE_LINE = /^- (.+?) \(lesson: (.*); promoted (\d{4}-\d{2}-\d{2})\)$/;
 const CANDIDATE_LINE = /^- (.+?) \(lesson: (.*)\)$/;
@@ -233,7 +235,7 @@ export function candidatesIn(folder: string): Candidate[] {
   });
 }
 
-export function usedLinesIn(folder: string): UsedLine[] {
+export function usedLinesIn(folder: string): UsedRecord[] {
   const path = join(folder, "used.jsonl");
   if (!existsSync(path)) return [];
   return readFileSync(path, "utf8")
@@ -242,7 +244,8 @@ export function usedLinesIn(folder: string): UsedLine[] {
       try {
         const used = JSON.parse(line) as Record<string, unknown>;
         if (typeof used.at !== "string") return [];
-        return [{ at: used.at, lesson: typeof used.lesson === "string" ? used.lesson : "", rule: typeof used.rule === "string" ? used.rule : "" }];
+        const text = (key: string) => (typeof used[key] === "string" ? (used[key] as string).trim() : "");
+        return [{ at: used.at, lesson: text("lesson"), rule: text("rule"), how: text("how"), project: text("project") || null, result: text("result") || null }];
       } catch {
         return [];
       }
@@ -256,7 +259,7 @@ export function newRuleOf(said: string): string | null {
 }
 
 /** Members write lesson names freely ("Recurring charges" for "recurring-charges"), so names are compared by their words only. */
-function wordsOf(text: string): string {
+export function wordsOf(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 

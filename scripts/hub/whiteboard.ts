@@ -1,11 +1,13 @@
 // The phone's whiteboard (step 117): each crew member's own goals, newest
 // lesson and how often their learning got used on real work this week, and
-// who went to crew school today and what they took away (step 127).
+// who went to crew school today and what they took away (step 127). Step 133: lesson
+// titles, what's new since the phone last looked, payoffs on real work and the
+// week's gallery of creations.
 
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { libraryOf } from "../../lib/crew/library";
-import { rulesIn } from "../crew/school";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, join } from "node:path";
+import { libraryOf, type LibraryEntry } from "../../lib/crew/library";
+import { rulesIn, usedLinesIn, wordsOf } from "../crew/school";
 import { hallNameOf } from "./hall";
 import { learningFileOf, type LearningFile } from "./phone-learning";
 
@@ -22,9 +24,21 @@ export type Made = { path: string; at: string };
 export type WhiteboardMember = {
   agent: string; name: string; goals: Goal[]; newestLesson: string | null; usedThisWeek: number; learnedThisWeek: number; madeThisWeek: number;
   learnedToday: string | null; latestMade: Made | null; newRule: string | null; lastActive: string | null;
+  lessonTitle: string | null; payoffs: Payoff[]; askAbout: AskAbout | null;
 };
-/** One school run today: who, when, one line on what they learned ("learned …") and a few-word headline of it. */
-export type SchoolRun = { agent: string; name: string; at: string; line: string; headline: string };
+/**
+ * One school run today: who, when, one line on what they learned ("learned …"), a few-word headline of it,
+ * and the lesson's title (its `Title:` line, else the headline).
+ */
+export type SchoolRun = { agent: string; name: string; at: string; line: string; headline: string; title: string; newSinceSeen: boolean };
+/** A used.jsonl line: a lesson that paid off on real work. `result` is the line's result, else its how. */
+export type Payoff = { lesson: string; title: string; project: string | null; result: string; at: string; newSinceSeen: boolean };
+export type GalleryKind = "svg" | "png" | "md";
+/** A creation from this week; `path` is under the member's creations/ folder, `url` opens it. */
+export type GalleryItem = { agent: string; name: string; title: string; path: string; url: string; kind: GalleryKind; at: string; newSinceSeen: boolean };
+/** How the phone asks a member about their lesson: the hall's existing send route, with the @mention already in `text`. */
+export type AskAbout = { route: "/api/hall/send"; text: string };
+export type Whiteboard = { crew: WhiteboardMember[]; schoolToday: SchoolRun[]; gallery: GalleryItem[]; payoffsThisWeek: number; seenAt: string | null };
 
 const SCHOOL_LINE_LETTERS_AT_MOST = 400;
 const HEADLINE_WORDS_AT_MOST = 5;
@@ -32,6 +46,12 @@ const GLANCE_WORDS_AT_MOST = 3;
 const HEADLINE_LOOSE_ENDS = new Set(["a", "an", "the", "and", "or", "but", "so", "of", "to", "in", "on", "for", "with", "that", "which", "by", "at", "as", "is", "are", "my", "our", "your", "their", "its"]);
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const TITLE_WORDS_AT_MOST = 4;
+const TITLE_LINE = /^Title:\s*(.+)$/m;
+const PAYOFFS_SHOWN_AT_MOST = 5;
+const GALLERY_KINDS: readonly string[] = ["svg", "png", "md"];
+/** Where the phone's last look at the whiteboard is kept, in the hub's data folder. */
+export const WHITEBOARD_SEEN_FILE = "whiteboard-seen.json";
 
 function goalOf(item: unknown): Goal | null {
   if (typeof item !== "object" || item === null) return null;
@@ -75,6 +95,72 @@ function localDayOf(ms: number): string {
   const day = new Date(ms);
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+}
+
+/** The entry's `Title:` line, at most four words, or null when it has none. */
+function titleLineOf(entryText: string): string | null {
+  const said = TITLE_LINE.exec(entryText)?.[1].replace(/[`*_]/g, "").trim() ?? "";
+  const words = said.split(/\s+/).filter(Boolean).slice(0, TITLE_WORDS_AT_MOST);
+  return words.length === 0 ? null : words.join(" ");
+}
+
+/** A learned.md entry's title: its `Title:` line, else a few words of its topic. */
+export function lessonTitleOf(entryText: string): string {
+  return titleLineOf(entryText) ?? headlineOf(topicOf(entryText) ?? "", "", TITLE_WORDS_AT_MOST);
+}
+
+/** When the phone last closed the whiteboard (ISO), or null if it never has. */
+export function seenAtIn(file: string): string | null {
+  try {
+    const seenAt = (JSON.parse(readFileSync(file, "utf8")) as { seenAt?: unknown }).seenAt;
+    return typeof seenAt === "string" && Number.isFinite(Date.parse(seenAt)) ? seenAt : null;
+  } catch {
+    return null;
+  }
+}
+
+export function markWhiteboardSeen(file: string, nowMs: number = Date.now()): { seenAt: string } {
+  const seenAt = new Date(nowMs).toISOString();
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify({ seenAt })}\n`);
+  return { seenAt };
+}
+
+function isNewSince(at: string, seenAt: string | null): boolean {
+  return seenAt === null || Date.parse(at) > Date.parse(seenAt);
+}
+
+/** The entry a used.jsonl lesson name points at: lesson names are written freely, so topics are matched by their words. */
+function entryNamed(entries: readonly LibraryEntry[], lesson: string): LibraryEntry | undefined {
+  const wanted = wordsOf(lesson);
+  if (wanted === "") return undefined;
+  return entries.findLast((entry) => wordsOf(topicOf(entry.text) ?? "") === wanted || wordsOf(titleLineOf(entry.text) ?? "") === wanted);
+}
+
+function payoffsOf(folder: string, entries: readonly LibraryEntry[], nowMs: number, seenAt: string | null): Payoff[] {
+  return usedLinesIn(folder)
+    .filter((used) => Number.isFinite(Date.parse(used.at)) && Date.parse(used.at) <= nowMs && (used.result ?? used.how) !== "")
+    .sort((one, other) => Date.parse(other.at) - Date.parse(one.at))
+    .slice(0, PAYOFFS_SHOWN_AT_MOST)
+    .map((used) => {
+      const entry = entryNamed(entries, used.lesson);
+      const title = entry === undefined ? headlineOf(used.lesson, "", TITLE_WORDS_AT_MOST) : lessonTitleOf(entry.text);
+      return { lesson: used.lesson, title, project: used.project, result: used.result ?? used.how, at: used.at, newSinceSeen: isNewSince(used.at, seenAt) };
+    });
+}
+
+/** A creation's title: a .md's first heading, else the title of the lesson its topic folder is named for, else its file name. */
+function galleryTitleOf(folder: string, path: string, kind: GalleryKind, entries: readonly LibraryEntry[]): string {
+  if (kind === "md") {
+    try {
+      const heading = readFileSync(join(folder, path), "utf8").split("\n").find((line) => /^#{1,3}\s+\S/.test(line));
+      if (heading !== undefined) return heading.replace(/^#+\s+/, "").trim();
+    } catch {}
+  }
+  const pieces = path.split("/");
+  const entry = pieces.length > 2 ? entryNamed(entries, pieces[1]) : undefined;
+  if (entry !== undefined) return lessonTitleOf(entry.text);
+  return headlineOf(basename(path, extname(path)).replace(/[-_]+/g, " "), "", TITLE_WORDS_AT_MOST);
 }
 
 /** Each member's last school run, from school.json's `last` (agent to ISO time). */
@@ -126,7 +212,7 @@ export function headlineOf(line: string, name: string = "", wordsAtMost: number 
  * Who went to school today (by school.json) and what they learned: the clock log's line for their run,
  * else their newest learned.md topic. The log's lines carry no date, so school.json says whether it was today.
  */
-function schoolTodayOf(schoolFolder: string, clockLog: string | undefined, newestLessons: ReadonlyMap<string, string | null>, nowMs: number): SchoolRun[] {
+function schoolTodayOf(schoolFolder: string, clockLog: string | undefined, newestLessons: ReadonlyMap<string, string | null>, todayTitles: ReadonlyMap<string, string | null>, nowMs: number, seenAt: string | null): SchoolRun[] {
   const today = localDayOf(nowMs);
   const logLines = clockLog !== undefined && existsSync(clockLog) ? readFileSync(clockLog, "utf8").split("\n") : [];
   return Object.entries(lastSchoolRunsIn(schoolFolder))
@@ -137,7 +223,8 @@ function schoolTodayOf(schoolFolder: string, clockLog: string | undefined, newes
       const line = schoolLogLineOf(logLines, agent) ?? (lesson === null ? null : `studied ${lesson}`);
       if (line === null) return [];
       const name = hallNameOf(agent);
-      return [{ agent, name, at, line, headline: headlineOf(line, name) }];
+      const headline = headlineOf(line, name);
+      return [{ agent, name, at, line, headline, title: todayTitles.get(agent) ?? headline, newSinceSeen: isNewSince(at, seenAt) }];
     });
 }
 
@@ -160,13 +247,29 @@ export function madeFileOf(schoolFolder: string, agent: string, pieces: readonly
   return learningFileOf(schoolFolder, agent, ["creations", ...pieces]);
 }
 
-/** `clockLog`: the crew clock's log, where each school run says what was learned. */
-export function whiteboardOf(schoolFolder: string, nowMs: number = Date.now(), clockLog?: string): { crew: WhiteboardMember[]; schoolToday: SchoolRun[] } {
+/**
+ * `clockLog`: the crew clock's log, where each school run says what was learned. `seenAt`: when the phone last
+ * closed the whiteboard; items after it are flagged `newSinceSeen`, but the whole day is still returned.
+ */
+export function whiteboardOf(schoolFolder: string, nowMs: number = Date.now(), clockLog?: string, seenAt: string | null = null): Whiteboard {
   const weekStart = localDayOf(nowMs - WEEK_MS + 24 * 60 * 60 * 1000);
   const today = localDayOf(nowMs);
+  // Entries are dated by the member's clock in UTC, so today's lesson can carry either date near midnight.
+  const todayDates = new Set([today, new Date(nowMs).toISOString().slice(0, 10)]);
   const lastRuns = lastSchoolRunsIn(schoolFolder);
+  const todayTitles = new Map<string, string | null>();
+  const gallery: GalleryItem[] = [];
   const crew = libraryOf(schoolFolder).map(({ agent, entries, files }): WhiteboardMember => {
     const folder = join(schoolFolder, agent);
+    const name = hallNameOf(agent);
+    for (const file of files) {
+      const kind = extname(file.path).slice(1).toLowerCase();
+      if (file.kind !== "creation" || !GALLERY_KINDS.includes(kind) || file.changedMs <= nowMs - WEEK_MS || file.changedMs > nowMs) continue;
+      const path = file.path.replace(/^creations\//, "");
+      const at = new Date(file.changedMs).toISOString();
+      const url = `/api/whiteboard/made/${encodeURIComponent(agent)}/${path.split("/").map(encodeURIComponent).join("/")}`;
+      gallery.push({ agent, name, title: galleryTitleOf(folder, file.path, kind as GalleryKind, entries), path, url, kind: kind as GalleryKind, at, newSinceSeen: isNewSince(at, seenAt) });
+    }
     const newestMade = files.filter((file) => file.kind === "creation" && file.changedMs <= nowMs).reduce<(typeof files)[number] | null>((best, file) => (best === null || file.changedMs > best.changedMs ? file : best), null);
     const latestMade = newestMade === null ? null : { path: newestMade.path.replace(/^creations\//, ""), at: new Date(newestMade.changedMs).toISOString() };
     const rule = newRuleOf(folder, nowMs);
@@ -174,9 +277,11 @@ export function whiteboardOf(schoolFolder: string, nowMs: number = Date.now(), c
     const lastActive = [ranAt, latestMade?.at, rule?.at].filter((at): at is string => at !== undefined && Number.isFinite(Date.parse(at))).sort((one, other) => Date.parse(one) - Date.parse(other)).at(-1) ?? null;
     // learned-older.md is read first, so on a date tie the later entry is the newer one.
     const newest = entries.reduce<(typeof entries)[number] | null>((best, entry) => (best === null || entry.date >= best.date ? entry : best), null);
+    todayTitles.set(agent, newest !== null && todayDates.has(newest.date) ? titleLineOf(newest.text) : null);
+    const lessonTitle = newest === null ? null : lessonTitleOf(newest.text) || null;
     return {
       agent,
-      name: hallNameOf(agent),
+      name,
       goals: goalsIn(join(folder, "goals.json")),
       newestLesson: newest === null ? null : topicOf(newest.text),
       usedThisWeek: usedSince(join(folder, "used.jsonl"), nowMs - WEEK_MS, nowMs),
@@ -186,13 +291,18 @@ export function whiteboardOf(schoolFolder: string, nowMs: number = Date.now(), c
       latestMade,
       newRule: rule?.rule ?? null,
       lastActive,
+      lessonTitle,
+      payoffs: payoffsOf(folder, entries, nowMs, seenAt),
+      askAbout: lessonTitle === null ? null : { route: "/api/hall/send", text: `@${name} Tell me about your lesson: ${lessonTitle}` },
     };
   });
   const newestLessons = new Map(crew.map((member) => [member.agent, member.newestLesson]));
-  const schoolToday = schoolTodayOf(schoolFolder, clockLog, newestLessons, nowMs);
+  const schoolToday = schoolTodayOf(schoolFolder, clockLog, newestLessons, todayTitles, nowMs, seenAt);
   for (const member of crew) {
     const run = schoolToday.find((each) => each.agent === member.agent);
-    if (run !== undefined) member.learnedToday = headlineOf(run.line, member.name, GLANCE_WORDS_AT_MOST) || null;
+    if (run !== undefined) member.learnedToday = todayTitles.get(member.agent) ?? (headlineOf(run.line, member.name, GLANCE_WORDS_AT_MOST) || null);
   }
-  return { crew, schoolToday };
+  gallery.sort((one, other) => Date.parse(other.at) - Date.parse(one.at));
+  const payoffsThisWeek = crew.reduce((sum, member) => sum + member.usedThisWeek, 0);
+  return { crew, schoolToday, gallery, payoffsThisWeek, seenAt };
 }

@@ -41,7 +41,7 @@ import { APPROVAL_TIMEOUT_MS, approvalsOf } from "./chat-approvals";
 import { readOfAsync } from "./chat-read";
 import { FILE_BYTES_SERVED_AT_MOST, learningFileOf, phoneLearningCallOf, schoolFolderOf } from "./phone-learning";
 import { phoneReadOf } from "./phone-reads";
-import { madeFileOf, whiteboardOf } from "./whiteboard";
+import { WHITEBOARD_SEEN_FILE, madeFileOf, markWhiteboardSeen, seenAtIn, whiteboardOf } from "./whiteboard";
 import { phoneMoneyReadOf } from "./phone-money";
 import { moneyFolderFrom } from "../../lib/money/lanes";
 import { unpinLink } from "./pinned-link";
@@ -932,8 +932,11 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (learning !== null) return send(response, ...learning);
     if (method === "GET" && path === "/api/whiteboard") {
       const { chatsFolder } = deskNow();
-      return send(response, 200, whiteboardOf(schoolFolderOf(chatsFolder), Date.now(), join(hubDataFolderOf(chatsFolder), "crew-clock.log")));
+      const seenAt = seenAtIn(join(hubDataFolderOf(chatsFolder), WHITEBOARD_SEEN_FILE));
+      return send(response, 200, whiteboardOf(schoolFolderOf(chatsFolder), Date.now(), join(hubDataFolderOf(chatsFolder), "crew-clock.log"), seenAt));
     }
+    // The phone says when the whiteboard sheet closes, so the next open can flag what's new since.
+    if (method === "POST" && path === "/api/whiteboard/seen") return send(response, 200, markWhiteboardSeen(join(hubDataFolderOf(deskNow().chatsFolder), WHITEBOARD_SEEN_FILE)));
     const money = phoneMoneyReadOf(method, path, moneyFolder);
     if (money !== null) return send(response, money[0], money[1]);
     const mailed = await phoneMailCall(method, path, () => readBody(request), deskNow, { tokenFile });

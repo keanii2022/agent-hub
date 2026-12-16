@@ -264,6 +264,20 @@ describe("the phone's Learning routes (step 113)", () => {
     expect([400, 404]).toContain((await hub.call("GET", "/api/whiteboard/made/hexx/%E0%A4%A")).status);
   });
 
+  it("remember when the whiteboard was last seen and flag what's new since (step 133)", async () => {
+    const hub = await phoneHub();
+    expect((await hub.call("POST", "/api/whiteboard/seen")).status).toBe(401);
+    await hub.pair();
+    teach(hub.hub.root);
+    const before = await hub.call("GET", "/api/whiteboard");
+    expect(before.body).toMatchObject({ seenAt: null, gallery: [{ agent: "hexx", path: "bridge/bridge.svg", kind: "svg", newSinceSeen: true }] });
+    const seen = await hub.call("POST", "/api/whiteboard/seen");
+    expect(seen.status).toBe(200);
+    const { seenAt } = seen.body as { seenAt: string };
+    const after = await hub.call("GET", "/api/whiteboard");
+    expect(after.body).toMatchObject({ seenAt, gallery: [{ newSinceSeen: false }] });
+  });
+
   it("log taps and count them in the hub report", async () => {
     const hub = await phoneHub();
     await hub.pair();
