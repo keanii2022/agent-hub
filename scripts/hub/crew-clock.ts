@@ -24,6 +24,14 @@ import { SCHOOL_FOLDER, crewMembersIn, nextMemberOf, stateOf as schoolStateOf } 
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { nextNewReportOf } from "../../lib/hub/issue-status";
 import { finishFix, isFixRunning, startFix } from "./fix-report";
+import { trimInPlace } from "../../lib/hub/capped-log";
+
+/** Logs launchd appends to forever (the clock's own and the phone hub's); each tick keeps them under the cap. */
+export const LAUNCHD_LOG_NAMES = ["crew-clock.log", "phone-hub.log"] as const;
+
+export function trimLaunchdLogs(dataFolder: string): string[] {
+  return LAUNCHD_LOG_NAMES.filter((name) => trimInPlace(join(dataFolder, name)));
+}
 
 export const PULSE_EVERY_MS = 2 * 60 * 60 * 1000;
 /** A script the clock started that still looks alive after this long is taken as gone (its pid was reused). */
@@ -423,6 +431,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   };
   const folderOf = (project: string) => desk.street.find((house) => house.project === project)?.folder;
   const state = readClockState(stateFile);
+  trimLaunchdLogs(dirname(stateFile));
   // The crew builds agent-hub in its own worktree, whose PLAN.md lags the owner's: a step is only buildable if the owner's copy agrees.
   const buildable = () => buildableHouses(desk, told, state.nothingToBuild).filter((project) => project !== "agent-hub" || hasStepToBuild(project, repo));
   try {

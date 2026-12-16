@@ -38,6 +38,25 @@ export function appendCapped(file: string, entry: object, maxBytes: number = LOG
   }
 }
 
+/** Cap for the plain-text logs launchd writes (crew-clock.log, phone-hub.log). */
+export const LAUNCHD_LOG_MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Trims a log to its newer half past `maxBytes`, rewriting the same file instead of renaming it:
+ * launchd and the clock's children hold these open in append mode, and a rename would leave them
+ * writing to a file nobody reads. A line written between the read and the rewrite can be lost; fine for a log.
+ * Returns whether it trimmed. Never throws.
+ */
+export function trimInPlace(file: string, maxBytes: number = LAUNCHD_LOG_MAX_BYTES): boolean {
+  try {
+    if (!existsSync(file) || statSync(file).size <= maxBytes) return false;
+    writeFileSync(file, tailOf(file, maxBytes / 2));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Every line of a JSONL file's tail that parses to an object with a string `at` after `since`. */
 export function jsonLinesOf<T extends { at: string }>(file: string, since: Date): T[] {
   return tailOf(file)
