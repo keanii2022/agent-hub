@@ -27,6 +27,38 @@ function drawTable(canvas) {
   fill("#3e2615", width - 9, 14, 3, height - 14);
 }
 
+const SKIES = {
+  dawn: { top: "#e48f8c", low: "#f6cf8e", light: "#fff2c2" },
+  day: { top: "#5d9fd8", low: "#a9d4ee", light: "#ffe27a" },
+  dusk: { top: "#4b3670", low: "#e3804f", light: "#ffcf7a" },
+  night: { top: "#0f1430", low: "#1d2650", light: "#e8ecff" },
+};
+
+/** The window on the wall: sky, sun or moon and the frame, in 16x11 pixels. */
+function drawWindow(canvas, time) {
+  const pen = canvas.getContext("2d");
+  const sky = SKIES[time];
+  const fill = (colour, x, y, w, h) => {
+    pen.fillStyle = colour;
+    pen.fillRect(x, y, w, h);
+  };
+  fill(sky.top, 0, 0, 16, 6);
+  fill(sky.low, 0, 6, 16, 5);
+  if (time === "night") {
+    for (const [x, y] of [[2, 2], [5, 5], [12, 7], [3, 8]]) fill("#cfd8ff", x, y, 1, 1);
+    fill(sky.light, 10, 2, 3, 3);
+    fill(sky.top, 11, 2, 2, 2);
+  } else {
+    fill(sky.light, time === "dusk" ? 3 : 10, time === "day" ? 2 : 6, 3, 3);
+    if (time === "day") {
+      fill("#f4f8fb", 2, 4, 5, 1);
+      fill("#f4f8fb", 3, 3, 2, 1);
+    }
+  }
+  fill("#4a3c5c", 7, 0, 2, 11);
+  fill("#4a3c5c", 0, 5, 16, 1);
+}
+
 function timeOfDay(hour) {
   if (hour >= 5 && hour < 9) return "dawn";
   if (hour >= 9 && hour < 17) return "day";
@@ -36,7 +68,10 @@ function timeOfDay(hour) {
 
 export function createScene(root, { onTap }) {
   root.classList.add("scene");
-  const window_ = make("div", "window");
+  const window_ = make("canvas", "window");
+  window_.width = 16;
+  window_.height = 11;
+  let shownTime = "";
   window_.setAttribute("aria-hidden", "true");
   const back = make("div", "row back");
   const front = make("div", "row front");
@@ -98,7 +133,12 @@ export function createScene(root, { onTap }) {
         seated = names;
         seatCrew(roster);
       }
-      root.dataset.time = timeOfDay(new Date().getHours());
+      const time = timeOfDay(new Date().getHours());
+      if (time !== shownTime) {
+        shownTime = time;
+        root.dataset.time = time;
+        drawWindow(window_, time);
+      }
       root.dataset.spotlight = speaker !== null && seats.has(speaker) ? "yes" : "no";
       for (const [agent, { seat, face }] of seats) {
         const on = working.get(agent) ?? null;

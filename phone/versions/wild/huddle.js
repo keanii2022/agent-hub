@@ -408,7 +408,7 @@ $("pair-form").addEventListener("submit", async (event) => {
 
 function greet() {
   const hour = new Date().getHours();
-  $("when").textContent = `${new Date().toLocaleDateString("en", { weekday: "long" })} ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : hour < 21 ? "evening" : "night"}`;
+  $("when").textContent = `${new Date().toLocaleDateString("en", { weekday: "long" })} ${hour < 5 ? "night" : hour < 12 ? "morning" : hour < 17 ? "afternoon" : hour < 21 ? "evening" : "night"}`;
 }
 greet();
 setInterval(greet, 60_000);
