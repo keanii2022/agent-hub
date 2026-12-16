@@ -323,9 +323,10 @@ h1, h2, h3, p { margin: 0; }
   inset: 0;
   border-radius: 50%;
   overflow: hidden;
-  background: radial-gradient(90% 90% at 40% 20%, #d9d2c8, #7d766d 70%, #4a4540);
+  background: radial-gradient(90% 90% at 40% 18%, #4a3626, #221912 62%, #140f0b);
 }
-.face-crop .picture { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; transform: scale(1.9); transform-origin: 50% 8%; }
+/* Busts are 4:5 with the head in the top half: crop to the face. */
+.face-crop .picture { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; transform: scale(1.28); transform-origin: 50% 34%; }
 .face-crop .portrait { position: absolute; left: -8%; top: 6%; width: 116%; height: 116%; }
 /* Presence is how lit someone is: on, dimmed, off. Waiting on you is the warm one. */
 .dot { position: absolute; right: -1px; bottom: -1px; width: 30%; height: 30%; min-width: 9px; min-height: 9px; border-radius: 50%; border: 2px solid var(--night); background: #3a3632; }

@@ -116,11 +116,13 @@ function shapesOf(look, fill, hairFill) {
   ].filter(Boolean);
 }
 
+const RIM = "#ffc890";
+
 let made = 0;
 
 /**
  * One member's bust as an <svg>: a bold silhouette in a deep shade of their
- * card colour, hair or hat in their own tone, a rim light down one side and
+ * card colour, hair or hat in their own tone, a warm rim light down one side and
  * their chest emblem. No face: the shape and emblem are who they are.
  */
 export function portraitOf(agent, name) {
@@ -137,8 +139,8 @@ export function portraitOf(agent, name) {
   const figure = node(
     "g",
     { class: "figure" },
-    // The rim: the same shapes in light, nudged right and up, peeking out behind the figure.
-    node("g", { transform: "translate(2.6 -1.4)", opacity: 0.85 }, ...shapesOf(look, mix(look.from, "#ffffff", 0.55), mix(look.from, "#ffffff", 0.55))),
+    // The rim: the same shapes in the room's one warm light, nudged right and up, peeking out behind the figure.
+    node("g", { transform: "translate(2.6 -1.4)", opacity: 0.85 }, ...shapesOf(look, RIM, RIM)),
     ...shapesOf(look, deep, hairTone),
     node("path", { d: SHOULDERS[look.build] ?? SHOULDERS.broad, fill: `url(#${id}-fade)` }),
     emblemOf(look, name),
