@@ -2,13 +2,13 @@
 // top says what needs Keani, with one button. Below, the list folds into
 // AIM groups: waiting on you, online, away (with real away messages), idle.
 // Asks arrive as IMs with a 3-second Undo; level-ups are revealed once; a
-// bot carries the eyes of whoever is talking. Everything comes from the hub.
+// whoever is talking stands over the chat. Everything comes from the hub.
 
 import { at, button, get, make, post, whenUnpaired } from "./api.js";
 import { askThreadOf } from "./answer.js";
-import { botOf } from "./bot.js";
 import { play, setSound, soundIsOn } from "./chime.js";
 import { growthOf, levelsOf, markSeen, nextReveal, POINTS_PER_LEVEL } from "./levels.js";
+import { speakerStageOf } from "./speaker.js";
 import { mallOf } from "./mall.js";
 import { CREW, faceOf, nameOf, paint, roleOf, standeeOf } from "./people.js";
 import { dollarsOf, hallTurnsOf, isOnTheJob, presenceOf } from "./presence.js";
@@ -21,7 +21,6 @@ const SLOW_MS = 60_000;
 const CARDS_MS = 120_000;
 const GLOW_MS = 6000;
 const TOAST_MS = 3500;
-const SPEAKING_MS = 9000;
 const FOLD_KEY = "home-folded";
 const GROUPS = [
   ["needs", "Waiting on you"],
@@ -50,39 +49,16 @@ let heroSig = "";
 let windowSig = "";
 let firstList = true;
 
-// ---- the bots: a small one by the big line, a bigger one over the chat
+// ---- who's talking: their bust stands over the chat
 
-const heroBot = botOf("hero-bot", { screenAt: 0.42 });
-const chatBot = botOf("chat-bot", { screenAt: 0.45 });
-let speaker = null;
-let speakerTimer = 0;
-let hallSeen = null;
+const speakerStage = speakerStageOf();
 
-/** Someone just spoke: their eyes show until they go quiet again. */
-function speaking(agent) {
-  speaker = agent;
-  clearTimeout(speakerTimer);
-  speakerTimer = setTimeout(() => {
-    speaker = null;
-    showSpeakers();
-  }, SPEAKING_MS);
-  showSpeakers();
-}
-
-function showSpeakers() {
-  heroBot.say(speaker);
-  // In an IM, the member you're talking to is the one speaking through it.
-  chatBot.say(view?.kind === "im" || view?.kind === "profile" ? view.agent : speaker);
-}
-
-function noticeHall() {
-  const turns = hallTurnsOf(state.hall);
-  const count = turns.length;
-  if (hallSeen !== null && count > hallSeen) {
-    const newest = turns.at(-1);
-    if (newest?.who === "agent") speaking(newest.agent);
-  }
-  hallSeen = count;
+/** In an IM, the member you're talking to. In the crew chat, the last one who spoke; nobody yet, the crew who are around. */
+function showSpeakerFor(shown, ctx) {
+  if (shown.kind === "im") return speakerStage.show(shown.agent);
+  const last = hallTurnsOf(ctx.state.hall).findLast((turn) => turn.who === "agent")?.agent ?? null;
+  const around = [...ctx.people.values()].filter((person) => person.presence === "online" || person.presence === "needs").map((person) => person.agent);
+  speakerStage.show(last, around);
 }
 
 // ---- talking to the crew
@@ -155,7 +131,6 @@ function open(next) {
   windowSig = "";
   if (next?.kind === "profile") seeGrowthOf(next.agent);
   render();
-  showSpeakers();
   if (next !== null) $("window").querySelector(".talk, .profile")?.scrollTo?.({ top: 0 });
 }
 
@@ -393,7 +368,7 @@ function renderWindow(ctx) {
     windowSig = "none";
     return;
   }
-  if (view === null && shown.kind === "im") chatBot.say(shown.agent);
+  if (shown.kind !== "profile") showSpeakerFor(shown, ctx);
   const person = shown.agent ? ctx.people.get(shown.agent) : null;
   const read = person?.jobs.map((house) => state.reads.get(house.project)?.turns?.length) ?? [];
   const sig = JSON.stringify([shown, person?.presence, person?.line, person?.waiting.map((caller) => caller.key), ctx.callers.filter((caller) => caller.from === shown.agent).map((caller) => caller.key), read, answers.size, shown.kind === "group" ? [state.hall?.turns?.length, state.hall?.answering, state.hall?.topic?.title, [...ctx.people.values()].map((each) => each.presence)] : null, shown.kind === "profile" ? [person?.member, ctx.levels.get(shown.agent), state.workshop?.items?.length, state.money?.lanes] : null]);
@@ -402,8 +377,8 @@ function renderWindow(ctx) {
   const restore = fresh ? () => box.querySelector(".talk")?.scrollTo({ top: box.querySelector(".talk").scrollHeight }) : keepInputs(box);
   windowSig = sig;
   const frame = shown.kind === "group" ? groupOf(ctx, shown.prefill ?? "") : shown.kind === "profile" ? profileOf(shown.agent, ctx) : imOf(shown.agent, ctx);
-  // The bot stands between the header and the talk, the same element across redraws so its eyes don't restart.
-  if (shown.kind !== "profile") frame.querySelector(".window-top")?.after(chatBot.element);
+  // The speaker stands between the header and the talk, the same element across redraws so a bust doesn't re-enter.
+  if (shown.kind !== "profile") frame.querySelector(".window-top")?.after(speakerStage.element);
   const training = shown.kind === "profile" ? trainingOf(shown.agent, state.learning) : null;
   if (training !== null) frame.querySelector(".stage")?.after(training);
   box.replaceChildren(frame);
@@ -427,7 +402,6 @@ function noticeArrivals(ctx) {
       }, GLOW_MS);
       play(presence === "needs" ? "message" : "signOn");
       toast(agent, presence === "needs" ? `${nameOf(agent)} sent you an IM` : `${nameOf(agent)} signed on`);
-      speaking(agent);
     }
   }
   before = now;
@@ -494,7 +468,6 @@ function render() {
   if (!fastReady || !slowReady) return;
   const ctx = contextNow();
   noticeArrivals(ctx);
-  noticeHall();
   renderHero(ctx);
   renderList(ctx);
   renderWindow(ctx);
@@ -573,7 +546,6 @@ wide.addEventListener("change", () => {
 // ---- the place, sound, keys
 
 $("backdrop").prepend(mallOf());
-$("hero-bot").append(heroBot.element);
 
 function showSound() {
   const on = soundIsOn();

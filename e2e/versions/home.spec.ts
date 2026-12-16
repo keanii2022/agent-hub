@@ -14,7 +14,6 @@ import { bootHub, iPhone15, PHONE_PROJECT, REPO, type BootedHub } from "../break
 
 const PAGE = "/phone/versions/home/index.html";
 const SHOTS = join(REPO, "docs", "references", "swarm", "home");
-const BOT = join(REPO, "phone", "versions", "home");
 const MONEY_HOUSE = "money-crew";
 const lines = (...records: object[]) => records.map((record) => JSON.stringify(record)).join("\n") + "\n";
 
@@ -110,13 +109,6 @@ const plainWords = async (page: Page) => expect(await page.locator("body").inner
 
 test.describe.configure({ mode: "serial" });
 
-test("the bot's face screen corners match bot.json", () => {
-  const json = JSON.parse(readFileSync(join(BOT, "bot.json"), "utf8"));
-  const module = readFileSync(join(BOT, "bot-shape.js"), "utf8");
-  const copied = JSON.parse(module.slice(module.indexOf("{"), module.lastIndexOf("}") + 1));
-  expect(copied).toEqual(json);
-});
-
 test.describe("phone", () => {
   test.use({ ...iPhone15, viewport: { width: 390, height: 844 } });
 
@@ -148,13 +140,6 @@ test.describe("phone", () => {
     const soraFace = buddy(page, "Sora").locator(".face-crop .picture");
     await expect(soraFace).toBeVisible();
     expect(await soraFace.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
-    // The bot sits by the big line with Keani's own eyes on its screen.
-    const bot = page.locator("#hero-bot .bot");
-    await expect(bot).toHaveAttribute("data-placed", "yes");
-    await expect(bot.locator(".eyes")).toHaveAttribute("data-who", "keani");
-    const box = await bot.boundingBox();
-    const screen = await bot.locator(".eyes").boundingBox();
-    expect(box !== null && screen !== null && screen.x > box.x && screen.y > box.y && screen.x + screen.width < box.x + box.width && screen.y + screen.height < box.y + box.height).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await plainWords(page);
     await shoot(page, "phone-1-8am");
@@ -248,7 +233,7 @@ test.describe("phone", () => {
     await expect(chat(page).locator(".training")).toHaveCount(0);
   });
 
-  test("an ask and a yes arrive: IM, Undo, the bot's eyes, the crew chat", async ({ page }) => {
+  test("an ask and a yes arrive: IM, Undo, who's talking, the crew chat", async ({ page }) => {
     test.setTimeout(90_000);
     writeAsk(hub.root);
     await pair(page);
@@ -267,15 +252,18 @@ test.describe("phone", () => {
     await plainWords(page);
     await shoot(page, "phone-4-waiting");
 
-    // The one button opens Mars's IM; the bot over the chat wears Mars's eyes.
+    // The one button opens Mars's IM; Mars stands over the chat.
     await page.locator("#hero-go .go").click();
     await expect(chat(page)).toBeInViewport();
-    await expect(chat(page).locator(".chat-bot .eyes")).toHaveAttribute("data-who", "mars");
+    await expect(chat(page).locator(".speaker")).toHaveAttribute("data-speaker", "mars");
     const ask = chat(page).locator(".ask");
     await expect(ask).toContainText("Launch post");
     await expect(ask.locator(".draft")).toHaveText("Kites are back for spring.");
     await ask.getByRole("radio", { name: "Change it" }).click();
     await ask.getByRole("textbox").fill("Say which day.");
+    // The bust stays small: the ask, the answers and Send all fit on the first screen.
+    await expect(ask.getByRole("button", { name: /^Send/ })).toBeInViewport();
+    expect((await chat(page).locator(".speaker").boundingBox())!.height).toBeLessThan(844 * 0.25);
     await shoot(page, "phone-5-im");
 
     // Send waits a beat with Undo; Undo means nothing went.
@@ -291,7 +279,7 @@ test.describe("phone", () => {
 
     // Jig wants a yes to read the plan.
     await buddy(page, "Jig").click();
-    await expect(chat(page).locator(".chat-bot .eyes")).toHaveAttribute("data-who", "jig");
+    await expect(chat(page).locator(".speaker")).toHaveAttribute("data-speaker", "jig");
     const yes = chat(page).locator(".ask");
     await yes.getByRole("radio", { name: "Allow" }).click();
     await yes.getByRole("button", { name: /^Send/ }).click();
@@ -306,7 +294,9 @@ test.describe("phone", () => {
 
     // The crew chat: a message in; the fake crew only echoes, and an echo never shows.
     await page.locator(".buddy.room").click();
-    await expect(chat(page).locator(".chat-bot")).toBeVisible();
+    // Nobody has spoken in the room yet, so the crew who are around stand together.
+    await expect(chat(page).locator(".speaker")).toHaveAttribute("data-mode", "around");
+    await expect(chat(page).locator(".speaker .speaker-bust").first()).toBeVisible();
     await chat(page).getByRole("textbox").fill("Nice work today");
     await chat(page).getByRole("button", { name: "Send" }).click();
     await expect(chat(page).locator(".bubble.me").last()).toHaveText("Nice work today");
@@ -321,12 +311,11 @@ test.describe("phone", () => {
     await sound.click();
     await expect(sound).toHaveAttribute("aria-pressed", "true");
 
-    // Someone comes back with something: the door toast, their row lights up, the small bot wears their eyes.
+    // Someone comes back with something: the door toast and their row lights up.
     const again = await page.request.post(`${hub.origin}/api/houses/${PHONE_PROJECT}/send`, { data: { message: "read the plan" }, headers });
     expect(await again.json()).toMatchObject({ sent: true });
     await expect(buddy(page, "Jig")).toHaveAttribute("data-glow", "yes", { timeout: 15_000 });
     await expect(page.locator("#toast")).toHaveText(/Jig sent you an IM$/);
-    await expect(page.locator("#hero-bot .eyes")).toHaveAttribute("data-who", "jig");
     await plainWords(page);
   });
 
@@ -405,7 +394,7 @@ test.describe("phone", () => {
 test.describe("desktop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("the list sits beside an open window, the bot holds its screen, nothing spills sideways", async ({ page }) => {
+  test("the list sits beside an open window, Mars stands by the talk, nothing spills sideways", async ({ page }) => {
     await pair(page);
     await page.goto(`${hub.origin}${PAGE}`);
     await expect(chat(page).locator(".ask")).toContainText("Launch post");
@@ -413,9 +402,8 @@ test.describe("desktop", () => {
     const window = await chat(page).boundingBox();
     expect(side !== null && window !== null && side.x + side.width <= window.x).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    const bot = chat(page).locator(".chat-bot");
-    await expect(bot).toHaveAttribute("data-placed", "yes");
-    await expect(bot.locator(".eyes")).toHaveAttribute("data-who", "mars");
+    await expect(chat(page).locator(".speaker")).toHaveAttribute("data-speaker", "mars");
+    await expect(chat(page).locator('.speaker-bust[data-agent="mars"] .picture')).toBeVisible();
     await shoot(page, "desktop-1-im");
     await page.locator(".buddy.room").click();
     await expect(chat(page).locator(".bubble.me").last()).toHaveText("Nice work today");

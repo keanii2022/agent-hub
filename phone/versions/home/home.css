@@ -97,7 +97,7 @@ h1, h2, h3, p { margin: 0; }
 
 .hero {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr;
   align-items: end;
   gap: 10px;
   min-height: 250px;
@@ -147,75 +147,41 @@ h1, h2, h3, p { margin: 0; }
 .go:hover::after, .go:focus-visible::after { width: 34px; }
 .go:active { translate: 0 1px; }
 .go:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-.go:active { opacity: 0.75; }
-/* Focus shows as the light strip growing and brightening, not a box. */
-.go:focus-visible { outline: none; }
-.go:focus-visible::after { box-shadow: 0 0 18px 3px var(--lamp-glow); }
 
-/* ---- the bot */
+/* ---- who's talking: a clay bust on a warm patch of floor above the chat.
+   Kept short so the words and the answer stay the first thing you see. */
 
-.bot { position: relative; overflow: hidden; }
-.bot-picture { display: block; width: 100%; height: 100%; object-fit: cover; }
-.bot-screen { position: absolute; left: 0; top: 0; transform-origin: 0 0; opacity: 0; }
-.bot[data-placed="yes"] .bot-screen { opacity: 1; }
-.bot-screen[data-flicker="yes"] { animation: screen-flicker 0.26s steps(5); }
-@keyframes screen-flicker {
-  0% { opacity: 1; filter: none; }
-  25% { opacity: 0.15; filter: brightness(2.4); }
-  50% { opacity: 0.85; }
-  75% { opacity: 0.05; }
-  100% { opacity: 1; }
+.speaker { position: relative; flex: none; height: 150px; margin: 4px 0 -4px; pointer-events: none; }
+.speaker-floor {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: min(86%, 340px);
+  height: 40px;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(255, 176, 106, 0.34), rgba(255, 160, 90, 0.08) 60%, transparent 78%);
 }
-.eyes { display: block; width: 100%; height: 100%; overflow: visible; fill: var(--eye); filter: drop-shadow(0 0 2.5px var(--eye)); }
-.eyes .shine { fill: #fff; fill-opacity: 0.92; }
-.eyes .blush { fill: #ff8fa6; fill-opacity: 0.6; filter: blur(1px); }
-.eyes .brow { fill: none; stroke: var(--eye); stroke-width: 4; stroke-linecap: round; }
-.eyes .glint { fill: #fff; animation: glint 2.2s ease-in-out infinite; }
-.eyes .eye > * { transform-box: fill-box; transform-origin: center; animation: blink var(--blink, 5s) ease-in-out infinite; }
-.eyes .eye.right > * { animation-delay: 0.04s; }
-.eyes .eye { transform-box: view-box; animation: var(--idle, none); }
-@keyframes blink {
-  0%, 92%, 100% { transform: scaleY(1); }
-  95% { transform: scaleY(0.08); }
+.speaker-cast { position: absolute; inset: 0 0 10px; display: flex; align-items: flex-end; justify-content: center; }
+.speaker .speaker-bust {
+  position: relative;
+  top: auto;
+  left: auto;
+  width: 124px;
+  height: 140px;
+  transform: none;
+  /* Lit warm from the front, the dark falling off behind. */
+  filter: drop-shadow(0 -2px 0 rgba(255, 210, 160, 0.3)) drop-shadow(0 14px 18px rgba(0, 0, 0, 0.6)) sepia(0.12) saturate(1.05);
+  transform-origin: 50% 100%;
+  animation: breathe 6s ease-in-out infinite;
 }
-@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
-@keyframes bounce { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(-4px); } 55% { transform: translateY(0.5px); } }
-@keyframes glance { 0%, 40%, 100% { transform: translateX(0); } 50%, 80% { transform: translateX(5px); } }
-@keyframes scan { 0%, 100% { transform: translateX(-6px); } 50% { transform: translateX(6px); } }
-@keyframes slide { 0%, 100% { transform: translateX(-3px); } 50% { transform: translateX(3px); } }
-@keyframes pixel { 0%, 100% { transform: translate(0, 0); } 33% { transform: translate(2px, 0); } 66% { transform: translate(0, -2px); } }
-@keyframes squint { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.6); } }
-@keyframes glint { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
-.eyes[data-who="keani"] { --blink: 6.5s; --idle: bob 5s ease-in-out infinite; }
-.eyes[data-who="hexx"] { --blink: 3.4s; --idle: pixel 2.4s steps(1) infinite; }
-.eyes[data-who="jig"] { --blink: 7s; }
-.eyes[data-who="jig"] .eye.right { animation: squint 4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-.eyes[data-who="mello"] { --idle: slide 6s ease-in-out infinite; }
-.eyes[data-who="mello"] .eye > * { animation: none; }
-.eyes[data-who="sora"] { --blink: 5.5s; --idle: bob 6s ease-in-out infinite; }
-.eyes[data-who="neo"] { --blink: 8s; }
-.eyes[data-who="big-bro"] { --blink: 6s; }
-.eyes[data-who="carmina"] { --blink: 4s; --idle: glance 5s ease-in-out infinite; }
-.eyes[data-who="maya"] .scan { animation: scan 2.4s ease-in-out infinite; }
-.eyes[data-who="mars"] { --blink: 2.8s; --idle: bounce 1.3s ease-in-out infinite; }
-.eyes[data-who="benjamin"] { --blink: 5s; }
-
-.hero-bot .bot {
-  width: 128px;
-  height: 150px;
-  border-radius: 28px;
-  -webkit-mask-image: radial-gradient(50% 50% at 50% 48%, #000 55%, transparent 100%);
-  mask-image: radial-gradient(50% 50% at 50% 48%, #000 55%, transparent 100%);
-}
-/* In a chat the bot is who you talk to: it stands on the warm patch of floor in the dark room. */
-.chat-bot {
-  flex: none;
-  width: min(100%, 300px);
-  height: 176px;
-  margin: 6px auto -6px;
-  -webkit-mask-image: radial-gradient(50% 52% at 50% 46%, #000 52%, transparent 100%);
-  mask-image: radial-gradient(50% 52% at 50% 46%, #000 52%, transparent 100%);
-}
+/* A quiet room: whoever's around stands together, smaller, the outer ones a step back in the dark. */
+.speaker[data-mode="around"] .speaker-bust { width: 84px; height: 96px; margin: 0 -8px; }
+.speaker[data-mode="around"] .speaker-bust:nth-child(n + 2) { filter: brightness(0.78) drop-shadow(0 10px 14px rgba(0, 0, 0, 0.6)); animation-delay: -2s; }
+.speaker[data-mode="around"] .speaker-bust:nth-child(n + 3) { animation-delay: -4s; }
+.speaker.arrive .speaker-cast { animation: step-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes step-in { from { opacity: 0; translate: 0 8px; filter: brightness(0.3); } }
+@keyframes breathe { 50% { scale: 1.012 1.018; } }
 
 /* ---- wins: they arrive one by one and settle; the newest is near and bright, older ones sit further back */
 
@@ -414,8 +380,8 @@ h1, h2, h3, p { margin: 0; }
 }
 .app[data-view="window"] .window { transform: none; }
 .frame { display: flex; flex-direction: column; width: 100%; min-height: 0; }
-/* The room is dark; the only light is the warm patch under the bot. */
-.frame:has(> .chat-bot) { background: radial-gradient(60% 120px at 50% 238px, var(--lamp-pool), transparent 80%); }
+/* The room is dark; the only light is the warm patch under whoever's talking. */
+.frame:has(> .speaker) { background: radial-gradient(60% 120px at 50% 238px, var(--lamp-pool), transparent 80%); }
 .window-top {
   display: flex;
   align-items: center;
@@ -505,7 +471,7 @@ h1, h2, h3, p { margin: 0; }
 .said:empty { display: none; }
 .system { align-self: center; font: 400 12px/1.3 var(--mono); color: var(--dim); text-align: center; }
 
-/* What you type sits on a line of warm light, the same floor the bot stands on. */
+/* What you type sits on a line of warm light, the same floor the speaker stands on. */
 .composer {
   display: flex;
   flex-wrap: wrap;
@@ -713,23 +679,24 @@ h1, h2, h3, p { margin: 0; }
   .side::-webkit-scrollbar { display: none; }
   .hero { min-height: 320px; }
   .hero-line { font-size: 40px; }
-  .hero-bot .bot { width: 150px; height: 176px; }
   .window { position: relative; inset: auto; transform: none; height: calc(100dvh - 56px); border-radius: 24px; overflow: hidden; background: rgba(13, 11, 10, 0.94); border: 1px solid var(--edge); }
   .back { display: none; }
   .window-top { padding: 16px 24px 12px; }
-  /* On the Mac the bot stands at the left of the room and the talk happens beside it. */
-  .frame:has(> .chat-bot) {
+  /* On the Mac whoever's talking stands at the left of the room and the talk happens beside it. */
+  .frame:has(> .speaker) {
     display: grid;
-    grid-template-columns: minmax(240px, 36%) minmax(0, 1fr);
+    grid-template-columns: minmax(220px, 30%) minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr) auto;
-    grid-template-areas: "top top" "strip strip" "bot talk" "bot type";
+    grid-template-areas: "top top" "strip strip" "stand talk" "stand type";
     background: radial-gradient(32% 90px at 18% calc(100% - 60px), var(--lamp-pool), transparent 80%);
   }
-  .frame:has(> .chat-bot) > .window-top { grid-area: top; }
-  .frame:has(> .chat-bot) > .room-strip { grid-area: strip; }
-  .frame:has(> .chat-bot) > .chat-bot { grid-area: bot; align-self: end; width: 100%; height: 320px; margin: 0 0 24px; }
-  .frame:has(> .chat-bot) > .talk { grid-area: talk; }
-  .frame:has(> .chat-bot) > .composer { grid-area: type; }
+  .frame:has(> .speaker) > .window-top { grid-area: top; }
+  .frame:has(> .speaker) > .room-strip { grid-area: strip; }
+  .frame:has(> .speaker) > .speaker { grid-area: stand; align-self: end; width: 100%; height: 250px; margin: 0 0 24px; }
+  .speaker[data-mode="one"] .speaker-bust { width: 200px; height: 226px; }
+  .speaker[data-mode="around"] .speaker-bust { width: 108px; height: 124px; }
+  .frame:has(> .speaker) > .talk { grid-area: talk; }
+  .frame:has(> .speaker) > .composer { grid-area: type; }
   .stage { padding: 30px 30px 30px 52%; min-height: 440px; }
   .stage .slab, .stage .pedestal, .stage .standee { left: 26%; }
   .stage .pedestal { top: 356px; }
