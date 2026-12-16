@@ -67,9 +67,12 @@ function framed(agent, className) {
   return frame;
 }
 
-/** The small round picture for a list row, with a presence dot when `presence` is given. */
-export function faceOf(agent, { size = 44, presence = null } = {}) {
-  const face = make("span", "face");
+/**
+ * The small round picture for a list row, with a presence dot when `presence`
+ * is given. `pop` lets the bust's head rise out of the top of its circle.
+ */
+export function faceOf(agent, { size = 44, presence = null, pop = false } = {}) {
+  const face = make("span", pop ? "face pop" : "face");
   face.style.setProperty("--size", `${size}px`);
   face.setAttribute("aria-hidden", "true");
   face.append(framed(agent, "face-crop"));
