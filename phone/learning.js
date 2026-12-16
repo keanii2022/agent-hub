@@ -3,7 +3,9 @@
 // place). Read-only. The server answers /api/learning,
 // /api/learning/file/... and /api/hub-report (scripts/hub/phone-learning.ts).
 // It starts itself on import: a button in the More menu opens the sheet. The
-// sheet opens on a grid of crew tiles; a tile opens that member's lessons.
+// sheet opens on the proof (step 142): each member's role check scores, what
+// flipped and the lesson logged just before, and the owner's notes turned into
+// rules. Below it, a grid of crew tiles; a tile opens that member's lessons.
 
 import { lineIcon } from "./line-icons.js";
 import { sizeWordsOf } from "./shelf.js";
@@ -139,6 +141,120 @@ export function memberViewOf(member, onBack) {
   return rows;
 }
 
+const SAY_NEXT = {
+  followed: (version) => `Yes: v${version} came back and wasn't sent back`,
+  "sent back again": (version) => `No: v${version} was sent back too`,
+  waiting: (version) => `Waiting on v${version}`,
+  "not sent": () => "It never reached them",
+  unknown: () => "No record of the rework",
+};
+
+/** How the latest check compares with the one before, in plain words. */
+export function changeWordsOf(proof) {
+  const runs = proof.runs ?? [];
+  if (proof.latest === null || runs.length === 0) return "No check yet";
+  if (proof.change === null) return `First check, ${dayOf(proof.latest.date)}`;
+  const since = dayOf(runs[runs.length - 2].date);
+  if (proof.change === 0) return `Same as ${since}`;
+  return `${proof.change > 0 ? "Up" : "Down"} ${Math.abs(proof.change)} since ${since}`;
+}
+
+function scoreBarsOf(runs) {
+  const bars = element("span", "proof-bars");
+  bars.setAttribute("aria-hidden", "true");
+  for (const run of runs) {
+    const bar = element("span", "proof-bar");
+    bar.style.setProperty("--filled", String(run.total === 0 ? 0 : run.passed / run.total));
+    bar.title = `${dayOf(run.date)}: ${run.passed} of ${run.total}`;
+    bars.append(bar);
+  }
+  return bars;
+}
+
+function flipRowOf(flip) {
+  const row = element("li", `proof-flip proof-${flip.to}`);
+  row.append(element("p", "proof-flip-what", `${flip.to === "pass" ? "Now passes" : "Now fails"}: ${flip.title}`), element("span", "proof-when", dayOf(flip.date)));
+  const lesson = element("p", "proof-flip-lesson");
+  if (flip.lesson === null) lesson.textContent = "No lesson logged between these checks.";
+  else lesson.append(element("b", "", `Lesson ${dayOf(flip.lesson.date)}: `), flip.lesson.topic);
+  row.append(lesson);
+  return row;
+}
+
+function taskRowOf(task) {
+  const row = element("li", `proof-task proof-${task.pass ? "pass" : "fail"}`);
+  const mark = element("span", "proof-mark", task.pass ? "Pass" : "Fail");
+  const words = element("div", "proof-task-words");
+  words.append(element("p", "proof-task-title", task.title));
+  if (task.bar) words.append(element("p", "proof-task-bar", `Bar: ${task.bar}`));
+  if (task.said) words.append(element("p", "proof-task-said", task.said));
+  row.append(mark, words);
+  return row;
+}
+
+/** One member's check card: the latest score, a bar per run, what changed; a tap opens the answers behind it. */
+export function proofCardOf(member) {
+  const proof = member.proof;
+  const card = element("li", "proof-card");
+  const top = element("div", "proof-top");
+  top.append(element("span", "proof-name", member.agent));
+  const change = element("p", "proof-change", changeWordsOf(proof));
+  const flips = element("ul", "proof-flips");
+  flips.append(...proof.flips.map(flipRowOf));
+  if (proof.latest === null) {
+    card.dataset.empty = "yes";
+    card.append(top, change);
+    return card;
+  }
+  top.append(scoreBarsOf(proof.runs), element("span", "proof-score", `${proof.latest.passed}/${proof.latest.total}`), lineIcon("chevron"));
+  const answers = element("details", "proof-answers");
+  const summary = element("summary");
+  summary.append(top, change);
+  if (proof.flips.length > 0) summary.append(flips);
+  const tasks = element("ul", "proof-tasks");
+  tasks.append(...proof.latest.tasks.map(taskRowOf));
+  answers.append(summary, tasks);
+  card.append(answers);
+  return card;
+}
+
+function noteRowOf(note) {
+  const row = element("li", "proof-note");
+  const top = element("p", "shelf-top");
+  const who = element("span", "shelf-name");
+  who.append(element("span", "proof-note-who", note.agent), ` · ${note.title}`);
+  top.append(who, element("span", "shelf-when", dayOf(note.date)));
+  const said = element("p", "proof-note-said", `“${note.note}”`);
+  const rule = element("p", "proof-note-step");
+  rule.append(element("b", "", "Rule: "), note.rule === null ? "none written since" : `${note.rule.rule}${note.rule.earned ? "" : " (still being proven)"}`);
+  const next = element("p", `proof-note-step proof-next-${note.next.replace(/\s+/g, "-")}`);
+  next.append(element("b", "", "Next draft: "), SAY_NEXT[note.next]?.(note.version) ?? SAY_NEXT.unknown());
+  row.append(top, said, rule, next);
+  return row;
+}
+
+/** The proof the sheet leads with: role checks for the whole crew, then the owner's notes and what came of them. */
+export function proofViewOf(learning) {
+  const crew = [...learning.crew].filter((member) => member.proof !== undefined).sort((one, other) => Number(other.proof.latest !== null) - Number(one.proof.latest !== null) || one.agent.localeCompare(other.agent));
+  const rows = [element("p", "learning-kind", "Role checks"), element("p", "proof-lead", "The same short tasks for each job, graded by script, not by the crew.")];
+  if (crew.every((member) => member.proof.latest === null)) rows.push(element("p", "sheet-said", "No role checks yet."));
+  else {
+    const list = element("ul", "proof-list");
+    list.append(...crew.map(proofCardOf));
+    rows.push(list);
+  }
+  const notes = crew.flatMap((member) => member.proof.notes.map((note) => ({ ...note, agent: member.agent }))).sort((one, other) => other.date.localeCompare(one.date));
+  rows.push(element("p", "learning-kind", "Your notes"));
+  if (notes.length === 0) rows.push(element("p", "sheet-said", "No drafts sent back yet."));
+  else {
+    const list = element("ul", "proof-notes");
+    list.append(...notes.map(noteRowOf));
+    rows.push(list);
+  }
+  rows.push(element("p", "learning-kind", "What they studied"));
+  return rows;
+}
+
 /** The first view: one tile per crew member, newest learner first. */
 export function crewGridOf(learning, onPick) {
   if (learning.crew.length === 0) return [element("p", "sheet-said", "Nothing learned yet."), notionLinkOf("See it in Notion")];
@@ -214,7 +330,7 @@ function makeSheet() {
     if (sheet.hidden) return;
     if (learning === null) return body.replaceChildren(element("p", "sheet-said", CANT_REACH_WORDS));
     const showGrid = () => {
-      body.replaceChildren(...crewGridOf(learning, (member) => {
+      body.replaceChildren(...proofViewOf(learning), ...crewGridOf(learning, (member) => {
         body.replaceChildren(...memberViewOf(member, showGrid));
         body.scrollTop = 0;
         body.querySelector(".learning-back")?.focus();
