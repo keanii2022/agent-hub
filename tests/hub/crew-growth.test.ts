@@ -29,32 +29,35 @@ const NOW = new Date("2026-12-16T12:00:00Z");
 const check = (at: string, checks: string, score: number, model = "haiku") => JSON.stringify({ at, model, checks, passed: score / 20, total: 5, score, tasks: [] });
 
 describe("exam trend", () => {
-  it("compares only runs on the same question set and model", () => {
+  it("compares checkpoint to checkpoint and baseline to now, only on the same question set and model", () => {
     const root = school();
+    // Window 1 opens 2026-11-29 and runs to 12-05.
+    put(join(root, "calendar.json"), JSON.stringify({ startsOn: "2026-11-01" }));
     put(join(root, "neo", "checks.jsonl"), [
-      check("2026-12-01T08:00:00Z", "old-set", 100),
-      check("2026-12-08T08:00:00Z", "new-set", 40),
-      check("2026-12-09T08:00:00Z", "new-set", 80, "sonnet"),
-      check("2026-12-15T08:00:00Z", "new-set", 60),
+      check("2026-11-20T12:00:00Z", "old-set", 100),
+      check("2026-11-21T12:00:00Z", "new-set", 40),
+      check("2026-11-22T12:00:00Z", "new-set", 80, "sonnet"),
+      check("2026-12-02T12:00:00Z", "new-set", 60),
+      check("2026-12-10T12:00:00Z", "new-set", 20),
     ].join("\n"));
     const growth = growthOf("neo", root);
     expect(growth.comparedOn).toEqual({ checks: "new-set", model: "haiku" });
     expect(growth.verdict).toBe("better");
-    expect(growth.series.map((each) => [each.checks, each.model, each.runs.length, each.verdict])).toEqual([
-      ["old-set", "haiku", 1, "not enough yet"],
-      ["new-set", "haiku", 2, "better"],
-      ["new-set", "sonnet", 1, "not enough yet"],
+    expect(growth.sinceBaseline).toBe("worse");
+    expect(growth.series.map((each) => [each.checks, each.model, each.runs.map((run) => run.kind), each.verdict])).toEqual([
+      ["old-set", "haiku", ["baseline"], "not enough yet"],
+      ["new-set", "haiku", ["baseline", "checkpoint", "progress"], "better"],
+      ["new-set", "sonnet", ["baseline"], "not enough yet"],
     ]);
+    expect(growth.series[1].checkpoints?.map((run) => run.window)).toEqual(["window-1"]);
   });
 
-  it("says not enough yet with one run on the newest set, and worse or same when it is", () => {
+  it("with no checkpoint yet, says not enough yet, and baseline to now still reads worse or same", () => {
     const root = school();
-    put(join(root, "neo", "checks.jsonl"), [check("2026-12-01T08:00:00Z", "a", 80), check("2026-12-02T08:00:00Z", "b", 20)].join("\n"));
-    expect(growthOf("neo", root).verdict).toBe("not enough yet");
     put(join(root, "jig", "checks.jsonl"), [check("2026-12-01T08:00:00Z", "a", 80), check("2026-12-02T08:00:00Z", "a", 60)].join("\n"));
-    expect(growthOf("jig", root).verdict).toBe("worse");
+    expect(growthOf("jig", root)).toMatchObject({ verdict: "not enough yet", sinceBaseline: "worse" });
     put(join(root, "maya", "checks.jsonl"), [check("2026-12-01T08:00:00Z", "a", 60), check("2026-12-02T08:00:00Z", "a", 60)].join("\n"));
-    expect(growthOf("maya", root).verdict).toBe("same");
+    expect(growthOf("maya", root).sinceBaseline).toBe("same");
   });
 });
 
