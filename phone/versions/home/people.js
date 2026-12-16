@@ -1,6 +1,7 @@
 // Who's on the crew and how each one shows up: a name, a role and their
-// picture. Pictures live at /phone/crew/<id>.png; until one is made, the
-// member stands in as their silhouette.
+// picture. Pictures are clay busts next to this file as crew-<id>.png
+// (tools/blender/crew_portraits.py); anyone without one, or whose picture
+// fails to load, stands in as their silhouette.
 
 import { make } from "./api.js";
 import { lookOf, portraitOf } from "./silhouette.js";
@@ -53,7 +54,7 @@ function pictureOf(agent, onMissing) {
     pictures.set(agent, "missing");
     onMissing();
   });
-  image.src = `/phone/crew/${encodeURIComponent(agent)}.png`;
+  image.src = new URL(`./crew-${agent}.png`, import.meta.url).href;
   return image;
 }
 
@@ -61,7 +62,7 @@ function framed(agent, className) {
   const frame = paint(make("span", className), agent);
   frame.setAttribute("aria-hidden", "true");
   const standIn = () => frame.replaceChildren(portraitOf(agent, nameOf(agent)));
-  if (pictures.get(agent) === "missing") standIn();
+  if (!Object.hasOwn(ROLES, agent) || pictures.get(agent) === "missing") standIn();
   else frame.append(pictureOf(agent, standIn));
   return frame;
 }

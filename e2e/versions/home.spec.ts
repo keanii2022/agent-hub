@@ -115,6 +115,17 @@ test("the bot's face screen corners match bot.json", () => {
 test.describe("phone", () => {
   test.use({ ...iPhone15, viewport: { width: 390, height: 844 } });
 
+  test.describe(() => {
+    // The phone's service worker answers before a route can, so it sits this one out.
+    test.use({ serviceWorkers: "block" });
+    test("a bust that won't load falls back to the silhouette", async ({ page }) => {
+      await page.route("**/crew-sora.png", (route) => route.fulfill({ status: 404 }));
+      await pair(page);
+      await page.goto(`${hub.origin}${PAGE}`);
+      await expect(buddy(page, "Sora").locator(".face-crop .portrait")).toBeVisible();
+    });
+  });
+
   test("8am: nothing waiting, most of the crew away, one line and one button", async ({ page }) => {
     await pair(page);
     await page.goto(`${hub.origin}${PAGE}`);
@@ -126,8 +137,10 @@ test.describe("phone", () => {
     // Idle is folded by default and still shows who's in it.
     await expect(group(page, "idle").locator(".group-title")).toHaveAttribute("aria-expanded", "false");
     await expect(group(page, "idle").locator(".folded-faces .face").first()).toBeVisible();
-    // No crew pictures yet, so every face is their silhouette.
-    await expect(buddy(page, "Sora").locator(".face-crop .portrait")).toBeVisible();
+    // Each member shows their clay bust, and it really loaded.
+    const soraFace = buddy(page, "Sora").locator(".face-crop .picture");
+    await expect(soraFace).toBeVisible();
+    expect(await soraFace.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
     // The bot sits by the big line with Keani's own eyes on its screen.
     const bot = page.locator("#hero-bot .bot");
     await expect(bot).toHaveAttribute("data-placed", "yes");
@@ -170,7 +183,7 @@ test.describe("phone", () => {
     await expect(chat(page).locator(".stage-name")).toHaveText("Sora");
     await expect(chat(page).locator(".stage .level-stamp")).toHaveText(/^LV \d+$/);
     await expect(chat(page).locator(".stage .stat dt").first()).toHaveText("Lessons");
-    await expect(chat(page).locator(".stage .standee .portrait")).toBeVisible();
+    await expect(chat(page).locator(".stage .standee .picture")).toBeVisible();
     await expect(chat(page)).toContainText(`Used on ${PHONE_PROJECT}: caught 2 jumpy screens`);
     await expect(chat(page).locator(".goal")).toContainText("Ship a calm screen");
     await shoot(page, "phone-3-profile");
