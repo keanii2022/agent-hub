@@ -1,6 +1,6 @@
 /* The chat rooms: the crew chat and an IM. Stepping in should feel like a quiet
-   room with one lamp on: lines come in one at a time, the crew's words sit
-   straight on the dark like someone talking, yours are a slip of warm paper,
+   room with one screen on: lines come in one at a time, the crew's words sit
+   straight on the dark like someone talking, yours are a slip of pale paper,
    and whoever's talking stands in the light. Loaded after home.css on purpose. */
 
 /* ---- lines */
@@ -32,8 +32,8 @@
 .talk > .row.them[data-follow="yes"] { margin-top: -8px; }
 .talk > .row.them[data-follow="yes"] > .face { visibility: hidden; }
 
-/* The bust stands in its own little lamp light, not a grey disc. */
-.talk > .row.them > .face .face-crop { background: radial-gradient(70% 70% at 50% 35%, rgba(255, 179, 106, 0.22), rgba(255, 179, 106, 0.02) 70%); }
+/* The bust stands in its own faint cold light, not a flat disc. */
+.talk > .row.them > .face .face-crop { background: radial-gradient(70% 70% at 50% 35%, rgba(180, 198, 206, 0.14), rgba(180, 198, 206, 0.02) 70%); }
 
 .frame:has(> .speaker) .talk > .row.me { max-width: min(82%, 460px); }
 .frame:has(> .speaker) .talk > .row.me > .bubble.me {
@@ -53,11 +53,11 @@
 @keyframes line-in { from { opacity: 0; translate: 0 12px; filter: blur(3px); } }
 @keyframes slip-in { from { opacity: 0; translate: 10px 4px; } }
 
-/* ---- the crew typing: three warm beads and a few words, no box */
+/* ---- the crew typing: three signal beads and a few words, no box */
 
 .talk > .typing { align-items: center; }
 .talk > .typing > .dots { display: flex; align-items: center; gap: 6px; padding: 8px 0; border: 0; background: none; }
-.talk > .typing .dots i { width: 7px; height: 7px; background: var(--lamp); box-shadow: 0 0 8px var(--lamp-glow); animation: bead 1.2s ease-in-out infinite; }
+.talk > .typing .dots i { width: 7px; height: 7px; background: var(--signal); box-shadow: 0 0 6px var(--signal-glow); animation: bead 1.2s ease-in-out infinite; }
 .talk > .typing .dots i:nth-child(2) { animation-delay: 0.15s; }
 .talk > .typing .dots i:nth-child(3) { animation-delay: 0.3s; }
 /* With no one face to show, the beads line up with the words above them. */
@@ -75,19 +75,18 @@
 .frame:has(.talk[data-replied="yes"]) > .speaker .speaker-bust { animation: hop 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) 1, breathe 6s ease-in-out 0.7s infinite; }
 @keyframes hop { 40% { translate: 0 -10px; } }
 
-/* ---- what you type: the warm line under it heats up as you write */
+/* ---- what you type: the slate line under it firms up to ink as you write */
 
 .frame:has(> .speaker) .composer input {
-  border-bottom-color: color-mix(in srgb, var(--lamp) calc(40% + var(--typed, 0) * 60%), transparent);
-  box-shadow: 0 10px calc(18px + var(--typed, 0) * 10px) -14px var(--lamp-glow);
-  transition: border-color 0.3s, box-shadow 0.3s;
+  border-bottom-color: color-mix(in srgb, var(--ink) calc(25% + var(--typed, 0) * 60%), transparent);
+  transition: border-color 0.3s;
 }
 .composer .pill.send::after { transition: width 0.3s ease; }
 .composer[data-typing="yes"] .pill.send::after { width: 34px; }
 .composer[data-typing="no"] .pill.send { color: var(--dim); }
 
 /* ---- phone: the room's people line the top, whoever's talking stands on
-   the warm floor under them, and the talk happens right at their feet. The
+   the faint floor under them, and the talk happens right at their feet. The
    bust stays short so the conversation and the answer come first. */
 @media (max-width: 999px) {
   .frame:has(> .speaker) > .window-top { flex: none; }

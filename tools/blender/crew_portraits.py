@@ -2,8 +2,8 @@
 
 blender -b -P tools/blender/crew_portraits.py -- <out dir> [--fast] [--only name]
 
-Writes <out dir>/crew-<id>.png for each member: transparent background, lit warm
-from above so they sit in Home's after-hours room. Looks come from LOOKS in
+Writes <out dir>/crew-<id>.png for each member: transparent background, lit cool
+and neutral from above so they sit in Home's after-hours room. Looks come from LOOKS in
 phone/versions/home/silhouette.js; personality from each agent's own file.
 """
 import bpy, sys, math, random, os
@@ -989,14 +989,14 @@ def render(name):
         bpy.ops.object.light_add(type="AREA", location=loc)
         o = bpy.context.object; o.data.energy = energy; o.data.color = color; o.data.size = size
         o.constraints.new("TRACK_TO").target = target
-    light((-1.1, -2.0, 4.8), 620, (1.0, 0.8, 0.58), 2.4)      # the one warm light, from above
-    light((2.0, 2.4, 3.4), 520, (1.0, 0.6, 0.3), 1.6)         # amber rim lifts them off the dark
-    light((-2.2, 2.0, 2.4), 160, (1.0, 0.7, 0.45), 1.5)       # softer rim, other side
-    light((0.6, -4.6, 1.2), 85, (1.0, 0.88, 0.76), 3.0)       # faint fill so eyes don't go black under brows
+    light((-1.1, -2.0, 4.8), 620, (0.97, 0.98, 1.0), 2.4)     # the one neutral light, from above
+    light((2.0, 2.4, 3.4), 480, (0.78, 0.86, 0.95), 1.6)      # cold slate rim lifts them off the dark
+    light((-2.2, 2.0, 2.4), 150, (0.85, 0.9, 0.96), 1.5)      # softer rim, other side
+    light((0.6, -4.6, 1.2), 85, (0.95, 0.96, 0.97), 3.0)      # faint fill so eyes don't go black under brows
 
     world = bpy.data.worlds.new("w"); scene.world = world; world.use_nodes = True
     bg = world.node_tree.nodes["Background"]
-    bg.inputs[0].default_value = (0.03, 0.02, 0.014, 1); bg.inputs[1].default_value = 1.0
+    bg.inputs[0].default_value = (0.016, 0.02, 0.024, 1); bg.inputs[1].default_value = 1.0
 
     a = R(s.get("cam", 0)); dist = 5.2
     bpy.ops.object.camera_add(location=(math.sin(a) * dist, -math.cos(a) * dist, 1.75))

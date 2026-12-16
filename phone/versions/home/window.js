@@ -54,13 +54,13 @@ function composerOf({ placeholder, keep, prefill = "", send }) {
   const said = make("p", "said");
   said.setAttribute("aria-live", "polite");
   form.append(input, go, said);
-  // The line under what you type warms up as you write; empty, it cools back down.
-  const warm = () => {
+  // The line under what you type firms up as you write; empty, it fades back.
+  const trackTyping = () => {
     form.style.setProperty("--typed", String(Math.min(1, input.value.trim().length / 48)));
     form.dataset.typing = input.value.trim() === "" ? "no" : "yes";
   };
-  input.addEventListener("input", warm);
-  warm();
+  input.addEventListener("input", trackTyping);
+  trackTyping();
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const text = input.value.trim();
@@ -69,7 +69,7 @@ function composerOf({ placeholder, keep, prefill = "", send }) {
     const outcome = await send(text);
     go.disabled = false;
     if (outcome.ok) input.value = "";
-    warm();
+    trackTyping();
     said.textContent = outcome.ok ? "" : outcome.words;
   });
   return form;

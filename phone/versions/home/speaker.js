@@ -1,4 +1,4 @@
-// Who's talking stands on the warm floor above the chat: one clay bust for
+// Who's talking stands on the faint floor above the chat: one clay bust for
 // the last one who spoke (or the one you're IMing), or the crew who are
 // around, smaller, side by side when the room is quiet. The same element
 // lives across redraws so a bust only changes when the speaker does.
