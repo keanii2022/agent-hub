@@ -6,6 +6,7 @@
 
 import { clockStateFileOf, readClockState, type ClockJob } from "./crew-clock";
 import { runShowOf } from "./run-show";
+import { projectCardOf } from "./project-card";
 import { phonePulseReadOf, pulsePushOf, pulsesFileOf, readPulses } from "./pulse";
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { fixedPushOf, reportsOf } from "../../lib/hub/issue-status";
@@ -772,6 +773,11 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       const entry = shown.get(project)?.get(extra);
       if (entry !== undefined) entry.opened = true;
       return [200, { id: request.id, fullWords: "fullWords" in request ? request.fullWords : request.words }];
+    }
+    if (method === "GET" && what === "card" && extra === undefined) {
+      const folder = desk.street.find((house) => house.project === project)?.folder;
+      if (folder === undefined || !isFolder(folder)) return [404, { reason: `${project}'s folder isn't there.` }];
+      return [200, await projectCardOf(project, folder, { claudeHome: desk.claudeHome })];
     }
     if (method === "GET" && what === "run" && extra === undefined) {
       return [200, runShowOf(desk.chatsFolder, project, desk.street.find((house) => house.project === project)?.folder ?? "")];

@@ -20,6 +20,7 @@
     <link rel="stylesheet" href="/phone/game.css" />
     <link rel="stylesheet" href="/phone/hall.css" />
     <link rel="stylesheet" href="/phone/money.css" />
+    <link rel="stylesheet" href="/phone/house-card.css" />
     <script type="module" src="/phone/phone.js"></script>
   </head>
   <body>
@@ -85,10 +86,17 @@
           <h1 id="house-name"></h1>
           <p id="answering" aria-live="polite"><span class="dot"></span><span class="name"></span></p>
         </div>
-        <button id="tune-chat" class="icon" type="button"></button>
-        <button id="space" class="icon" type="button"></button>
+        <div class="more">
+          <button id="house-more" class="icon" type="button" aria-expanded="false" aria-controls="house-menu"></button>
+          <div id="house-menu" class="more-menu" hidden>
+            <button id="house-details" class="icon" type="button"></button>
+            <button id="tune-chat" class="icon" type="button"></button>
+            <button id="space" class="icon" type="button"></button>
+          </div>
+        </div>
       </header>
       <nav id="switcher" class="switcher" aria-label="Other houses" hidden></nav>
+      <section id="house-card" class="house-card" aria-label="Where it's at" hidden></section>
       <div id="status" class="status" hidden>
         <button id="status-line" type="button" aria-label="The plan" aria-expanded="false" aria-controls="details"><span class="progress" aria-hidden="true"><i></i></span><span class="words"></span><span class="details-tag" aria-hidden="true">details</span></button>
       </div>
