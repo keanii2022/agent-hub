@@ -261,9 +261,19 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 .house .name .pixel-letters { filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.45)); }
 .house .crew { max-width: 100%; display: flex; align-items: center; gap: var(--space-1); font: 600 10px/1.25 var(--font-ui); letter-spacing: 0.03em; color: var(--peach); overflow: hidden; white-space: nowrap; }
 .house .crew:empty { display: none; }
+/* When the sign runs short the name gives way first, so what they're doing ("needs you") stays whole. */
+.house .crew .who, .house .crew .doing { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.house .crew .who { flex: 0 1000 auto; }
+.house .crew .doing { flex: 0 1 auto; }
 /* A small house keeps the colour dot and what they're doing; the name goes, so "needs you" is never cut. */
 .house { container-type: inline-size; }
 @container (max-width: 130px) { .house .crew .who { display: none; } }
+/* Sideways phones draw the street at 1x and houses get tiny: a tighter sign and no dot, so "needs you" still fits whole (the "!" and the alarm colour carry the state). */
+@container (max-width: 100px) {
+  .house .sign { padding-inline: var(--space-1); }
+  .house .crew { font-size: 9px; letter-spacing: 0; }
+  .house .crew .dot { display: none; }
+}
 .dot { flex: none; width: 8px; height: 8px; background: var(--agent-colour, var(--mist)); box-shadow: 0 0 0 1px var(--ink); }
 .house .crew .dot { width: 6px; height: 6px; }
 

@@ -1543,7 +1543,10 @@ function dressButton(button, house) {
     const named = document.createElement("span");
     named.className = "who";
     named.textContent = `${name} · `;
-    words.replaceChildren(...(name === null ? [dot, doing] : [dot, named, doing]));
+    const what = document.createElement("span");
+    what.className = "doing";
+    what.textContent = doing;
+    words.replaceChildren(...(name === null ? [dot, what] : [dot, named, what]));
   }
 }
 
