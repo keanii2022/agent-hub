@@ -4,7 +4,8 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { logShelfRead } from "../../scripts/crew/access-log";
 import { classroomOf } from "../../scripts/crew/goals";
-import { conferenceOf, conferenceParagraphOf, fileRecords, folderTextOf, saveTranscript, stageRecordOf, transcriptIn, voiceOf, knownPairsIn, latestReportCardIn, markOf, reportCardOf, retention, runJudgeCheck, saveFolder, spoken, weakenedOf, windowOf, type OfficeWorld } from "../../scripts/crew/office";
+import { conferenceOf, conferenceParagraphOf, fileRecords, folderTextOf, saveTranscript, stageRecordOf, transcriptIn, voiceOf, knownPairsIn, latestReportCardIn, markOf, reportCardOf, retention, runJudgeCheck, saveFolder, spoken, stageOf, weakenedOf, windowOf, type OfficeWorld } from "../../scripts/crew/office";
+import type { StageEvent, StageNow } from "../../scripts/crew/stages";
 import { compareThenVsNow, judgeTrustedIn, type CompareWorld } from "../../scripts/crew/then-vs-now";
 import { learningFileOf, phoneClassroomOf } from "../../scripts/hub/phone-learning";
 
@@ -62,8 +63,8 @@ function student(root: string, member = "hexx"): string {
   put(join(folder, "creations", "chair", "chair.md"), "A chair.", NOW.getTime() - 40 * DAY);
   put(join(folder, "checks.jsonl"), lines([{ at: "2026-11-01T08:00:00Z", model: "haiku", checks: "a", passed: 4, total: 5, score: 80, tasks: [] }]));
   put(join(folder, "goal-proof.jsonl"), lines([
-    { at: "2026-12-15T09:00:00Z", goal: "retry", kind: "creation", ref: "creations/retry-budget", note: "Made it." },
-    { at: "2026-11-05T09:00:00Z", goal: "chair", kind: "creation", ref: "creations/chair", note: "Made it." },
+    { at: "2026-12-15T09:00:00Z", goal: "retry", kind: "creation", ref: "creations/retry-budget", note: "Made creations/retry-budget." },
+    { at: "2026-11-05T09:00:00Z", goal: "chair", kind: "creation", ref: "creations/chair", note: "Made creations/chair." },
   ]));
   return folder;
 }
@@ -146,11 +147,15 @@ describe("report cards", () => {
     expect(card.goals[1].looksLike).toBe('As Builder, on track with "Write a retry budget": 1 of 2 steps backed by real work, half or more.');
   });
 
-  it("uses the shared calendar when it has a window for today", () => {
+  it("uses the school calendar once it has started: period n closes with check window n", () => {
     const root = school();
     const folder = student(root);
-    put(join(root, "calendar.json"), JSON.stringify({ windows: [{ name: "Winter", start: "2026-12-01", end: "2027-01-01" }] }));
-    expect(windowOf(folder, root, NOW)).toEqual({ name: "Winter", start: "2026-12-01T00:00:00.000Z", end: "2027-01-01T00:00:00.000Z" });
+    put(join(root, "calendar.json"), JSON.stringify({ startsOn: "2026-12-01", everyDays: 28, openDays: 7, finalizeDaysAfter: 2, windows: [] }));
+    const midnight = (day: string) => new Date(`${day}T00:00:00`).toISOString();
+    expect(windowOf(folder, root, NOW)).toEqual({ name: "Window 1", start: midnight("2026-12-01"), end: midnight("2026-12-29") });
+    expect(windowOf(folder, root, new Date("2027-01-05T12:00:00Z"))).toMatchObject({ name: "Window 2", start: midnight("2026-12-29") });
+    put(join(root, "calendar.json"), JSON.stringify({ startsOn: "2027-02-01", everyDays: 28, openDays: 7, finalizeDaysAfter: 2, windows: [] }));
+    expect(windowOf(folder, root, NOW)).toMatchObject({ name: "Window 2", start: "2026-11-29T08:00:00.000Z" });
   });
 
   it("keeps one card per window: a rerun replaces it", () => {
@@ -172,8 +177,8 @@ describe("cumulative folder and handoffs", () => {
     fileRecords(officeWorld(root));
     const text = readFileSync(join(root, "hexx", "folder.md"), "utf8");
     expect(text).toContain("Role: Builder. Level 0");
-    expect(text).toContain("Stage: Pre-K, since 2026-11-01.");
-    expect(text).toContain("### Pre-K: 2026-11-01 to now\nGoals met: Blender chair.\nBest work:\n- Write a retry budget: creations/retry-budget (creation, 2026-12-15)");
+    expect(text).toContain("Stage: Pre-K (Early), since 2026-11-01.");
+    expect(text).toContain("### Pre-K (Early): 2026-11-01 to now\nGoals met: Blender chair.\nBest work:\n- Write a retry budget: creations/retry-budget (creation, 2026-12-15)");
     expect(text).toContain("Report card: Window 2: 1 beginning, 1 meeting, 1 exceeding.");
     expect(text).not.toContain("What they can be trusted with");
     expect(text).toMatch(/## Stuck spots\n- Set up GitHub test runs \(CI\): no new proof this window/);
@@ -204,11 +209,11 @@ describe("cumulative folder and handoffs", () => {
 });
 
 describe("stages, Pre-K to career", () => {
-  const roomAt = (root: string, stage: object, stageHistory: object[] = []) => ({ ...classroomOf("hexx", root, null), stage, stageHistory });
+  const roomAt = (root: string, stage: StageNow, stageHistory: StageEvent[] = []) => ({ ...classroomOf("hexx", root, null), stage, stageHistory });
+  const promoted = (from: string, to: string, at: string): StageEvent => ({ at, member: "hexx", kind: "promoted", from, to, reason: "goals met", by: "hub" });
 
   it("words the card for the band: school marks, a course grade, a work review", () => {
-    expect([voiceOf({ name: "Pre-K", band: "Early" }), voiceOf({ name: "Grade 2", band: "Elementary" }), voiceOf({ name: "Grade 9", band: "High" }), voiceOf({ name: "Year 1", band: "College" }), voiceOf({ name: "Senior", band: "Career" })]).toEqual(["school marks", "school marks", "course grade", "course grade", "work review"]);
-    expect([voiceOf({ name: "Grade 7", band: "" }), voiceOf({ name: "Apprentice", band: "" }), voiceOf({ name: "K", band: "" })]).toEqual(["course grade", "work review", "school marks"]);
+    expect(["Early", "Elementary", "Middle", "High", "College", "Career"].map(voiceOf)).toEqual(["school marks", "school marks", "course grade", "course grade", "course grade", "work review"]);
     const root = school();
     student(root);
     const course = reportCardOf("hexx", officeWorld(root), roomAt(root, { name: "Grade 10", band: "High", since: "2026-12-01T00:00:00Z" }));
@@ -223,20 +228,22 @@ describe("stages, Pre-K to career", () => {
     const folder = student(root);
     const world = officeWorld(root);
     const preK = roomAt(root, { name: "Pre-K", band: "Early", since: "2026-11-01T00:00:00Z" });
-    saveTranscript(folder, stageRecordOf(reportCardOf("hexx", world, preK), preK, preK.stage as never, NOW), []);
-    const history = [
-      { from: "Pre-K", to: "K", at: "2026-12-01T00:00:00Z", reason: "goals met" },
-      { from: "K", to: "Apprentice", at: "2026-12-10T00:00:00Z", reason: "skipped ahead" },
+    saveTranscript(folder, stageRecordOf(reportCardOf("hexx", world, preK), preK, preK.stage, NOW), []);
+    const events = [
+      { at: "2026-11-01T00:00:00Z", member: "hexx", kind: "start", from: null, to: "Pre-K", reason: "started", by: "hub" } as StageEvent,
+      promoted("Pre-K", "Kindergarten", "2026-12-01T00:00:00Z"),
+      promoted("Kindergarten", "Apprentice", "2026-12-10T00:00:00Z"),
     ];
-    const career = roomAt(root, { name: "Apprentice", band: "Career", since: "2026-12-10T00:00:00Z" }, history);
+    const career = roomAt(root, { name: "Apprentice", band: "Career", since: "2026-12-10T00:00:00Z" }, events);
+    const { history } = stageOf(career, folder, NOW);
     const card = reportCardOf("hexx", world, career);
-    saveTranscript(folder, stageRecordOf(card, career, career.stage as never, NOW), history);
+    saveTranscript(folder, stageRecordOf(card, career, career.stage, NOW), history);
     expect(transcriptIn(folder).map((record) => [record.stage, record.from.slice(0, 10), record.to?.slice(0, 10) ?? null])).toEqual([
       ["Pre-K", "2026-11-01", "2026-12-01"],
-      ["K", "2026-12-01", "2026-12-10"],
+      ["Kindergarten", "2026-12-01", "2026-12-10"],
       ["Apprentice", "2026-12-10", null],
     ]);
-    saveTranscript(folder, stageRecordOf(card, career, career.stage as never, NOW), history);
+    saveTranscript(folder, stageRecordOf(card, career, career.stage, NOW), history);
     expect(transcriptIn(folder)).toHaveLength(3);
     const text = folderTextOf("hexx", world, card, career);
     expect(text).toContain("## What they can be trusted with\n- Write a retry budget (owns it)\n- Blender chair (teaches it)");
@@ -251,7 +258,7 @@ describe("stages, Pre-K to career", () => {
     const page = (stage: string) => `<!-- level: 1; role: Builder; stage: ${stage} -->\n# Hexx\n`;
     expect(saveFolder(folder, "<!-- level: 1; role: Builder -->\n# Hexx\n", "2026-12-16")).toBeNull();
     expect(saveFolder(folder, page("Pre-K"), "2026-12-16")).toBeNull();
-    expect(saveFolder(folder, page("K"), "2026-12-16")).toBe(join("handoffs", "2026-12-16-k.md"));
+    expect(saveFolder(folder, page("Kindergarten"), "2026-12-16")).toBe(join("handoffs", "2026-12-16-kindergarten.md"));
     expect(saveFolder(folder, page("Grade 1"), "2026-12-17")).toBe(join("handoffs", "2026-12-17-grade-1.md"));
   });
 

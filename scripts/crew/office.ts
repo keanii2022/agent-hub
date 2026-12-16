@@ -23,7 +23,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hallNameOf } from "../hub/hall";
 import { classroomOf, crewFileOf, levelOfUses, PROOF_FILE, provenUsesOf, type Classroom, type ClassroomGoal, type GoalProof } from "./goals";
-import { askClaude, CHECK_MODEL, checksIn } from "./role-check";
+import { askClaude, calendarIn, CHECK_MODEL, checksIn, dayPlus, localDayOf } from "./role-check";
+import { FIRST_STAGE, type StageNow } from "./stages";
 import { crewMembersIn, rulesIn, SCHOOL_FOLDER } from "./school";
 import { blindNamesOf, blindTextOf, blindVerdictOf, creationsIn, JUDGE_CHECK_FILE, JUDGE_TRUSTED_AT_LEAST, judgeOf, judgeTrustedIn, type CompareWorld, type Creation, type JudgeCheck, type JudgeCheckPair } from "./then-vs-now";
 import { logShelfRead } from "./access-log";
@@ -39,8 +40,6 @@ export const HANDOFFS_FOLDER = "handoffs";
 export const ARCHIVE_FOLDER = "archive";
 export const CALENDAR_FILE = "calendar.json";
 export const TRANSCRIPT_FILE = "transcript.jsonl";
-const FIRST_STAGE = "Pre-K";
-const CAREER_STAGES = ["apprentice", "professional", "senior", "mentor", "career"];
 const JOBS_FILE = "jobs.jsonl";
 const MEMBER_NAME = /^[a-z][a-z0-9-]*$/;
 /** folder.md's first line: what the last folder said, so the next one can tell a level-up or role change. */
@@ -54,8 +53,7 @@ export type SchoolWindow = { name: string; start: string; end: string };
 export type CardGoal = { id: string; goal: string; kind: string; done: number; steps: number; stepsThisWindow: number; mark: Mark; label?: string; looksLike: string };
 export type Voice = "school marks" | "course grade" | "work review";
 export type ReportCard = { at: string; member: string; role: string; level: number; stage?: { name: string; band: string }; voice?: Voice; window: SchoolWindow; goals: CardGoal[]; exams: Classroom["exams"]["verdict"]; judgeTrusted: boolean };
-/** Read from classroomOf, which school.ts owns. */
-export type Stage = { name: string; band: string; since: string };
+/** A promotion, from classroomOf's stage history. */
 export type StageMove = { from: string; to: string; at: string; reason: string };
 /** One stage on the lifelong transcript; `to` is null while they're still in it. */
 export type StageRecord = { stage: string; band: string; from: string; to: string | null; goalsMet: string[]; bestWork: { goal: string; ref: string; kind: string; at: string }[]; card: string; updated: string };
@@ -85,28 +83,6 @@ const dayOf = (date: Date) => date.toISOString().slice(0, 10);
 
 // ---- the calendar -------------------------------------------------------
 
-/** Windows from calendar.json, read loosely: an array or { windows: [...] }, each with start/end (or from/to) and maybe a name. */
-export function calendarWindowsIn(schoolFolder: string): SchoolWindow[] {
-  const path = join(schoolFolder, CALENDAR_FILE);
-  if (!existsSync(path)) return [];
-  let value: unknown;
-  try {
-    value = JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    return [];
-  }
-  const list = Array.isArray(value) ? value : Array.isArray((value as { windows?: unknown })?.windows) ? (value as { windows: unknown[] }).windows : [];
-  return list.flatMap((item, index) => {
-    if (typeof item !== "object" || item === null) return [];
-    const each = item as Record<string, unknown>;
-    const start = each.start ?? each.from;
-    const end = each.end ?? each.to;
-    if (typeof start !== "string" || typeof end !== "string" || !Number.isFinite(Date.parse(start)) || !Number.isFinite(Date.parse(end))) return [];
-    const name = typeof each.name === "string" ? each.name : typeof each.label === "string" ? each.label : `Window ${index + 1}`;
-    return [{ name, start: new Date(start).toISOString(), end: new Date(end).toISOString() }];
-  });
-}
-
 /** When the member's record starts: their first check, else their first goal proof, else null. */
 export function firstOnRecordOf(folder: string): Date | null {
   const stamps = [...checksIn(folder).map((check) => check.at), ...jsonLinesIn(join(folder, PROOF_FILE)).map((proof) => (proof as GoalProof)?.at)]
@@ -115,10 +91,21 @@ export function firstOnRecordOf(folder: string): Date | null {
   return stamps.length === 0 ? null : new Date(Math.min(...stamps));
 }
 
-/** The window holding `now`: the shared calendar's when it has one, else 4-week windows counted from the member's first record. */
+const localMidnightOf = (day: string) => new Date(`${day}T00:00:00`).toISOString();
+
+/**
+ * The report-card period holding `now`. With the school calendar, period n is
+ * the four weeks that close with check window n (its id). Before the calendar
+ * starts, 4-week periods count from the member's first record.
+ */
 export function windowOf(folder: string, schoolFolder: string, now: Date): SchoolWindow {
-  const fromCalendar = calendarWindowsIn(schoolFolder).find((window) => Date.parse(window.start) <= now.getTime() && now.getTime() < Date.parse(window.end));
-  if (fromCalendar !== undefined) return fromCalendar;
+  const calendar = calendarIn(schoolFolder);
+  const today = localDayOf(now.toISOString());
+  if (calendar !== null && calendar.startsOn <= today) {
+    const index = Math.floor((Date.parse(today) - Date.parse(calendar.startsOn)) / DAY_MS / calendar.everyDays);
+    const start = dayPlus(calendar.startsOn, index * calendar.everyDays);
+    return { name: `Window ${index + 1}`, start: localMidnightOf(start), end: localMidnightOf(dayPlus(start, calendar.everyDays)) };
+  }
   const first = firstOnRecordOf(folder) ?? now;
   const windowMs = WINDOW_DAYS * DAY_MS;
   const index = Math.max(0, Math.floor((now.getTime() - first.getTime()) / windowMs));
@@ -128,41 +115,23 @@ export function windowOf(folder: string, schoolFolder: string, now: Date): Schoo
 
 // ---- stages -------------------------------------------------------------
 
-/** The stage school.ts sets (Pre-K through Career); office only reads it. Missing means Pre-K. */
-export function stageOf(room: Classroom, folder: string, now: Date): { stage: Stage; history: StageMove[] } {
-  const extra = room as Classroom & { stage?: Partial<Stage>; stageHistory?: unknown };
-  const given = extra.stage;
-  const stage: Stage =
-    typeof given?.name === "string" && given.name !== ""
-      ? { name: given.name, band: typeof given.band === "string" ? given.band : "", since: typeof given.since === "string" ? given.since : (firstOnRecordOf(folder) ?? now).toISOString() }
-      : { name: FIRST_STAGE, band: "", since: (firstOnRecordOf(folder) ?? now).toISOString() };
-  const history = Array.isArray(extra.stageHistory)
-    ? extra.stageHistory.filter((move): move is StageMove => typeof move === "object" && move !== null && ["from", "to", "at"].every((key) => typeof (move as Record<string, unknown>)[key] === "string"))
-    : [];
+/** The stage from classroomOf (stages.ts sets it); missing means Pre-K since the first record. Only promotions count as moves. */
+export function stageOf(room: Classroom, folder: string, now: Date): { stage: StageNow; history: StageMove[] } {
+  const stage = room.stage ?? { ...FIRST_STAGE, since: (firstOnRecordOf(folder) ?? now).toISOString() };
+  const history = (room.stageHistory ?? []).flatMap((event) => (event.kind === "promoted" && event.from !== null ? [{ from: event.from, to: event.to, at: event.at, reason: event.reason }] : []));
   return { stage, history };
 }
 
-/** How the card reads: plain school marks, a course grade, or a work review. Band first, the stage's name when the band says nothing. */
-export function voiceOf(stage: Pick<Stage, "name" | "band">): Voice {
-  const band = stage.band.toLowerCase();
-  if (band.includes("career")) return "work review";
-  if (["middle", "high", "college"].some((word) => band.includes(word))) return "course grade";
-  if (band !== "") return "school marks";
-  const name = stage.name.toLowerCase();
-  if (CAREER_STAGES.some((word) => name.includes(word))) return "work review";
-  const grade = /grade\s*(\d+)/.exec(name)?.[1];
-  return name.includes("college") || (grade !== undefined && Number(grade) >= 6) ? "course grade" : "school marks";
+/** How the card reads: plain school marks through Elementary, a course grade for Middle to College, a work review in Career. */
+export function voiceOf(band: string): Voice {
+  if (band === "Career") return "work review";
+  return ["Middle", "High", "College"].includes(band) ? "course grade" : "school marks";
 }
 
 const CAREER_LABELS: Record<Mark, string> = { beginning: "learning", developing: "doing it", meeting: "owns it", exceeding: "teaches it" };
 
 export function labelOf(voice: Voice, mark: Mark): string {
   return voice === "work review" ? CAREER_LABELS[mark] : mark;
-}
-
-/** The stage's name the way you'd say it: "K" is Kindergarten. */
-export function stageSaidOf(name: string): string {
-  return /^k$/i.test(name.trim()) ? "Kindergarten" : name;
 }
 
 // ---- report cards -------------------------------------------------------
@@ -218,7 +187,7 @@ export function reportCardOf(member: string, world: OfficeWorld, room: Classroom
   const role = world.roleOf(member);
   const window = windowOf(folder, world.schoolFolder, world.now);
   const { stage } = stageOf(room, folder, world.now);
-  const voice = voiceOf(stage);
+  const voice = voiceOf(stage.band);
   const goals = room.goals.map((goal): CardGoal => {
     const mark = markOf(goal.done, goal.steps);
     return {
@@ -312,7 +281,7 @@ export function trustedWithOf(card: ReportCard, rules: readonly { rule: string }
 }
 
 /** This stage's line for transcript.jsonl, as it stands today. */
-export function stageRecordOf(card: ReportCard, room: Classroom, stage: Stage, now: Date): StageRecord {
+export function stageRecordOf(card: ReportCard, room: Classroom, stage: StageNow, now: Date): StageRecord {
   return {
     stage: stage.name,
     band: stage.band,
@@ -367,7 +336,7 @@ const dateOrUnknown = (at: string | null) => (at === null ? "now" : at === "" ? 
 
 function stageSectionOf(record: StageRecord): string[] {
   return [
-    `### ${stageSaidOf(record.stage)}${record.band === "" ? "" : ` (${record.band})`}: ${dateOrUnknown(record.from)} to ${dateOrUnknown(record.to)}`,
+    `### ${record.stage}${record.band === "" ? "" : ` (${record.band})`}: ${dateOrUnknown(record.from)} to ${dateOrUnknown(record.to)}`,
     `Goals met: ${record.goalsMet.length === 0 ? "none yet" : record.goalsMet.join("; ")}.`,
     "Best work:",
     ...bullets(record.bestWork.map((work) => `${work.goal}: ${work.ref} (${work.kind}, ${work.at.slice(0, 10)})`), "none yet"),
@@ -389,7 +358,7 @@ export function folderTextOf(member: string, world: OfficeWorld, card: ReportCar
     `# ${hallNameOf(member)}: lifelong folder`,
     "",
     `Role: ${card.role}. Level ${level}, from ${uses} proven use${uses === 1 ? "" : "s"}; level ${level + 1} at ${nextLevelAt}.`,
-    `Stage: ${stageSaidOf(stage.name)}${stage.band === "" ? "" : ` (${stage.band})`}, since ${stage.since.slice(0, 10)}.`,
+    `Stage: ${stage.name} (${stage.band}), since ${stage.since.slice(0, 10)}.`,
     `Updated ${dayOf(world.now)}, ${card.window.name} (${card.window.start.slice(0, 10)} to ${card.window.end.slice(0, 10)}).`,
     "",
     ...trusted,
@@ -447,7 +416,7 @@ export function fileRecords(world: OfficeWorld): string[] {
     saveReportCard(folder, card);
     saveTranscript(folder, stageRecordOf(card, room, stage, world.now), history);
     const handoff = saveFolder(folder, folderTextOf(member, world, card, room), dayOf(world.now));
-    return `${member}: ${stageSaidOf(stage.name)}, ${cardSummaryOf(card)}${handoff === null ? "" : `; handoff saved (${handoff})`}`;
+    return `${member}: ${stage.name}, ${cardSummaryOf(card)}${handoff === null ? "" : `; handoff saved (${handoff})`}`;
   });
 }
 
@@ -475,7 +444,7 @@ export function nextGoalOf(card: ReportCard): CardGoal | null {
 
 /** "Sora is in Pre-K." or "Sora moved up to Kindergarten." when the move landed this window. */
 export function stageSentenceOf(name: string, card: ReportCard, history: readonly StageMove[]): string {
-  const stage = stageSaidOf(card.stage?.name ?? FIRST_STAGE);
+  const stage = card.stage?.name ?? FIRST_STAGE.name;
   const career = card.voice === "work review";
   const move = [...history].sort((one, other) => one.at.localeCompare(other.at)).at(-1);
   if (move !== undefined && Date.parse(move.at) >= Date.parse(card.window.start)) {
