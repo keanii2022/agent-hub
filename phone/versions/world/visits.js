@@ -1,16 +1,14 @@
-// The line of visitors: everything the hub has for Keani, one at a time.
-// Things that need an answer come first (allow/deny, asks, hand-offs), then
-// what the crew has to show (school, role checks, notes that became rules,
-// money moves, hub faults), newest first. Each visit is built only from a
-// real read; a report Keani has read is remembered on this phone.
+// The line: everything the hub has for Keani, one at a time. Things that
+// need an answer come first (allow/deny, asks, hand-offs), then what the crew
+// has to show (school, role checks, notes that became rules, money moves, hub
+// faults), newest first. Each is built only from a real read; a report Keani
+// has read is remembered on this phone.
 
-import { agentKeyOf } from "./crew.js";
+import { agentKeyOf, THE_HUB } from "./people.js";
 
-const READ_KEY = "night-train-read";
+const READ_KEY = "afterglow-read";
 const READ_KEPT_AT_MOST = 400;
 const REPORTS_FROM_DAYS = 7;
-
-export const CONDUCTOR = "conductor";
 
 export function readVisits() {
   try {
@@ -55,14 +53,14 @@ function answersWanted(picture, roster) {
   const approvals = [];
   for (const [project, list] of picture.approvals ?? []) {
     const house = (picture.houses ?? []).find((each) => each.project === project);
-    const agent = house?.answering?.agent ?? house?.lastAgent?.agent ?? "";
+    const agent = agentKeyOf(house?.answering?.agent ?? house?.lastAgent?.agent ?? "");
     for (const approval of list) {
       approvals.push({ kind: "approval", key: `approval:${project}:${approval.id}`, agent, name: agent === "" ? "The crew" : nameIn(roster, agent), role: roleIn(roster, agent), project, urgent: approval.risk === "risky", approval });
     }
   }
   const handoffs = (picture.hall?.turns ?? [])
     .filter((turn) => turn.who === "handoff" && turn.state === "waiting" && typeof turn.id === "string")
-    .map((turn) => ({ kind: "handoff", key: `handoff:${turn.id}`, agent: CONDUCTOR, name: "The conductor", role: "from the lounge", project: turn.project, urgent: false, handoff: turn }));
+    .map((turn) => ({ kind: "handoff", key: `handoff:${turn.id}`, agent: THE_HUB, name: "The whole crew", role: "from the crew talk", project: turn.project, urgent: false, handoff: turn }));
   // A mid-reply allow holds a crew member up and times out, so it goes first.
   return [...approvals, ...asks, ...handoffs];
 }
@@ -100,7 +98,7 @@ function reports(picture, roster, now) {
     found.push({ kind: "money", key: `money:${move.at}:${move.lane}`, at: move.at, agent: agentKeyOf(move.who), name: nameIn(roster, move.who), role: roleIn(roster, move.who), move });
   }
   for (const item of picture.workshop?.items ?? []) {
-    found.push({ kind: "fault", key: `fault:${item.id}:${item.count}`, at: item.lastAt, agent: CONDUCTOR, name: "The conductor", role: "keeps the train running", fault: item });
+    found.push({ kind: "fault", key: `fault:${item.id}:${item.count}`, at: item.lastAt, agent: THE_HUB, name: "The hub", role: "keeps everything running", fault: item });
   }
   return found.sort((one, other) => String(other.at).localeCompare(String(one.at)));
 }
@@ -123,19 +121,19 @@ export function waitedWords(waitedMs) {
 }
 
 /**
- * One town per project for the window and the board, lit by the hub's light
- * for that house. A house with an ask waiting is lit as waiting on Keani.
+ * One place per project, lit by the hub's light for that house. A house with
+ * an answer waiting is lit as waiting on Keani; `worker` is who is on it now.
  */
-export function townsOf(picture, line) {
+export function placesOf(picture, line) {
   return (picture.houses ?? []).map((house) => {
     const waiting = line.filter((visit) => visit.project === house.project && needsAnswer(visit));
     const light = waiting.length > 0 && house.light !== "dark" ? "needs-you" : house.light;
-    const worker = light === "working" ? house.answering?.agent ?? house.lastAgent ?? null : null;
-    return { project: house.project, light, line: townLineOf(house, light, waiting), worker };
+    const worker = light === "working" ? agentKeyOf(house.answering?.agent ?? house.lastAgent?.agent ?? "") || null : null;
+    return { project: house.project, light, line: placeLineOf(house, light, waiting), worker, steps: house.steps ?? null };
   });
 }
 
-function townLineOf(house, light, waiting) {
+function placeLineOf(house, light, waiting) {
   const who = house.answering?.display ?? (waiting[0]?.name || null);
   if (light === "dark") return "No news from here";
   if (light === "needs-you") return waiting.length <= 1 ? `${who ?? "The crew"} needs you` : `${waiting.length} things need you`;
@@ -146,4 +144,29 @@ function townLineOf(house, light, waiting) {
   }
   if (house.steps) return house.steps.done === house.steps.total ? "Every step done" : `${house.steps.done} of ${house.steps.total} steps done`;
   return "Quiet";
+}
+
+/** The short words on a floating chip for a report, or null when it isn't one. */
+export function chipWordsOf(visit) {
+  switch (visit.kind) {
+    case "school":
+      return `${visit.name} studied ${visit.title || "something new"}`;
+    case "check":
+      return `${visit.name} passed ${visit.check.passed}/${visit.check.total} checks`;
+    case "rule":
+      return `${visit.name} made your note a rule`;
+    case "money":
+      return `${visit.move.lane} · ${visit.move.moved}`;
+    case "fault":
+      return `Hub hiccup · ${visit.fault.title}`;
+    default:
+      return null;
+  }
+}
+
+/** Steps done on a project, as a win: real progress from its plan. */
+export function progressChipsOf(places) {
+  return places
+    .filter((place) => place.steps !== null && place.steps.done > 0)
+    .map((place) => ({ key: `steps:${place.project}:${place.steps.done}`, project: place.project, words: place.steps.done === place.steps.total ? `${place.project} · every step done` : `${place.project} · ${place.steps.done} of ${place.steps.total} steps` }));
 }

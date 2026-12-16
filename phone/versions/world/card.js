@@ -1,11 +1,11 @@
-// The table: the one visit in front of Keani and the one place to act.
-// An answer is stamped first and only sent after a short beat with Undo, so
+// The glass sheet: the one thing in front of Keani and the one place to act.
+// An answer is marked first and only sent after a short beat with Undo, so
 // a slipped thumb never sends anything (the hub takes one answer per ask).
 
 import { asks as askWords } from "/village/index.js";
-import { faceCanvas } from "./crew.js";
 import { api, houseApi } from "./hub.js";
-import { CONDUCTOR, needsAnswer, waitedWords } from "./visits.js";
+import { avatar, THE_HUB } from "./people.js";
+import { needsAnswer, waitedWords } from "./visits.js";
 
 const UNDO_MS = 3000;
 const NEXT_FACES_AT_MOST = 4;
@@ -19,7 +19,7 @@ function make(tag, className = "", words = "") {
 }
 
 function button(words, kind, onPress) {
-  const made = make("button", `stamp stamp-${kind}`, words);
+  const made = make("button", `answer answer-${kind}`, words);
   made.type = "button";
   made.addEventListener("click", onPress);
   return made;
@@ -41,7 +41,7 @@ function wordsOf(visit) {
     case "approval":
       return { title: visit.approval.plain, body: visit.approval.words, where: `${visit.project} · mid-reply, waiting on you`, code: true };
     case "handoff":
-      return { title: `Start this in ${visit.project}?`, body: visit.handoff.job ?? visit.handoff.text, where: "from the whole-crew talk" };
+      return { title: `Start this in ${visit.project}?`, body: visit.handoff.job ?? visit.handoff.text, where: "from the crew talk" };
     case "school":
       return { title: visit.title || "Back from school", body: visit.words, where: `studied ${dateWords(visit.at)}` };
     case "check": {
@@ -74,9 +74,10 @@ function wordsOf(visit) {
 
 /**
  * `talk(where)` opens a conversation; `refresh(kind)` re-reads one part of
- * the hub after an answer; `seat(visit)` puts the visitor at the table.
+ * the hub after an answer; `shown(visit|null)` says who is up now; `won(words)`
+ * floats a chip for what Keani just did.
  */
-export function startTable(root, { talk, refresh, seat, markRead }) {
+export function startTable(root, { talk, refresh, shown, markRead, won }) {
   let line = [];
   let current = null;
   let later = new Set();
@@ -106,6 +107,9 @@ export function startTable(root, { talk, refresh, seat, markRead }) {
   note.rows = 3;
   note.maxLength = 1000;
   const ticketRow = make("div", "ticket-row");
+  note.addEventListener("input", () => {
+    if (said.textContent === askWords.NOTE_NEEDED) said.textContent = "";
+  });
   ticket.append(ticketLabel, note, ticketRow);
   const said = make("p", "visit-said");
   said.setAttribute("role", "status");
@@ -142,23 +146,21 @@ export function startTable(root, { talk, refresh, seat, markRead }) {
     card.hidden = current === null;
     empty.hidden = current !== null;
     if (current !== null) return;
-    const quiet = picture?.offline ? "Can't reach the hub. The last news stays up." : "Nobody's waiting. Ride along.";
-    empty.replaceChildren(make("p", "empty-big", quiet), make("p", "empty-small", "When the crew needs you or has something to show, they'll come sit here."));
+    empty.replaceChildren(make("p", "empty-big", picture?.offline ? "Can't reach the hub." : "That's everyone."));
   }
 
   function drawNext() {
     const rest = ordered().filter((visit) => visit.key !== current?.key);
     next.replaceChildren();
     if (rest.length === 0) return;
-    next.append(make("span", "next-words", "next"));
-    for (const visit of rest.slice(0, NEXT_FACES_AT_MOST)) next.append(faceCanvas(visit.agent, 2));
+    for (const visit of rest.slice(0, NEXT_FACES_AT_MOST)) next.append(avatar(visit.agent, visit.name, { size: 26 }));
     if (rest.length > NEXT_FACES_AT_MOST) next.append(make("span", "next-more", `+${rest.length - NEXT_FACES_AT_MOST}`));
     next.setAttribute("aria-label", `${rest.length} more after this`);
   }
 
   function draw() {
     drawnKey = current?.key ?? null;
-    seat(current);
+    shown(current);
     said.textContent = "";
     ticket.hidden = true;
     note.value = "";
@@ -210,10 +212,10 @@ export function startTable(root, { talk, refresh, seat, markRead }) {
 
   /** Who sat down: names come with the crew list, which may land after the visit. */
   function drawWho(visit) {
-    const role = visit.agent === CONDUCTOR ? visit.role : visit.role.toLowerCase();
+    const role = visit.agent === THE_HUB ? visit.role : visit.role.toLowerCase();
     if (name.dataset.said !== `${visit.key}|${visit.name}|${role}`) {
       name.dataset.said = `${visit.key}|${visit.name}|${role}`;
-      name.replaceChildren(faceCanvas(visit.agent, 3), make("b", "", visit.name), make("span", "visit-role", role));
+      name.replaceChildren(avatar(visit.agent, visit.name, { size: 44 }), make("b", "", visit.name), make("span", "visit-role", role));
     }
     where.textContent = wordsOf(visit).where;
   }
@@ -240,7 +242,7 @@ export function startTable(root, { talk, refresh, seat, markRead }) {
     }
     ticket.hidden = false;
     const who = current?.key === visit.key ? current.name : visit.name;
-    ticketLabel.textContent = `A note for ${who}. It goes on their ticket and back to them to learn from.`;
+    ticketLabel.textContent = `A note for ${who}. They learn from it.`;
     note.placeholder = choice.role === "edit" ? "What should change?" : "Why not?";
     ticketRow.replaceChildren(
       button(`${choice.label} with this note`, choice.role ?? "no", () => {
@@ -250,7 +252,7 @@ export function startTable(root, { talk, refresh, seat, markRead }) {
           note.focus();
           return;
         }
-        stamp(visit, choice.label, () => answerAsk(visit, choice, words));
+        stamp(visit, choice.label, () => answerAsk(visit, choice, words), `Note sent · ${visit.name} learns from it`);
       }),
       linkButton("Cancel", () => {
         ticket.hidden = true;
@@ -262,14 +264,14 @@ export function startTable(root, { talk, refresh, seat, markRead }) {
   }
 
   /** Stamps the card, waits a beat for Undo, then sends. */
-  function stamp(visit, words, send) {
+  function stamp(visit, words, send, win = `${visit.name} got your answer`) {
     if (busy) return;
     busy = true;
     card.dataset.stamped = "yes";
-    const mark = make("span", "stamp-mark", words);
+    const mark = make("span", "stamp-mark", "✓");
     mark.setAttribute("aria-hidden", "true");
     card.append(mark);
-    for (const each of card.querySelectorAll(".stamp")) each.disabled = true;
+    for (const each of card.querySelectorAll(".answer")) each.disabled = true;
     said.textContent = `${words}. Sending in a moment.`;
     const undo = linkButton("Undo", () => {
       clearTimeout(timer);
@@ -277,7 +279,7 @@ export function startTable(root, { talk, refresh, seat, markRead }) {
       undo.remove();
       delete card.dataset.stamped;
       busy = false;
-      for (const each of card.querySelectorAll(".stamp")) each.disabled = false;
+      for (const each of card.querySelectorAll(".answer")) each.disabled = false;
       said.textContent = "Not sent.";
     });
     undo.classList.add("undo");
@@ -291,10 +293,11 @@ export function startTable(root, { talk, refresh, seat, markRead }) {
       said.textContent = outcome.words;
       if (!outcome.ok) {
         busy = false;
-        for (const each of card.querySelectorAll(".stamp")) each.disabled = false;
+        for (const each of card.querySelectorAll(".answer")) each.disabled = false;
         return;
       }
       answered.add(visit.key);
+      won(win);
       setTimeout(() => {
         busy = false;
         line = line.filter((each) => each.key !== visit.key);
@@ -355,5 +358,17 @@ export function startTable(root, { talk, refresh, seat, markRead }) {
     show(line, null);
   }
 
-  return { show };
+  /** Brings one visit up front, from a tapped chip or the glow. */
+  function focus(key) {
+    if (busy) return;
+    const found = line.find((visit) => visit.key === key);
+    if (found === undefined) return;
+    later.delete(key);
+    current = found;
+    draw();
+    drawNext();
+    drawEmpty(null);
+  }
+
+  return { show, focus, current: () => current };
 }

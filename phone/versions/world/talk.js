@@ -1,51 +1,42 @@
-// A conversation, slid up over the car: one project's crew, or the whole
-// train (the hub's hall). One field and Send; Stop only while someone answers.
+// A conversation on glass: one project's crew, or the whole crew at once
+// (the hub's hall). One field and Send; Stop only while someone answers.
 
-import { faceCanvas } from "./crew.js";
+import { make, makeSheet } from "./glass.js";
+import { avatar } from "./people.js";
 import { api, houseApi } from "./hub.js";
 
 const READ_EVERY_MS = { busy: 2000, calm: 6000 };
 
-function make(tag, className = "", words = "") {
-  const made = document.createElement(tag);
-  if (className !== "") made.className = className;
-  if (words !== "") made.textContent = words;
-  return made;
-}
-
-/** One turn of either kind of chat as a bubble, or null for what the table handles. */
+/** One turn of either kind of chat as a bubble. */
 function bubbleOf(turn) {
   if (turn.who === "you") return make("p", "bubble bubble-you", turn.text);
   if (turn.who === "agent") {
     const bubble = make("div", "bubble bubble-crew");
     const who = make("p", "bubble-who");
-    who.append(faceCanvas(turn.agent, 2), make("b", "", turn.name ?? turn.label ?? turn.agent));
+    const name = turn.name ?? turn.label ?? turn.agent;
+    who.append(avatar(turn.agent, name, { size: 24 }), make("b", "", name));
     bubble.append(who, make("p", "bubble-words", turn.text));
     return bubble;
   }
-  if (turn.who === "handoff") return make("p", "bubble bubble-note", turn.state === "waiting" ? `Hand-off to ${turn.project} is at your table.` : `Hand-off to ${turn.project}: ${turn.state ?? "sent"}.`);
+  if (turn.who === "handoff") return make("p", "bubble bubble-note", turn.state === "waiting" ? `Hand-off to ${turn.project} is waiting for your yes.` : `Hand-off to ${turn.project}: ${turn.state ?? "sent"}.`);
   return make("p", "bubble bubble-note", turn.text);
 }
 
 /**
- * `where` is { project } or { train: true }. `changed()` is called after a
- * send, so the car can re-read the houses.
+ * `where` is { project } or { crew: true }. `changed()` is called after a
+ * send, so the glow can re-read the houses.
  */
-export function startTalk(sheet, { changed, closed }) {
+export function startTalk(root, { changed, closed }) {
   let where = null;
   let timer = 0;
   let shownTurns = 0;
   let busy = false;
 
-  const title = make("h2", "talk-title");
-  title.id = "talk-title";
-  const sub = make("p", "talk-sub");
-  const close = make("button", "talk-close", "Done");
-  close.type = "button";
-  const top = make("header", "talk-top");
-  const heading = make("div", "");
-  heading.append(title, sub);
-  top.append(heading, close);
+  const sheet = makeSheet(root, { id: "talk", title: "", closed: () => {
+    where = null;
+    clearTimeout(timer);
+    closed();
+  } });
   const log = make("div", "talk-log");
   log.setAttribute("role", "log");
   log.setAttribute("aria-live", "polite");
@@ -64,14 +55,10 @@ export function startTalk(sheet, { changed, closed }) {
   const send = make("button", "talk-send", "Send");
   send.type = "submit";
   form.append(field, send);
-  const panel = make("div", "talk-panel");
-  panel.append(top, log, statusRow, form);
-  sheet.replaceChildren(panel);
-  sheet.setAttribute("role", "dialog");
-  sheet.setAttribute("aria-modal", "true");
-  sheet.setAttribute("aria-labelledby", "talk-title");
+  sheet.body.classList.add("talk-body");
+  sheet.body.append(log, statusRow, form);
 
-  const pathOf = () => (where.train ? "hall" : houseApi(where.project));
+  const pathOf = () => (where.crew ? "hall" : houseApi(where.project));
 
   async function read() {
     if (where === null) return;
@@ -92,13 +79,13 @@ export function startTalk(sheet, { changed, closed }) {
       if (bubble !== null) log.append(bubble);
     }
     shownTurns = turns.length;
-    if (turns.length === 0 && log.children.length === 0) log.append(make("p", "talk-empty", where.train ? "Say something to the whole crew. Whoever it's for answers." : `Nothing said here yet. Ask ${where.project}'s crew anything.`));
+    if (turns.length === 0 && log.children.length === 0) log.append(make("p", "talk-empty", where.crew ? "Say something to the whole crew. Whoever it's for answers." : `Nothing said here yet. Ask ${where.project}'s crew anything.`));
     else log.querySelector(".talk-empty")?.remove();
     if (nearBottom) log.scrollTop = log.scrollHeight;
-    busy = where.train ? answer.answering === true : answer.running === true;
+    busy = where.crew ? answer.answering === true : answer.running === true;
     stop.hidden = !busy;
     if (busy) {
-      const who = where.train ? "The crew" : answer.answering?.display ?? "The crew";
+      const who = where.crew ? "The crew" : answer.answering?.display ?? "The crew";
       status.textContent = answer.working ? `${who} is answering · ${String(answer.working).toLowerCase()}` : `${who} is answering…`;
     } else status.textContent = answer.note ?? "";
     schedule();
@@ -110,16 +97,16 @@ export function startTalk(sheet, { changed, closed }) {
   }
 
   async function readCard() {
-    if (where.train) {
-      sub.textContent = "Everyone on the crew, in one talk";
+    if (where.crew) {
+      sheet.setTitle("Everyone", "The whole crew, one talk");
       return;
     }
-    sub.textContent = "";
+    sheet.setTitle(where.project);
     const asked = where;
     const card = await api(houseApi(where.project, "card")).catch(() => null);
     if (asked !== where || card === null) return;
     const steps = card.steps ? `${card.steps.done} of ${card.steps.total} steps` : null;
-    sub.textContent = [card.where, steps].filter(Boolean).join(" · ") || "No plan to read yet";
+    sheet.setTitle(where.project, [card.where, steps].filter(Boolean).join(" · ") || "No plan to read yet");
   }
 
   form.addEventListener("submit", async (event) => {
@@ -127,7 +114,7 @@ export function startTalk(sheet, { changed, closed }) {
     const words = field.value.trim();
     if (words === "" || where === null) return;
     send.disabled = true;
-    const answer = await api(where.train ? "hall/send" : houseApi(where.project, "send"), where.train ? { text: words } : { message: words }).catch(() => null);
+    const answer = await api(where.crew ? "hall/send" : houseApi(where.project, "send"), where.crew ? { text: words } : { message: words }).catch(() => null);
     send.disabled = false;
     if (answer?.sent !== true) {
       status.textContent = answer?.reason ?? "Can't reach the hub. Nothing was sent.";
@@ -140,39 +127,26 @@ export function startTalk(sheet, { changed, closed }) {
   });
 
   stop.addEventListener("click", async () => {
-    await api(where.train ? "hall/stop" : houseApi(where.project, "stop"), {}).catch(() => null);
+    await api(where.crew ? "hall/stop" : houseApi(where.project, "stop"), {}).catch(() => null);
     read();
-  });
-
-  function hide() {
-    if (where === null) return;
-    where = null;
-    clearTimeout(timer);
-    sheet.hidden = true;
-    closed();
-  }
-  close.addEventListener("click", hide);
-  sheet.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") hide();
   });
 
   return {
     open(next) {
-      where = next.project === undefined ? { train: true } : { project: next.project };
-      title.textContent = where.train ? "The whole train" : next.project;
+      where = next.project === undefined ? { crew: true } : { project: next.project };
       log.replaceChildren();
       shownTurns = 0;
       busy = false;
       status.textContent = "";
       stop.hidden = true;
-      field.placeholder = where.train ? "Talk to everyone" : `Talk to ${next.project}'s crew`;
-      sheet.hidden = false;
+      field.placeholder = where.crew ? "Talk to everyone" : `Talk to ${next.project}'s crew`;
+      sheet.open();
       readCard();
       read();
       // On a phone the keyboard waits for a tap, so the talk can be read first.
       if (!window.matchMedia("(pointer: coarse)").matches) field.focus({ preventScroll: true });
     },
-    hide,
-    isOpen: () => where !== null,
+    hide: sheet.hide,
+    isOpen: sheet.isOpen,
   };
 }

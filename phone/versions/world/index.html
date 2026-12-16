@@ -3,40 +3,59 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#120e20" />
+    <meta name="theme-color" content="#05060a" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>Night Train</title>
+    <title>Afterglow</title>
     <link rel="icon" href="/phone/icons/icon-192.png?v=77" />
     <link rel="stylesheet" href="/phone/versions/world/world.css" />
     <script type="module" src="/phone/versions/world/main.js"></script>
   </head>
   <body>
-    <main id="ride" class="ride">
-      <header class="topbar">
-        <h1>Night Train</h1>
-        <button id="board-open" class="board-open" type="button" data-waiting="no">Board</button>
+    <canvas id="space" class="space" aria-hidden="true"></canvas>
+
+    <main id="home" class="home">
+      <header class="top">
+        <p class="mark">afterglow</p>
+        <button id="crew-open" class="online" type="button">
+          <span class="online-dot" aria-hidden="true"></span>
+          <span id="online-words">Crew</span>
+        </button>
       </header>
       <p id="offline" class="offline" role="status" hidden>Can't reach the hub. Showing the last news.</p>
-      <div class="car-frame">
-        <canvas id="car" class="car" role="img" aria-label="The lounge car. Each town out the window is a project, lit by what its crew is doing."></canvas>
-      </div>
-      <button id="passing" class="passing" type="button" disabled>Pulling out of the station…</button>
-      <section id="table" class="table" aria-label="At your table"></section>
+
+      <section class="centre">
+        <div id="chips" class="chips"></div>
+        <button id="glow" class="glow" type="button" data-mood="quiet">
+          <span class="glow-core" aria-hidden="true"></span>
+          <span id="glow-count" class="glow-count" aria-hidden="true"></span>
+        </button>
+        <h1 id="headline" class="headline">Waking up the crew…</h1>
+        <p id="subline" class="subline"></p>
+        <button id="go" class="go" type="button" hidden></button>
+      </section>
+
+      <nav class="dock" aria-label="Places and talk">
+        <button id="places-open" class="dock-button" type="button">Places</button>
+        <button id="talk-open" class="dock-button" type="button">Talk</button>
+      </nav>
     </main>
 
     <main id="pair" class="pair" hidden>
-      <h1>Night Train</h1>
-      <p id="pair-words"></p>
-      <form id="pair-code">
+      <p class="mark">afterglow</p>
+      <h1 class="pair-title">Let's get you in.</h1>
+      <p id="pair-words" class="pair-words"></p>
+      <form id="pair-code" class="pair-form">
         <input id="code-field" inputmode="numeric" autocomplete="one-time-code" maxlength="7" aria-label="Pair code" placeholder="123456" />
-        <button type="submit">Get on</button>
+        <button type="submit" class="go">Come in</button>
       </form>
-      <a id="pair-locked" class="pair-link" href="/" hidden>Open the main hub</a>
-      <p id="pair-said" role="status"></p>
+      <a id="pair-locked" class="go pair-link" href="/" hidden>Open the main hub</a>
+      <p id="pair-said" class="pair-said" role="status"></p>
     </main>
 
-    <div id="board" class="sheet" hidden></div>
-    <div id="talk" class="sheet" hidden></div>
+    <div id="yes" hidden></div>
+    <div id="places" hidden></div>
+    <div id="crew" hidden></div>
+    <div id="talk" hidden></div>
   </body>
 </html>
