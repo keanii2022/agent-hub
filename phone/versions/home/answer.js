@@ -3,7 +3,7 @@
 // the asker to learn from), then Send. Nothing goes until Send.
 
 import { asks as askWords } from "/village/index.js";
-import { agoOf, at, button, make, post } from "./api.js";
+import { at, button, make, post } from "./api.js";
 import { faceOf, nameOf } from "./people.js";
 
 const UNDO_MS = 3000;
@@ -35,8 +35,8 @@ export function askThreadOf(caller, { answered }) {
     theirs.append(text);
     if (caller.truncated) fullWordsOf(caller).then((words) => words !== null && (text.textContent = words));
   }
-  const waited = caller.waitedMs === null ? "" : ` · ${agoOf(Date.now() - caller.waitedMs)}`;
-  theirs.append(make("span", "meta", `${caller.kind === "permission" ? "Wants a yes · " : ""}${caller.project}${waited}`));
+  // When it was asked is said once, in the line above the thread.
+  theirs.append(make("span", "meta", `${caller.kind === "permission" ? "Wants a yes · " : ""}${caller.project}`));
   const row = make("div", "row them");
   row.append(faceOf(caller.from, { size: 30 }), theirs);
 

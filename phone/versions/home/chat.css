@@ -43,7 +43,7 @@
   line-height: 1.4;
 }
 
-.frame:has(> .chat-bot) .stamp-time { color: var(--faint); padding: 10px 0 2px; }
+.frame:has(> .chat-bot) .stamp-time { color: var(--quiet); padding: 10px 0 2px; }
 
 /* ---- arriving: one line at a time, out of the dark */
 

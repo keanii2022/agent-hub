@@ -472,7 +472,7 @@ function maybeReveal(ctx) {
   const who = make("p", "reveal-who");
   who.append(make("span", "reveal-name", nameOf(member.agent)), make("span", "reveal-role", roleOf(member.agent)));
   if (levelled) who.append(plus);
-  const next = make("p", "reveal-next", `${member.toNext} XP to LV ${member.level + 1}`);
+  const next = make("p", "reveal-next", `${member.toNext} XP to level ${member.level + 1}`);
   card.append(light, floor, standeeOf(member.agent), stamp, who, bar, next);
   const overlay = make("div", "reveal");
   overlay.setAttribute("role", "dialog");

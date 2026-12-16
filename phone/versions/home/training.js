@@ -34,8 +34,11 @@ export function trainingOf(agent, learning) {
     words.append(make("b", "lesson-topic", topicWordsOf(entry.topic)));
     const said = entry.summary || entry.why;
     if (said) words.append(make("p", "lesson-said", said));
-    row.append(make("time", "lesson-day", dayOf(entry.date)), words);
-    row.querySelector("time").dateTime = entry.date;
+    const day = make("time", "lesson-day");
+    const [month, date] = dayOf(entry.date).split(" ");
+    if (date !== undefined) day.append(make("span", "lesson-month", month), " ", make("span", "lesson-date", date));
+    day.dateTime = entry.date;
+    row.append(day, words);
     list.append(row);
   }
   strip.append(head, list);

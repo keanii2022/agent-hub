@@ -189,7 +189,7 @@ test.describe("phone", () => {
 
     await page.locator("#hero-go .go").click();
     await expect(chat(page).locator(".stage-name")).toHaveText("Sora");
-    await expect(chat(page).locator(".stage .level-stamp")).toHaveText(/^LV \d+$/);
+    await expect(chat(page).locator(".stage .level-stamp")).toHaveText(/^Level \d+$/);
     await expect(chat(page).locator(".stage .stat dt").first()).toHaveText("Lessons");
     await expect(chat(page).locator(".stage .standee .picture")).toBeVisible();
     await expect(chat(page)).toContainText(`Used on ${PHONE_PROJECT}: caught 2 jumpy screens`);

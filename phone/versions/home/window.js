@@ -242,7 +242,9 @@ export function imOf(agent, ctx) {
 // ---- their profile: a character-select stage, then what they learned, made and proved
 
 export function levelStampOf(level, className = "") {
-  return make("span", `level-stamp ${className}`.trim(), `LV ${level}`);
+  const stamp = make("span", `level-stamp ${className}`.trim());
+  stamp.append(make("span", "level-word", className.includes("small") ? "Lv" : "Level"), " ", make("b", "level-num", String(level)));
+  return stamp;
 }
 
 function barsOf(member, all) {
@@ -297,7 +299,7 @@ function stageOf(agent, person, character, ctx) {
   status.dataset.presence = person.presence;
   status.textContent = person.line;
   card.append(status, barsOf(character, [...ctx.levels.values()]));
-  if (character.points > 0) card.append(make("p", "to-next", `${character.toNext} XP to LV ${character.level + 1}`));
+  if (character.points > 0) card.append(make("p", "to-next", `${character.toNext} XP to level ${character.level + 1}`));
   stage.append(slab, pedestal, standeeOf(agent), card);
   return stage;
 }
