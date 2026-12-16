@@ -46,16 +46,20 @@ const isMember = (agent) => typeof agent === "string" && /^[a-z][a-z0-9-]*$/.tes
  * Files a reply's lines on the member's shelf: USED in used.jsonl (what earns
  * a candidate its rule), LESSON in jobs.jsonl (read at the next school run).
  * Only for a member whose shelf already exists. Returns how many lines it kept.
+ * `runId` is the crew.json run, kept on each USED line so the job still proves
+ * a goal step after crew.json trims that run from its history.
+ * @param {string | null} [runId]
  */
-export function saveAfterTask(schoolFolder, agent, project, reply, now = new Date()) {
+export function saveAfterTask(schoolFolder, agent, project, reply, now = new Date(), runId = null) {
   if (!isMember(agent)) return 0;
   const shelf = join(schoolFolder, agent);
   if (!existsSync(shelf)) return 0;
   const { used, lessons } = afterTaskOf(reply);
   const at = now.toISOString();
   const place = typeof project === "string" && project !== "" ? project : null;
+  const run = typeof runId === "string" && runId !== "" ? { run: runId } : {};
   mkdirSync(shelf, { recursive: true });
-  for (const line of used) appendFileSync(join(shelf, "used.jsonl"), `${JSON.stringify({ at, lesson: line.lesson, rule: "", how: line.how, project: place, result: null })}\n`);
+  for (const line of used) appendFileSync(join(shelf, "used.jsonl"), `${JSON.stringify({ at, lesson: line.lesson, rule: "", how: line.how, project: place, result: null, ...run })}\n`);
   for (const lesson of lessons) appendFileSync(join(shelf, "jobs.jsonl"), `${JSON.stringify({ at, project: place, lesson })}\n`);
   return used.length + lessons.length;
 }

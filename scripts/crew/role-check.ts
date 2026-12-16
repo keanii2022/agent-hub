@@ -249,7 +249,7 @@ export function runRoleChecks(world: CheckWorld): string[] {
   return lines;
 }
 
-function askClaude(args: string[]): ClaudeAnswer {
+export function askClaude(args: string[]): ClaudeAnswer {
   // An empty folder, so no project's CLAUDE.md or settings ride along.
   const cwd = mkdtempSync(join(tmpdir(), "role-check-"));
   try {

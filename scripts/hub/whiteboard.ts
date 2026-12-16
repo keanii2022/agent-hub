@@ -7,6 +7,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { libraryOf, type LibraryEntry } from "../../lib/crew/library";
+import { classroomOf, crewFileOf } from "../crew/goals";
 import { rulesIn, usedLinesIn, wordsOf } from "../crew/school";
 import { hallNameOf } from "./hall";
 import { learningFileOf, type LearningFile } from "./phone-learning";
@@ -63,15 +64,9 @@ function goalOf(item: unknown): Goal | null {
   return { goal, kind: kind as GoalKind, steps, done, updated };
 }
 
-function goalsIn(file: string): Goal[] {
-  if (!existsSync(file)) return [];
-  try {
-    const list: unknown = JSON.parse(readFileSync(file, "utf8"));
-    if (!Array.isArray(list)) return [];
-    return list.map(goalOf).filter((goal): goal is Goal => goal !== null);
-  } catch {
-    return [];
-  }
+/** Goals with `done` counted live from standing proof, not the number goals.json last saved. */
+function liveGoalsOf(agent: string, schoolFolder: string, crewFile: string | null): Goal[] {
+  return classroomOf(agent, schoolFolder, crewFile).goals.map(goalOf).filter((goal): goal is Goal => goal !== null);
 }
 
 function usedSince(file: string, sinceMs: number, nowMs: number): number {
@@ -250,8 +245,9 @@ export function madeFileOf(schoolFolder: string, agent: string, pieces: readonly
 /**
  * `clockLog`: the crew clock's log, where each school run says what was learned. `seenAt`: when the phone last
  * closed the whiteboard; items after it are flagged `newSinceSeen`, but the whole day is still returned.
+ * `crewFile`: where job proof for goal steps is checked.
  */
-export function whiteboardOf(schoolFolder: string, nowMs: number = Date.now(), clockLog?: string, seenAt: string | null = null): Whiteboard {
+export function whiteboardOf(schoolFolder: string, nowMs: number = Date.now(), clockLog?: string, seenAt: string | null = null, crewFile: string | null = crewFileOf()): Whiteboard {
   const weekStart = localDayOf(nowMs - WEEK_MS + 24 * 60 * 60 * 1000);
   const today = localDayOf(nowMs);
   // Entries are dated by the member's clock in UTC, so today's lesson can carry either date near midnight.
@@ -282,7 +278,7 @@ export function whiteboardOf(schoolFolder: string, nowMs: number = Date.now(), c
     return {
       agent,
       name,
-      goals: goalsIn(join(folder, "goals.json")),
+      goals: liveGoalsOf(agent, schoolFolder, crewFile),
       newestLesson: newest === null ? null : topicOf(newest.text),
       usedThisWeek: usedSince(join(folder, "used.jsonl"), nowMs - WEEK_MS, nowMs),
       learnedThisWeek: entries.filter((entry) => entry.date >= weekStart && entry.date <= today).length,
