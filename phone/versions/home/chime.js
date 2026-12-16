@@ -1,5 +1,6 @@
 // Soft sounds made on the spot with Web Audio, no files: a rising two-note
-// chime when someone signs on, a lighter blip when an IM arrives. Off until
+// chime when someone signs on, a lighter blip when an IM arrives, one low
+// warm note when the crew answers in an open chat. Off until
 // Keani turns it on; the choice is remembered on this device.
 
 const SOUND_KEY = "home-sound";
@@ -12,7 +13,9 @@ const NOTES = {
     [880, 0],
     [1174.66, 0.09],
   ],
+  reply: [[392, 0]],
 };
+const LOUDNESS = { signOn: 0.08, message: 0.08, reply: 0.05 };
 
 let audio = null;
 
@@ -33,10 +36,10 @@ export function play(kind) {
     for (const [pitch, after] of NOTES[kind]) {
       const tone = audio.createOscillator();
       const level = audio.createGain();
-      tone.type = "sine";
+      tone.type = kind === "reply" ? "triangle" : "sine";
       tone.frequency.value = pitch;
       level.gain.setValueAtTime(0, start + after);
-      level.gain.linearRampToValueAtTime(0.08, start + after + 0.02);
+      level.gain.linearRampToValueAtTime(LOUDNESS[kind], start + after + 0.02);
       level.gain.exponentialRampToValueAtTime(0.0001, start + after + 0.6);
       tone.connect(level).connect(audio.destination);
       tone.start(start + after);

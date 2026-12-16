@@ -4,12 +4,18 @@
 
 import { agoOf, button, make } from "./api.js";
 import { statsOf } from "./levels.js";
+import { play } from "./chime.js";
 import { faceOf, nameOf, paint, roleOf, standeeOf } from "./people.js";
 import { dollarsOf, hallTurnsOf, lastWordsOf } from "./presence.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const PRESENCE_WORDS = { needs: "Waiting on you", online: "Online", away: "Away", idle: "Idle" };
 const HALL_SHOWN = 30;
+// Opening a chat walks the last few lines in one after another; older ones are already there.
+const WALK_IN = 5;
+const WALK_STEP_MS = 260;
+// A gap this long between two lines gets its own time stamp, like a new sitting.
+const NEW_SITTING_MS = 25 * 60_000;
 
 function headOf(ctx, { face, title, line, tabs = null }) {
   const head = make("header", "window-top");
@@ -48,6 +54,13 @@ function composerOf({ placeholder, keep, prefill = "", send }) {
   const said = make("p", "said");
   said.setAttribute("aria-live", "polite");
   form.append(input, go, said);
+  // The line under what you type warms up as you write; empty, it cools back down.
+  const warm = () => {
+    form.style.setProperty("--typed", String(Math.min(1, input.value.trim().length / 48)));
+    form.dataset.typing = input.value.trim() === "" ? "no" : "yes";
+  };
+  input.addEventListener("input", warm);
+  warm();
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const text = input.value.trim();
@@ -56,16 +69,20 @@ function composerOf({ placeholder, keep, prefill = "", send }) {
     const outcome = await send(text);
     go.disabled = false;
     if (outcome.ok) input.value = "";
+    warm();
     said.textContent = outcome.ok ? "" : outcome.words;
   });
   return form;
 }
 
-function theirBubbleOf(agent, text, meta, { showName = false } = {}) {
+function theirBubbleOf(agent, text, meta, { showName = false, followOn = false } = {}) {
   const row = make("div", "row them");
-  row.append(faceOf(agent, { size: 30 }));
+  row.dataset.agent = agent;
+  // A second line in a row from the same member hangs under the first: one bust, one name.
+  if (followOn) row.dataset.follow = "yes";
+  row.append(faceOf(agent, { size: showName ? 40 : 34 }));
   const bubble = make("div", "bubble them");
-  if (showName) bubble.append(make("span", "from", nameOf(agent)));
+  if (showName && !followOn) bubble.append(make("span", "from", nameOf(agent)));
   bubble.append(make("p", "", text));
   if (meta !== "") bubble.append(make("span", "meta", meta));
   row.append(bubble);
@@ -82,12 +99,45 @@ function myBubbleOf(text) {
 
 function typingOf(agent) {
   const row = make("div", "row them typing");
-  if (agent !== null) row.append(faceOf(agent, { size: 30 }));
+  if (agent !== null) row.append(faceOf(agent, { size: 34 }));
   const dots = make("div", "bubble them dots");
-  dots.setAttribute("aria-label", "Typing");
+  dots.setAttribute("role", "status");
+  dots.setAttribute("aria-label", agent === null ? "The crew is typing" : `${nameOf(agent)} is typing`);
   dots.append(make("i"), make("i"), make("i"));
+  if (agent === null) dots.append(make("span", "dots-words", "the crew's on it"));
   row.append(dots);
   return row;
+}
+
+/**
+ * Marks which lines are new since this room was last drawn. A fresh open walks
+ * the last few in one at a time; a redraw only brings in what just arrived, and
+ * a crew line arriving with the room open gets the soft chime.
+ */
+function walkIn(talk, room) {
+  const before = document.querySelector(`#window .talk[data-room="${CSS.escape(room)}"]`);
+  const rows = [...talk.querySelectorAll(":scope > .row:not(.typing), :scope > .ask, :scope > .away-message")];
+  talk.dataset.room = room;
+  talk.dataset.count = String(rows.length);
+  const seen = before === null ? null : Number(before.dataset.count);
+  const fresh = seen === null || !Number.isFinite(seen);
+  const from = fresh ? Math.max(0, rows.length - WALK_IN) : seen;
+  let step = 0;
+  let theyTalked = false;
+  for (const row of rows.slice(from)) {
+    row.dataset.arrive = fresh ? "open" : "new";
+    row.style.setProperty("--walk", `${step++ * WALK_STEP_MS}ms`);
+    if (!fresh && row.classList.contains("them")) theyTalked = true;
+  }
+  const typing = talk.querySelector(":scope > .typing");
+  if (typing !== null && fresh) typing.style.setProperty("--walk", `${step * WALK_STEP_MS}ms`);
+  if (theyTalked) {
+    talk.dataset.replied = "yes";
+    play("reply");
+  }
+  // Land on the newest line once the room is on screen; on a redraw, follow new lines only if you were already at the bottom.
+  const atBottom = before === null || before.scrollHeight - before.scrollTop - before.clientHeight < 80;
+  if (fresh || (atBottom && rows.length > seen)) requestAnimationFrame(() => talk.scrollTo({ top: talk.scrollHeight, behavior: fresh ? "instant" : "smooth" }));
 }
 
 /** Keani's last message into a project and everything the crew said after it. */
@@ -97,6 +147,14 @@ function houseTalkOf(read) {
   if (lastYou === -1) return null;
   const replies = turns.slice(lastYou + 1).filter((turn) => turn.who === "agent" && typeof turn.text === "string" && turn.text.trim() !== "");
   return { you: turns[lastYou].text, replies };
+}
+
+/** "9:41pm" today, "Tue 9:41pm" this week, "Dec 3" before that. */
+function sittingOf(at) {
+  const days = (Date.now() - at) / 86_400_000;
+  if (new Date(at).toDateString() === new Date().toDateString()) return clockOf(at);
+  if (days < 6) return `${new Date(at).toLocaleDateString("en", { weekday: "short" })} ${clockOf(at)}`;
+  return new Date(at).toLocaleDateString("en", { month: "short", day: "numeric" });
 }
 
 const clockOf = (at) => new Date(at).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" }).replace(" ", "").toLowerCase();
@@ -165,6 +223,7 @@ export function imOf(agent, ctx) {
   talk.append(...ctx.pastThreads(agent, new Set(asking.map((caller) => caller.key))));
   for (const caller of asking) talk.append(ctx.askThread(caller));
   if (talk.querySelector(".row, .ask") === null) talk.append(quietOf(`Nothing new from ${nameOf(agent)}.`));
+  walkIn(talk, `im:${agent}`);
   frame.append(talk);
 
   const job = person.jobs[0] ?? null;
@@ -362,14 +421,32 @@ export function groupOf(ctx, prefill) {
   faces.setAttribute("aria-hidden", "true");
   for (const agent of facesOfRoom(hall, [...ctx.people.keys()]).slice(0, 3)) faces.append(faceOf(agent, { size: 26 }));
   const online = [...ctx.people.values()].filter((person) => person.presence === "online" || person.presence === "needs").length;
-  const line = hall?.topic?.title ? hall.topic.title : online > 0 ? `${online} around` : "Everyone hears it";
+  const turns = hallTurnsOf(hall).slice(-HALL_SHOWN);
+  const around = online > 0 ? `${online} around` : "Everyone hears it";
+  // A topic that only repeats a line already on screen says nothing new.
+  const topic = hall?.topic?.title ?? "";
+  const line = topic !== "" && !turns.some((turn) => turn.text === topic) ? `${topic} · ${around.toLowerCase()}` : around;
   frame.append(headOf(ctx, { face: faces, title: "Crew chat", line }), roomStripOf(ctx));
 
   const talk = make("div", "talk");
-  const turns = hallTurnsOf(hall).slice(-HALL_SHOWN);
-  for (const turn of turns) talk.append(turn.who === "you" ? myBubbleOf(turn.text) : theirBubbleOf(turn.agent, turn.text, agoOf(turn.at), { showName: true }));
+  let lastAt = null;
+  let lastVoice = null;
+  // Only the newest crew line says how long ago; the stamps carry the rest.
+  const newestCrew = turns.findLast((turn) => turn.who !== "you");
+  for (const turn of turns) {
+    const at = Date.parse(turn.at);
+    if (Number.isFinite(at) && (lastAt === null || at - lastAt > NEW_SITTING_MS)) {
+      talk.append(make("p", "stamp-time", sittingOf(at)));
+      lastVoice = null;
+    }
+    if (Number.isFinite(at)) lastAt = at;
+    const voice = turn.who === "you" ? "you" : turn.agent;
+    talk.append(turn.who === "you" ? myBubbleOf(turn.text) : theirBubbleOf(turn.agent, turn.text, turn === newestCrew ? agoOf(turn.at) : "", { showName: true, followOn: voice === lastVoice }));
+    lastVoice = voice;
+  }
   if (hall?.answering === true) talk.append(typingOf(null));
   if (turns.length === 0 && hall?.answering !== true) talk.append(quietOf("Say hi. The whole crew hears it."));
+  walkIn(talk, "hall");
   frame.append(talk);
   frame.append(composerOf({ placeholder: "Message the crew", keep: "hall", prefill, send: (text) => ctx.talkToHall(text) }));
   return frame;
