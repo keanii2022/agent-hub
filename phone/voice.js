@@ -121,13 +121,21 @@ export function speechChunksOf(text) {
   return [sentences.slice(0, first).join(" "), sentences.slice(first).join(" ")].filter((chunk) => chunk !== "");
 }
 
+/** A hand-off said out loud by the member who spoke just before it, so a call always hears that it waits on the owner's yes. */
+function handoffLineOf(turns, at) {
+  const speaker = turns.slice(0, at).findLast((turn) => turn.who === "agent");
+  if (speaker === undefined) return null;
+  const text = turns[at].state === "refused" ? turns[at].reason : `Waiting on your yes. Tap it on the phone and it goes to ${turns[at].project}.`;
+  return { who: "agent", agent: speaker.agent, name: speaker.name, text, at: turns[at].at };
+}
+
 /**
  * The crew words to say out loud, given how far they were already said:
  * `from` is the first turn not said in full and `said` how many of its
  * letters were. Finished turns (a later turn exists, or the crew stopped
  * answering) are said whole; the one still coming is said up to its last
  * finished sentence, so the first words start while the rest is written.
- * Only agent turns are said. `upTo` and `said` are the next mark.
+ * Only agent turns and hand-offs are said. `upTo` and `said` are the next mark.
  */
 export function turnsToSpeak(turns, answering, from, said = 0) {
   if (from > turns.length) return { speak: [], upTo: turns.length, said: 0 };
@@ -138,7 +146,13 @@ export function turnsToSpeak(turns, answering, from, said = 0) {
   };
   let upTo = from;
   let letters = said;
-  for (; upTo < finished; upTo += 1, letters = 0) say(turns[upTo], turns[upTo].text.slice(letters));
+  for (; upTo < finished; upTo += 1, letters = 0) {
+    const turn = turns[upTo];
+    if (turn.who === "handoff") {
+      const line = handoffLineOf(turns, upTo);
+      if (line !== null) speak.push(line);
+    } else say(turn, turn.text.slice(letters));
+  }
   const coming = turns[upTo];
   if (answering && coming?.who === "agent") {
     const lastEnd = [...coming.text.slice(letters).matchAll(/[.!?…]+(?=\s)/gu)].at(-1);

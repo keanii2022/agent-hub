@@ -7,6 +7,7 @@ import { hubDataFolderOf, hubLogPlaceOf } from "../../lib/hub/hub-log";
 import { logOwnerSaid } from "../../lib/hub/owner-log";
 import { projectsFoldersFrom } from "../../lib/hub/street-file";
 import { DEFAULT_AGENT, crewOf, type CrewAgent } from "./crew";
+import { handoffTurnOf, handoffVoiceOf, withHandoffs, type HallHandoffTurn } from "./hall-handoff";
 import {
   MESSAGE_LETTERS_AT_MOST,
   carrierTokenOf,
@@ -37,7 +38,7 @@ import { ownerPausedWords, rememberWindowUse } from "./window-budget";
 // The room may only read (across the owner's projects) and search the web.
 // Everything the hall keeps sits in the hub's data folder, under hall/.
 
-export type HallTurn = { who: "you"; text: string; at: string; picture?: string; pictures?: string[] } | { who: "agent"; agent: string; name: string; text: string; at: string } | { who: "landed"; text: string; at: string } | { who: "noted"; text: string; at: string };
+export type HallTurn = { who: "you"; text: string; at: string; picture?: string; pictures?: string[] } | { who: "agent"; agent: string; name: string; text: string; at: string } | { who: "landed"; text: string; at: string } | { who: "noted"; text: string; at: string } | HallHandoffTurn;
 
 /** A crew member as the hall shows them: `agent` is the agent file's name, `name` what the bubble says. */
 export type HallMember = { agent: string; name: string; role: string };
@@ -153,6 +154,11 @@ export function roomTurnsOf(text: string, crew: readonly CrewAgent[], at: string
       turns.push({ who: "noted", text: words.trim(), at });
       continue;
     }
+    const handoff = mention === undefined && called.trim() === "HANDOFF" ? handoffTurnOf(words, at) : null;
+    if (handoff !== null) {
+      turns.push(handoff);
+      continue;
+    }
     const member = memberCalled(crew, called);
     if (member !== null) {
       const opening = [...before, words.trim()].filter((part) => part !== "").join("\n");
@@ -182,7 +188,7 @@ export function hallVoiceOf(crew: readonly CrewAgent[], onCall = false): string 
     "- A message can come with a picture. Look at it with the Read tool before you answer, and talk about what's actually in it.",
     "- Never open a line with your own name or role (\"This is Hexx\", \"Hexx here\", \"Neo, the Sensei\"): the screen and the voice already show who's talking.",
     "- When the owner asks to note, save or remember something, add one line `NOTED: <the note, one or two plain sentences>`. The hub saves it to the hall's notes, so never say writing is off or send them to another chat for it.",
-    "- Never claim to have done work you didn't do here: nothing gets built, sent, bought or changed from the hall. When a move needs building or sending, say who'd take it and that the owner can start it from that project's chat when they're ready.",
+    "- Never claim to have done work you didn't do here: nothing gets built, sent, bought or changed from the hall. Work on one of the owner's projects is handed off (below); anything else that needs building or sending, say who'd take it.",
     "- Plain words, like texting friends.",
     "",
     "Who the crew is to the owner (Keani 2026-12-13): a team that builds with them, not critics or rubber ducks.",
@@ -405,6 +411,11 @@ function finishedLinesOf(text: string, finished: boolean): string {
  */
 function topicTurnsOf(desk: ChatDesk, hubFolder: string, topic: HallTopic, crew: readonly CrewAgent[]): { turns: HallTurn[]; answering: boolean } {
   const lines = sessionLinesOf(desk, hubFolder, topic);
+  const { turns, answering } = spokenTurnsOf(desk, lines, topic, crew);
+  return { turns: withHandoffs(desk, topic.id, turns), answering };
+}
+
+function spokenTurnsOf(desk: ChatDesk, lines: readonly string[], topic: HallTopic, crew: readonly CrewAgent[]): { turns: HallTurn[]; answering: boolean } {
   const started = startedOf(desk.chatsFolder);
   if (started === null || started.topicId !== topic.id) return { turns: turnsOfLines(lines, crew), answering: false };
   const answering = isTalking(desk.chatsFolder);
@@ -425,6 +436,7 @@ function speakerOf(turn: HallTurn, roster: readonly HallMember[]): string {
   if (turn.who === "you") return "You";
   if (turn.who === "landed") return "Landed on";
   if (turn.who === "noted") return "Saved to notes";
+  if (turn.who === "handoff") return "Hand-off";
   const role = roster.find((member) => member.agent === turn.agent)?.role;
   return role === undefined ? turn.name : `${turn.name} (${role})`;
 }
@@ -525,7 +537,7 @@ export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FO
     const pid = desk.launch({
       runId,
       folder: hubFolder,
-      command: hallArgsFor(pictures.reduce(messageWithScreenshot, text), topic.sessionId, isFirst, hallVoiceOf(crew, onCall), projectsFoldersFrom(desk.environment), onCall),
+      command: hallArgsFor(pictures.reduce(messageWithScreenshot, text), topic.sessionId, isFirst, hallVoiceOf(crew, onCall) + handoffVoiceOf(desk, onCall), projectsFoldersFrom(desk.environment), onCall),
       environment: chatEnvironment(desk.environment),
       streamFile: files.stream,
       logFile: files.log,
