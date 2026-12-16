@@ -1,6 +1,6 @@
 // The crew's bot: a rendered cube-head robot whose face screen shows the eyes
 // of whoever is speaking through it. The eyes are an SVG laid onto the
-// screen's four corners (bot/bot.json) with a matrix3d, so they sit in the
+// screen's four corners (bot.json) with a matrix3d, so they sit in the
 // render's perspective at any size. Nobody talking: Keani's own soft eyes.
 
 import { make } from "./api.js";
@@ -101,7 +101,7 @@ export function botOf(className, { screenAt = 0.4 } = {}) {
   box.setAttribute("aria-hidden", "true");
   const image = make("img", "bot-picture");
   image.alt = "";
-  image.src = new URL("./bot/bot.png", import.meta.url).href;
+  image.src = new URL("./bot.png", import.meta.url).href;
   const screen = make("div", "bot-screen");
   screen.style.width = `${SCREEN_W}px`;
   screen.style.height = `${SCREEN_H}px`;

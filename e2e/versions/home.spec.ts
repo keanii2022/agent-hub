@@ -14,7 +14,7 @@ import { bootHub, iPhone15, PHONE_PROJECT, REPO, type BootedHub } from "../break
 
 const PAGE = "/phone/versions/home/index.html";
 const SHOTS = join(REPO, "docs", "references", "swarm", "home");
-const BOT = join(REPO, "phone", "versions", "home", "bot");
+const BOT = join(REPO, "phone", "versions", "home");
 const MONEY_HOUSE = "money-crew";
 const lines = (...records: object[]) => records.map((record) => JSON.stringify(record)).join("\n") + "\n";
 
@@ -107,7 +107,7 @@ test.describe.configure({ mode: "serial" });
 
 test("the bot's face screen corners match bot.json", () => {
   const json = JSON.parse(readFileSync(join(BOT, "bot.json"), "utf8"));
-  const module = readFileSync(join(BOT, "..", "bot-shape.js"), "utf8");
+  const module = readFileSync(join(BOT, "bot-shape.js"), "utf8");
   const copied = JSON.parse(module.slice(module.indexOf("{"), module.lastIndexOf("}") + 1));
   expect(copied).toEqual(json);
 });
