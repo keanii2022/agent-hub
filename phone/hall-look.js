@@ -22,6 +22,7 @@ export function isHallRead(read) {
 export function turnLookOf(turn, roster) {
   if (turn.who === "landed") return { kind: "landed", label: "Landed on:", name: null, role: null, text: `Landed on: ${turn.text}` };
   if (turn.who === "noted") return { kind: "landed", label: "Saved to notes:", name: null, role: null, text: `Saved to notes: ${turn.text}` };
+  if (turn.who === "handoff") return { kind: "handoff", label: `Hand-off to ${turn.project}:`, name: null, role: null, text: turn.job };
   if (turn.who === "you") return { kind: "you", name: null, role: null, text: turn.text };
   const member = roster.find((each) => each.agent === turn.agent);
   return { kind: "agent", name: turn.name ?? member?.name ?? turn.agent, role: member?.role ?? null, text: turn.text };

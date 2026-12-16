@@ -34,6 +34,7 @@ import {
   type FullViewOpener,
   type PendingApproval,
 } from "./talk-to-house";
+import { answerHallHandoff } from "./hall-handoff";
 import { addHallIdea, addHallPicture, HALL_PICTURE_BYTES_AT_MOST, HALL_PICTURES_AT_MOST, hallNowOf, hallPictureOf, keepHallTopic, newHallTopic, openHallFullView, openHallTopic, sendToHall, stopHall, type HallOptions, type HallSwitchOutcome } from "./hall";
 import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
 import { hubActionDoors, phoneActions, type PhoneActionDoors } from "./phone-actions";
@@ -823,6 +824,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (what === "new") return switched(newHallTopic(desk, hall));
     if (what === "open") return typeof body.id === "string" ? switched(openHallTopic(desk, body.id, hall)) : [400, NOT_UNDERSTOOD];
     if (what === "keep") return [200, keepHallTopic(desk, hall)];
+    if (what === "handoff") return typeof body.id === "string" && typeof body.choice === "string" ? [200, answerHallHandoff(desk, body.id, body.choice)] : [400, NOT_UNDERSTOOD];
     if (what === "idea") return typeof body.text === "string" ? [200, addHallIdea(desk, body.text)] : [400, NOT_UNDERSTOOD];
     if (what === "full-view") return [200, openHallFullView(desk, hall.openTerminal ?? terminalOpener, hall)];
     return [404, NOT_UNDERSTOOD];

@@ -732,9 +732,10 @@ Decided when each starts. The rules in `RULES.md` stay the same.
   - **Goal (Keani 2026-12-14):** every project has loose ends; the crew's first job on the clock is to go through all of them, tick what's really built, and /parallel the rest.
   - **What changed:** the clock builds in every project folder with a plan, not just the street's houses (the street still shows the same houses); frozen ones never (HUB_FROZEN_PROJECTS is carried into launchd); a project with any step still to build counts, even when the step before it waits on the owner; projects take turns, and one isn't resent for 6 hours; plans in notes/ are read too. /parallel now checks each plan against the code first and ticks what's built, and never runs anything that costs money.
 
-- [ ] **Step 99: The hall can hand off a job**
-  - **Status:** not started
+- [x] **Step 99: The hall can hand off a job**
+  - **Status:** done
   - **Goal (Keani 2026-12-14):** on a hall call, asking for work sends it to the right project's chat, and it only starts after the owner taps yes on the phone. Today the hall only reads and talks.
+  - **What changed:** asking the hall for work on a project puts a hand-off card in the talk (project, job, Yes / No) and the call says it's waiting on your yes; Yes sends the job to that project's chat, No drops it, and frozen or unknown projects are refused in words.
 
 - [x] **Step 100: The mission rides with every crew session**
   - **Status:** done

@@ -7,6 +7,7 @@ import { crew, engine, plaza } from "/village/index.js";
 import { makeSpace, spacesOf, withSpaceAfter } from "/widget/make-space.js";
 import { colourNameFor, foldsOf, ideaStartOf, isHallRead, mentionPartsOf, newRepliersOf, turnLookOf, typingWhoOf, withMention } from "/phone/hall-look.js";
 import { shrunkPicture } from "/phone/asks.js";
+import { handoffItem } from "/phone/hall-handoff.js";
 import { CALL_START, MOST_HEAR_MS, NOT_READY, NOT_SET_UP_WORDS, callGateFor, callRefusalOf, createVoice, nextCallState, turnsToSpeak } from "/phone/voice.js";
 
 const ANSWERING_EVERY_MS = 1000;
@@ -328,6 +329,7 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
 
   function turnItem(turn, roster) {
     const look = turnLookOf(turn, roster);
+    if (look.kind === "handoff") return handoffItem(turn, look, (id, choice) => api("hall/handoff", { id, choice }).finally(step));
     const item = document.createElement("li");
     if (look.kind === "landed") {
       item.className = "hall-landed";

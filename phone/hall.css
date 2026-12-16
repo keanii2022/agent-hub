@@ -54,6 +54,10 @@ body[data-offline="yes"] .hall-house { opacity: 0.6; }
 }
 .hall-landed p { margin: 0; white-space: pre-wrap; }
 .hall-landed strong { color: var(--win); font: 600 var(--text-sm)/1 var(--font-ui); }
+.hall-handoff { display: flex; flex-direction: column; gap: var(--space-2); }
+.hall-handoff-status { color: color-mix(in srgb, var(--cream) 70%, transparent); font: 500 var(--text-sm)/1.3 var(--font-ui); }
+.hall-handoff-status:empty { display: none; }
+.hall-handoff-choices button { min-height: 44px; font-size: var(--text-md); }
 
 .hall-talking { flex: none; display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: 0 var(--space-1); font: 500 var(--text-sm)/1.3 var(--font-ui); color: color-mix(in srgb, var(--accent) 70%, var(--cream)); }
 .hall-talking[hidden] { display: none; }
