@@ -1,8 +1,10 @@
 // Then vs now: is what a member makes getting better? Their newest creation
 // goes up against one at least a week older (or the oldest, flagged too soon),
 // with names and dates stripped and the two shuffled as A and B, so the judge
-// can't tell which is newer. The judge is Mello's persona on the role-check
-// model; Mello's own pieces go to Jig, so nobody judges themself. Each judging
+// can't tell which is newer. It judges twice with the slots swapped and the
+// pick only counts when both reads agree, else it is "unsure". The judge is
+// Mello's persona on the role-check model; Mello's own pieces go to Jig, so
+// nobody judges themself. Each judging
 // appends one line to data/crew-school/<member>/then-vs-now.jsonl.
 //   npm run crew:compare -- <member> [--school <crew-school folder>]
 
@@ -45,7 +47,7 @@ export type CompareWorld = {
   agentFileOf: (member: string) => string | null;
   roleOf: (member: string) => string;
   ask: (args: string[]) => ClaudeAnswer;
-  /** true puts the newer piece in slot A. */
+  /** true puts the newer piece in slot A on the first read; the second read swaps them. */
   coin: () => boolean;
 };
 export type CompareResult = { record: ThenVsNow } | { skipped: string };
@@ -123,13 +125,24 @@ export function judgePromptOf(role: string, pieceA: string, pieceB: string): str
 
 /** The judge's pick, or null when the reply has no readable Winner line. */
 export function pickOf(said: string): Pick | null {
-  const winner = /^\W*winner\W*:\W*(a|b|tie)\b/im.exec(said)?.[1]?.toLowerCase();
+  const winner = /^\W*winner\W*:\W*(?:piece\s+)?(a|b|tie)\b/im.exec(said)?.[1]?.toLowerCase();
   if (winner === undefined) return null;
   const why = /^\W*why\W*:\s*(.+)$/im.exec(said)?.[1]?.replace(/\*+/g, "").trim() ?? "";
   return { winner: winner === "tie" ? "tie" : winner === "a" ? "A" : "B", why };
 }
 
-/** Judges one member's newer and older creation blind; saves and returns the record, or says why it skipped. */
+type Read = { winner: "newer" | "older" | "tie"; why: string };
+
+/** A pick in newer/older terms, its why naming the pieces the same way. */
+function readOf(pick: Pick, newerInA: boolean): Read {
+  const pieceOf = (slot: string) => ((slot.toUpperCase() === "A") === newerInA ? "newer" : "older");
+  return {
+    winner: pick.winner === "tie" ? "tie" : pieceOf(pick.winner),
+    why: pick.why.replace(/\bpiece ([AB])\b/gi, (_, slot: string) => `the ${pieceOf(slot)} piece`),
+  };
+}
+
+/** Judges one member's newer and older creation blind, twice with A/B swapped; saves and returns the record, or says why it skipped. */
 export function compareThenVsNow(member: string, world: CompareWorld): CompareResult {
   if (!MEMBER_NAME.test(member)) return { skipped: "not a crew member's name" };
   const folder = join(world.schoolFolder, member);
@@ -140,14 +153,21 @@ export function compareThenVsNow(member: string, world: CompareWorld): CompareRe
   if (judgeFile === null) return { skipped: `no agent file for the judge (${judge})` };
   const members = [member, judge, ...readdirSync(world.schoolFolder)].filter((name) => MEMBER_NAME.test(name));
   const names = [...new Set(members.flatMap((name) => [name, hallNameOf(name)]))];
-  const newerInA = world.coin();
-  const [pieceA, pieceB] = (newerInA ? [pair.newer, pair.older] : [pair.older, pair.newer]).map((piece) => blindTextOf(piece.text, names));
-  const answer = world.ask(checkArgsOf(agentPromptOf(judgeFile), judgePromptOf(blindTextOf(world.roleOf(member), names), pieceA, pieceB)));
-  if (answer.failure !== null) return { skipped: `the judge's run failed (${answer.failure})` };
-  const pick = pickOf(answer.said);
-  if (pick === null) return { skipped: "the judge gave no Winner line" };
-  const winner = pick.winner === "tie" ? "tie" : (pick.winner === "A") === newerInA ? "newer" : "older";
-  const why = pick.why.replace(/\bpiece ([AB])\b/gi, (_, slot: string) => ((slot.toUpperCase() === "A") === newerInA ? "the newer piece" : "the older piece"));
+  const firstNewerInA = world.coin();
+  const role = blindTextOf(world.roleOf(member), names);
+  const [newerText, olderText] = [pair.newer, pair.older].map((piece) => blindTextOf(piece.text, names));
+  // Judged twice with the slots swapped: a pick that follows the slot, not the piece, shows up as a disagreement.
+  const reads: Read[] = [];
+  for (const newerInA of [firstNewerInA, !firstNewerInA]) {
+    const answer = world.ask(checkArgsOf(agentPromptOf(judgeFile), newerInA ? judgePromptOf(role, newerText, olderText) : judgePromptOf(role, olderText, newerText)));
+    if (answer.failure !== null) return { skipped: `the judge's run failed (${answer.failure})` };
+    const pick = pickOf(answer.said);
+    if (pick === null) return { skipped: "the judge gave no Winner line" };
+    reads.push(readOf(pick, newerInA));
+  }
+  const [first, second] = reads;
+  const winner = first.winner === second.winner ? first.winner : "unsure";
+  const why = winner === "unsure" ? `First read picked ${first.winner}: ${first.why} Second read picked ${second.winner}: ${second.why}` : first.why;
   const record: ThenVsNow = { at: world.now.toISOString(), newer: pair.newer.ref, older: pair.older.ref, winner, why, model: CHECK_MODEL, judge, tooSoon: pair.tooSoon };
   updateFileLocked(join(folder, THEN_VS_NOW_FILE), (current: string | null) => `${current ?? ""}${JSON.stringify(record)}\n`);
   return { record };
@@ -183,7 +203,8 @@ function main(): void {
     return;
   }
   const { record } = result;
-  console.log(`${member}: ${record.winner} won (${record.newer} vs ${record.older}${record.tooSoon ? ", too soon: under a week apart" : ""}). ${record.why}`);
+  const outcome = record.winner === "unsure" ? "unsure, the swapped reads disagreed" : record.winner === "tie" ? "tie" : `${record.winner} won`;
+  console.log(`${member}: ${outcome} (${record.newer} vs ${record.older}${record.tooSoon ? ", too soon: under a week apart" : ""}). ${record.why}`);
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

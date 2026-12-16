@@ -64,7 +64,8 @@ function crewWith(root: string, member: string): void {
   put(join(root, member, "creations", "latest-work", "card.md"), `# ${member.toUpperCase()} latest\n12/15/2026\nNEW PIECE`, NOW.getTime() - DAY);
 }
 
-function worldOf(root: string, coin: boolean, said: string): CompareWorld & { asked: string[][]; judgesRead: string[] } {
+/** `said` is a fixed reply, or a reply worked out from the prompt (a judge that reads the pieces). */
+function worldOf(root: string, coin: boolean, said: string | ((prompt: string) => string)): CompareWorld & { asked: string[][]; judgesRead: string[] } {
   const asked: string[][] = [];
   const judgesRead: string[] = [];
   return {
@@ -79,11 +80,14 @@ function worldOf(root: string, coin: boolean, said: string): CompareWorld & { as
     roleOf: () => "Builder. Builds the step it's given.",
     ask: (args) => {
       asked.push(args);
-      return { said, costUsd: 0.001, failure: null };
+      return { said: typeof said === "string" ? said : said(args.at(-1) as string), costUsd: 0.001, failure: null };
     },
     coin: () => coin,
   };
 }
+
+/** Always picks the slot holding NEW PIECE, so it agrees with itself when the slots swap. */
+const picksNewPiece = (prompt: string) => (prompt.indexOf("NEW PIECE") < prompt.indexOf("OLD PIECE") ? "Winner: A\nWhy: Piece A is clearer than piece B." : "Winner: B\nWhy: Piece B is clearer than piece A.");
 
 const promptOf = (args: string[]) => args.at(-1) as string;
 const systemOf = (args: string[]) => args[args.indexOf("--system-prompt") + 1];
@@ -100,21 +104,33 @@ describe("then vs now", () => {
     expect(blindTextOf("Hexx's card for Big Bro, 2026-12-15T10:00:00Z, Dec 15, 2026, 15 December, 12/15/26, Type C", ["hexx", "Big Bro", "C"])).toBe("[name]'s card for [name], [date], [date], [date], [date], Type C");
   });
 
-  it("shuffles blind: the judge never sees which is newer, and the pick maps back either way", () => {
+  it("shuffles blind and swaps: the judge never sees which is newer, and an agreeing pick maps back", () => {
     const root = school();
     crewWith(root, "hexx");
     for (const coin of [true, false]) {
-      const world = worldOf(root, coin, "Winner: A\nWhy: Piece A is clearer than piece B.");
+      const world = worldOf(root, coin, picksNewPiece);
       const result = compareThenVsNow("hexx", world);
-      const prompt = promptOf(world.asked[0]);
-      for (const hint of ["hexx", "Hexx", "HEXX", "2026", "Dec 1", "12/15", "newer", "older", "first-try", "latest-work"]) expect(prompt).not.toContain(hint);
-      expect(prompt.indexOf("NEW PIECE") < prompt.indexOf("OLD PIECE")).toBe(coin);
+      expect(world.asked).toHaveLength(2);
+      const [first, second] = world.asked.map(promptOf);
+      for (const prompt of [first, second]) {
+        for (const hint of ["hexx", "Hexx", "HEXX", "2026", "Dec 1", "12/15", "newer", "older", "first-try", "latest-work"]) expect(prompt).not.toContain(hint);
+      }
+      expect(first.indexOf("NEW PIECE") < first.indexOf("OLD PIECE")).toBe(coin);
+      expect(second.indexOf("NEW PIECE") < second.indexOf("OLD PIECE")).toBe(!coin);
       expect(world.asked[0]).toContain("haiku");
-      expect(result).toEqual({ record: { at: NOW.toISOString(), newer: "creations/latest-work", older: "creations/first-try", winner: coin ? "newer" : "older", why: coin ? "the newer piece is clearer than the older piece." : "the older piece is clearer than the newer piece.", model: "haiku", judge: "mello", tooSoon: false } });
+      expect(result).toEqual({ record: { at: NOW.toISOString(), newer: "creations/latest-work", older: "creations/first-try", winner: "newer", why: "the newer piece is clearer than the older piece.", model: "haiku", judge: "mello", tooSoon: false } });
     }
-    const saved = readFileSync(join(root, "hexx", "then-vs-now.jsonl"), "utf8").trim().split("\n");
-    expect(saved.map((line) => JSON.parse(line).winner)).toEqual(["newer", "older"]);
-    expect(classroomOf("hexx", root, null).thenVsNow.map((each) => each.winner)).toEqual(["older", "newer"]);
+    expect(classroomOf("hexx", root, null).thenVsNow).toHaveLength(2);
+  });
+
+  it("stores unsure with both reasons when the swapped reads disagree", () => {
+    const root = school();
+    crewWith(root, "hexx");
+    const result = compareThenVsNow("hexx", worldOf(root, true, "Winner: A\nWhy: Piece A is tighter."));
+    expect(result).toMatchObject({ record: { winner: "unsure", why: "First read picked newer: the newer piece is tighter. Second read picked older: the older piece is tighter." } });
+    const saved = JSON.parse(readFileSync(join(root, "hexx", "then-vs-now.jsonl"), "utf8"));
+    expect(saved.winner).toBe("unsure");
+    expect(classroomOf("hexx", root, null).thenVsNow[0].winner).toBe("unsure");
   });
 
   it("never lets a member judge itself: Mello's pieces go to Jig", () => {
@@ -139,6 +155,7 @@ describe("then vs now", () => {
     crewWith(root, "jig");
     expect(compareThenVsNow("jig", worldOf(root, true, "I like both."))).toEqual({ skipped: "the judge gave no Winner line" });
     expect(pickOf("Winner: B\nWhy: tighter.")).toEqual({ winner: "B", why: "tighter." });
+    expect(pickOf("Winner: Piece A\nWhy: tighter.")).toEqual({ winner: "A", why: "tighter." });
   });
 });
 

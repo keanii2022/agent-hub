@@ -37,8 +37,11 @@ export type ExamRun = { at: string; score: number; passed: number; total: number
 export type ExamSeries = { checks: string; model: string; runs: ExamRun[]; verdict: Verdict };
 /** `verdict` is the newest run against the one before it, inside `comparedOn`: the series the newest run belongs to. */
 export type Growth = { verdict: Verdict; comparedOn: { checks: string; model: string } | null; series: ExamSeries[] };
-/** One blind then-vs-now judging: `newer`/`older` are creations/<slug> paths; `tooSoon` when the older one is under a week older. */
-export type ThenVsNow = { at: string; newer: string; older: string; winner: "newer" | "older" | "tie"; why: string; model: string; judge: string; tooSoon: boolean };
+/**
+ * One blind then-vs-now judging: `newer`/`older` are creations/<slug> paths; `tooSoon` when the older one is under a week older.
+ * `unsure` when the two reads (A/B swapped) disagreed; `why` then holds both reasons.
+ */
+export type ThenVsNow = { at: string; newer: string; older: string; winner: "newer" | "older" | "tie" | "unsure"; why: string; model: string; judge: string; tooSoon: boolean };
 export type Classroom = { goals: ClassroomGoal[]; exams: Growth; thenVsNow: ThenVsNow[] };
 
 type CrewRun = { id?: unknown; who?: unknown; started?: unknown; ended?: unknown };
@@ -47,7 +50,7 @@ const PROOF_KINDS: readonly ProofKind[] = ["job", "creation", "exam"];
 const CREATION_REF = /^creations\/(?!\.\.?$)[\w.-]+$/;
 const MEMBER_NAME = /^[a-z][a-z0-9-]*$/;
 const THEN_VS_NOW_SHOWN = 3;
-const WINNERS: readonly ThenVsNow["winner"][] = ["newer", "older", "tie"];
+const WINNERS: readonly ThenVsNow["winner"][] = ["newer", "older", "tie", "unsure"];
 
 /** The crew file the hook writes: HUB_CREW_FILE, else the hub's data/crew.json; null when the setting is empty. */
 export function crewFileOf(environment: Record<string, string | undefined> = process.env): string | null {
