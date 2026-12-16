@@ -28,7 +28,6 @@ const GROUPS = [
   ["away", "Away"],
   ["idle", "Idle"],
 ];
-const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 
 const $ = (id) => document.getElementById(id);
 const wide = matchMedia("(min-width: 1000px)");
@@ -151,42 +150,37 @@ const namesOf = (agents) => {
   return names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 };
 
+/** How each member says "I need you", in their own voice. The what stays behind the tap. */
+const NEED_LINES = {
+  mars: "Yo. Need you a sec.",
+  benjamin: "Bro. Need you real quick.",
+  "big-bro": "Got one. Let's get it.",
+  carmina: "Yo, come look.",
+  hexx: "Need you. Quick one.",
+  jig: "Hey. I need you on this.",
+  maya: "Found something. Need you.",
+  mello: "Need your call.",
+  neo: "Come here. Need you.",
+  sora: "Need your eye.",
+};
+
 function heroOf(ctx) {
   if (!reachable) return { mood: "quiet", line: "Can't reach the hub.", sub: "It picks up when the Mac is back.", go: null };
   const waiting = ctx.callers.filter((caller) => !answers.has(caller.key));
-  if (waiting.length === 1) {
-    const first = waiting[0];
-    return { mood: "needs", line: `${nameOf(first.from)} needs your yes.`, sub: `${first.title} · ${first.project}`, go: { words: `Answer ${nameOf(first.from)}`, press: () => open({ kind: "im", agent: first.from }) } };
-  }
-  if (waiting.length > 1) {
-    const from = [...new Set(waiting.map((caller) => caller.from))];
-    const count = NUMBER_WORDS[waiting.length] ?? String(waiting.length);
-    return { mood: "needs", line: `${count} things need you.`, sub: `From ${namesOf(from)}.`, go: { words: `Start with ${nameOf(waiting[0].from)}`, press: () => open({ kind: "im", agent: waiting[0].from }) } };
+  if (waiting.length > 0) {
+    // The one who needs you is the button: their face, their words, no spoiler. The rest queue behind.
+    const [first, ...rest] = [...new Set(waiting.map((caller) => caller.from))];
+    return { mood: "needs", line: NEED_LINES[first] ?? "I need you.", sub: "", go: { caller: first, queue: rest } };
   }
   const grown = (growth ?? [])[0];
   if (grown !== undefined) {
     const { member, before: was } = grown;
     const levelled = member.level > (was.level ?? 1);
-    return { mood: "level", line: levelled ? `${nameOf(member.agent)} hit level ${member.level}.` : `${nameOf(member.agent)} learned something.`, sub: `+${member.points - (was.points ?? 0)} since you looked`, go: { words: `See ${nameOf(member.agent)}`, press: () => open({ kind: "profile", agent: member.agent }) } };
+    return { mood: "level", line: levelled ? `${nameOf(member.agent)} hit level ${member.level}.` : `${nameOf(member.agent)} learned something.`, sub: "", go: { words: `See ${nameOf(member.agent)}`, who: member.agent, press: () => open({ kind: "profile", agent: member.agent }) } };
   }
   const online = [...ctx.people.values()].filter((person) => person.presence === "online");
-  if (online.length > 0) return { mood: "working", line: `${namesOf(online.slice(0, 2).map((person) => person.agent))}${online.length > 2 ? ` +${online.length - 2}` : ""} ${online.length === 1 ? "is" : "are"} on it.`, sub: lastMoveOf(online), go: { words: "Jump in", press: () => open({ kind: "group" }) } };
-  return { mood: "quiet", line: "All quiet.", sub: "Nothing needs you.", go: { words: "Ping the crew", press: () => open({ kind: "group" }) } };
-}
-
-/**
- * When the newest move happened. The row under the hero already says what it
- * was, so the hero says when, and where if they're on a job.
- */
-function lastMoveOf(online) {
-  const onJob = online.find((person) => person.jobs.length > 0);
-  if (onJob !== undefined) return `Working in ${onJob.jobs[0].project} right now.`;
-  const newest = Math.max(...online.map((person) => person.activeAt ?? 0));
-  if (newest === 0) return "Around now.";
-  const minutes = Math.round((Date.now() - newest) / 60_000);
-  if (minutes < 2) return "Last move just now.";
-  if (minutes < 60) return `Last move ${minutes} min ago.`;
-  return `Last move ${Math.round(minutes / 60)} h ago.`;
+  if (online.length > 0) return { mood: "working", line: `${namesOf(online.slice(0, 2).map((person) => person.agent))}${online.length > 2 ? ` +${online.length - 2}` : ""} ${online.length === 1 ? "is" : "are"} on it.`, sub: "", go: { words: "Jump in", press: () => open({ kind: "group" }) } };
+  return { mood: "quiet", line: "All quiet.", sub: "", go: { words: "Ping the crew", press: () => open({ kind: "group" }) } };
 }
 
 /** The line types itself in, letter by letter, when it changes. */
@@ -203,14 +197,66 @@ function typeIn(target, words) {
 
 function renderHero(ctx) {
   const hero = heroOf(ctx);
-  const sig = JSON.stringify([hero.mood, hero.line, hero.sub, hero.go?.words]);
+  const sig = JSON.stringify([hero.mood, hero.line, hero.sub, hero.go?.words, hero.go?.caller, hero.go?.queue]);
   if (sig === heroSig) return;
   const lineChanged = !heroSig.includes(JSON.stringify(hero.line));
   heroSig = sig;
   $("hero").dataset.mood = hero.mood;
   if (lineChanged) typeIn($("hero-line"), hero.line);
   $("hero-sub").textContent = hero.sub;
-  $("hero-go").replaceChildren(...(hero.go === null ? [] : [button("go", hero.go.words, hero.go.press)]));
+  $("hero-go").replaceChildren(...(hero.go === null ? [] : [goKeyOf(hero.go)]));
+}
+
+/** Opening someone's ask from their face: the face itself flies into the chat and becomes who's talking. */
+function openFrom(face, agent) {
+  const go = () => open({ kind: "im", agent });
+  if (typeof document.startViewTransition !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches) return go();
+  face.style.viewTransitionName = "caller";
+  document.startViewTransition(() => {
+    face.style.viewTransitionName = "";
+    go();
+    const landing = $("window").querySelector(`.speaker-bust[data-agent="${agent}"]`);
+    if (landing) landing.style.viewTransitionName = "caller";
+  }).finished.finally(() => $("window").querySelectorAll(".speaker-bust").forEach((bust) => { bust.style.viewTransitionName = ""; }));
+}
+
+/**
+ * The one who needs you, big, breathing, as the button. It's a small stage: a front mark where they stand
+ * and a queue where anyone else waiting lines up behind. Each slot holds one figure, so walking sprites
+ * can replace the busts later without moving the layout.
+ */
+function callerKeysOf({ caller, queue }) {
+  const bust = standeeOf(caller);
+  const key = make("button", "caller");
+  key.type = "button";
+  key.dataset.agent = caller;
+  key.setAttribute("aria-label", `${nameOf(caller)} needs you`);
+  key.append(bust, make("span", "caller-name", nameOf(caller)));
+  key.addEventListener("click", () => openFrom(bust, caller));
+  const front = make("div", "front-mark");
+  front.append(key);
+  const behind = make("div", "queue");
+  for (const [index, agent] of queue.slice(0, 3).entries()) {
+    const face = faceOf(agent, { size: 52, presence: "needs", pop: true });
+    const next = make("button", "caller-next");
+    next.type = "button";
+    next.style.setProperty("--i", String(index));
+    next.setAttribute("aria-label", `${nameOf(agent)} needs you too`);
+    next.append(face);
+    next.addEventListener("click", () => openFrom(face, agent));
+    behind.append(next);
+  }
+  const stage = make("div", "callers");
+  stage.append(front, behind);
+  return stage;
+}
+
+/** The hero key: whoever it's about rides on the front of it, so it reads as a control for that person. */
+function goKeyOf(go) {
+  if (go.caller) return callerKeysOf(go);
+  const key = button("go", go.words, go.press);
+  if (go.who) key.prepend(faceOf(go.who, { size: 30 }));
+  return key;
 }
 
 function winsOf() {

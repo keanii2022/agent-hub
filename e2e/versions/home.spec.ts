@@ -244,7 +244,11 @@ test.describe("phone", () => {
     await expect.poll(async () => (await (await page.request.get(`${hub.origin}/api/houses/${PHONE_PROJECT}`)).json()).approvals?.length ?? 0).toBe(1);
     await page.goto(`${hub.origin}${PAGE}`);
 
-    await expect(page.locator("#hero-line")).toHaveAttribute("aria-label", "Two things need you.");
+    // Mars needs you: his face is the button, in his own words, and the what stays behind the tap. Jig queues beside him.
+    await expect(page.locator("#hero-line")).toHaveAttribute("aria-label", "Yo. Need you a sec.");
+    await expect(page.locator("#hero-go .caller")).toHaveAttribute("aria-label", "Mars needs you");
+    await expect(page.locator("#hero-go .caller-next")).toHaveAttribute("aria-label", "Jig needs you too");
+    await expect(page.locator("#hero")).not.toContainText("Launch post");
     await expect(buddy(page, "Mars")).toHaveAttribute("data-presence", "needs");
     await expect(buddy(page, "Jig")).toContainText("Wants to read your plan");
     await expect(buddy(page, "C")).toContainText("brb, chasing 1 broken thing");
@@ -252,8 +256,8 @@ test.describe("phone", () => {
     await plainWords(page);
     await shoot(page, "phone-4-waiting");
 
-    // The one button opens Mars's IM; Mars stands over the chat.
-    await page.locator("#hero-go .go").click();
+    // Tapping Mars's face opens his IM; Mars stands over the chat.
+    await page.locator("#hero-go .caller").click();
     await expect(chat(page)).toBeInViewport();
     await expect(chat(page).locator(".speaker")).toHaveAttribute("data-speaker", "mars");
     const ask = chat(page).locator(".ask");
@@ -363,9 +367,10 @@ test.describe("phone", () => {
 
   test("the hero button never repeats a list row's words, whatever the hero is saying", async ({ page }) => {
     const rowWords = () => page.evaluate(() => [...document.querySelectorAll("#buddies .buddy, .buddy.room")].flatMap((row) => (row as HTMLElement).innerText.split("\n")).map((line) => line.trim().toLowerCase()).filter(Boolean));
-    const heroWords = async () => (await page.locator("#hero-go .go").innerText()).trim().toLowerCase();
+    const heroKey = (page: Page) => page.locator("#hero-go .go, #hero-go .caller");
+    const heroWords = async () => ((await heroKey(page).getAttribute("aria-label")) ?? (await heroKey(page).innerText())).trim().toLowerCase();
     await pair(page);
-    // A level-up hero ("See Sora") and then the waiting hero ("Start with Mars").
+    // A level-up hero ("See Sora") and then the waiting hero (Mars's face).
     await page.addInitScript(() => {
       if (sessionStorage.getItem("primed") === null) {
         localStorage.setItem("home-seen-points", JSON.stringify({ sora: { points: 0, level: 1 } }));
@@ -377,7 +382,7 @@ test.describe("phone", () => {
     const reveal = page.locator(".reveal");
     await expect(reveal).toBeVisible();
     await reveal.getByRole("button", { name: "Nice" }).click();
-    await expect(page.locator("#hero-go .go")).toHaveCount(1);
+    await expect(heroKey(page)).toHaveCount(1);
     const seen: string[] = [];
     for (let look = 0; look < 2; look += 1) {
       await group(page, "idle").locator(".group-title").click();
@@ -385,7 +390,7 @@ test.describe("phone", () => {
       seen.push(hero);
       expect(await rowWords()).not.toContain(hero);
       await page.reload();
-      await expect(page.locator("#hero-go .go")).toHaveCount(1);
+      await expect(heroKey(page)).toHaveCount(1);
     }
     expect(seen.length).toBe(2);
   });

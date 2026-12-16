@@ -85,9 +85,9 @@ function lights() {
   return { panels: node("g", {}, ...panels), glows: node("g", { filter: "url(#bloom)" }, ...glows), mirrored: node("g", { filter: "url(#smear)" }, ...mirrored) };
 }
 
-/** A tiny green status light high on the right wall: the room's one sign of life. */
+/** A tiny green status light high on the right wall, above the headline: the room's one sign of life. */
 function statusLight() {
-  const [x, y] = at(1.4, 0.9, 9);
+  const [x, y] = at(1.4, 1.0, 3.5);
   return node("g", { class: "status" },
     node("circle", { cx: x.toFixed(1), cy: y.toFixed(1), r: 7, fill: "#8fb89a", "fill-opacity": 0.35, filter: "url(#bloom)" }),
     node("circle", { cx: x.toFixed(1), cy: y.toFixed(1), r: 2.4, fill: "#8fb89a" }));

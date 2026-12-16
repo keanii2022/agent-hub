@@ -127,10 +127,55 @@ h1, h2, h3, p { margin: 0; }
 }
 .hero-sub { font-size: 16px; color: var(--dim); text-shadow: 0 1px 12px rgba(0, 0, 0, 0.7); overflow-wrap: anywhere; }
 .hero-go { padding-top: 4px; }
-.hero-go:empty { display: none; }
+.hero-go:empty, .hero-sub:empty { display: none; }
 
-/* The one action is the loudest thing on screen: a hard flat block of the one signal colour, square, dark bold type. */
+/* ---- someone needs you: their face is the button. It sits above their words like they're saying them,
+   breathes in the one green, and goes down when you press it. The what stays behind the tap. */
+.hero[data-mood="needs"] .hero-go { order: -1; padding-top: 0; }
+.hero[data-mood="needs"] .hero-line { font-size: 30px; }
+.callers { display: flex; align-items: flex-end; gap: 10px; }
+/* The front mark: a faint green spot on the floor where whoever needs you stands. */
+.front-mark { position: relative; flex: none; padding-bottom: 10px; }
+.front-mark::after { content: ""; position: absolute; left: 8%; right: 8%; bottom: 0; height: 12px; border-radius: 50%; background: radial-gradient(50% 50% at 50% 50%, rgba(143, 184, 154, 0.32), transparent 75%); pointer-events: none; }
+/* The queue: the rest wait behind in a line, each a step further back and dimmer. */
+.queue { display: flex; align-items: flex-end; gap: 4px; padding-bottom: 10px; }
+.queue:empty { display: none; }
+.caller {
+  position: relative;
+  flex: none;
+  width: 156px;
+  height: 128px;
+  margin-top: 60px;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: radial-gradient(80% 90% at 50% 100%, rgba(143, 184, 154, 0.2), transparent 70%), var(--graphite);
+  --key: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 -4px 0 rgba(0, 0, 0, 0.4);
+  box-shadow: var(--key), 0 0 0 1px rgba(143, 184, 154, 0.35), 0 0 24px -6px var(--signal-glow);
+  animation: caller-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both, caller-breathe 3.2s 0.4s ease-in-out infinite;
+  transition: translate 0.08s, box-shadow 0.12s;
+}
+.caller .standee { position: absolute; top: auto; bottom: 0; left: 50%; width: 150px; height: 188px; transform: translateX(-50%); transform-origin: 50% 100%; animation: lean 3.2s 0.4s ease-in-out infinite; }
+.caller-name { position: absolute; left: 12px; bottom: 9px; font: 700 12px/1 var(--mono); color: var(--ink); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8); }
+.caller:hover { box-shadow: var(--key), 0 0 0 1px var(--signal), 0 0 34px -4px var(--signal-glow); }
+.caller:active { translate: 0 3px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), inset 0 -1px 0 rgba(0, 0, 0, 0.4), 0 0 0 1px var(--signal), 0 0 40px -2px var(--signal-glow); }
+.caller:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+.caller-next { display: flex; flex: none; padding: 0; border: 0; background: none; border-radius: 50%; transition: translate 0.08s, opacity 0.2s; animation: caller-in 0.4s both; animation-delay: calc(0.12s + var(--i, 0) * 0.08s); opacity: calc(0.9 - var(--i, 0) * 0.18); scale: calc(1 - var(--i, 0) * 0.12); transform-origin: 50% 100%; }
+.caller-next:hover { opacity: 1; }
+.caller-next:active { translate: 0 2px; }
+@keyframes caller-in { from { opacity: 0; translate: 24px 0; } }
+@keyframes caller-breathe { 0%, 100% { box-shadow: var(--key), 0 0 0 1px rgba(143, 184, 154, 0.3), 0 0 18px -8px var(--signal-glow); } 50% { box-shadow: var(--key), 0 0 0 1px rgba(143, 184, 154, 0.55), 0 0 30px -4px var(--signal-glow); } }
+/* They lean toward you a touch on each breath, like they're about to ask. */
+@keyframes lean { 50% { scale: 1.03; translate: 0 -2px; } }
+::view-transition-group(caller) { animation-duration: 0.36s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.24s; }
+
+/* The one action is the loudest thing on screen: a machined key in the one signal colour, dark bold type.
+   It sits proud of the page (lit top edge, shaded base) and actually goes down when pressed. */
 .go {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
@@ -138,7 +183,7 @@ h1, h2, h3, p { margin: 0; }
   min-height: 56px;
   padding: 0 22px;
   border: 0;
-  border-radius: 0;
+  border-radius: 10px;
   background: var(--signal);
   color: var(--on-light);
   max-width: 100%;
@@ -147,23 +192,38 @@ h1, h2, h3, p { margin: 0; }
   letter-spacing: -0.025em;
   text-align: left;
   overflow-wrap: anywhere;
-  box-shadow: 0 0 22px -6px var(--signal-glow);
+  --key: inset 0 1px 0 rgba(255, 255, 255, 0.38), inset 0 -4px 0 rgba(0, 0, 0, 0.22);
+  box-shadow: var(--key), 0 0 22px -6px var(--signal-glow);
   animation: swell 5s ease-in-out infinite;
-  transition: box-shadow 0.25s, filter 0.25s;
+  transition: box-shadow 0.2s, filter 0.2s, translate 0.08s;
 }
-/* Every few seconds the button draws one slow breath of light, then settles. */
-@keyframes swell { 0%, 55%, 100% { box-shadow: 0 0 22px -6px var(--signal-glow); } 75% { box-shadow: 0 0 34px -4px var(--signal-glow); } }
-.go:hover, .go:focus-visible { animation: none; box-shadow: 0 0 36px -2px var(--signal-glow); filter: brightness(1.06); }
-.go:active { animation: none; box-shadow: 0 0 44px 0 var(--signal-glow); filter: brightness(1.1); }
+/* The charge: a lighter fill creeps across the key in time with the swell, then lets go. */
+.go::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04));
+  transform-origin: 0 50%;
+  animation: charge 5s ease-in-out infinite;
+}
+.go .face { flex: none; margin: -4px -2px -4px -8px; }
+.go .face .face-crop::before { background: rgba(11, 14, 15, 0.28); }
+/* Every few seconds the key draws one slow breath of light; the dash leans forward on the same beat. */
+@keyframes swell { 0%, 55%, 100% { box-shadow: var(--key), 0 0 22px -6px var(--signal-glow); } 75% { box-shadow: var(--key), 0 0 34px -4px var(--signal-glow); } }
+@keyframes charge { 0%, 20% { scale: 0 1; opacity: 1; } 75% { scale: 1 1; opacity: 1; } 95%, 100% { scale: 1 1; opacity: 0; } }
+@keyframes nudge { 0%, 62%, 88%, 100% { translate: 0 0; } 75% { translate: 5px 0; } }
+.go:hover, .go:focus-visible { animation: none; box-shadow: var(--key), 0 0 36px -2px var(--signal-glow); filter: brightness(1.06); }
+.go:active { animation: none; translate: 0 3px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 rgba(0, 0, 0, 0.22), 0 0 44px 0 var(--signal-glow); filter: brightness(1.1); }
 .go::after {
   content: "";
   width: 22px;
   height: 3px;
   background: currentColor;
+  animation: nudge 5s ease-in-out infinite;
   transition: width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .go:hover::after, .go:focus-visible::after { width: 34px; }
-.go:active { translate: 0 1px; }
 .go:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
 /* ---- who's talking: a clay bust on a faint patch of floor above the chat.
@@ -206,6 +266,8 @@ h1, h2, h3, p { margin: 0; }
 /* ---- wins: they arrive one by one and settle; the newest is near and bright, older ones sit further back */
 
 .wins { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; margin-top: -4px; }
+/* On a phone between tasks the numbers are noise; they stay on the wide screen where there's room. */
+@media (max-width: 999px) { .wins { display: none; } }
 .wins:empty { display: none; }
 .win {
   display: inline-flex;
@@ -295,6 +357,11 @@ h1, h2, h3, p { margin: 0; }
 @keyframes words-in { from { opacity: 0; transform: translateX(-6px); } }
 .buddy.room { margin-bottom: 4px; }
 .buddy.room[data-live="yes"] .buddy-line { color: var(--signal); }
+/* At a glance it's faces and names. Only what's waiting on you, or live in the room, keeps its line;
+   the rest is one tap away in their chat. */
+.buddy:not([data-presence="needs"]) .buddy-line { display: none; }
+.buddy.room:not([data-live="yes"]) .buddy-line { display: none; }
+.buddy.room[data-live="yes"] .buddy-line { display: -webkit-box; }
 .stack { display: inline-flex; padding-right: 6px; }
 .stack .face + .face { margin-left: -10px; }
 .stack .face-crop { box-shadow: 0 0 0 2px var(--night); }
@@ -459,18 +526,23 @@ h1, h2, h3, p { margin: 0; }
   background: rgba(190, 208, 214, 0.05);
   font-weight: 500;
   font-size: 15px;
+  /* The same key language as the hero, in slate: lit top edge, shaded base, goes down when pressed. */
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), inset 0 -3px 0 rgba(0, 0, 0, 0.35);
+  transition: translate 0.08s, box-shadow 0.08s, background 0.2s;
 }
+.pill:active:not(:disabled) { translate: 0 2px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), inset 0 -1px 0 rgba(0, 0, 0, 0.35); }
 .pill:hover { background: rgba(190, 208, 214, 0.09); }
 .pill:disabled { opacity: 0.5; }
 /* Three shapes, three jobs: the ask is a soft slip of paper, the answers are hard flat blocks, the note is a line you write on. */
 .ask .bubble.them { border-radius: 10px 10px 10px 2px; }
-.pill.choice { border-radius: 0; border-width: 1.5px; border-color: rgba(190, 208, 214, 0.16); background: none; font-weight: 600; font-size: 16px; letter-spacing: -0.01em; }
-.pill.choice[aria-checked="true"] { background: var(--ink); color: var(--on-light); border-color: var(--ink); }
+.pill.choice { border-radius: 8px; border-width: 1px; border-color: rgba(190, 208, 214, 0.16); background: rgba(190, 208, 214, 0.04); font-weight: 600; font-size: 16px; letter-spacing: -0.01em; }
+.pill.choice[aria-checked="true"] { background: var(--ink); color: var(--on-light); border-color: var(--ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 -3px 0 rgba(0, 0, 0, 0.2); }
 .pill.choice[data-role="no"][aria-checked="true"] { background: none; color: var(--ink); border-color: var(--dim); }
 .pill.small { min-height: 36px; padding: 0 12px; font-size: 14px; }
-/* Send and Undo are words, not boxes: Send carries a short ink strip, Undo is a plain underline. */
-.pill.send, .pill.undo { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: none; font-weight: 600; font-size: 16px; }
-.pill.send { display: inline-flex; align-items: center; gap: 12px; }
+/* Send is a small slate key with its strip; Undo stays a plain underlined word, the quiet way back. */
+.pill.send, .pill.undo { align-self: flex-start; min-height: 44px; font-weight: 600; font-size: 16px; }
+.pill.undo { padding: 0; border: 0; background: none; box-shadow: none; }
+.pill.send { display: inline-flex; align-items: center; gap: 12px; padding: 0 14px; border-radius: 8px; background: var(--graphite); }
 .pill.send::after { content: ""; width: 22px; height: 2px; border-radius: 2px; background: var(--ink); }
 .pill.send:disabled::after { background: var(--faint); box-shadow: none; }
 .pill.undo { color: var(--dim); text-decoration: underline 1px var(--faint); text-underline-offset: 5px; }
@@ -683,6 +755,8 @@ h1, h2, h3, p { margin: 0; }
 .reveal-bar .bar-fill { animation-delay: 1.3s; animation-duration: 1.4s; }
 .reveal-next { padding: 0 2px; font: 500 14px/1.2 var(--grotesk); color: var(--quiet); animation: words-in 0.6s 1.5s ease-out both; }
 .reveal .go { justify-self: center; animation: words-in 0.6s 1.7s ease-out both; }
+.reveal .go::before, .reveal .go::after { animation: none; }
+.reveal .go::before { opacity: 0; }
 
 /* ---- pairing */
 
