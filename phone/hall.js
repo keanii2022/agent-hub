@@ -1197,7 +1197,8 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
     get isOpen() {
       return opened;
     },
-    open() {
+    /** `draft` lands in the box ready to edit, never sent on its own (the whiteboard's "ask about it"). */
+    open({ draft = null } = {}) {
       opened = true;
       read = null;
       shownTurns = "";
@@ -1205,6 +1206,11 @@ export function startHall({ api, voiceApi, lockNow, lost, back, replyNodes, icon
       setMenu(false);
       closePanel();
       showMentions(false);
+      if (typeof draft === "string" && draft !== "") {
+        field.value = draft;
+        field.focus();
+        field.setSelectionRange(draft.length, draft.length);
+      }
       fitField();
       spoken = null;
       showOutLoud();

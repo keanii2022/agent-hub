@@ -1,11 +1,12 @@
 // The Whiteboard sheet (step 117, redrawn in step 119 as an actual board the
 // robots write on): the crew's own goals and how far along each one is, the
 // newest thing they learned, and how often a lesson got used on real work this
-// week. Read-only. The server answers /api/whiteboard
-// ({ crew: [{ agent, name, goals: [{ goal, kind, steps, done, updated }], newestLesson, usedThisWeek, learnedThisWeek, madeThisWeek }],
-//   learnedToday, latestMade: { path, at }, newRule, lastActive }], schoolToday: [{ agent, name, at, line, headline }] }).
+// week. Read-only. The server answers /api/whiteboard (scripts/hub/whiteboard.ts has the shape: crew with goals,
+// lessonTitle, payoffs and askAbout; schoolToday; gallery; payoffsThisWeek; seenAt). POST /api/whiteboard/seen on close.
 // Step 130b made it a glance for a phone in one hand: one line of counts, one row per member with at most three chips
 // (what they learned, what they made to open, a rule promoted today), goals behind a tap on the face.
+// Step 134: opens on only what's new since you last closed it (a Whole day switch shows the rest), lessons that paid
+// off on real work said plainly, a swipe strip of what got made, and a tap on a lesson to ask about it in the hall.
 // The village's big board opens it (phone/street.js) and draws its scribbles
 // from the same answer, so it starts reading on import.
 
@@ -196,13 +197,15 @@ function brainLink() {
   return link;
 }
 
-/** "10 studied · 14 things made · 5 goals moved": who went to school today, this week's makes, goals moved this week. */
+const wordsOrNull = (text) => (typeof text === "string" && text.trim() !== "" ? text.trim() : null);
+
+/** "2 paid off this week · 10 studied today · 18 made this week": payoffs lead when there are any. */
 export function headlineOf(board, now = Date.now()) {
   const crew = Array.isArray(board?.crew) ? board.crew : [];
   const studied = Array.isArray(board?.schoolToday) ? board.schoolToday.length : 0;
   const made = crew.reduce((total, member) => total + (Number(member.madeThisWeek) || 0), 0);
-  const moved = crew.flatMap((member) => member.goals ?? []).filter((goal) => movedLately(goal, now)).length;
-  return [`${studied} studied`, `${made} thing${made === 1 ? "" : "s"} made`, `${moved} goal${moved === 1 ? "" : "s"} moved`];
+  const paid = Number(board?.payoffsThisWeek) || 0;
+  return [...(paid > 0 ? [`${paid} paid off this week`] : []), `${studied} studied today`, `${made} made this week`];
 }
 
 function localDayOf(ms) {
@@ -211,23 +214,54 @@ function localDayOf(ms) {
 }
 const isToday = (at, now) => Number.isFinite(Date.parse(at ?? "")) && localDayOf(Date.parse(at)) === localDayOf(now);
 
-/** What a member did today, as the row's chips: a three-word lesson, a creation to open, a rule promoted today. */
+/** What a member's row says: today's lesson as its short title, a rule promoted today, lessons that paid off (newest first). */
 export function todayOf(member, now = Date.now()) {
+  const learnedToday = wordsOrNull(member?.learnedToday);
+  const payoffs = [...(Array.isArray(member?.payoffs) ? member.payoffs : [])].sort((one, other) => (Date.parse(other.at) || 0) - (Date.parse(one.at) || 0));
   return {
-    learned: typeof member?.learnedToday === "string" && member.learnedToday !== "" ? member.learnedToday : null,
+    learned: learnedToday === null ? null : (wordsOrNull(member?.lessonTitle) ?? learnedToday),
     made: typeof member?.latestMade?.path === "string" && isToday(member.latestMade.at, now) ? member.latestMade.path : null,
-    rule: typeof member?.newRule === "string" && member.newRule !== "" ? member.newRule : null,
+    rule: wordsOrNull(member?.newRule),
+    payoffs,
   };
 }
-const didSomething = (today) => today.learned !== null || today.made !== null || today.rule !== null;
+const didSomething = (today) => today.learned !== null || today.rule !== null || today.payoffs.length > 0;
 
-/** Busy members first, newest doing first; the rest by name. */
-export function rowsOf(board, now = Date.now()) {
+/** Whether anything of a member's landed after the board was last closed: a school run, a payoff, a creation. */
+export function hasNews(member, board) {
+  const agent = member?.agent;
+  return (
+    (board?.schoolToday ?? []).some((run) => run.agent === agent && run.newSinceSeen === true) ||
+    (member?.payoffs ?? []).some((payoff) => payoff.newSinceSeen === true) ||
+    (board?.gallery ?? []).some((item) => item.agent === agent && item.newSinceSeen === true)
+  );
+}
+
+/** How many of the crew have something new since you looked. */
+export const newCountOf = (board) => (Array.isArray(board?.crew) ? board.crew : []).filter((member) => hasNews(member, board)).length;
+
+/**
+ * Who gets a row. "new": only members with news since you looked. "day": everyone who did something, the rest named in one quiet line.
+ * Payoffs first (they're the point), then newest doing first.
+ */
+export function rowsOf(board, now = Date.now(), mode = "day") {
   const crew = Array.isArray(board?.crew) ? board.crew : [];
   const whenOf = (member) => Date.parse(member.lastActive ?? "") || 0;
-  const busy = crew.filter((member) => didSomething(todayOf(member, now))).sort((one, other) => whenOf(other) - whenOf(one) || one.agent.localeCompare(other.agent));
-  const quiet = crew.filter((member) => !didSomething(todayOf(member, now))).sort((one, other) => one.agent.localeCompare(other.agent));
+  const paidOf = (member) => (todayOf(member, now).payoffs.length > 0 ? 1 : 0);
+  const shows = (member) => (mode === "new" ? hasNews(member, board) : didSomething(todayOf(member, now)));
+  const busy = crew.filter(shows).sort((one, other) => paidOf(other) - paidOf(one) || whenOf(other) - whenOf(one) || one.agent.localeCompare(other.agent));
+  const quiet = mode === "new" ? [] : crew.filter((member) => !shows(member)).sort((one, other) => one.agent.localeCompare(other.agent));
   return { busy, quiet };
+}
+
+/** "Mello's healthy code reviews caught 2 bugs in BoxCutter". */
+export function payoffWordsOf(member, payoff) {
+  const lowered = (text) => text.replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase());
+  const what = lowered(wordsOrNull(payoff?.title) ?? wordsOrNull(payoff?.lesson) ?? "lesson");
+  const result = lowered((wordsOrNull(payoff?.result) ?? "paid off").replace(/[.!]+$/, ""));
+  const project = wordsOrNull(payoff?.project);
+  const where = project !== null && !result.toLowerCase().includes(project.toLowerCase()) ? ` in ${project}` : "";
+  return `${nameOf(member)}'s ${what} ${result}${where}`;
 }
 
 /** A ring of how far a member's goals are along, the robot standing inside it. */
@@ -310,11 +344,11 @@ function makeViewer(card) {
     return true;
   };
   back.addEventListener("click", hide);
-  openMade = async (member, path) => {
+  openMade = async (member, path, { url = null, name = null } = {}) => {
     returnFocus = document.activeElement;
-    const address = madeAddressOf(member.agent, path);
+    const address = url ?? madeAddressOf(member.agent, path);
     const file = path.split("/").at(-1);
-    title.replaceChildren(element("span", "wb-viewer-who", `${nameOf(member)} made`), element("span", "wb-viewer-file", file));
+    title.replaceChildren(element("span", "wb-viewer-who", `${nameOf(member)} made`), element("span", "wb-viewer-file", name ?? file));
     viewer.hidden = false;
     back.focus();
     if (PICTURE.test(path)) {
@@ -343,7 +377,17 @@ function makeViewer(card) {
   return hide;
 }
 
-// ---- the glance: one row per member, chips for what they did today
+// ---- the glance: what's new up top, one row per member, then the gallery
+
+let hideSheet = null;
+
+/** Closes the board and opens the hall with a question about the lesson in the box, ready to edit, not sent. */
+function askAbout(member) {
+  const draft = wordsOrNull(member?.askAbout?.text);
+  if (draft === null) return;
+  hideSheet?.({ returnFocus: false });
+  document.dispatchEvent(new CustomEvent("whiteboard:ask", { detail: { draft } }));
+}
 
 function chipOf(tag, className, words, label) {
   const chip = element(tag, `wb-chip ${className}`);
@@ -353,23 +397,34 @@ function chipOf(tag, className, words, label) {
   return chip;
 }
 
+/** A few chalk-dust pixels that burst once from a rule promoted today. */
+function confetti() {
+  const burst = element("span", "wb-confetti");
+  burst.setAttribute("aria-hidden", "true");
+  return burst;
+}
+
 /**
- * A member's row: face in their goal ring and name, what they learned under it, and the things to tap on the right
- * (what they made, a rule promoted today). The whole row is one button for their goals; the chips sit above it.
+ * A member's row: face in their goal ring and name, today's lesson (tap to ask about it), and any lesson that paid
+ * off on real work, said plainly. The whole row is one button for their goals; the taps sit above it.
  */
-export function rowOf(member, index, now = Date.now()) {
+export function rowOf(member, index, now = Date.now(), { mode = "day", isNew = false } = {}) {
   const today = todayOf(member, now);
+  const payoffs = (mode === "new" ? today.payoffs.filter((payoff) => payoff.newSinceSeen === true) : today.payoffs).slice(0, 2);
   const goals = member.goals ?? [];
   const row = element("li", "wb-row");
   row.style.setProperty("--i", String(index));
+  if (isNew) row.dataset.new = "yes";
+  if (payoffs.length > 0) row.dataset.paid = "yes";
   const { ring, words } = ringOf(member, now);
   ring.setAttribute("aria-hidden", "true");
+  if (isNew && mode === "day") ring.append(element("span", "wb-new-dot"));
   const name = pixelWords("wb-name", nameOf(member), 1);
   name.setAttribute("aria-hidden", "true");
   const who = element("button", "wb-who");
   who.type = "button";
   who.setAttribute("aria-expanded", "false");
-  who.setAttribute("aria-label", `${nameOf(member)}${today.learned ? `, learned ${today.learned}` : ""}. ${words}. Show goals`);
+  who.setAttribute("aria-label", `${nameOf(member)}. ${words}. Show goals`);
   const panel = element("div", "wb-detail");
   panel.id = `wb-detail-${member.agent}`;
   panel.hidden = true;
@@ -395,12 +450,6 @@ export function rowOf(member, index, now = Date.now()) {
   };
   who.addEventListener("click", toggle);
   const taps = element("div", "wb-taps");
-  if (today.made) {
-    const made = chipOf("button", "wb-chip-made", "↗", "Made");
-    made.setAttribute("aria-label", `Open what ${nameOf(member)} made`);
-    made.addEventListener("click", () => openMade?.(member, today.made));
-    taps.append(made);
-  }
   if (today.rule) {
     const rule = chipOf("button", "wb-chip-rule", "", "New rule");
     rule.setAttribute("aria-label", `See ${nameOf(member)}'s new rule`);
@@ -409,38 +458,116 @@ export function rowOf(member, index, now = Date.now()) {
       if (panel.hidden) toggle();
       panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
     });
+    rule.append(confetti());
     taps.append(rule);
   }
   const main = element("div", "wb-row-main");
   main.append(who, ring, name, taps);
   if (today.learned) {
-    const learned = chipOf("span", "wb-chip-learned", today.learned, "Learned");
-    learned.setAttribute("aria-hidden", "true");
+    const canAsk = wordsOrNull(member.askAbout?.text) !== null;
+    const learned = chipOf(canAsk ? "button" : "span", "wb-chip-learned", today.learned, "Learned");
+    if (canAsk) {
+      learned.append(element("span", "wb-ask", "Ask"));
+      learned.setAttribute("aria-label", `Ask ${nameOf(member)} about ${today.learned}`);
+      learned.addEventListener("click", () => askAbout(member));
+    }
     main.append(learned);
+  }
+  if (payoffs.length > 0) {
+    const paid = element("ul", "wb-payoffs");
+    paid.setAttribute("aria-label", "Paid off");
+    paid.append(...payoffs.map((payoff) => element("li", "wb-payoff", payoffWordsOf(member, payoff))));
+    main.append(paid);
   }
   row.append(main, panel);
   return row;
 }
 
+/** One thing a member made, as a thumbnail: drawings drawn, notes as a little card with their title. */
+function thumbOf(item, index) {
+  const cell = element("li", "wb-thumb-cell");
+  cell.style.setProperty("--i", String(index));
+  const thumb = element("button", "wb-thumb");
+  thumb.type = "button";
+  thumb.dataset.kind = item.kind;
+  thumb.setAttribute("aria-label", `${nameOf(item)} made ${item.title}. Open`);
+  const face = element("span", "wb-thumb-face");
+  if (item.kind === "svg" || item.kind === "png") {
+    const picture = element("img", "wb-thumb-picture");
+    picture.alt = "";
+    picture.loading = "lazy";
+    picture.decoding = "async";
+    picture.src = item.url;
+    picture.addEventListener("error", () => face.replaceChildren(element("span", "wb-thumb-title", item.title)));
+    face.append(picture);
+  } else face.append(element("span", "wb-thumb-tag", "Note"), element("span", "wb-thumb-title", item.title));
+  if (item.newSinceSeen === true) thumb.dataset.new = "yes";
+  thumb.append(face, element("span", "wb-thumb-who", nameOf(item)));
+  thumb.addEventListener("click", () => openMade?.(item, item.path, { url: item.url, name: item.title }));
+  cell.append(thumb);
+  return cell;
+}
+
+function galleryOf(items) {
+  const section = element("section", "wb-gallery");
+  section.setAttribute("aria-label", "What the crew made");
+  const label = element("p", "wb-section");
+  label.append(element("span", "wb-section-key", "Made"), element("span", "wb-section-count", String(items.length)));
+  const strip = element("ul", "wb-strip");
+  strip.append(...items.map(thumbOf));
+  section.append(label, strip);
+  return section;
+}
+
 const HOW_IT_WORKS = "They study when there's no work. A lesson becomes a rule after it helps on two real jobs.";
 
-/** The sheet's insides for one answer from the hub. */
-export function boardViewOf(board, now = Date.now()) {
+/** The top: what you're looking at, the week's numbers, and the switch between just-new and the whole day. */
+function topOf(board, now, mode, newCount, onMode) {
+  const top = element("header", "wb-top");
+  const heading = element("h3", "wb-heading");
+  if (mode === "day") heading.textContent = "The whole day";
+  else if (newCount === 0) heading.textContent = "All caught up";
+  else if (board?.seenAt == null) heading.textContent = "Here's the day so far";
+  else heading.textContent = `${newCount} new since you looked`;
+  const switcher = element("button", "wb-mode");
+  switcher.type = "button";
+  switcher.setAttribute("aria-pressed", String(mode === "day"));
+  switcher.textContent = mode === "day" ? (newCount > 0 ? `Just new · ${newCount}` : "Just new") : "Whole day";
+  switcher.addEventListener("click", () => onMode?.(mode === "day" ? "new" : "day"));
+  const line = element("p", "wb-headline");
+  const paid = Number(board?.payoffsThisWeek) || 0;
+  line.append(
+    ...headlineOf(board, now).flatMap((bit, index) => [
+      ...(index > 0 ? [element("span", "wb-headline-dot", " · ")] : []),
+      element("span", `wb-headline-bit${index === 0 && paid > 0 ? " wb-headline-paid" : ""}`, bit),
+    ]),
+  );
+  top.append(heading, switcher, line);
+  return top;
+}
+
+/** The sheet's insides for one answer from the hub: "new" shows only what landed since you last closed it. */
+export function boardViewOf(board, now = Date.now(), mode = "new", onMode = null) {
   const surface = element("div", "wb-board");
-  const { busy, quiet } = rowsOf(board, now);
-  if (busy.length + quiet.length === 0) {
+  surface.dataset.mode = mode;
+  const crew = Array.isArray(board?.crew) ? board.crew : [];
+  if (crew.length === 0) {
     surface.append(element("p", "wb-blank", "Board's clean. Nobody's here yet."), element("p", "wb-how", HOW_IT_WORKS));
     return [surface];
   }
-  const headline = element("p", "wb-headline");
-  headline.append(...headlineOf(board, now).flatMap((bit, index) => [...(index > 0 ? [element("span", "wb-headline-dot", " · ")] : []), element("span", "wb-headline-bit", bit)]));
-  surface.append(headline);
+  const newCount = newCountOf(board);
+  surface.append(topOf(board, now, mode, newCount, onMode));
+  const { busy, quiet } = rowsOf(board, now, mode);
   if (busy.length > 0) {
     const rows = element("ul", "wb-rows");
-    rows.setAttribute("aria-label", "What the crew did today");
-    rows.append(...busy.map((member, index) => rowOf(member, index, now)));
+    rows.setAttribute("aria-label", mode === "new" ? "New since you looked" : "What the crew did today");
+    rows.append(...busy.map((member, index) => rowOf(member, index, now, { mode, isNew: hasNews(member, board) })));
     surface.append(rows);
+  } else if (mode === "new") {
+    surface.append(element("p", "wb-caught-up", "Nothing new since you looked. The crew's still at it."));
   }
+  const gallery = (Array.isArray(board?.gallery) ? board.gallery : []).filter((item) => mode === "day" || item.newSinceSeen === true);
+  if (gallery.length > 0) surface.append(galleryOf(gallery));
   if (quiet.length > 0) surface.append(element("p", "wb-quiet", `${quiet.map(nameOf).join(", ")}: nothing new today`));
   surface.append(element("p", "wb-how", HOW_IT_WORKS), brainLink());
   return [surface];
@@ -500,13 +627,26 @@ function makeSheet() {
   document.body.append(sheet);
 
   let returnFocus = null;
-  const hide = () => {
+  let mode = "new";
+  let shown = null;
+  const render = (answer) => {
+    shown = answer;
+    body.replaceChildren(...boardViewOf(answer, Date.now(), mode, (next) => {
+      mode = next;
+      render(shown);
+      body.scrollTo({ top: 0 });
+    }));
+  };
+  const hide = ({ returnFocus: giveBack = true } = {}) => {
     if (sheet.hidden) return;
     hideViewer();
     sheet.hidden = true;
-    returnFocus?.focus();
+    // Closing is "looked": the next open only shows what lands after now.
+    fetch("/api/whiteboard/seen", { method: "POST", credentials: "same-origin", keepalive: true }).catch(() => {});
+    if (giveBack) returnFocus?.focus();
   };
-  close.addEventListener("click", hide);
+  hideSheet = hide;
+  close.addEventListener("click", () => hide());
   sheet.addEventListener("click", (event) => {
     if (event.target === sheet) hide();
   });
@@ -516,8 +656,9 @@ function makeSheet() {
 
   return async () => {
     returnFocus = document.activeElement;
+    mode = "new";
     if (board === null) body.replaceChildren(element("p", "sheet-said", "Reading the board..."));
-    else body.replaceChildren(...boardViewOf(board));
+    else render(board);
     sheet.hidden = false;
     close.focus();
     const fresh = await read();
@@ -526,9 +667,12 @@ function makeSheet() {
       if (board === null) body.replaceChildren(element("p", "sheet-said", CANT_REACH_WORDS));
       return;
     }
+    const same = JSON.stringify(fresh) === JSON.stringify(board);
     board = fresh;
     for (const listener of listeners) listener(board);
-    body.replaceChildren(...boardViewOf(board));
+    // Drawing the same answer again would replay every slide-in for nothing.
+    if (same && shown !== null) shown = board;
+    else render(board);
   };
 }
 

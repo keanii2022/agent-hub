@@ -542,7 +542,7 @@ const hall = startHall({
   closeGlyph: () => glyph("close"),
 });
 
-function openHall({ push = true } = {}) {
+function openHall({ push = true, draft = null } = {}) {
   if (push) history.pushState({ hall: true }, "", `#${HALL_HASH}`);
   clearTimeout(timer);
   openHouse = null;
@@ -551,9 +551,11 @@ function openHall({ push = true } = {}) {
   sounds.forget();
   knocks.moveTo("chat", null);
   show("hall");
-  hall.open();
+  hall.open({ draft });
   money.openedHouse(null);
 }
+// The whiteboard can't reach the hall itself, so "ask about it" on a lesson comes through here.
+document.addEventListener("whiteboard:ask", (event) => openHall({ draft: event.detail?.draft ?? null }));
 
 startStreet({
   wrap: $("street"),
