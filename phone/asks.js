@@ -1,17 +1,13 @@
 // The rest of the widget on the phone (step 73c): a house's decision asks
 // ("!" on its sign and in the chat header), the house's Run button in the
-// More tray, and a picture sent with a message. The hub decides what each
+// More tray, and the pictures sent with a message. The hub decides what each
 // does (scripts/hub/phone-actions.ts); this page only ever names a house, an
 // ask, one of its choices, or the picture's own bytes.
 
 import { asks as askWords, decisions } from "/village/index.js";
+import { startPictureTray } from "/phone/picture-tray.js";
 
 const ASKS_EVERY_MS = 6000;
-/** Longest side of a sent picture: enough to read a screenshot, small enough to cross Tailscale quickly. */
-const PICTURE_SIDE_AT_MOST = 1600;
-const PICTURE_QUALITIES = [0.85, 0.7, 0.55];
-/** The hub's cap (phone-actions.ts), as base64 letters. */
-const PICTURE_BASE64_AT_MOST = Math.floor((3 * 1024 * 1024 * 4) / 3);
 const RUN_GLYPH = "terminal";
 const SENT_BACK_SHOWN_MS = 2500;
 
@@ -33,31 +29,6 @@ export function waitedWords(waitedMs) {
   return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
 }
 
-/** Reads a picked image, shrinks it on a canvas and gives it back as JPEG base64 under the hub's cap; null when it can't. */
-export async function shrunkPicture(file) {
-  // A data URL, not a blob: URL: the page's CSP lets images load from data: only.
-  const dataUrl = await new Promise((done, fail) => {
-    const reader = new FileReader();
-    reader.onload = () => done(String(reader.result));
-    reader.onerror = () => fail(reader.error);
-    reader.readAsDataURL(file);
-  });
-  const image = new Image();
-  image.src = dataUrl;
-  await image.decode();
-  const scale = Math.min(1, PICTURE_SIDE_AT_MOST / Math.max(image.naturalWidth, image.naturalHeight));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-  for (const quality of PICTURE_QUALITIES) {
-    const jpeg = canvas.toDataURL("image/jpeg", quality);
-    const base64 = jpeg.slice(jpeg.indexOf(",") + 1);
-    if (base64.length <= PICTURE_BASE64_AT_MOST) return { dataUrl: jpeg, base64 };
-  }
-  return null;
-}
-
 /**
  * Hooks from phone.js: `api` and `houseApi` talk to the hub, `askFirst` is the
  * chat's own confirm, `say` keeps words in the chat's status line,
@@ -68,7 +39,6 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
   let waiting = [];
   let fetchedAt = Date.now();
   let runs = [];
-  let picture = null;
 
   const waitedNow = (ask) => ask.waitedMs + (Date.now() - fetchedAt);
   const asksOf = (project) => waiting.filter((ask) => ask.project === project);
@@ -313,11 +283,12 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
     showRun();
   }
 
-  // ---- a picture sent with the next message
+  // ---- the pictures sent with the next message
 
   const pictureField = make("input");
   pictureField.type = "file";
   pictureField.accept = "image/*";
+  pictureField.multiple = true;
   pictureField.hidden = true;
   const attachButton = make("button", "icon attach");
   attachButton.type = "button";
@@ -325,39 +296,13 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
   attachButton.setAttribute("aria-label", "Add a picture");
   attachButton.title = "Add a picture";
   attachButton.addEventListener("click", () => pictureField.click());
-
   const attachedRow = make("div", "attached");
-  attachedRow.hidden = true;
-  const thumb = make("img");
-  thumb.alt = "The picture to send";
-  const attachedWords = make("span", "", "1 picture attached");
-  const unattach = make("button", "icon");
-  unattach.type = "button";
-  unattach.append(glyph("close"));
-  unattach.setAttribute("aria-label", "Remove the picture");
-  attachedRow.append(thumb, attachedWords, unattach);
-  unattach.addEventListener("click", () => setPicture(null));
 
-  function setPicture(next) {
-    picture = next;
-    attachedRow.hidden = next === null;
-    thumb.src = next?.dataUrl ?? "";
-    attachButton.dataset.on = next === null ? "no" : "yes";
-  }
-
-  pictureField.addEventListener("change", async () => {
-    const [file] = pictureField.files ?? [];
-    pictureField.value = "";
-    if (file === undefined) return;
-    const shrunk = await shrunkPicture(file).catch(() => null);
-    if (shrunk === null) say("That picture couldn't be read. Try a screenshot or a JPG.");
-    setPicture(shrunk);
-  });
-
-  // Step 143: like the hall, a picture is added from the one "⋯"; the composer is just the field and send.
+  // Step 143: like the hall, pictures are picked from the one "⋯"; the composer is just the field and send. Paste and drop need no button.
   $("house-menu").prepend(attachButton);
   $("composer").prepend(pictureField);
   $("composer").before(attachedRow);
+  const tray = startPictureTray({ row: attachedRow, field: $("field"), dropOn: $("chat"), picker: pictureField, say, closeGlyph: () => glyph("close") });
   readAsks();
 
   return {
@@ -367,17 +312,17 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
     openedHouse(project) {
       openHouse = project;
       panel.hidden = true;
-      setPicture(null);
+      tray.clear();
       runs = [];
       showRun();
       markHeader();
       if (project !== null) readRuns();
     },
-    hasPicture: () => picture !== null,
-    /** Sends the message with the picture through the hub's own screenshot path; resolves to the send's outcome. */
+    hasPicture: () => tray.count() > 0,
+    /** Sends the message with its pictures through the hub's own screenshot path; resolves to the send's outcome. */
     sendWithPicture(project, message) {
-      return api(houseApi(project, "attach"), { message, image: picture.base64 });
+      return api(houseApi(project, "attach"), { message, images: tray.images() });
     },
-    sentPicture: () => setPicture(null),
+    sentPicture: () => tray.clear(),
   };
 }

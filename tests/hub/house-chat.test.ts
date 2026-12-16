@@ -570,7 +570,7 @@ describe("screenshots in the chat", () => {
   it("keeps a pasted screenshot, sends its whole path with an instruction to look, lets the agent read it, and shows it on the owner's turn", async () => {
     const place = placeWithFakeClaude();
     expect(sendPieces(place.desk.chatsFolder, SHOT, PNG)).toEqual([{ added: true }, { added: true }]);
-    expect(sendToHouse(place.desk, PROJECT, "", { screenshot: SHOT })).toMatchObject({ sent: true, answering: { agent: "sora" } });
+    expect(sendToHouse(place.desk, PROJECT, "", { screenshots: [SHOT] })).toMatchObject({ sent: true, answering: { agent: "sora" } });
     const done = await untilAnswered(place.desk);
 
     const folder = realpathSync(screenshotsFolderOf(place.desk.chatsFolder, PROJECT));
@@ -579,7 +579,7 @@ describe("screenshots in the chat", () => {
     const args = place.calls()[0].args;
     expect(args.at(-1)).toBe(`[The owner sent a screenshot: ${path}. Look at it with the Read tool before you answer.]`);
     expect(args.slice(args.indexOf("--allowedTools") + 1, args.indexOf("--disallowedTools"))).toEqual([...defaultChatRule.allowedTools, `Read(/${folder}/**)`]);
-    expect(done.turns[0]).toEqual({ who: "you", text: "", screenshot: `${SHOT}.png` });
+    expect(done.turns[0]).toEqual({ who: "you", text: "", screenshot: `${SHOT}.png`, screenshots: [`${SHOT}.png`] });
     expect(screenshotOf(place.desk.chatsFolder, PROJECT, `${SHOT}.png`)).toEqual({ screenshot: `data:image/png;base64,${PNG.toString("base64")}` });
     expect(screenshotOf(place.desk.chatsFolder, PROJECT, "../sessions.json")).toEqual({ screenshot: null });
   });
@@ -587,9 +587,9 @@ describe("screenshots in the chat", () => {
   it("sends a screenshot that says it shows a bug to the builder, with the words first; later replies don't get to read screenshots", async () => {
     const place = placeWithFakeClaude();
     sendPieces(place.desk.chatsFolder, SHOT, PNG);
-    expect(sendToHouse(place.desk, PROJECT, "this is broken", { screenshot: SHOT })).toMatchObject({ sent: true, answering: { agent: "hexx" } });
+    expect(sendToHouse(place.desk, PROJECT, "this is broken", { screenshots: [SHOT] })).toMatchObject({ sent: true, answering: { agent: "hexx" } });
     const done = await untilAnswered(place.desk);
-    expect(done.turns[0]).toEqual({ who: "you", text: "this is broken", screenshot: `${SHOT}.png` });
+    expect(done.turns[0]).toEqual({ who: "you", text: "this is broken", screenshot: `${SHOT}.png`, screenshots: [`${SHOT}.png`] });
     expect(place.calls()[0].args.at(-1)).toMatch(/^this is broken\n\n\[The owner sent a screenshot: \/.+\.png\. Look at it/);
     sendToHouse(place.desk, PROJECT, "thanks");
     await untilAnswered(place.desk);
@@ -604,8 +604,8 @@ describe("screenshots in the chat", () => {
     expect(addScreenshotPart(chatsFolder, PROJECT, SHOT, "0", "not base64!")).toMatchObject({ added: false });
     expect(addScreenshotPart(chatsFolder, PROJECT, SHOT, "1", "AAAA")).toMatchObject({ added: false });
     sendPieces(chatsFolder, SHOT, Buffer.from("GIF89a and more"));
-    expect(sendToHouse(place.desk, PROJECT, "look", { screenshot: SHOT })).toEqual({ sent: false, reason: "Only a PNG or JPG screenshot can be sent." });
-    expect(sendToHouse(place.desk, PROJECT, "look", { screenshot: SHOT })).toEqual({ sent: false, reason: "The screenshot didn't arrive. Paste it again." });
+    expect(sendToHouse(place.desk, PROJECT, "look", { screenshots: [SHOT] })).toEqual({ sent: false, reason: "Only a PNG or JPG screenshot can be sent." });
+    expect(sendToHouse(place.desk, PROJECT, "look", { screenshots: [SHOT] })).toEqual({ sent: false, reason: "The screenshot didn't arrive. Paste it again." });
     const big = Buffer.alloc(SCREENSHOT_BYTES_AT_MOST + 3, 1).toString("base64");
     expect(addScreenshotPart(chatsFolder, PROJECT, SHOT, "0", big)).toEqual({ added: false, reason: "That screenshot is too big: 5 MB at most." });
   });

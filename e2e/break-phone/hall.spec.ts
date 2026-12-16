@@ -421,17 +421,17 @@ for (const [name, device] of [
   });
 }
 
-test("four pictures stack beside their words instead of covering them", async ({ page }) => {
+test("picked pictures each wait as their own thumbnail, side by side, with an × that takes just that one away", async ({ page }) => {
   await mockHall(page);
   await page.goto(`${hub.origin}/#hall`);
   await expect(page.locator("#hall")).toBeVisible();
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64");
-  await page.locator("#hall-picture-field").setInputFiles([1, 2, 3, 4].map((n) => ({ name: `shot-${n}.png`, mimeType: "image/png", buffer: png })));
-  const words = page.locator("#hall-attached-words");
-  await expect(words).toHaveText("4 pictures attached");
-  await expect(page.locator("#hall-attached-thumbs img")).toHaveCount(4);
-  const lastThumb = await page.locator("#hall-attached-thumbs img").last().boundingBox();
-  const wordsBox = await words.boundingBox();
-  expect(wordsBox!.x).toBeGreaterThanOrEqual(lastThumb!.x + lastThumb!.width);
+  await page.locator("#hall-picture-field").setInputFiles([1, 2, 3, 4, 5, 6].map((n) => ({ name: `shot-${n}.png`, mimeType: "image/png", buffer: png })));
+  const tiles = page.locator("#hall-attached .attached-picture");
+  await expect(tiles).toHaveCount(6);
+  const [first, second] = await Promise.all([tiles.nth(0).boundingBox(), tiles.nth(1).boundingBox()]);
+  expect(second!.x).toBeGreaterThanOrEqual(first!.x + first!.width);
+  await page.getByRole("button", { name: "Remove picture 6" }).click();
+  await expect(tiles).toHaveCount(5);
   if (process.env.SHOT) await page.locator("#hall-attached").screenshot({ path: process.env.SHOT });
 });

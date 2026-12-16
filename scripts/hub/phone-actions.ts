@@ -17,7 +17,7 @@ import { NOTE_NEEDED, asksFrom, type Ask } from "../../lib/village/asks";
 import { carryingLauncher, hubRunsFolder, runStatus, startRun, type RunLauncher } from "./run-house";
 import { logHubEvent } from "./hub-events";
 import { redraftOf, sendBack, type Redraft } from "./send-back";
-import { addScreenshotPart, sendToHouse, type ChatDesk } from "./talk-to-house";
+import { addScreenshotPart, PICTURES_BYTES_AT_MOST_IN_ONE_MESSAGE, PICTURES_TOO_BIG_TOGETHER_WORDS, sendToHouse, type ChatDesk } from "./talk-to-house";
 import { crewPausedWords, pushCrewWindow, unpushCrewWindow } from "./window-budget";
 
 export type DecisionRequest = { project: string; lineId: string; choice: string; note?: string };
@@ -32,10 +32,10 @@ export type PhoneActionDoors = {
 
 export type ActionReply = [status: number, body: unknown, headers?: Record<string, string>];
 
-/** A phone screenshot after the browser shrinks it; the widget's own cap (5 MB) is for full-size pastes. */
+/** One phone picture after the browser shrinks it; the widget's own cap (5 MB) is for full-size pastes. */
 export const PHONE_SCREENSHOT_BYTES_AT_MOST = 3 * 1024 * 1024;
 // Base64 is 4/3 the size, plus room for the message and the JSON around it.
-const ATTACH_BODY_BYTES_AT_MOST = Math.ceil((PHONE_SCREENSHOT_BYTES_AT_MOST * 4) / 3) + 64 * 1024;
+const ATTACH_BODY_BYTES_AT_MOST = Math.ceil((PICTURES_BYTES_AT_MOST_IN_ONE_MESSAGE * 4) / 3) + 64 * 1024;
 const SMALL_BODY_BYTES_AT_MOST = 16 * 1024;
 
 const IMAGE_OPENINGS = [
@@ -45,6 +45,7 @@ const IMAGE_OPENINGS = [
 
 const NOT_UNDERSTOOD = { sent: false, reason: "The phone sent something the hub didn't understand." };
 const TOO_BIG = { sent: false, reason: `That picture is too big: ${PHONE_SCREENSHOT_BYTES_AT_MOST / 1024 / 1024} MB at most.` };
+const TOO_BIG_TOGETHER = { sent: false, reason: PICTURES_TOO_BIG_TOGETHER_WORDS };
 const NOT_AN_IMAGE = { sent: false, reason: "Only a PNG or JPG picture can be sent." };
 
 /** The hub's own record, street config and runs folder: what the phone server uses outside the tests. */
@@ -180,16 +181,24 @@ export function phoneActions(doors: PhoneActionDoors) {
 
   async function attach(desk: ChatDesk, project: string, request: IncomingMessage): Promise<ActionReply> {
     const read = await readJson(request, ATTACH_BODY_BYTES_AT_MOST);
-    if (read === "too big") return [413, TOO_BIG, { connection: "close" }];
-    const { message, image } = read.body ?? {};
-    if (typeof message !== "string" || typeof image !== "string" || !isBase64(image)) return [400, NOT_UNDERSTOOD];
-    const bytes = Buffer.from(image, "base64");
-    if (bytes.length > PHONE_SCREENSHOT_BYTES_AT_MOST) return [413, TOO_BIG];
-    if (!isImage(bytes)) return [415, NOT_AN_IMAGE];
-    const id = randomUUID();
-    const added = addScreenshotPart(desk.chatsFolder, project, id, "0", image);
-    if (!added.added) return [400, { sent: false, reason: added.reason }];
-    return [200, sendToHouse(desk, project, message, { screenshot: id })];
+    if (read === "too big") return [413, TOO_BIG_TOGETHER, { connection: "close" }];
+    const { message, image, images: many } = read.body ?? {};
+    // A page from before several pictures could go sends one `image`.
+    const images: unknown = many ?? (image === undefined ? undefined : [image]);
+    if (typeof message !== "string" || !Array.isArray(images) || images.length === 0 || !images.every((each) => typeof each === "string" && isBase64(each))) return [400, NOT_UNDERSTOOD];
+    // Every picture is checked before any is kept, so a bad one doesn't leave the others behind.
+    const pictures = (images as string[]).map((each) => Buffer.from(each, "base64"));
+    if (pictures.some((bytes) => bytes.length > PHONE_SCREENSHOT_BYTES_AT_MOST)) return [413, TOO_BIG];
+    if (pictures.reduce((total, bytes) => total + bytes.length, 0) > PICTURES_BYTES_AT_MOST_IN_ONE_MESSAGE) return [413, TOO_BIG_TOGETHER];
+    if (!pictures.every(isImage)) return [415, NOT_AN_IMAGE];
+    const ids: string[] = [];
+    for (const each of images as string[]) {
+      const id = randomUUID();
+      const added = addScreenshotPart(desk.chatsFolder, project, id, "0", each);
+      if (!added.added) return [400, { sent: false, reason: added.reason }];
+      ids.push(id);
+    }
+    return [200, sendToHouse(desk, project, message, { screenshots: ids })];
   }
 
   async function call(method: string, path: string, request: IncomingMessage, deskNow: () => ChatDesk): Promise<ActionReply | null> {

@@ -38,7 +38,7 @@ function answer([what, project, message, ...rest]: string[]): unknown {
   if (what === "screenshot" && message !== undefined && rest.length === 2) return addScreenshotPart(chatsFolderOf(hubDatabasePath()), project, message, rest[0], rest[1]);
   const desk = deskNow();
   if (what === "send" && message !== undefined && rest.length <= 1) {
-    return sendToHouse(desk, project, Buffer.from(message, "base64").toString("utf8"), { screenshot: rest[0] });
+    return sendToHouse(desk, project, Buffer.from(message, "base64").toString("utf8"), { screenshots: rest[0] === undefined ? [] : [rest[0]] });
   }
   if (rest.length > 0) return NOT_UNDERSTOOD;
   if (what === "show-screenshot" && message !== undefined) return screenshotOf(desk.chatsFolder, project, message);

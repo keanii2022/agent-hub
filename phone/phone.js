@@ -31,6 +31,7 @@ import { MODE_NAMES, startPicker, startSoundtrack } from "/phone/soundtrack.js";
 import { setAway, showStreet, startStreet, wakeStreet, windowGlassOf } from "/phone/street.js";
 import "/phone/keyboard-fit.js";
 import { startActions } from "/phone/asks.js";
+import { opensBig } from "/phone/picture-tray.js";
 import { startThemePicker } from "/phone/theme.js";
 
 const CHAT_EVERY_MS = 2000;
@@ -987,11 +988,12 @@ new ResizeObserver(() => {
 
 const sentPictures = new Map();
 
-/** The picture sent with a message, fetched once per file: the house's turn only names it. */
+/** One picture sent with a message, fetched once per file: the house's turn only names it. */
 function sentPictureOf(project, file) {
   const image = document.createElement("img");
   image.className = "sent-picture";
   image.alt = "The picture you sent";
+  opensBig(image);
   const known = sentPictures.get(file);
   if (known !== undefined) image.src = known;
   else
@@ -1048,7 +1050,15 @@ function showLog(read) {
       if (at >= freshFrom) item.dataset.fresh = "yes";
       if (looks[at].live) item.dataset.live = "yes";
       if (turn.who === "you") {
-        if (typeof turn.screenshot === "string") item.append(sentPictureOf(openHouse, turn.screenshot));
+        // A turn from before several pictures could go names only `screenshot`.
+        const sent = Array.isArray(turn.screenshots) ? turn.screenshots : typeof turn.screenshot === "string" ? [turn.screenshot] : [];
+        if (sent.length > 0) {
+          const row = document.createElement("div");
+          row.className = "sent-pictures";
+          row.dataset.count = String(sent.length);
+          row.append(...sent.map((file) => sentPictureOf(openHouse, file)));
+          item.append(row);
+        }
         if (turn.text !== "") item.append(...replyNodes(village.ownerWordsOf(turn.text)));
         return item;
       }

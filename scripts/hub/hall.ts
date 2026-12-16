@@ -368,22 +368,15 @@ const STOPPED_REPLY = "No response requested.";
 
 /** The owner's turn: the words, and every picture noted after them, in the order they were sent. */
 function youTurnOf(text: string, at: string): HallTurn {
-  const pictures: string[] = [];
-  let words = text;
-  for (let turn = ownerTurnOf(words); turn.who === "you" && turn.screenshot !== undefined; turn = ownerTurnOf(words)) {
-    pictures.unshift(turn.screenshot);
-    words = turn.text;
-  }
-  return { who: "you", text: words.trim(), at, ...picturesOf(pictures) };
+  const turn = ownerTurnOf(text);
+  const pictures = turn.who === "you" ? (turn.screenshots ?? []) : [];
+  return { who: "you", text: turn.text.trim(), at, ...picturesOf(pictures) };
 }
 
 /** A turn's pictures; `picture` (the first) stays for a page loaded before several could be sent. */
 function picturesOf(pictures: string[]): { picture?: string; pictures?: string[] } {
   return pictures.length === 0 ? {} : { picture: pictures[0], pictures };
 }
-
-/** How many pictures one hall message can carry. */
-export const HALL_PICTURES_AT_MOST = 4;
 
 const PICTURE_KINDS = [
   { extension: "png", type: "image/png", opening: [0x89, 0x50, 0x4e, 0x47] },
