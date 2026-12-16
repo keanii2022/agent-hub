@@ -192,6 +192,7 @@ test("send posts the text; Enter sends, Shift+Enter makes a new line; a crew tap
   const field = page.locator("#hall-field");
   await page.locator("#hall-crew").getByRole("button", { name: "Mello", exact: true }).tap();
   await expect(field).toHaveValue("@Mello ");
+  await page.locator("#hall-more").tap();
   await page.getByRole("button", { name: "Mention someone" }).tap();
   await page.locator("#hall-mentions").getByRole("button", { name: /^Big Bro/ }).tap();
   await expect(field).toHaveValue("@Mello @Big Bro ");
@@ -216,13 +217,13 @@ test("Keep this and That's a project post, with toasts", async ({ page }) => {
   const posts = await mockHall(page);
   await page.goto(`${hub.origin}/#hall`);
   await expect(page.locator(".hall-landed")).toBeVisible();
-  await page.getByRole("button", { name: "Hall actions" }).tap();
+  await page.locator("#hall-more").tap();
   await page.getByRole("button", { name: "Keep this" }).tap();
   await expect(page.locator(".game-pop", { hasText: "KEPT" })).toBeVisible();
   await expect(page.locator("#hall-said")).toHaveText("Kept. It stays in Past topics.");
   expect(posts.map((post) => post.path)).toContain("/api/hall/keep");
 
-  await page.getByRole("button", { name: "Hall actions" }).tap();
+  await page.locator("#hall-more").tap();
   await page.getByRole("button", { name: "That's a project" }).tap();
   const idea = page.getByRole("textbox", { name: "The idea" });
   await expect(idea).toHaveValue("build a tiny counter to see it");
@@ -237,23 +238,23 @@ test("New topic starts fresh, Past topics reopens one, and Open in Terminal hide
   const posts = await mockHall(page, { fullView: false });
   await page.goto(`${hub.origin}/#hall`);
   await expect(page.locator(".hall-landed")).toBeVisible();
-  await page.getByRole("button", { name: "Hall actions" }).tap();
+  await page.locator("#hall-more").tap();
   await page.getByRole("button", { name: "New topic" }).tap();
   await expect(page.locator("#hall-topic")).toHaveText("New topic");
   await expect(page.locator(".hall-landed")).toHaveCount(0);
   await expect(page.locator(".game-pop", { hasText: "NEW TOPIC" })).toBeVisible();
   expect(posts.map((post) => post.path)).toContain("/api/hall/new");
 
-  await page.getByRole("button", { name: "Hall actions" }).tap();
+  await page.locator("#hall-more").tap();
   await page.getByRole("button", { name: "Past topics" }).tap();
   await page.locator("#hall-panel").getByRole("button", { name: /Side project ideas/ }).tap();
   await expect.poll(() => posts.find((post) => post.path === "/api/hall/open")?.body).toEqual({ id: "t1" });
   await expect(page.locator("#hall-panel")).toBeHidden();
 
-  await page.getByRole("button", { name: "Hall actions" }).tap();
+  await page.locator("#hall-more").tap();
   await page.getByRole("button", { name: "Open in Terminal" }).tap();
   await expect(page.locator("#hall-said")).toHaveText(/can't open the hall in Terminal/);
-  await page.getByRole("button", { name: "Hall actions" }).tap();
+  await page.locator("#hall-more").tap();
   await expect(page.getByRole("button", { name: "Open in Terminal" })).toHaveCount(0);
 });
 
@@ -284,7 +285,7 @@ test("without voice on the Mac: the call button says so, and Voices shows the sa
   await callButton.tap();
   await expect(page.locator("#hall-said")).toHaveText("Voice isn't set up on the Mac yet.");
   await expect(page.locator("#hall-call")).toBeHidden();
-  await page.getByRole("button", { name: "Hall actions" }).tap();
+  await page.locator("#hall-more").tap();
   await page.getByRole("button", { name: "Voices" }).tap();
   await expect(page.locator("#hall-voices")).toHaveText("Voice isn't set up on the Mac yet.");
 });
@@ -295,7 +296,7 @@ test("Crew talks out loud stays on across a reload", async ({ page }) => {
   await page.goto(`${hub.origin}/#hall`);
   const outLoud = page.locator("#hall-out-loud");
   await expect(outLoud).toHaveAttribute("aria-pressed", "false");
-  await page.getByRole("button", { name: "Hall actions" }).tap();
+  await page.locator("#hall-more").tap();
   await outLoud.tap();
   await expect(outLoud).toHaveAttribute("aria-pressed", "true");
   await page.reload();
@@ -308,7 +309,7 @@ test("Voices lists the crew with their voice, and the phrase to teach it", async
   await mockVoice(page, VOICE_READY);
   await page.goto(`${hub.origin}/#hall`);
   await expect(page.locator(".hall-landed")).toBeVisible();
-  await page.getByRole("button", { name: "Hall actions" }).tap();
+  await page.locator("#hall-more").tap();
   await page.getByRole("button", { name: "Voices" }).tap();
   await expect(page.locator(".hall-voice")).toHaveCount(ROSTER.length);
   await expect(page.getByRole("combobox", { name: "Hexx's voice" })).toHaveValue("am_adam");
@@ -380,10 +381,11 @@ for (const [name, device] of [
       await expect(page.locator(".hall-landed")).toBeVisible({ timeout: 4000 });
       await expectNoSidewaysOverflow(page);
       if (name === "landscape") await expect(page.locator("#hall-crew"), "on its side the talk gets the room; @ still lists the crew").toBeHidden();
-      await page.getByRole("button", { name: "Hall actions" }).tap();
+      await page.locator("#hall-more").tap();
       await expectNoSidewaysOverflow(page);
-      await page.getByRole("button", { name: "Hall actions" }).tap();
-      await page.getByRole("button", { name: "Mention someone" }).tap();
+      await page.locator("#hall-more").tap();
+      await page.locator("#hall-more").tap();
+  await page.getByRole("button", { name: "Mention someone" }).tap();
       await expectNoSidewaysOverflow(page);
       const small = await page.evaluate(() =>
         [...document.querySelectorAll<HTMLButtonElement>("#hall button")]
@@ -403,7 +405,7 @@ for (const [name, device] of [
       await mockVoice(page, VOICE_READY);
       await page.goto(`${hub.origin}/#hall`);
       await expect(page.locator(".hall-landed")).toBeVisible();
-      await page.getByRole("button", { name: "Hall actions" }).tap();
+      await page.locator("#hall-more").tap();
       await page.getByRole("button", { name: "Voices" }).tap();
       await expect(page.locator(".hall-voice").first()).toBeVisible();
       await expectNoSidewaysOverflow(page);

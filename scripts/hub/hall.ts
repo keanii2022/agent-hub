@@ -7,6 +7,7 @@ import { hubDataFolderOf, hubLogPlaceOf } from "../../lib/hub/hub-log";
 import { logOwnerSaid } from "../../lib/hub/owner-log";
 import { projectsFoldersFrom } from "../../lib/hub/street-file";
 import { DEFAULT_AGENT, crewOf, type CrewAgent } from "./crew";
+import { addHallNote, notesForPromptOf } from "./hall-notes";
 import { handoffTurnOf, handoffVoiceOf, withHandoffs, type HallHandoffTurn } from "./hall-handoff";
 import {
   MESSAGE_LETTERS_AT_MOST,
@@ -110,12 +111,35 @@ function plainName(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-/** The member a speaker line names, by file name, hall name or the nickname in their description. */
-function memberCalled(crew: readonly CrewAgent[], called: string): HallMember | null {
+/** The crew agent a speaker line names, by file name, hall name or the nickname in their description. */
+function agentCalled(crew: readonly CrewAgent[], called: string): CrewAgent | null {
   const wanted = plainName(called);
   if (wanted === "") return null;
-  const found = crew.find((agent) => [agent.name, hallNameOf(agent.name), ...agent.callNames].some((call) => plainName(call) === wanted));
-  return found === undefined ? null : memberOf(found);
+  return crew.find((agent) => [agent.name, hallNameOf(agent.name), ...agent.callNames].some((call) => plainName(call) === wanted)) ?? null;
+}
+
+const escaped = (words: string) => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * A crew line without the self-introduction it opens with: "This is Big Bro,
+ * the Chief of Staff. ... Sure." is "Sure." The bubble already shows the name
+ * and role, and the room copies an intro from earlier in its own session even
+ * after being told to stop, so the hub takes it off every line (12-15 hall chat).
+ */
+export function withoutIntro(words: string, names: readonly string[], role: string): string {
+  const name = `(?:${names.filter((each) => each.trim() !== "").map(escaped).join("|")})`;
+  const pause = String.raw`[\s.!:,…-]*`;
+  const openers = [
+    // "This is Neo, the Sensei." / "It's Hexx here." / "Hey, it's Maya, your Researcher!"
+    String.raw`(?:(?:hey|yo|hi),?\s+)?(?:this is|it's|it is|it’s)\s+${name}(?:,?\s+(?:the|your)\s+[^.!?\n]{1,40}?)?(?:\s+here)?(?=[.!?,:…]|\s*$)`,
+    // "Hexx here."
+    String.raw`${name}\s+here(?=[.!?,:…])`,
+    // "Neo, the Sensei." (only with their own role, so "Neo, the app is great." stays)
+    ...(role === "" ? [] : [String.raw`${name},?\s+(?:the|your)\s+${escaped(role)}(?=[.!?,:…])`]),
+  ];
+  const intro = new RegExp(`^(?:${openers.join("|")})${pause}`, "i");
+  const stripped = words.replace(intro, "");
+  return stripped === "" ? words : stripped.charAt(0).toUpperCase() + stripped.slice(1);
 }
 
 const SPEAKER_LINE = /^[*_]*(@)?([^:*_@\n]{1,40}?)[*_]*\s*:[*_]*\s*(.*)$/;
@@ -159,9 +183,11 @@ export function roomTurnsOf(text: string, crew: readonly CrewAgent[], at: string
       turns.push(handoff);
       continue;
     }
-    const member = memberCalled(crew, called);
-    if (member !== null) {
-      const opening = [...before, words.trim()].filter((part) => part !== "").join("\n");
+    const agent = agentCalled(crew, called);
+    if (agent !== null) {
+      const member = memberOf(agent);
+      const said = withoutIntro(words.trim(), [agent.name, member.name, ...agent.callNames], member.role);
+      const opening = [...before, said].filter((part) => part !== "").join("\n");
       before = [];
       turns.push({ who: "agent", agent: member.agent, name: member.name, text: opening, at });
     } else addTo(mention === undefined ? line : words.trim());
@@ -187,8 +213,11 @@ export function hallVoiceOf(crew: readonly CrewAgent[], onCall = false): string 
     "- When a page won't open (a login wall, like LinkedIn), say so in one line, search the web for what's public about it, and ask the owner to send screenshots with the picture button. The hall takes pictures only, so never ask for a PDF, a file or a download.",
     "- A message can come with a picture. Look at it with the Read tool before you answer, and talk about what's actually in it.",
     "- Never open a line with your own name or role (\"This is Hexx\", \"Hexx here\", \"Neo, the Sensei\"): the screen and the voice already show who's talking.",
-    "- When the owner asks to note, save or remember something, add one line `NOTED: <the note, one or two plain sentences>`. The hub saves it to the hall's notes, so never say writing is off or send them to another chat for it.",
-    "- Never claim to have done work you didn't do here: nothing gets built, sent, bought or changed from the hall. Work on one of the owner's projects is handed off (below); anything else that needs building or sending, say who'd take it.",
+    "- Build on the thread. Each reply picks up what the owner and the crew already said in this topic (their ideas, their words, the open questions) and moves it one concrete step: a fact, an example from what was said, a draft, or one sharp question back. Never a generic line like \"you ask, we answer\" or \"just say what you want\".",
+    "- When the owner says something is confusing or vague, explain it again more simply with a real example from this conversation, then offer the one next move.",
+    "- The hall's notes are the crew's memory (the list below). When the owner asks to note, save or remember something, or agrees to a plan worth keeping, add one line `NOTED: <the note, one or two plain sentences>`. The hub saves it, and the owner sees it under Notes in the hall's menu. Say \"saved to the hall's notes\", nothing more.",
+    "- What the hall can't do, said plainly when it comes up: it can't write or edit files, can't put anything on a desk, in Notion or a calendar, can't start a school run, a build or a send, and can't buy anything. Never promise any of that (\"I'll put it on your desk\", \"I'll log it\"). The only thing it saves is a NOTED line. Work on one of the owner's projects is handed off (below); anything else, say who'd take it and where.",
+    "- Never claim to have done work you didn't do here.",
     "- Plain words, like texting friends.",
     "",
     "Who the crew is to the owner (Keani 2026-12-13): a team that builds with them, not critics or rubber ducks.",
@@ -282,7 +311,6 @@ function hallFiles(chatsFolder: string) {
     folder,
     state: join(folder, "state.json"),
     current: join(folder, "current.md"),
-    notes: join(folder, "notes.md"),
     ideas: join(folder, "ideas.md"),
     kept: join(folder, "kept"),
     started: join(folder, "reply.started.json"),
@@ -393,8 +421,25 @@ export function hallPictureOf(desk: Pick<ChatDesk, "chatsFolder">, file: string)
   }
 }
 
+/**
+ * The session's turns, without a message the owner sent again: a reply stopped
+ * before it said anything, then the same words (or the same words with more
+ * after them), shows the message once. On 12-15 a tap on Stop right after Send
+ * left "Daily 5 minutes…" in the hall three times.
+ */
+function withoutResends<Turn extends { who: string; text: string }>(turns: readonly Turn[]): Turn[] {
+  const isStopped = (turn: Turn | undefined) => turn !== undefined && turn.who !== "you" && turn.text.trim() === STOPPED_REPLY;
+  return turns.filter((turn, at) => {
+    if (turn.who !== "you") return !isStopped(turn);
+    let next = at + 1;
+    while (isStopped(turns[next])) next += 1;
+    const again = turns[next];
+    return next === at + 1 || again?.who !== "you" || !again.text.trim().startsWith(turn.text.trim());
+  });
+}
+
 function turnsOfLines(lines: readonly string[], crew: readonly CrewAgent[]): HallTurn[] {
-  return turnsOfSession(lines).filter((turn) => turn.who === "you" || turn.text.trim() !== STOPPED_REPLY).flatMap((turn): HallTurn[] => (turn.who === "you" ? [youTurnOf(turn.text, turn.at)] : roomTurnsOf(turn.text, crew, turn.at)));
+  return withoutResends(turnsOfSession(lines)).flatMap((turn): HallTurn[] => (turn.who === "you" ? [youTurnOf(turn.text, turn.at)] : roomTurnsOf(turn.text, crew, turn.at)));
 }
 
 /** Only whole lines while the reply streams: a half-written one could still turn out to be a new speaker's. */
@@ -454,11 +499,8 @@ function writeIfChanged(path: string, text: string): void {
 }
 
 /** Adds the room's NOTED lines to hall/notes.md, each once. */
-function saveNotes(notesFile: string, turns: readonly HallTurn[]): void {
-  const saved = readText(notesFile);
-  const fresh = turns.filter((turn) => turn.who === "noted" && turn.text !== "").map((turn) => `- ${turn.at.slice(0, 10)} ${turn.text.replace(/\s+/g, " ")}`).filter((line) => !saved.includes(line));
-  if (fresh.length === 0) return;
-  writeIfChanged(notesFile, `${saved === "" ? "# Hall notes\n\n" : saved.endsWith("\n") ? saved : `${saved}\n`}${fresh.join("\n")}\n`);
+function saveNotes(chatsFolder: string, turns: readonly HallTurn[]): void {
+  for (const turn of turns) if (turn.who === "noted") addHallNote(chatsFolder, turn.text, new Date(Number.isNaN(Date.parse(turn.at)) ? 0 : Date.parse(turn.at)));
 }
 
 /** Rewrites hall/current.md, the topic the desktop's /hall picks up. */
@@ -467,7 +509,7 @@ export function writeCurrentNote(desk: ChatDesk, { hubFolder = HUB_FOLDER, makeI
   const { topic } = currentTopic(desk, makeId);
   const { turns } = topicTurnsOf(desk, hubFolder, topic, crew);
   const files = hallFiles(desk.chatsFolder);
-  saveNotes(files.notes, turns);
+  saveNotes(desk.chatsFolder, turns);
   writeIfChanged(files.current, topicMarkdownOf(shownTitle(topic), topic.startedAt, turns, crew.map(memberOf)));
 }
 
@@ -483,7 +525,7 @@ export function hallNowOf(desk: ChatDesk, { hubFolder = HUB_FOLDER, makeId = ran
   const roster = crew.map(memberOf);
   if (!answering) {
     const files = hallFiles(desk.chatsFolder);
-    saveNotes(files.notes, turns);
+    saveNotes(desk.chatsFolder, turns);
     writeIfChanged(files.current, topicMarkdownOf(shownTitle(topic), topic.startedAt, turns, roster));
   }
   return {
@@ -537,7 +579,7 @@ export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FO
     const pid = desk.launch({
       runId,
       folder: hubFolder,
-      command: hallArgsFor(pictures.reduce(messageWithScreenshot, text), topic.sessionId, isFirst, hallVoiceOf(crew, onCall) + handoffVoiceOf(desk, onCall), projectsFoldersFrom(desk.environment), onCall),
+      command: hallArgsFor(pictures.reduce(messageWithScreenshot, text), topic.sessionId, isFirst, `${hallVoiceOf(crew, onCall)}\n\n${notesForPromptOf(desk.chatsFolder)}${handoffVoiceOf(desk, onCall)}`, projectsFoldersFrom(desk.environment), onCall),
       environment: chatEnvironment(desk.environment),
       streamFile: files.stream,
       logFile: files.log,

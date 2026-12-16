@@ -138,20 +138,6 @@
           <h1 id="hall-name">Community hall</h1>
           <p id="hall-topic" class="hall-topic"></p>
         </div>
-        <button id="hall-space" class="icon" type="button"></button>
-        <div class="more">
-          <button id="hall-more" class="icon" type="button" aria-expanded="false" aria-controls="hall-menu"></button>
-          <div id="hall-menu" class="more-menu hall-menu" hidden>
-            <button type="button" data-do="keep">Keep this</button>
-            <button type="button" data-do="idea">That's a project</button>
-            <button type="button" data-do="new">New topic</button>
-            <button type="button" data-do="past">Past topics</button>
-            <button type="button" data-do="terminal">Open in Terminal</button>
-            <button type="button" data-do="voices">Voices</button>
-            <button type="button" data-do="report">Report a problem</button>
-            <button id="hall-out-loud" type="button" data-do="out-loud" aria-pressed="false">Crew talks out loud</button>
-          </div>
-        </div>
       </header>
       <ul id="hall-crew" class="hall-crew" aria-label="The crew"></ul>
       <section id="hall-call" class="hall-call" aria-label="Call with the crew" hidden>
@@ -165,7 +151,7 @@
         <button id="hall-call-report" class="hall-call-report" type="button">Report a problem</button>
       </section>
       <ol id="hall-log" class="log hall-log" aria-label="Hall talk" tabindex="-1"></ol>
-      <p id="hall-talking" class="hall-talking" aria-live="polite" hidden><span class="dot" aria-hidden="true"></span>the crew is talking…</p>
+      <p id="hall-talking" class="hall-talking" hidden><span class="dot" aria-hidden="true"></span><span class="hall-talking-words" aria-live="polite">the crew is talking…</span><button id="hall-stop" class="hall-stop" type="button">Stop</button></p>
       <p id="hall-said" class="said" role="status"></p>
       <div id="hall-panel" class="confirm hall-panel" role="dialog" hidden>
         <p class="hall-panel-title"></p>
@@ -184,11 +170,25 @@
         <button id="hall-unattach" class="icon" type="button" aria-label="Remove the picture"></button>
       </div>
       <form id="hall-composer" class="composer">
-        <button id="hall-at" class="icon hall-at" type="button" aria-label="Mention someone" title="Mention someone" aria-expanded="false" aria-controls="hall-mentions">@</button>
-        <button id="hall-attach" class="icon attach" type="button"></button>
+        <div class="more hall-more">
+          <button id="hall-more" class="icon" type="button" aria-expanded="false" aria-controls="hall-menu"></button>
+          <div id="hall-menu" class="more-menu hall-menu" hidden>
+            <button id="hall-attach" type="button" data-do="picture">Add a picture</button>
+            <button id="hall-at" type="button" data-do="mention" aria-expanded="false" aria-controls="hall-mentions">Mention someone</button>
+            <button type="button" data-do="notes">Notes</button>
+            <button type="button" data-do="new">New topic</button>
+            <button type="button" data-do="past">Past topics</button>
+            <button type="button" data-do="keep">Keep this</button>
+            <button type="button" data-do="idea">That's a project</button>
+            <button type="button" data-do="space">Clear the screen</button>
+            <button id="hall-out-loud" type="button" data-do="out-loud" aria-pressed="false">Crew talks out loud</button>
+            <button type="button" data-do="voices">Voices</button>
+            <button type="button" data-do="terminal">Open in Terminal</button>
+            <button type="button" data-do="report">Report a problem</button>
+          </div>
+        </div>
         <input id="hall-picture-field" type="file" accept="image/*" multiple hidden />
         <textarea id="hall-field" rows="1" aria-label="Message to the hall" placeholder="Talk to the crew" enterkeyhint="send"></textarea>
-        <button id="hall-stop" class="icon" type="button" hidden></button>
         <button id="hall-call-start" class="icon hall-call-start" type="button"></button>
         <button id="hall-send" class="icon send" type="submit"></button>
       </form>
