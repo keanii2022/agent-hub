@@ -845,6 +845,7 @@ body[data-offline="yes"] .for-sale { filter: grayscale(1); opacity: 0.6; }
 /* ---- Step 143: one calm hub ---- */
 
 /* The street's "⋯" in one order whatever loads first: places you open, a line, then the switches, then the look. */
+#more-menu > #new-hubs { order: 0; }
 #more-menu > #learning { order: 1; }
 #more-menu > #ledger { order: 2; }
 #more-menu > #shelf { order: 3; }

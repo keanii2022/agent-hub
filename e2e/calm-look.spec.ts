@@ -101,7 +101,8 @@ for (const width of WIDTHS) {
       await press(page, page.locator("#more"), isPhone);
       await expect(page.locator("#more-menu")).toBeVisible();
       await expect(page.locator(".theme-swatch:visible")).toHaveCount(0);
-      expect(await count(page, "street-more", width.name)).toBeLessThanOrEqual(11);
+      // 12: "Try the new hubs" sits here while Keani picks a version.
+      expect(await count(page, "street-more", width.name)).toBeLessThanOrEqual(12);
     });
 
     test("a house: the card, then the chat, the rare things behind one More", async ({ page }) => {

@@ -296,6 +296,12 @@ function startMoreMenu() {
 startMoreMenu();
 startThemePicker($("more-menu"));
 
+const newHubsButton = glyphButton("play", "Try the new hubs");
+newHubsButton.id = "new-hubs";
+// Same tab on purpose: the home-screen app keeps its own sign-in, which Safari doesn't share.
+newHubsButton.addEventListener("click", () => location.assign("/phone/versions/index.html"));
+$("more-menu").prepend(newHubsButton);
+
 function showMusic() {
   const words = `Music: ${MODE_NAMES[soundtrack.mode]}`;
   for (const button of [$("music")]) {
