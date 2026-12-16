@@ -52,6 +52,8 @@ export type CompareWorld = {
   ask: (args: string[]) => ClaudeAnswer;
   /** true puts the newer piece in slot A on the first read; the second read swaps them. */
   coin: () => boolean;
+  /** The check window a report day compares for, stamped on the row. */
+  window?: string;
 };
 /** `judgeNote` is set while the judge hasn't passed its known-answer check. */
 export type CompareResult = { record: ThenVsNow & { judgeNote?: string } } | { skipped: string };
@@ -222,6 +224,7 @@ export function compareThenVsNow(member: string, world: CompareWorld): CompareRe
     model: CHECK_MODEL,
     judge,
     tooSoon: pair.tooSoon,
+    ...(world.window !== undefined && { window: world.window }),
     ...(judgeTrustedIn(world.schoolFolder) ? {} : { judgeNote: JUDGE_NOT_TRUSTED }),
   };
   updateFileLocked(join(folder, THEN_VS_NOW_FILE), (current: string | null) => `${current ?? ""}${JSON.stringify(record)}\n`);

@@ -95,7 +95,8 @@ export type Growth = { verdict: Verdict; comparedOn: { checks: string; model: st
  * One blind then-vs-now judging: `newer`/`older` are creations/<slug> paths; `tooSoon` when the older one is under a week older.
  * `unsure` when the two reads (A/B swapped) disagreed; `why` then holds both reasons.
  */
-export type ThenVsNow = { at: string; newer: string; older: string; winner: "newer" | "older" | "tie" | "unsure"; why: string; model: string; judge: string; tooSoon: boolean };
+/** `window`: the check window whose report day ran this compare. */
+export type ThenVsNow = { at: string; newer: string; older: string; winner: "newer" | "older" | "tie" | "unsure"; why: string; model: string; judge: string; tooSoon: boolean; window?: string };
 /** One office record per member in tiers.json. `override` is Keani's hand-set tier; automatic moves wait while it's set. */
 export type TierChange = { at: string; from: Tier | null; to: Tier; reason: string; by: "hub" | "keani" };
 export type TierRecord = { tier: Tier; since: string; reason: string; because: string[]; override: { tier: Tier; at: string; why: string } | null; history: TierChange[] };

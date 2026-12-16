@@ -19,7 +19,7 @@ import { logOwnerTap } from "../../lib/hub/owner-log";
 import { logPhoneCallEvents, reportIssue } from "../../lib/hub/call-log";
 import { libraryOf } from "../../lib/crew/library";
 import { logShelfRead } from "../crew/access-log";
-import { latestReportCardIn, folderSummaryIn } from "../crew/office";
+import { latestConferenceIn, latestReportCardIn, folderSummaryIn } from "../crew/office";
 import { JUDGE_NOT_TRUSTED, judgeTrustedIn } from "../crew/then-vs-now";
 
 export type LibraryFileKind = "research" | "summary" | "creation";
@@ -278,7 +278,7 @@ const MEMBER_FOLDER = /^[a-z][a-z0-9-]*$/;
 /** Files opened on the phone are the owner reading a shelf, which the access log keeps. */
 const OWNER_READER = "owner";
 
-/** Every member with a shelf: their honest level (proven uses only), their classroom, latest report card and folder summary when made, and whether the then-vs-now judge is trusted. Read-only. */
+/** The newest report-day conference, when one ran, then every member with a shelf: their honest level (proven uses only), their classroom, latest report card and folder summary when made, and whether the then-vs-now judge is trusted. Read-only. */
 export function phoneClassroomOf(schoolFolder: string, crewFile: string | null = crewFileOf()) {
   let names: string[];
   try {
@@ -287,7 +287,9 @@ export function phoneClassroomOf(schoolFolder: string, crewFile: string | null =
     names = [];
   }
   const judgeTrusted = judgeTrustedIn(schoolFolder);
+  const conference = latestConferenceIn(schoolFolder);
   return {
+    ...(conference !== null && { conference }),
     crew: names.map((name) => {
       const folder = join(schoolFolder, name);
       const provenUses = provenUsesOf(folder, name, crewFile).length;

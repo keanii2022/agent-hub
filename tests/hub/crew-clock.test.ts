@@ -26,6 +26,7 @@ import {
   clockStreetOf,
   buildableHouses,
   planHashOf,
+  calendarWorldOf,
 } from "../../scripts/hub/crew-clock";
 import { houseListOf } from "../../lib/hub/street-file";
 import { carryingChatLauncher, type ChatDesk } from "../../scripts/hub/talk-to-house";
@@ -414,5 +415,56 @@ describe("the weekly role check (step 142)", () => {
     expect(tickClock(clock.doors)).toMatchObject({ outcome: "started" });
     expect(clock.scripts).toEqual(["crew:check"]);
     expect(clock.saved.at(-1)).toMatchObject({ lastCheckAt: at(11).toISOString(), lastWasSchool: false });
+  });
+});
+
+describe("the clock on the school calendar", () => {
+  const scripts = new Set(["crew:school", "crew:check", "crew:report-day", "crew:retention"]);
+  const calendarWorld = (extra: Partial<ClockWorld> = {}): ClockWorld => ({ buildable: ["boxcutter"], roundable: [], scripts, crewCount: 3, checksDue: 0, ...extra });
+  const settled = { ...pulsedAt(at(11)), slotsRan: { "crew:outreach@9": "2026-12-14", "crew:email@9": "2026-12-14" }, schoolToday: { day: "2026-12-14", runs: 3 }, lastWasSchool: true };
+
+  it("starts the check when someone's due, school or not, and retries a run that left someone due only after 6 hours", () => {
+    expect(nextJob(settled, at(11), calendarWorld({ checksDue: 1 }))).toEqual({ kind: "script", script: "crew:check" });
+    expect(nextJob(settled, at(11), calendarWorld({ checksDue: 0 }))).toEqual({ kind: "build", project: "boxcutter" });
+    const checked = { ...settled, lastCheckAt: at(10).toISOString() };
+    expect(nextJob(checked, at(11), calendarWorld({ checksDue: 1 }))).toEqual({ kind: "build", project: "boxcutter" });
+    expect(nextJob(checked, at(16), calendarWorld({ checksDue: 1 }))).toEqual({ kind: "script", script: "crew:check" });
+  });
+
+  it("runs report day once per window after its makeups, then retention, then goes back to building", () => {
+    const world = () => calendarWorld({ closedWindow: "window-1" });
+    expect(nextJob(settled, at(11), calendarWorld({ checksDue: 1, closedWindow: "window-1" }))).toEqual({ kind: "script", script: "crew:check" });
+    const clock = fakeDoors(at(11), settled, { world });
+    expect(tickClock(clock.doors)).toMatchObject({ outcome: "started" });
+    expect(clock.scripts).toEqual(["crew:report-day"]);
+    const reported = clock.saved.at(-1) as ClockState;
+    expect(reported).toMatchObject({ reportDayFor: "window-1" });
+    const retained = { ...reported, running: null };
+    expect(nextJob(retained, at(12), world())).toEqual({ kind: "script", script: "crew:retention" });
+    const after = fakeDoors(at(12), retained, { world });
+    tickClock(after.doors);
+    expect(after.scripts).toEqual(["crew:retention"]);
+    const done = { ...(after.saved.at(-1) as ClockState), running: null };
+    expect(done).toMatchObject({ reportDayFor: "window-1", retentionFor: "window-1" });
+    expect(nextJob(done, at(13), world())).toEqual({ kind: "build", project: "boxcutter" });
+    expect(nextJob(done, at(13), calendarWorld({ closedWindow: "window-2" }))).toEqual({ kind: "script", script: "crew:report-day" });
+  });
+
+  it("does nothing new with no calendar: the weekly check after school, no report day", () => {
+    const world: ClockWorld = { buildable: ["boxcutter"], roundable: [], scripts, crewCount: 3 };
+    expect(nextJob(settled, at(11), world)).toEqual({ kind: "build", project: "boxcutter" });
+    expect(nextJob({ ...settled, lastSchoolAt: at(10).toISOString() }, at(11), world)).toEqual({ kind: "script", script: "crew:check" });
+  });
+
+  it("reads who's due and the closed window from the calendar, and nothing without one", () => {
+    const folder = mkdtempSync(join(tmpdir(), "clock-calendar-"));
+    try {
+      expect(calendarWorldOf(folder, new Date(2027, 0, 22, 12))).toEqual({});
+      writeFileSync(join(folder, "calendar.json"), JSON.stringify({ startsOn: "2026-12-16" }));
+      expect(calendarWorldOf(folder, new Date(2027, 0, 21, 12))).not.toHaveProperty("closedWindow");
+      expect(calendarWorldOf(folder, new Date(2027, 0, 22, 12))).toMatchObject({ closedWindow: "window-1" });
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });

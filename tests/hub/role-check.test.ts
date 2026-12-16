@@ -8,14 +8,19 @@ import {
   TOTAL_BUDGET_USD,
   agentPromptOf,
   answersOf,
+  calendarFrom,
   checkArgsOf,
+  checkpointStatusOf,
   checksIn,
   checksVersionOf,
   gradeOf,
+  dueMembersIn,
   isDue,
+  makeupWindowOf,
   missesOf,
   runRoleChecks,
   withLessonsPromptOf,
+  windowOf,
   withoutLessonsPromptOf,
   wordCountOf,
   type CheckRecord,
@@ -283,5 +288,64 @@ describe("a run", () => {
     const lines = runRoleChecks({ schoolFolder: folder, now: new Date(), agentFileOf: () => agentFile, ask: () => ({ said: "### x\ny", costUsd: 0.2, failure: null }) });
     expect(lines.filter((line) => line.includes("passed"))).toHaveLength(5);
     expect(lines.filter((line) => line.includes("cap is reached"))).toHaveLength(CREW.length - 5);
+  });
+});
+
+describe("the school calendar's checks (window 1: Jan 13 to 19, final Jan 21; window 2: Feb 10 to 16, final Feb 18)", () => {
+  const calendar = calendarFrom("2026-12-16");
+  const day = (month: number, date: number) => new Date(2027, month - 1, date, 12);
+  const baseline = { at: new Date(2026, 11, 16, 12).toISOString(), kind: "baseline" } as CheckRecord;
+
+  it("is due inside a window with no check yet, not outside one", () => {
+    expect(isDue([baseline], "2027-01-10", day(1, 5), calendar)).toBe(false);
+    expect(isDue([baseline], null, day(1, 13), calendar)).toBe(true);
+    expect(isDue([baseline], null, day(1, 21), calendar)).toBe(true);
+    const checked = [baseline, { at: day(1, 14).toISOString(), kind: "checkpoint", window: "window-1" } as CheckRecord];
+    expect(isDue(checked, "2027-01-15", day(1, 16), calendar)).toBe(false);
+    expect(isDue(checked, "2027-02-01", day(2, 5), calendar)).toBe(false);
+  });
+
+  it("checks tier 2 every week as well", () => {
+    expect(isDue([baseline], null, new Date(2026, 11, 20, 12), calendar, 2)).toBe(false);
+    expect(isDue([baseline], null, new Date(2026, 11, 24, 12), calendar, 2)).toBe(true);
+    expect(isDue([baseline], null, new Date(2026, 11, 24, 12), calendar, 1)).toBe(false);
+  });
+
+  it("owes a makeup for the newest closed window only, and marks an older gap missed", () => {
+    expect(makeupWindowOf(calendar, [baseline], "2027-01-21")).toBeNull();
+    expect(makeupWindowOf(calendar, [baseline], "2027-01-22")?.id).toBe("window-1");
+    expect(isDue([baseline], null, day(1, 22), calendar)).toBe(true);
+    expect(makeupWindowOf(calendar, [baseline], "2027-02-19")?.id).toBe("window-2");
+    const february = [baseline, { at: day(2, 11).toISOString(), kind: "checkpoint", window: "window-2" } as CheckRecord];
+    expect(makeupWindowOf(calendar, february, "2027-02-19")).toBeNull();
+    expect(isDue(february, null, day(2, 19), calendar)).toBe(false);
+    expect(checkpointStatusOf(calendar, february, windowOf(calendar, 1), "2027-02-19")).toBe("missed");
+    expect(checkpointStatusOf(calendar, [baseline], windowOf(calendar, 1), "2027-01-22")).toBe("makeup due");
+    expect(checkpointStatusOf(calendar, february, windowOf(calendar, 2), "2027-02-19")).toBe("on time");
+  });
+
+  it("never owes a makeup for a window before the member's first check", () => {
+    const joined = { at: day(1, 25).toISOString(), kind: "baseline" } as CheckRecord;
+    expect(makeupWindowOf(calendar, [joined], "2027-01-26")).toBeNull();
+    expect(checkpointStatusOf(calendar, [joined], windowOf(calendar, 1), "2027-01-26")).toBe("not enrolled");
+  });
+
+  it("saves a makeup marked late with the window it missed, and the next run isn't owed it again", () => {
+    const folder = school();
+    writeFileSync(join(folder, "calendar.json"), JSON.stringify(calendar));
+    mkdirSync(join(folder, "jig"), { recursive: true });
+    writeFileSync(join(folder, "jig", "checks.jsonl"), `${JSON.stringify({ ...baseline, model: "haiku", checks: "a", passed: 1, total: 2, score: 50, tasks: [], lessons: 0, without: null, costUsd: 0 })}\n`);
+    const world = {
+      schoolFolder: folder,
+      now: day(1, 22),
+      members: ["jig"],
+      agentFileOf: () => "# Jig",
+      ask: () => ({ said: "### wrong-order\n2", costUsd: 0.001, failure: null }),
+    };
+    expect(dueMembersIn(folder, day(1, 22), ["jig"])).toEqual(["jig"]);
+    runRoleChecks(world);
+    expect(checksIn(join(folder, "jig")).at(-1)).toMatchObject({ kind: "checkpoint", window: "window-1", late: true });
+    expect(checkpointStatusOf(calendar, checksIn(join(folder, "jig")), windowOf(calendar, 1), "2027-01-23")).toBe("made up late");
+    expect(dueMembersIn(folder, day(1, 23), ["jig"])).toEqual([]);
   });
 });

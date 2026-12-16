@@ -23,7 +23,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hallNameOf } from "../hub/hall";
 import { classroomOf, crewFileOf, levelOfUses, PROOF_FILE, provenUsesOf, type Classroom, type ClassroomGoal, type GoalProof } from "./goals";
-import { askClaude, calendarIn, CHECK_MODEL, checksIn, dayPlus, localDayOf } from "./role-check";
+import { askClaude, calendarIn, CHECK_MODEL, checkpointStatusOf, checksIn, dayPlus, localDayOf, windowOf as checkWindowOf, type CheckpointStatus } from "./role-check";
 import { FIRST_STAGE, type StageNow } from "./stages";
 import { crewMembersIn, rulesIn, SCHOOL_FOLDER } from "./school";
 import { blindNamesOf, blindTextOf, blindVerdictOf, creationsIn, JUDGE_CHECK_FILE, JUDGE_TRUSTED_AT_LEAST, judgeOf, judgeTrustedIn, type CompareWorld, type Creation, type JudgeCheck, type JudgeCheckPair } from "./then-vs-now";
@@ -52,7 +52,9 @@ export type SchoolWindow = { name: string; start: string; end: string };
 /** `label` is the mark in the stage's words (career: learning, doing it, owns it, teaches it). Cards filed before stages have no label, stage or voice. */
 export type CardGoal = { id: string; goal: string; kind: string; done: number; steps: number; stepsThisWindow: number; mark: Mark; label?: string; looksLike: string };
 export type Voice = "school marks" | "course grade" | "work review";
-export type ReportCard = { at: string; member: string; role: string; level: number; stage?: { name: string; band: string }; voice?: Voice; window: SchoolWindow; goals: CardGoal[]; exams: Classroom["exams"]["verdict"]; judgeTrusted: boolean };
+/** A check window's role check as the card tells it: "made up late" when the Mac was off, "missed" when too old to make up. */
+export type CardCheckpoint = { window: string; status: CheckpointStatus };
+export type ReportCard = { at: string; member: string; role: string; level: number; stage?: { name: string; band: string }; voice?: Voice; window: SchoolWindow; goals: CardGoal[]; exams: Classroom["exams"]["verdict"]; judgeTrusted: boolean; checkpoints?: CardCheckpoint[] };
 /** A promotion, from classroomOf's stage history. */
 export type StageMove = { from: string; to: string; at: string; reason: string };
 /** One stage on the lifelong transcript; `to` is null while they're still in it. */
@@ -111,6 +113,20 @@ export function windowOf(folder: string, schoolFolder: string, now: Date): Schoo
   const index = Math.max(0, Math.floor((now.getTime() - first.getTime()) / windowMs));
   const start = new Date(first.getTime() + index * windowMs);
   return { name: `Window ${index + 1}`, start: start.toISOString(), end: new Date(start.getTime() + windowMs).toISOString() };
+}
+
+/** The role checks of the window this period closes with and the one before it, so a gap that just went past making up shows as missed. */
+export function cardCheckpointsOf(folder: string, schoolFolder: string, now: Date): CardCheckpoint[] {
+  const calendar = calendarIn(schoolFolder);
+  const today = localDayOf(now.toISOString());
+  if (calendar === null || calendar.startsOn > today) return [];
+  const index = Math.floor((Date.parse(today) - Date.parse(calendar.startsOn)) / DAY_MS / calendar.everyDays);
+  const checks = checksIn(folder);
+  return [index - 1, index]
+    .filter((number) => number >= 1)
+    .map((number) => checkWindowOf(calendar, number))
+    .map((window) => ({ window: window.id, status: checkpointStatusOf(calendar, checks, window, today) }))
+    .filter((checkpoint) => checkpoint.status !== "not enrolled");
 }
 
 // ---- stages -------------------------------------------------------------
@@ -186,6 +202,7 @@ export function reportCardOf(member: string, world: OfficeWorld, room: Classroom
   const folder = join(world.schoolFolder, member);
   const role = world.roleOf(member);
   const window = windowOf(folder, world.schoolFolder, world.now);
+  const checkpoints = cardCheckpointsOf(folder, world.schoolFolder, world.now);
   const { stage } = stageOf(room, folder, world.now);
   const voice = voiceOf(stage.band);
   const goals = room.goals.map((goal): CardGoal => {
@@ -213,6 +230,7 @@ export function reportCardOf(member: string, world: OfficeWorld, room: Classroom
     goals,
     exams: room.exams.verdict,
     judgeTrusted: judgeTrustedIn(world.schoolFolder),
+    ...(checkpoints.length > 0 && { checkpoints }),
   };
 }
 
@@ -465,11 +483,16 @@ export function conferenceParagraphOf(member: string, card: ReportCard, room: Cl
     ...(room.exams.verdict === "worse" ? ["their role check score, which dropped"] : []),
   ];
   const next = nextGoalOf(card);
+  const windowWords = (id: string) => id.replace("-", " ");
+  const gaps = (card.checkpoints ?? []).flatMap((checkpoint) =>
+    checkpoint.status === "made up late" ? [`Made up the ${windowWords(checkpoint.window)} role check late.`] : checkpoint.status === "missed" ? [`Missed the ${windowWords(checkpoint.window)} role check.`] : [],
+  );
   const sentences = [
     stageSentenceOf(name, card, history),
     `As our ${card.role}, they're at level ${card.level}.`,
     better.length === 0 ? "No new proof of growth this window." : `Got better at ${listed(better)}.`,
     stuck.length === 0 ? "Nothing stuck right now." : `Stuck on ${listed(stuck)}, with no real work on ${stuck.length === 1 ? "it" : "them"} yet.`,
+    ...gaps,
     next === null ? "Every goal is done, so it's time to set a new one." : `Next goal: ${next.goal}, ${next.done} of ${next.steps} steps done.`,
   ];
   return spoken(sentences.join(" "));
@@ -484,6 +507,23 @@ export function conferenceOf(world: OfficeWorld): string {
       return conferenceParagraphOf(member, reportCardOf(member, world, room), room, history);
     })
     .join("\n\n");
+}
+
+/** The newest report-day rundown, kept beside the shelves so the classroom can read it. */
+export const CONFERENCE_FILE = "conference.json";
+export type SavedConference = { window: string; at: string; text: string };
+
+export function saveConference(schoolFolder: string, conference: SavedConference): void {
+  writeFileAtomic(join(schoolFolder, CONFERENCE_FILE), `${JSON.stringify(conference, null, 2)}\n`);
+}
+
+export function latestConferenceIn(schoolFolder: string): SavedConference | null {
+  try {
+    const read = JSON.parse(readFileSync(join(schoolFolder, CONFERENCE_FILE), "utf8")) as Partial<SavedConference>;
+    return typeof read.window === "string" && typeof read.at === "string" && typeof read.text === "string" ? { window: read.window, at: read.at, text: read.text } : null;
+  } catch {
+    return null;
+  }
 }
 
 // ---- retention ----------------------------------------------------------

@@ -8,6 +8,8 @@ import { conferenceOf, conferenceParagraphOf, fileRecords, folderTextOf, saveTra
 import type { StageEvent, StageNow } from "../../scripts/crew/stages";
 import { compareThenVsNow, judgeTrustedIn, type CompareWorld } from "../../scripts/crew/then-vs-now";
 import { learningFileOf, phoneClassroomOf } from "../../scripts/hub/phone-learning";
+import { runReportDay } from "../../scripts/crew/report-day";
+import type { PushPayload } from "../../scripts/hub/push";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -330,5 +332,45 @@ describe("access log", () => {
     expect(learningFileOf(root, "hexx", ["nope.md"])).toBeNull();
     const access = readFileSync(join(root, "access.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
     expect(access).toMatchObject([{ member: "hexx", reader: "owner", what: ["learned.md"], via: "phone" }]);
+  });
+});
+
+describe("report day", () => {
+  it("compares per window, files the cards, saves the conference for the classroom and pushes one short line", async () => {
+    const root = school();
+    student(root);
+    put(join(root, "calendar.json"), JSON.stringify({ startsOn: "2026-11-01" }));
+    const pushed: PushPayload[] = [];
+    const lines = await runReportDay({ office: officeWorld(root), compare: judgeWorld(root, picksReal), push: async (payload) => void pushed.push(payload) });
+    expect(lines[0]).toContain("window-1");
+    expect(lines.some((line) => line.startsWith("Judge check:"))).toBe(true);
+    expect(pushed).toEqual([{ title: "Report cards are in", body: "Tap to open the classroom.", house: "classroom" }]);
+    const row = readFileSync(join(root, "hexx", "then-vs-now.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(row.at(-1)).toMatchObject({ window: "window-1" });
+    expect(latestReportCardIn(join(root, "hexx"))?.checkpoints).toEqual([{ window: "window-1", status: "makeup due" }]);
+    const classroom = phoneClassroomOf(root, null);
+    expect(classroom.conference).toMatchObject({ window: "window-1", at: NOW.toISOString() });
+    expect(classroom.conference?.text).toContain("Hexx");
+  });
+
+  it("says a makeup came in late on the card and in the conference", () => {
+    const root = school();
+    const folder = student(root);
+    put(join(root, "calendar.json"), JSON.stringify({ startsOn: "2026-11-01" }));
+    put(join(folder, "checks.jsonl"), lines([
+      { at: "2026-11-01T08:00:00Z", model: "haiku", checks: "a", passed: 4, total: 5, score: 80, tasks: [], kind: "baseline" },
+      { at: "2026-12-09T08:00:00Z", model: "haiku", checks: "a", passed: 5, total: 5, score: 100, tasks: [], kind: "checkpoint", window: "window-1", late: true },
+    ]));
+    fileRecords(officeWorld(root));
+    expect(latestReportCardIn(folder)?.checkpoints).toEqual([{ window: "window-1", status: "made up late" }]);
+    expect(conferenceOf(officeWorld(root))).toContain("Made up the window 1 role check late.");
+  });
+
+  it("does nothing before a window has closed", async () => {
+    const root = school();
+    student(root);
+    const pushed: PushPayload[] = [];
+    expect(await runReportDay({ office: officeWorld(root), compare: judgeWorld(root, picksReal), push: async (payload) => void pushed.push(payload) })).toEqual(["No check window has closed yet: no report day."]);
+    expect(pushed).toEqual([]);
   });
 });

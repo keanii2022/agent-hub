@@ -43,7 +43,7 @@ export type TaskResult = { id: string; pass: boolean; missed: string[]; said: st
 /** `unread`: the start of a reply with no task headings in it, kept so a zero can be checked by eye. */
 export type CheckSide = { passed: number; total: number; score: number; tasks: TaskResult[]; unread?: string };
 /** The top-level score is with lessons; `without` is the same tasks with no lessons (null when there were none to take away). */
-export type CheckRecord = CheckSide & { at: string; model: string; checks: string; lessons: number; without: CheckSide | null; costUsd: number | null; kind?: CheckKind; window?: string };
+export type CheckRecord = CheckSide & { at: string; model: string; checks: string; lessons: number; without: CheckSide | null; costUsd: number | null; kind?: CheckKind; window?: string; late?: boolean };
 
 /** `baseline`: first check on a question set. `checkpoint`: inside a calendar window. `progress`: any other check. */
 export type CheckKind = "baseline" | "checkpoint" | "progress";
@@ -113,6 +113,42 @@ export function openWindowOn(calendar: SchoolCalendar, day: string): CheckWindow
   if (number < 1) return null;
   const window = windowOf(calendar, number);
   return day >= window.start && day <= window.finalizeBy ? window : null;
+}
+
+/** The newest window whose finalize-by day is before `day`, or null when none has closed. */
+export function lastClosedWindowOn(calendar: SchoolCalendar, day: string): CheckWindow | null {
+  const number = Math.floor(daysBetween(calendar.startsOn, day) / calendar.everyDays);
+  if (number >= 1 && windowOf(calendar, number).finalizeBy < day) return windowOf(calendar, number);
+  return number >= 2 ? windowOf(calendar, number - 1) : null;
+}
+
+/** A check counts for `window` when it names it, or (saved before windows were stamped) falls inside it. */
+export function checkedFor(checks: readonly CheckRecord[], window: CheckWindow): boolean {
+  return checks.some((check) => check.window === window.id || (check.window === undefined && check.late !== true && localDayOf(check.at) >= window.start && localDayOf(check.at) <= window.finalizeBy));
+}
+
+/** A member enrolled before `window` opened, so a gap in it counts against them. */
+function enrolledBefore(checks: readonly CheckRecord[], window: CheckWindow): boolean {
+  return checks.some((check) => localDayOf(check.at) < window.start);
+}
+
+/** The window a makeup check is owed for on `day`: only the newest closed one, and only when it had no check (the Mac was off). */
+export function makeupWindowOf(calendar: SchoolCalendar | null, checks: readonly CheckRecord[], day: string): CheckWindow | null {
+  const window = calendar === null ? null : lastClosedWindowOn(calendar, day);
+  if (window === null || !enrolledBefore(checks, window) || checkedFor(checks, window)) return null;
+  return window;
+}
+
+export type CheckpointStatus = "on time" | "made up late" | "makeup due" | "missed" | "open" | "not enrolled";
+
+/** How `window`'s checkpoint stands on `day`. A gap more than one window old can't be made up: it's missed. */
+export function checkpointStatusOf(calendar: SchoolCalendar, checks: readonly CheckRecord[], window: CheckWindow, day: string): CheckpointStatus {
+  const forWindow = checks.filter((check) => check.window === window.id);
+  if (forWindow.some((check) => check.late !== true) || (forWindow.length === 0 && checkedFor(checks, window))) return "on time";
+  if (forWindow.length > 0) return "made up late";
+  if (!enrolledBefore(checks, window)) return "not enrolled";
+  if (day <= window.finalizeBy) return "open";
+  return lastClosedWindowOn(calendar, day)?.id === window.id ? "makeup due" : "missed";
 }
 
 /** The next window starting after `day`. */
@@ -248,16 +284,19 @@ export function localDayOf(iso: string): string {
 
 /**
  * Whether a member is due: never checked (the baseline), or a window is open
- * with no check in it yet, or on tier 2 a week since the last check. With no
- * calendar: studied since a check at least a week old.
+ * with no check in it yet, or the newest closed window had none (a makeup), or
+ * on tier 2 a week since the last check. With no calendar: studied since a
+ * check at least a week old.
  */
 export function isDue(checks: readonly CheckRecord[], newestLesson: string | null, now: Date, calendar: SchoolCalendar | null = null, tier: Tier = 1): boolean {
   const last = checks.at(-1);
   if (last === undefined) return true;
   const weekOld = now.getTime() - Date.parse(last.at) >= CHECK_AGAIN_AFTER_MS;
   if (calendar === null) return weekOld && newestLesson !== null && newestLesson > localDayOf(last.at);
-  const window = openWindowOn(calendar, localDayOf(now.toISOString()));
-  if (window !== null && !checks.some((check) => localDayOf(check.at) >= window.start && localDayOf(check.at) <= window.finalizeBy)) return true;
+  const today = localDayOf(now.toISOString());
+  const window = openWindowOn(calendar, today);
+  if (window !== null && !checkedFor(checks, window)) return true;
+  if (makeupWindowOf(calendar, checks, today) !== null) return true;
   return tier === 2 && weekOld;
 }
 
@@ -356,6 +395,8 @@ export function runRoleChecks(world: CheckWorld): string[] {
     const costs = answers.map((answer) => answer.costUsd);
     const at = world.now.toISOString();
     const version = checksVersionOf(tasks);
+    // A makeup counts for the window it missed, marked late, so growth uses it and the report card says so.
+    const makeup = makeupWindowOf(calendar, earlier, localDayOf(at));
     const record: CheckRecord = {
       at,
       model: CHECK_MODEL,
@@ -364,7 +405,7 @@ export function runRoleChecks(world: CheckWorld): string[] {
       ...gradeOf(answers[0].said, tasks),
       without: lessons === 0 ? null : gradeOf(answers[1].said, tasks),
       costUsd: costs.includes(null) ? null : costs.reduce((sum: number, cost) => sum + (cost ?? 0), 0),
-      ...checkKindOf(calendar, earlier.filter((check) => check.checks === version && check.model === CHECK_MODEL), at),
+      ...(makeup !== null ? { kind: "checkpoint" as const, window: makeup.id, late: true } : checkKindOf(calendar, earlier.filter((check) => check.checks === version && check.model === CHECK_MODEL), at)),
     };
     appendCapped(join(folder, CHECKS_FILE), record);
     lines.push(
@@ -375,6 +416,15 @@ export function runRoleChecks(world: CheckWorld): string[] {
   }
   lines.push(`role check: $${spent.toFixed(3)} spent.`);
   return lines;
+}
+
+/** The members a role check would test now: who's due, for the crew clock. */
+export function dueMembersIn(schoolFolder: string, now: Date, members: readonly string[] = Object.keys(ROLE_CHECKS)): string[] {
+  const calendar = calendarIn(schoolFolder);
+  return members.filter((member) => {
+    const folder = join(schoolFolder, member);
+    return ROLE_CHECKS[member] !== undefined && isDue(checksIn(folder), newestLessonDateIn(folder), now, calendar, tierIn(schoolFolder, member));
+  });
 }
 
 export function askClaude(args: string[]): ClaudeAnswer {
