@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -97,6 +97,11 @@ async function shoot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
 }
 
+/** Shots taken mid-fade show the list through an overlay, so wait until its own animations are done. */
+async function settled(target: Locator): Promise<void> {
+  await expect.poll(() => target.evaluate((element) => element.getAnimations({ subtree: true }).every((animation) => animation.playState === "finished") && getComputedStyle(element).opacity === "1")).toBe(true);
+}
+
 const buddy = (page: Page, name: string) => page.locator("#buddies .buddy").filter({ has: page.locator("b", { hasText: new RegExp(`^${name}$`) }) });
 const group = (page: Page, presence: string) => page.locator(`#buddies .group[data-presence="${presence}"]`);
 const chat = (page: Page) => page.locator("#window");
@@ -120,6 +125,8 @@ test.describe("phone", () => {
     await page.goto(`${hub.origin}${PAGE}`);
     await expect(page.locator("#hero-line")).toHaveAttribute("aria-label", /is on it\.$|All quiet\./);
     await expect(page.locator("#hero-go .go")).toHaveCount(1);
+    // The hero button never repeats a list label.
+    expect(await page.locator("#hero-go .go").innerText()).not.toMatch(/^(Crew chat|Say hi)/);
     await expect(buddy(page, "Sora")).toHaveAttribute("data-presence", "online");
     await expect(buddy(page, "Benjamin")).toContainText("brb, counting $90 across 1 lane");
     await expect(group(page, "away").locator(".group-title")).toContainText(/^Away \(\d+\/\d+\)$/);
@@ -160,6 +167,7 @@ test.describe("phone", () => {
     await expect(reveal).toBeVisible();
     await expect(reveal.locator(".reveal-name")).toHaveText("Sora");
     await expect(reveal.locator(".reveal-plus")).toHaveText(/^\+\d+$/);
+    await settled(reveal);
     await shoot(page, "phone-2-level-up");
     await reveal.getByRole("button", { name: "Nice" }).click();
     await expect(reveal).toHaveCount(0);

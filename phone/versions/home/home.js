@@ -194,8 +194,8 @@ function heroOf(ctx) {
     return { mood: "level", line: levelled ? `${nameOf(member.agent)} hit level ${member.level}.` : `${nameOf(member.agent)} learned something.`, sub: `+${member.points - (was.points ?? 0)} since you looked`, go: { words: `See ${nameOf(member.agent)}`, press: () => open({ kind: "profile", agent: member.agent }) } };
   }
   const online = [...ctx.people.values()].filter((person) => person.presence === "online");
-  if (online.length > 0) return { mood: "working", line: `${namesOf(online.slice(0, 2).map((person) => person.agent))}${online.length > 2 ? ` +${online.length - 2}` : ""} ${online.length === 1 ? "is" : "are"} on it.`, sub: online[0].line, go: { words: "Crew chat", press: () => open({ kind: "group" }) } };
-  return { mood: "quiet", line: "All quiet.", sub: "Nothing needs you.", go: { words: "Say hi", press: () => open({ kind: "group" }) } };
+  if (online.length > 0) return { mood: "working", line: `${namesOf(online.slice(0, 2).map((person) => person.agent))}${online.length > 2 ? ` +${online.length - 2}` : ""} ${online.length === 1 ? "is" : "are"} on it.`, sub: online[0].line, go: { words: "Jump in", press: () => open({ kind: "group" }) } };
+  return { mood: "quiet", line: "All quiet.", sub: "Nothing needs you.", go: { words: "Ping the crew", press: () => open({ kind: "group" }) } };
 }
 
 /** The line types itself in, letter by letter, when it changes. */
