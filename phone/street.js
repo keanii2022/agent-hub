@@ -1466,6 +1466,14 @@ function listenForLongPress(button) {
   });
 }
 
+/** A one- or two-word status for a tiny house's sign ("writing the tests" -> "testing"); the full words stay in the title and the button's label. */
+const BRIEF_WORDS = [[/needs? you/i, "needs you"], [/test/i, "testing"], [/build|mak/i, "building"], [/review/i, "reviewing"], [/read|look/i, "reading"], [/fix|bug/i, "fixing"], [/writ|typ/i, "writing"], [/run/i, "running"], [/idle|resting|asleep/i, "idle"], [/done/i, "done"]];
+function briefOf(doing) {
+  const hit = BRIEF_WORDS.find(([pattern]) => pattern.test(doing));
+  if (hit) return hit[1];
+  return doing.split(" ").slice(0, 2).join(" ");
+}
+
 function houseButton() {
   const item = document.createElement("li");
   const button = document.createElement("button");
@@ -1546,6 +1554,11 @@ function dressButton(button, house) {
     const what = document.createElement("span");
     what.className = "doing";
     what.textContent = doing;
+    const brief = document.createElement("span");
+    brief.className = "brief";
+    brief.textContent = briefOf(doing);
+    what.prepend(brief);
+    words.title = said;
     words.replaceChildren(...(name === null ? [dot, what] : [dot, named, what]));
   }
 }

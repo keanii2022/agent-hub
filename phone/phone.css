@@ -267,12 +267,16 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 .house .crew .doing { flex: 0 1 auto; }
 /* A small house keeps the colour dot and what they're doing; the name goes, so "needs you" is never cut. */
 .house { container-type: inline-size; }
+/* The short status ("testing") only shows on tiny houses, below; the full words stay in the title and the button's label. */
+.house .crew .brief { display: none; }
 @container (max-width: 130px) { .house .crew .who { display: none; } }
 /* Sideways phones draw the street at 1x and houses get tiny: a tighter sign and no dot, so "needs you" still fits whole (the "!" and the alarm colour carry the state). */
 @container (max-width: 100px) {
   .house .sign { padding-inline: var(--space-1); }
   .house .crew { font-size: 9px; letter-spacing: 0; }
   .house .crew .dot { display: none; }
+  .house .crew .doing { font-size: 0; text-overflow: clip; }
+  .house .crew .brief { display: inline; font-size: 9px; }
 }
 .dot { flex: none; width: 8px; height: 8px; background: var(--agent-colour, var(--mist)); box-shadow: 0 0 0 1px var(--ink); }
 .house .crew .dot { width: 6px; height: 6px; }
