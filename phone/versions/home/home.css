@@ -2,7 +2,7 @@
    Cool near-black, graphite and slate, off-white type, and depth: what's close
    is sharp and bright, what's far is small and dim. One quiet phosphor green
    (--signal) marks the single loudest action and anything live, and only it
-   glows, softly, like a status LED. Everything else stays matte. */
+   glows, softly, breathing like a status LED. Everything else stays matte. */
 
 :root {
   --night: #0a0c0d;
@@ -21,6 +21,7 @@
   --wash: rgba(170, 188, 196, 0.07);
   --signal: #8fb89a;
   --signal-glow: rgba(143, 184, 154, 0.35);
+  --signal-spill: rgba(143, 184, 154, 0.06);
   --away: #8b979c;
   /* Space Mono and Audit Sans aren't on this Mac and the hub serves no font files yet; they lead each stack for when they're vendored. */
   --grotesk: "Audit Sans", "Helvetica Neue", Helvetica, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
@@ -51,6 +52,9 @@ h1, h2, h3, p { margin: 0; }
 .backdrop { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--night); }
 .mall { position: absolute; inset: 0; width: 100%; height: 100%; }
 .mall .flicker { animation: tube 9s infinite; }
+/* The one sign of life down the corridor: a far status light, slow, like a router in a dark room. */
+.mall .status { animation: status 5.5s ease-in-out infinite; }
+@keyframes status { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } 54% { opacity: 0.55; } 58% { opacity: 1; } }
 @keyframes tube {
   0%, 61%, 66%, 100% { fill-opacity: 0.35; }
   62% { fill-opacity: 0.05; }
@@ -144,7 +148,13 @@ h1, h2, h3, p { margin: 0; }
   text-align: left;
   overflow-wrap: anywhere;
   box-shadow: 0 0 22px -6px var(--signal-glow);
+  animation: swell 5s ease-in-out infinite;
+  transition: box-shadow 0.25s, filter 0.25s;
 }
+/* Every few seconds the button draws one slow breath of light, then settles. */
+@keyframes swell { 0%, 55%, 100% { box-shadow: 0 0 22px -6px var(--signal-glow); } 75% { box-shadow: 0 0 34px -4px var(--signal-glow); } }
+.go:hover, .go:focus-visible { animation: none; box-shadow: 0 0 36px -2px var(--signal-glow); filter: brightness(1.06); }
+.go:active { animation: none; box-shadow: 0 0 44px 0 var(--signal-glow); filter: brightness(1.1); }
 .go::after {
   content: "";
   width: 22px;
@@ -168,8 +178,10 @@ h1, h2, h3, p { margin: 0; }
   height: 40px;
   translate: -50% 0;
   border-radius: 50%;
-  background: radial-gradient(50% 50% at 50% 50%, rgba(170, 188, 196, 0.16), rgba(170, 188, 196, 0.04) 60%, transparent 78%);
+  background: radial-gradient(50% 50% at 50% 50%, rgba(143, 184, 154, 0.2), rgba(143, 184, 154, 0.04) 60%, transparent 78%);
+  animation: spill 6s ease-in-out infinite;
 }
+@keyframes spill { 50% { opacity: 0.7; } }
 .speaker-cast { position: absolute; inset: 0 0 10px; display: flex; align-items: flex-end; justify-content: center; }
 .speaker .speaker-bust {
   position: relative;
@@ -241,7 +253,7 @@ h1, h2, h3, p { margin: 0; }
 /* The signal count says who is waiting; the title stays ink so the one action is still the only loud thing. */
 .group[data-presence="needs"] .group-count { color: var(--signal); }
 /* Whoever waits on you sits on a faint slate wash, closest to you. */
-.group[data-presence="needs"] { margin: 0 -20px; padding: 0 20px 6px; background: radial-gradient(50% 50% at 40% 50%, var(--wash), transparent 100%); }
+.group[data-presence="needs"] { margin: 0 -20px; padding: 0 20px 6px; background: radial-gradient(50% 50% at 40% 50%, var(--signal-spill), transparent 100%); }
 .group[data-presence="idle"] .group-title { color: var(--faint); font-size: 17px; }
 
 .buddy {
@@ -371,9 +383,11 @@ h1, h2, h3, p { margin: 0; }
 .buddy[data-presence="needs"] .face.pop .face-crop::before { background: radial-gradient(85% 85% at 34% 22%, #5d6e66, #28312e 55%, #0f1312 100%); }
 /* Presence is how lit someone is: on, dimmed, off. Waiting on you is the signal one. */
 .dot { position: absolute; right: -1px; bottom: -1px; width: 30%; height: 30%; min-width: 9px; min-height: 9px; border-radius: 50%; border: 2px solid var(--night); background: #343a3d; }
-.dot[data-presence="online"] { background: var(--ink); }
+/* Online and waiting both breathe green, each on its own beat (--beat from people.js). */
+.dot[data-presence="online"] { background: var(--signal); animation: breathe-dot 4s ease-in-out var(--beat, 0s) infinite; }
 .dot[data-presence="away"] { background: var(--slate); }
-.dot[data-presence="needs"] { background: var(--signal); box-shadow: 0 0 6px 1px var(--signal-glow); }
+.dot[data-presence="needs"] { background: var(--signal); box-shadow: 0 0 6px 1px var(--signal-glow); animation: breathe-dot 2.6s ease-in-out var(--beat, 0s) infinite; }
+@keyframes breathe-dot { 0%, 100% { box-shadow: 0 0 2px 0 var(--signal-glow); } 50% { box-shadow: 0 0 9px 2px var(--signal-glow); } }
 
 /* ---- the window: an IM, a profile or the crew chat */
 
@@ -388,8 +402,8 @@ h1, h2, h3, p { margin: 0; }
 }
 .app[data-view="window"] .window { transform: none; }
 .frame { display: flex; flex-direction: column; width: 100%; min-height: 0; }
-/* The room is dark; the only light is a faint slate patch under whoever's talking. */
-.frame:has(> .speaker) { background: radial-gradient(60% 120px at 50% 238px, var(--wash), transparent 80%); }
+/* The room is dark; the only light is a faint green spill under whoever's talking. */
+.frame:has(> .speaker) { background: radial-gradient(60% 120px at 50% 238px, var(--signal-spill), transparent 80%); }
 .window-top {
   display: flex;
   align-items: center;
@@ -695,7 +709,7 @@ h1, h2, h3, p { margin: 0; }
     grid-template-columns: minmax(220px, 30%) minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     grid-template-areas: "top top" "strip strip" "stand talk" "stand type";
-    background: radial-gradient(32% 90px at 18% calc(100% - 60px), var(--wash), transparent 80%);
+    background: radial-gradient(32% 90px at 18% calc(100% - 60px), var(--signal-spill), transparent 80%);
   }
   .frame:has(> .speaker) > .window-top { grid-area: top; }
   .frame:has(> .speaker) > .room-strip { grid-area: strip; }

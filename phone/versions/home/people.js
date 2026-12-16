@@ -79,6 +79,9 @@ export function faceOf(agent, { size = 44, presence = null, pop = false } = {}) 
   if (presence !== null) {
     const dot = make("span", "dot");
     dot.dataset.presence = presence;
+    // Each person breathes on their own beat, so the list reads as a room, not a blinking sign.
+    const beat = [...agent].reduce((sum, letter) => sum * 31 + letter.charCodeAt(0), 7) % 4000;
+    dot.style.setProperty("--beat", `-${beat}ms`);
     face.append(dot);
   }
   return face;

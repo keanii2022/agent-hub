@@ -57,13 +57,14 @@
 
 .talk > .typing { align-items: center; }
 .talk > .typing > .dots { display: flex; align-items: center; gap: 6px; padding: 8px 0; border: 0; background: none; }
-.talk > .typing .dots i { width: 7px; height: 7px; background: var(--signal); box-shadow: 0 0 6px var(--signal-glow); animation: bead 1.2s ease-in-out infinite; }
+.talk > .typing .dots i { width: 7px; height: 7px; background: var(--signal); box-shadow: 0 0 6px var(--signal-glow); animation: bead 1.2s ease-in-out infinite, bead-glow 1.2s ease-in-out infinite; }
 .talk > .typing .dots i:nth-child(2) { animation-delay: 0.15s; }
 .talk > .typing .dots i:nth-child(3) { animation-delay: 0.3s; }
 /* With no one face to show, the beads line up with the words above them. */
 .frame:has(> .speaker) .talk > .typing:not(:has(> .face)) { padding-left: 52px; }
 .dots-words { margin-left: 8px; font: 400 12px/1 var(--mono); color: var(--faint); }
 @keyframes bead { 0%, 60%, 100% { translate: 0 0; opacity: 0.35; } 30% { translate: 0 -4px; opacity: 1; } }
+@keyframes bead-glow { 30% { box-shadow: 0 0 10px 1px var(--signal-glow); } }
 
 /* ---- the speaker's small life. Idle: the bust breathes. You type: it leans
    in a touch. The crew is typing: it tips its head. An answer lands: one

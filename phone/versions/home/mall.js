@@ -1,7 +1,7 @@
 // The backdrop: an empty mall at night, drawn as one perspective SVG. A hall
 // of shut storefronts, fluorescent panels receding in rows, a glossy tiled
-// floor that mirrors them, and one red vending machine down the far end as
-// the only colour. It's decoration: it never stands in for activity.
+// floor that mirrors them, a dim vending machine down the far end, and one
+// tiny green status light that softly blinks. It's decoration: it never stands in for activity.
 
 const SVG = "http://www.w3.org/2000/svg";
 const WIDE = 1000;
@@ -85,6 +85,14 @@ function lights() {
   return { panels: node("g", {}, ...panels), glows: node("g", { filter: "url(#bloom)" }, ...glows), mirrored: node("g", { filter: "url(#smear)" }, ...mirrored) };
 }
 
+/** A tiny green status light high on the right wall: the room's one sign of life. */
+function statusLight() {
+  const [x, y] = at(1.4, 0.9, 9);
+  return node("g", { class: "status" },
+    node("circle", { cx: x.toFixed(1), cy: y.toFixed(1), r: 7, fill: "#8fb89a", "fill-opacity": 0.35, filter: "url(#bloom)" }),
+    node("circle", { cx: x.toFixed(1), cy: y.toFixed(1), r: 2.4, fill: "#8fb89a" }));
+}
+
 /** The one light left on after close: a drinks machine left humming, cold and dim, against the right wall, far down. */
 function vendingMachine() {
   const z = 6.5;
@@ -134,6 +142,7 @@ export function mallOf() {
     glows,
     panels,
     vendingMachine(),
+    statusLight(),
     node("rect", { width: WIDE, height: HIGH, fill: "url(#haze)" }),
     node("rect", { width: WIDE, height: HIGH, fill: "url(#dark-edges)" }),
   );
