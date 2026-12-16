@@ -228,6 +228,26 @@ test.describe("phone", () => {
     await plainWords(page);
   });
 
+  test("a member with no lessons gets no training strip, and the chat tab never carries one", async ({ page }) => {
+    await pair(page);
+    await page.goto(`${hub.origin}${PAGE}`);
+    const reveal = page.locator(".reveal");
+    if (await reveal.isVisible().catch(() => false)) await reveal.getByRole("button", { name: "Nice" }).click();
+    await group(page, "idle").locator(".group-title").click();
+    for (const name of ["Mars", "Benjamin"]) {
+      await buddy(page, name).click();
+      await chat(page).getByRole("tab", { name: "Profile" }).click();
+      await expect(chat(page).locator(".fresh")).toBeVisible();
+      await expect(chat(page).locator(".training")).toHaveCount(0);
+      await expect(chat(page)).not.toContainText("Learned lately");
+      await backToList(page);
+    }
+    // Sora has lessons, but only her profile shows them.
+    await buddy(page, "Sora").click();
+    await chat(page).getByRole("tab", { name: "Chat" }).click();
+    await expect(chat(page).locator(".training")).toHaveCount(0);
+  });
+
   test("an ask and a yes arrive: IM, Undo, the bot's eyes, the crew chat", async ({ page }) => {
     test.setTimeout(90_000);
     writeAsk(hub.root);
@@ -317,6 +337,68 @@ test.describe("phone", () => {
     await expect(buddy(page, "Sora")).toBeVisible();
     await page.waitForTimeout(400);
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  });
+
+  const running = (page: Page) => page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === "running").map((animation) => (animation as CSSAnimation).animationName ?? animation.id ?? "js"));
+
+  test("reduced motion: the level-up and the chats hold still too", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await pair(page);
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem("primed") === null) {
+        localStorage.setItem("home-seen-points", JSON.stringify({ sora: { points: 0, level: 1 } }));
+        localStorage.removeItem("home-revealed");
+        sessionStorage.setItem("primed", "yes");
+      }
+    });
+    await page.goto(`${hub.origin}${PAGE}`);
+    const reveal = page.locator(".reveal");
+    await expect(reveal).toBeVisible();
+    await page.waitForTimeout(400);
+    expect(await running(page)).toEqual([]);
+    await reveal.getByRole("button", { name: "Nice" }).click();
+    await expect(reveal).toHaveCount(0);
+    expect(await running(page)).toEqual([]);
+
+    // Mars's IM with the ask, then the crew chat with its earlier lines. Sending here would change the desktop test's last line.
+    await buddy(page, "Mars").click();
+    await expect(chat(page).locator(".ask")).toBeVisible();
+    await page.waitForTimeout(400);
+    expect(await running(page)).toEqual([]);
+    await backToList(page);
+    await page.locator(".buddy.room").click();
+    await expect(chat(page).locator(".bubble.me").last()).toHaveText("Nice work today");
+    await page.waitForTimeout(400);
+    expect(await running(page)).toEqual([]);
+  });
+
+  test("the hero button never repeats a list row's words, whatever the hero is saying", async ({ page }) => {
+    const rowWords = () => page.evaluate(() => [...document.querySelectorAll("#buddies .buddy, .buddy.room")].flatMap((row) => (row as HTMLElement).innerText.split("\n")).map((line) => line.trim().toLowerCase()).filter(Boolean));
+    const heroWords = async () => (await page.locator("#hero-go .go").innerText()).trim().toLowerCase();
+    await pair(page);
+    // A level-up hero ("See Sora") and then the waiting hero ("Start with Mars").
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem("primed") === null) {
+        localStorage.setItem("home-seen-points", JSON.stringify({ sora: { points: 0, level: 1 } }));
+        localStorage.removeItem("home-revealed");
+        sessionStorage.setItem("primed", "yes");
+      }
+    });
+    await page.goto(`${hub.origin}${PAGE}`);
+    const reveal = page.locator(".reveal");
+    await expect(reveal).toBeVisible();
+    await reveal.getByRole("button", { name: "Nice" }).click();
+    await expect(page.locator("#hero-go .go")).toHaveCount(1);
+    const seen: string[] = [];
+    for (let look = 0; look < 2; look += 1) {
+      await group(page, "idle").locator(".group-title").click();
+      const hero = await heroWords();
+      seen.push(hero);
+      expect(await rowWords()).not.toContain(hero);
+      await page.reload();
+      await expect(page.locator("#hero-go .go")).toHaveCount(1);
+    }
+    expect(seen.length).toBe(2);
   });
 });
 
