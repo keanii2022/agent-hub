@@ -4,7 +4,7 @@ Open the app and you're in a game lobby at sunset. Up top, one giant button show
 whatever needs you most right now: "1 WAITING", "LEVEL UP", "1 BROKE". Under it, live
 chips float in with real wins and activity: what got built, who learned what, what made
 money, who just spoke. Below that is the squad, a character-select row of big portrait
-cards. Each card has its own colours, silhouette and chest emblem, plus stat bars counted
+cards. Each card shows a bold silhouette with no face, its own hair or hat, a rim light and a chest emblem, plus stat bars counted
 from that member's real training. Every ask plays as a mission. A note you send back shows
 up as XP flying to that member.
 
@@ -58,6 +58,21 @@ last visit.
    sunset and glowing sun show behind the glass. The wrench overlapped the headline on
    desktop, so it's capped. The profile's lesson list was a wall of text, so it's now a
    row of chips. "3 to 3" was unclear and now reads "3 XP to LV 3".
+
+3. **Sora's review: "new and exciting, but the crew looks dead."** The faces read as
+   stock clip-art, so they're gone. Each member is now a bold silhouette in a deep shade of
+   their card colour, with their own hair or hat, a rim light and their emblem. Rows of
+   0/0/0/– looked broken, so only bars above zero show (two on a phone), and an empty
+   record reads "Fresh. No lessons yet". Every card said "Away", so cards now carry real
+   away lines: what they're on, a money to-do, Benjamin's lanes and profit, a lesson today,
+   their last project, what they're studying. The pill counts who has something going on
+   today ("2 around"), and those cards sort to the front. The close button got its own
+   solid row, and the art sits 24px down so heads aren't cut off. Missions fill the
+   screen: the ask sits large in the middle and the buttons stick to the bottom. The
+   profile shows the role check as one big "2/2 ▲1", with lessons behind a tap. PLAY names
+   its action ("MEET JIG", "FIX IT", "ANSWER BIG BRO"), and reply echoes stay out of the
+   ticker. New: a one-time level-up reveal (card slides in, slanted LEVEL stamp, bar fills,
+   "+N" floats up). After it, the card keeps a gold ring until it's tapped.
 
 ## How a level is counted
 

@@ -3,7 +3,7 @@
 // squad with stat bars from their real training, and every ask played as a
 // mission. Everything shown is read from the phone server's own API.
 
-import { agoWords, chatterOf, memberNamed, partyOf, POINTS_PER_LEVEL, questOf } from "/phone/versions/party/character.js";
+import { agoWords, memberNamed, partyOf, POINTS_PER_LEVEL, questOf } from "/phone/versions/party/character.js";
 import { iconOf, lookOf, portraitOf } from "/phone/versions/party/portraits.js";
 
 const $ = (id) => document.getElementById(id);
@@ -24,6 +24,9 @@ function el(tag, props = {}, ...children) {
 }
 
 const SEEN_KEY = "lobby-seen-points";
+const REVEALED_KEY = "lobby-revealed";
+/** Benjamin keeps the books, so the money crew's lanes are his away line. */
+const BOOKKEEPER = "benjamin";
 const RISK_WORDS = { read: "Read only", change: "Changes files", risky: "Risky" };
 /** The API returns a member's 5 newest notes, so the notes bar tops out there. */
 const NOTES_SHOWN = 5;
@@ -191,6 +194,57 @@ function growthOf(members) {
 
 const grew = (agent) => (state.growth ?? []).find((each) => each.member.agent === agent) ?? null;
 
+// ---- the level-up reveal: once per level-up, then the card keeps a glow ring until tapped
+
+function revealedPoints() {
+  try {
+    return JSON.parse(localStorage.getItem(REVEALED_KEY) ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function maybeReveal() {
+  const revealed = revealedPoints();
+  const growing = (state.growth ?? []).find((each) => revealed[each.member.agent] !== each.member.points);
+  if (!growing || still.matches) return;
+  const { member, before } = growing;
+  revealed[member.agent] = member.points;
+  try {
+    localStorage.setItem(REVEALED_KEY, JSON.stringify(revealed));
+  } catch {
+    // Without storage the reveal may show again next visit; harmless.
+  }
+  const gained = member.points - (before.points ?? 0);
+  const levelled = member.level > (before.level ?? 1);
+  const fill = el("span", { class: "bar-fill" });
+  const close = () => {
+    overlay.classList.add("leaving");
+    setTimeout(() => overlay.remove(), 300);
+  };
+  const overlay = el(
+    "div",
+    { class: "reveal", role: "dialog", "aria-modal": "true", "aria-label": `${member.name} levelled up`, on: { click: close } },
+    paint(
+      el(
+        "div",
+        { class: "reveal-card" },
+        el("span", { class: "card-glow", "aria-hidden": "true" }),
+        portraitOf(member.agent, member.name),
+        el("p", { class: "reveal-stamp", text: levelled ? `Level ${member.level}` : "+XP" }),
+        el("p", { class: "card-name", text: member.name }),
+        el("span", { class: "bar reveal-bar" }, fill),
+        el("span", { class: "reveal-plus", text: `+${gained}` }),
+      ),
+      member.agent,
+    ),
+    el("button", { type: "button", class: "btn btn-go reveal-go", text: "Nice" }),
+  );
+  fill.style.width = levelled ? "100%" : `${Math.round(((POINTS_PER_LEVEL - member.toNext) / POINTS_PER_LEVEL) * 100)}%`;
+  document.body.append(overlay);
+  overlay.querySelector(".reveal-go").focus();
+}
+
 // ---- small pieces
 
 function whenWords(iso) {
@@ -234,20 +288,56 @@ function statsOf(member, crew) {
   ];
 }
 
+/**
+ * A card's bars: only stats above zero, Lessons and Check first. Phones keep
+ * the first two; the rest are marked extra. No stats at all is one honest line.
+ */
 function statRows(member, crew) {
-  const blank = member.lessons + member.rules + member.notes.length === 0 && member.check === null;
+  const order = ["Lessons", "Check", "Rules", "Notes"];
+  const shown = statsOf(member, crew)
+    .filter((stat) => stat.value > 0)
+    .sort((one, other) => order.indexOf(one.label) - order.indexOf(other.label));
+  if (shown.length === 0) return el("p", { class: "fresh", text: "Fresh. No lessons yet" });
   return el(
     "dl",
-    { class: `stats ${blank ? "blank" : ""}`.trim() },
-    statsOf(member, crew).map((stat) => el("div", { class: "stat" }, el("dt", { text: stat.label }), el("dd", {}, bar(stat.value, stat.max), el("span", { class: "stat-num", text: stat.words })))),
+    { class: "stats" },
+    shown.map((stat, at) => el("div", { class: `stat ${at >= 2 ? "extra" : ""}`.trim() }, el("dt", { text: stat.label }), el("dd", {}, bar(stat.value, stat.max), el("span", { class: "stat-num", text: stat.words })))),
   );
 }
 
-/** Online, on a quest, or away (with the member's away line: what they're studying or aiming at). */
+const sameMember = (who, member) => [member.agent, member.name.toLowerCase()].includes(String(who ?? "").trim().toLowerCase());
+
+/** A hall reply that only repeats what Keani just said (a test echo) isn't news. */
+function isEcho(turn, turns) {
+  const before = turns.slice(0, turns.indexOf(turn)).reverse().find((each) => each.who === "you");
+  return before !== undefined && before.text.trim() !== "" && String(turn.text).includes(before.text.trim());
+}
+
+/**
+ * What a member is up to, from real records only, like a buddy list's away
+ * message. `doing` means something is going on today: on a quest, a to-do,
+ * the books, a lesson today. Older history (last job, studying, goals) still
+ * shows, but doesn't count as around.
+ */
 function presenceOf(member) {
   const quest = questOf(member.agent, state.houses);
-  if (quest !== null) return { online: true, words: `On ${quest.project}` };
-  return { online: false, words: chatterOf(member, []) ?? "Away" };
+  if (quest !== null) return { online: true, doing: true, words: `On ${quest.project}` };
+  const lanes = state.money?.lanes ?? [];
+  const todo = lanes.find((lane) => lane.next && sameMember(lane.next.who, member));
+  if (todo) return { online: false, doing: true, words: `To do: ${todo.next.what}` };
+  if (member.agent === BOOKKEEPER && lanes.length > 0) {
+    const profit = lanes.reduce((sum, lane) => sum + (lane.profit ?? 0), 0);
+    return { online: false, doing: true, words: `${lanes.length} ${lanes.length === 1 ? "lane" : "lanes"} · $${profit.toLocaleString("en-US")} profit` };
+  }
+  if (member.learnedToday) return { online: false, doing: true, words: `Learned ${member.learnedToday}` };
+  const lastOn = state.houses.find((house) => house.lastAgent?.agent === member.agent);
+  if (lastOn) return { online: false, doing: false, words: `Last on ${lastOn.project}` };
+  if (member.entries[0]) return { online: false, doing: false, words: `Studying ${member.entries[0].topic}` };
+  if (member.goals[0]) return { online: false, doing: false, words: `Goal: ${member.goals[0].goal}` };
+  const turns = state.hall?.turns ?? [];
+  const said = [...turns].reverse().find((turn) => turn.who === "agent" && turn.agent === member.agent && !isEcho(turn, turns));
+  if (said) return { online: false, doing: false, words: `“${said.short ?? said.text}”` };
+  return { online: false, doing: false, words: "Away" };
 }
 
 // ---- the lobby
@@ -266,17 +356,17 @@ function topNeed() {
   const waiting = missions();
   if (waiting.length > 0) {
     const first = waiting[0];
-    return { big: `${waiting.length} waiting`, sub: `${first.name} · ${first.title}`, go: "Play", agent: first.agent, open: () => openSheet("mission", first.key), urgent: first.urgent };
+    return { big: `${waiting.length} waiting`, sub: `${first.name} · ${first.title}`, go: `Answer ${first.name}`, agent: first.agent, open: () => openSheet("mission", first.key), urgent: first.urgent };
   }
   const growing = (state.growth ?? [])[0];
-  if (growing) return { big: "Level up", sub: `${growing.member.name} hit level ${growing.member.level}`, go: "See", agent: growing.member.agent, open: () => openSheet("member", growing.member.agent) };
-  if ((state.money?.waiting ?? 0) > 0) return { big: "Money", sub: `${state.money.waiting} for you`, go: "Open", agent: null, icon: "money", open: () => openSheet("money") };
+  if (growing) return { big: "Level up", sub: `${growing.member.name} hit level ${growing.member.level}`, go: `Meet ${growing.member.name}`, agent: growing.member.agent, open: () => openSheet("member", growing.member.agent) };
+  if ((state.money?.waiting ?? 0) > 0) return { big: "Money", sub: `${state.money.waiting} for you`, go: "Open money", agent: null, icon: "money", open: () => openSheet("money") };
   const broken = state.workshop?.items ?? [];
-  if (broken.length > 0) return { big: `${broken.length} broke`, sub: broken[0].title, go: "Fix", agent: null, icon: "fix", open: () => openSheet("workshop") };
+  if (broken.length > 0) return { big: `${broken.length} broke`, sub: broken[0].title, go: "Fix it", agent: null, icon: "fix", open: () => openSheet("workshop") };
   const next = state.houses.find((house) => house.answering) ?? state.houses.find((house) => house.steps && house.steps.done < house.steps.total) ?? state.houses[0];
   if (next) {
     const now = state.plans.get(next.project)?.steps.find((step) => step.status === "now");
-    return { big: "All clear", sub: `${next.project}${now ? ` · ${now.title}` : ""}`, go: "Go", agent: next.answering?.agent ?? null, icon: "clear", open: () => openSheet("quest", next.project) };
+    return { big: "All clear", sub: `${next.project}${now ? ` · ${now.title}` : ""}`, go: "Send word", agent: next.answering?.agent ?? null, icon: "clear", open: () => openSheet("quest", next.project) };
   }
   return { big: "All clear", sub: "Nothing on the Mac yet", go: null, agent: null, icon: "clear", open: null };
 }
@@ -291,14 +381,19 @@ function renderPlay() {
 }
 
 function renderPresence() {
-  const online = state.houses.filter((house) => house.answering).length;
-  draw("presence", String(online), () => [el("span", { class: `dot ${online > 0 ? "on" : ""}`.trim() }), online > 0 ? `${online} on the job` : "Crew resting"]);
+  const around = party().filter((member) => presenceOf(member).doing).length;
+  draw("presence", String(around), () => [el("span", { class: `dot ${around > 0 ? "on" : ""}`.trim() }), around > 0 ? `${around} around` : "Nobody around"]);
 }
 
 /** Squad order: whoever brings a mission, then whoever's online, then everyone else as on the roster. */
 function squadOrder(crew) {
   const asking = new Set(missions().map((each) => each.agent));
-  const rank = (member) => (asking.has(member.agent) ? 0 : questOf(member.agent, state.houses) ? 1 : 2);
+  const rank = (member) => {
+    if (asking.has(member.agent)) return 0;
+    if (grew(member.agent)) return 1;
+    const presence = presenceOf(member);
+    return presence.online ? 2 : presence.doing ? 3 : 4;
+  };
   return [...crew].sort((one, other) => rank(one) - rank(other));
 }
 
@@ -307,14 +402,14 @@ function memberCard(member, crew, asking) {
   const growth = grew(member.agent);
   const card = el(
     "button",
-    { type: "button", class: `card ${presence.online ? "online" : ""} ${asking ? "asking" : ""}`.trim(), "aria-label": `${member.name}, ${member.role || "crew"}, level ${member.level}${asking ? ", needs you" : ""}${growth ? ", levelled up" : ""}`, on: { click: () => openSheet("member", member.agent) } },
+    { type: "button", class: ["card", presence.online && "online", asking && "asking", growth && "levelled"].filter(Boolean).join(" "), "aria-label": `${member.name}, ${member.role || "crew"}, level ${member.level}${asking ? ", needs you" : ""}${growth ? ", levelled up" : ""}`, on: { click: () => openSheet("member", member.agent) } },
     el("span", { class: "card-glow", "aria-hidden": "true" }),
     portraitOf(member.agent, member.name),
     el("span", { class: "card-level", text: `LV ${member.level}` }),
     asking ? el("span", { class: "card-flag", text: "Needs you" }) : growth ? el("span", { class: "card-flag up", text: "Level up" }) : null,
-    el("span", { class: "card-name", text: member.name }),
+    el("span", { class: `card-name ${member.name.length > 7 ? "long" : ""}`.trim(), text: member.name }),
     el("span", { class: "card-role", text: member.role || "Crew" }),
-    el("span", { class: "card-status" }, el("span", { class: `dot ${presence.online ? "on" : ""}`.trim() }), presence.words),
+    el("span", { class: "card-status" }, el("span", { class: `dot ${presence.online ? "on" : ""}`.trim() }), el("span", { class: "status-words", text: presence.words })),
     statRows(member, crew),
   );
   return paint(card, member.agent);
@@ -325,7 +420,7 @@ function renderSquad() {
   const asking = new Set(missions().map((each) => each.agent));
   const order = squadOrder(crew);
   $("squad-count").textContent = crew.length > 0 ? String(crew.length) : "";
-  draw("squad", JSON.stringify([order, [...asking], state.houses.map((house) => house.answering?.agent), (state.growth ?? []).map((each) => each.member.agent)]), () => {
+  draw("squad", JSON.stringify([order, order.map(presenceOf), [...asking], (state.growth ?? []).map((each) => each.member.agent)]), () => {
     if (crew.length === 0) return el("p", { class: "empty", text: "Loading the squad…" });
     return order.map((member) => memberCard(member, crew, asking.has(member.agent)));
   });
@@ -397,7 +492,8 @@ function tickerEvents() {
   for (const growing of state.growth ?? []) events.push({ kind: "win", text: `${growing.member.name} · level ${growing.member.level}` });
   for (const member of state.board?.crew ?? []) if (member.learnedToday) events.push({ kind: "learn", text: `${member.name} learned ${member.learnedToday}` });
   for (const lane of state.money?.lanes ?? []) if ((lane.profit ?? 0) > 0) events.push({ kind: "win", text: `${lane.name} · $${lane.profit.toLocaleString("en-US")} profit` });
-  const lastWord = [...(state.hall?.turns ?? [])].reverse().find((turn) => turn.who === "agent");
+  const turns = state.hall?.turns ?? [];
+  const lastWord = [...turns].reverse().find((turn) => turn.who === "agent" && !isEcho(turn, turns));
   if (lastWord) events.push({ kind: "talk", text: `${lastWord.name ?? lastWord.agent}: ${lastWord.short ?? lastWord.text}` });
   return events.length > 0 ? events : [{ kind: "quiet", text: "Quiet on the Mac" }];
 }
@@ -452,14 +548,14 @@ function closeSheet() {
   renderLobby();
 }
 
-const closer = () => el("button", { type: "button", class: "close", "aria-label": "Close", on: { click: closeSheet } }, "×");
+const closer = () => el("div", { class: "sheet-bar" }, el("button", { type: "button", class: "close", "aria-label": "Close", on: { click: closeSheet } }, "×"));
 
 // ---- missions
 
 function missionSheet(key) {
   const waiting = missions();
   const mission = waiting.find((each) => each.key === key) ?? waiting[0];
-  if (!mission) return [closer(), el("p", { class: "sheet-name", text: "All clear" }), el("div", { class: "actions" }, button("Back to lobby", "go", closeSheet))];
+  if (!mission) return [el("p", { class: "sheet-name", text: "All clear" }), el("div", { class: "actions" }, button("Back to lobby", "go", closeSheet))];
   sheet.subject = mission.key;
   const at = waiting.indexOf(mission) + 1;
   const member = memberFor(mission.agent);
@@ -473,7 +569,7 @@ function missionSheet(key) {
     mission.agent,
   );
   const body = mission.kind === "ask" ? askParts(mission) : mission.kind === "approval" ? approvalParts(mission) : handoffParts(mission);
-  return [closer(), hero, ...body];
+  return [hero, ...body];
 }
 
 /** After an answer: the result, any XP that went to the member, then the next mission. */
@@ -693,7 +789,7 @@ function exchange(turns) {
 
 function memberSheet(agent) {
   const member = memberFor(agent);
-  if (member === null) return [closer(), el("p", { class: "sheet-name", text: "Not on the roster" })];
+  if (member === null) return [el("p", { class: "sheet-name", text: "Not on the roster" })];
   const crew = party();
   const growth = grew(agent);
   if (growth) {
@@ -724,16 +820,18 @@ function memberSheet(agent) {
     member.agent,
   );
   const parts = [
-    closer(),
     hero,
     el("div", { class: "xp-line" }, el("span", { class: "xp-level", text: `LV ${member.level}` }), bar(POINTS_PER_LEVEL - member.toNext, POINTS_PER_LEVEL, "xp-bar"), el("span", { class: "dim", text: `${member.toNext} XP to LV ${member.level + 1}` })),
-    el("div", { class: "big-stats" }, statsOf(member, crew).map((stat) => el("div", { class: "big-stat" }, el("span", { class: "big-num", text: stat.words }), el("span", { class: "big-label", text: stat.label })))),
+    proofOf(member),
+    el(
+      "div",
+      { class: "big-stats" },
+      statsOf(member, crew)
+        .filter((stat) => stat.label !== "Check")
+        .map((stat) => el("div", { class: "big-stat" }, el("span", { class: "big-num", text: stat.words }), el("span", { class: "big-label", text: stat.label }))),
+    ),
     pending > 0 ? el("p", { class: "pending", text: `+${pending} ${pending === 1 ? "note" : "notes"} pending` }) : null,
   ];
-  if (member.check !== null && member.check.without !== null) {
-    parts.push(el("p", { class: `proof-line ${member.edge > 0 ? "good" : ""}`.trim(), text: `With lessons ${member.check.passed}/${member.check.total} · without ${member.check.without}/${member.check.total}` }));
-  }
-  for (const flip of member.flips) parts.push(el("p", { class: `flip flip-${flip.to}`, text: `${flip.to === "pass" ? "Now passes" : "Now fails"}: ${flip.title}` }));
   if (member.goals.length > 0) {
     parts.push(
       el(
@@ -743,7 +841,17 @@ function memberSheet(agent) {
       ),
     );
   }
-  if (member.entries.length > 0) parts.push(el("ul", { class: "lessons", "aria-label": "Newest lessons" }, member.entries.slice(0, 6).map((entry) => el("li", { title: entry.summary, text: entry.topic }))));
+  if (member.entries.length > 0 || member.flips.length > 0) {
+    parts.push(
+      el(
+        "details",
+        { class: "more" },
+        el("summary", { text: `What they learned · ${member.lessons}` }),
+        member.flips.map((flip) => el("p", { class: `flip flip-${flip.to}`, text: `${flip.to === "pass" ? "Now passes" : "Now fails"}: ${flip.title}` })),
+        el("ul", { class: "lessons", "aria-label": "Newest lessons" }, member.entries.slice(0, 6).map((entry) => el("li", { title: entry.summary, text: entry.topic }))),
+      ),
+    );
+  }
   parts.push(
     exchange(turns),
     state.hall?.answering ? el("p", { class: "dim thinking", text: "Typing…" }) : null,
@@ -752,18 +860,30 @@ function memberSheet(agent) {
   return parts;
 }
 
+/** The role check as one big score, with how many more it passes thanks to the lessons (▲) or fewer (▼). */
+function proofOf(member) {
+  if (member.check === null) return el("p", { class: "proof none", text: "No role check yet" });
+  const edge = member.edge;
+  return el(
+    "div",
+    { class: "proof", "aria-label": `Role check ${member.check.passed} of ${member.check.total}${edge === null ? "" : `, ${edge >= 0 ? "+" : ""}${edge} from lessons`}` },
+    el("span", { class: "proof-big", text: `${member.check.passed}/${member.check.total}` }),
+    edge === null || edge === 0 ? null : el("span", { class: `proof-edge ${edge > 0 ? "up" : "down"}`, text: `${edge > 0 ? "▲" : "▼"}${Math.abs(edge)}` }),
+    el("span", { class: "big-label", text: "Role check" }),
+  );
+}
+
 // ---- a quest
 
 function questSheet(project) {
   const house = state.houses.find((each) => each.project === project);
-  if (house === undefined) return [closer(), el("p", { class: "sheet-name", text: "Gone" })];
+  if (house === undefined) return [el("p", { class: "sheet-name", text: "Gone" })];
   const card = state.cards.get(project);
   const plan = state.plans.get(project);
   const steps = house.steps ?? card?.steps ?? null;
   const houseRead = state.reads.get(project);
   const who = house.answering ?? null;
   return [
-    closer(),
     el("p", { class: "kicker", text: "Quest" }),
     el("p", { class: "sheet-name", text: project }),
     steps ? el("div", { class: "xp-line" }, bar(steps.done, steps.total, "xp-bar"), el("span", { class: "dim", text: `${steps.done}/${steps.total}` })) : null,
@@ -788,7 +908,7 @@ function questSheet(project) {
 
 function moneySheet() {
   const money = state.money;
-  const parts = [closer(), el("p", { class: "kicker", text: "Base" }), el("p", { class: "sheet-name", text: "Money" })];
+  const parts = [el("p", { class: "kicker", text: "Base" }), el("p", { class: "sheet-name", text: "Money" })];
   if (money === null) return [...parts, el("p", { class: "dim", text: "Loading…" })];
   if (!money.set || money.lanes.length === 0) return [...parts, el("p", { class: "dim", text: "No lanes yet." })];
   const dollars = (value) => (value === null ? "–" : `$${value.toLocaleString("en-US")}`);
@@ -814,7 +934,7 @@ function moneySheet() {
 
 function workshopSheet() {
   const shop = state.workshop;
-  const parts = [closer(), el("p", { class: "kicker", text: "Base" }), el("p", { class: "sheet-name", text: "Workshop" })];
+  const parts = [el("p", { class: "kicker", text: "Base" }), el("p", { class: "sheet-name", text: "Workshop" })];
   if (shop === null) return [...parts, el("p", { class: "dim", text: "Loading…" })];
   const status = el("div", { class: "outcome" });
   const fix = async (body, target) => {
@@ -878,7 +998,7 @@ function renderSheet(force = false) {
   sheet.signature = signature;
   const { kind, subject } = sheet;
   const parts = kind === "mission" ? missionSheet(subject) : kind === "member" ? memberSheet(subject) : kind === "quest" ? questSheet(subject) : kind === "money" ? moneySheet() : workshopSheet();
-  $("sheet").replaceChildren(el("div", { class: `sheet-panel sheet-${kind}`, tabindex: "-1", role: "dialog", "aria-modal": "true", "aria-label": kind }, ...parts.filter(Boolean)));
+  $("sheet").replaceChildren(el("div", { class: `sheet-panel sheet-${kind}`, tabindex: "-1", role: "dialog", "aria-modal": "true", "aria-label": kind }, closer(), ...parts.filter(Boolean)));
 }
 
 // ---- the gate: this page rides on the main hub's pairing and lock
@@ -917,7 +1037,10 @@ async function guarded(work) {
     throw problem;
   }
   if (gated) return;
-  if (state.growth === null && state.learning !== null && state.roster.length > 0) state.growth = growthOf(party());
+  if (state.growth === null && state.learning !== null && state.roster.length > 0) {
+    state.growth = growthOf(party());
+    maybeReveal();
+  }
   renderLobby();
   renderSheet();
 }

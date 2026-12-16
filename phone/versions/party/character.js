@@ -74,18 +74,6 @@ export function memberNamed(from, party) {
   return party.find((member) => member.agent === said || member.name.toLowerCase() === said || member.agent.replace(/-/g, " ") === said) ?? null;
 }
 
-/** What a member could say right now, from their real records only; null when there's nothing true to say. */
-export function chatterOf(member, houses) {
-  const quest = questOf(member.agent, houses);
-  if (quest?.working) return `${quest.working.toLowerCase()} on ${quest.project}`;
-  if (quest !== null) return `on ${quest.project}`;
-  if (member.learnedToday) return `learned: ${member.learnedToday}`;
-  const newest = member.entries[0];
-  if (newest) return `studying ${newest.topic.toLowerCase()}`;
-  if (member.goals[0]) return `goal: ${member.goals[0].goal.toLowerCase()}`;
-  return null;
-}
-
 /** "3m", "2h", "4d": how long ago, or how long something has waited. */
 export function agoWords(ms) {
   if (!Number.isFinite(ms) || ms < 0) return "";

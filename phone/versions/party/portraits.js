@@ -6,16 +6,16 @@ const SVG = "http://www.w3.org/2000/svg";
 
 /** How each crew member looks. `from`/`to` are their card colours. */
 const LOOKS = {
-  hexx: { skin: "#d9a47a", hair: "#23232b", body: "#ff7a2f", from: "#ff8a3d", to: "#c2185b", hairStyle: "short", build: "broad", emblem: "hex" },
-  sora: { skin: "#f1c7a0", hair: "#8a6fd1", body: "#1fb5a8", from: "#22d3c5", to: "#5b3bd6", hairStyle: "long", build: "narrow", emblem: "drop" },
-  maya: { skin: "#a86f4c", hair: "#3a241a", body: "#6aa338", from: "#9be15d", to: "#0f7a66", hairStyle: "bun", build: "narrow", emblem: "book" },
-  carmina: { skin: "#f1c7a0", hair: "#c0392b", body: "#2f6fde", from: "#3fa9ff", to: "#3b2bd6", hairStyle: "spiky", build: "broad", emblem: "lens" },
-  mello: { skin: "#ffd9b8", hair: "#e9c46a", body: "#9b59b6", from: "#d36fe0", to: "#3023ae", hairStyle: "long", build: "narrow", emblem: "feather" },
-  jig: { skin: "#d9a47a", hair: "#2d3340", body: "#4b5563", from: "#9aa5bd", to: "#2b2d42", hairStyle: "hood", build: "broad", emblem: "question" },
-  mars: { skin: "#7a4a2e", hair: "#e74c3c", body: "#f39c12", from: "#ffb347", to: "#ff3d6e", hairStyle: "spiky", build: "broad", emblem: "bolt" },
-  neo: { skin: "#d9a47a", hair: "#f2f2f2", body: "#2c3e70", from: "#6f7dff", to: "#1a0f8f", hairStyle: "bun", build: "narrow", emblem: "star" },
-  "big-bro": { skin: "#7a4a2e", hair: "#151515", body: "#12806a", from: "#1fd1a5", to: "#0b4f73", hairStyle: "cap", build: "broad", emblem: "shield" },
-  benjamin: { skin: "#f1c7a0", hair: "#6b4a2b", body: "#2e8b57", from: "#f9d423", to: "#e65c00", hairStyle: "short", build: "broad", emblem: "coin" },
+  hexx: { hair: "#23232b", body: "#ff7a2f", from: "#ff8a3d", to: "#c2185b", hairStyle: "short", build: "broad", emblem: "hex" },
+  sora: { hair: "#8a6fd1", body: "#1fb5a8", from: "#22d3c5", to: "#5b3bd6", hairStyle: "long", build: "narrow", emblem: "drop" },
+  maya: { hair: "#3a241a", body: "#6aa338", from: "#9be15d", to: "#0f7a66", hairStyle: "bun", build: "narrow", emblem: "book" },
+  carmina: { hair: "#c0392b", body: "#2f6fde", from: "#3fa9ff", to: "#3b2bd6", hairStyle: "spiky", build: "broad", emblem: "lens" },
+  mello: { hair: "#e9c46a", body: "#9b59b6", from: "#d36fe0", to: "#3023ae", hairStyle: "long", build: "narrow", emblem: "feather" },
+  jig: { hair: "#2d3340", body: "#4b5563", from: "#9aa5bd", to: "#2b2d42", hairStyle: "hood", build: "broad", emblem: "question" },
+  mars: { hair: "#e74c3c", body: "#f39c12", from: "#ffb347", to: "#ff3d6e", hairStyle: "spiky", build: "broad", emblem: "bolt" },
+  neo: { hair: "#f2f2f2", body: "#2c3e70", from: "#6f7dff", to: "#1a0f8f", hairStyle: "bun", build: "narrow", emblem: "star" },
+  "big-bro": { hair: "#151515", body: "#12806a", from: "#1fd1a5", to: "#0b4f73", hairStyle: "cap", build: "broad", emblem: "shield" },
+  benjamin: { hair: "#6b4a2b", body: "#2e8b57", from: "#f9d423", to: "#e65c00", hairStyle: "short", build: "broad", emblem: "coin" },
 };
 LOOKS.c = LOOKS.carmina;
 
@@ -24,7 +24,6 @@ const SPARE = [
   { from: "#ffa45c", to: "#ff2e63", body: "#ff2e63" },
   { from: "#4facfe", to: "#00b894", body: "#0984e3" },
 ];
-const SKINS = ["#f1c7a0", "#d9a47a", "#a86f4c", "#7a4a2e"];
 const HAIR_STYLES = ["short", "long", "bun", "spiky"];
 
 function hashOf(text) {
@@ -38,7 +37,7 @@ export function lookOf(agent) {
   if (LOOKS[agent]) return LOOKS[agent];
   const hash = hashOf(agent);
   const spare = SPARE[hash % SPARE.length];
-  return { ...spare, skin: SKINS[(hash >>> 3) % SKINS.length], hair: "#2a2030", hairStyle: HAIR_STYLES[(hash >>> 5) % HAIR_STYLES.length], build: hash % 2 ? "broad" : "narrow", emblem: "letter" };
+  return { ...spare, hair: "#2a2030", hairStyle: HAIR_STYLES[(hash >>> 5) % HAIR_STYLES.length], build: hash % 2 ? "broad" : "narrow", emblem: "letter" };
 }
 
 function node(tag, attributes = {}, ...children) {
@@ -98,39 +97,53 @@ function emblemOf(look, name) {
   return node("g", { transform: "translate(60 128)", class: "emblem", color: look.body }, node("circle", { r: 12, fill: "#fff", "fill-opacity": 0.94 }), ...glyph);
 }
 
+/** Mixes two #rrggbb colours: `share` of `other` into `base`. */
+function mix(base, other, share) {
+  const channels = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  const [one, two] = [channels(base), channels(other)];
+  return `#${one.map((value, at) => Math.round(value + (two[at] - value) * share).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** The figure's shapes, all in two fills: one for hair or hat, one for the rest. */
+function shapesOf(look, fill, hairFill) {
+  const asHair = { ...look, hair: hairFill, body: fill };
+  return [
+    hairBehind(look.hairStyle, { ...asHair, body: hairFill }),
+    node("path", { d: SHOULDERS[look.build] ?? SHOULDERS.broad, fill }),
+    node("rect", { x: 51, y: 80, width: 18, height: 24, rx: 7, fill }),
+    node("ellipse", { cx: 60, cy: 64, rx: 22, ry: 25, fill }),
+    hairFront(look.hairStyle, look.hairStyle === "hood" ? { ...asHair, body: hairFill } : asHair),
+  ].filter(Boolean);
+}
+
 let made = 0;
 
-/** One member's bust portrait as an <svg>. The figure and eyes carry classes so CSS can give them idle motion. */
+/**
+ * One member's bust as an <svg>: a bold silhouette in a deep shade of their
+ * card colour, hair or hat in their own tone, a rim light down one side and
+ * their chest emblem. No face: the shape and emblem are who they are.
+ */
 export function portraitOf(agent, name) {
   const look = lookOf(agent);
   const id = `p${(made += 1)}`;
-  const shade = node(
+  const deep = mix(look.to, "#0d0414", 0.62);
+  const hairTone = mix(look.hair, "#0d0414", 0.35);
+  const fade = node(
     "linearGradient",
-    { id: `${id}-skin`, x1: 0, y1: 0, x2: 1, y2: 0 },
-    node("stop", { offset: "0", "stop-color": look.skin }),
-    node("stop", { offset: "0.86", "stop-color": look.skin }),
-    node("stop", { offset: "1", "stop-color": "#ffe3cc" }),
-  );
-  const cloth = node(
-    "linearGradient",
-    { id: `${id}-body`, x1: 0, y1: 0, x2: 0, y2: 1 },
-    node("stop", { offset: "0", "stop-color": look.body }),
+    { id: `${id}-fade`, x1: 0, y1: 0, x2: 0, y2: 1 },
+    node("stop", { offset: "0", "stop-color": "#000000", "stop-opacity": 0 }),
     node("stop", { offset: "1", "stop-color": "#000000", "stop-opacity": 0.35 }),
   );
   const figure = node(
     "g",
     { class: "figure" },
-    hairBehind(look.hairStyle, look) ?? node("g"),
-    node("path", { d: SHOULDERS[look.build] ?? SHOULDERS.broad, fill: `url(#${id}-body)` }),
-    node("path", { d: SHOULDERS[look.build] ?? SHOULDERS.broad, fill: look.body, "fill-opacity": 0.55 }),
-    node("rect", { x: 52, y: 82, width: 16, height: 22, rx: 6, fill: look.skin, "fill-opacity": 0.85 }),
-    node("ellipse", { cx: 60, cy: 64, rx: 22, ry: 25, fill: `url(#${id}-skin)` }),
-    node("g", { class: "eyes" }, node("ellipse", { cx: 51.5, cy: 66, rx: 2.6, ry: 3.3, fill: "#1a1020" }), node("ellipse", { cx: 68.5, cy: 66, rx: 2.6, ry: 3.3, fill: "#1a1020" })),
-    node("path", { d: "M54 78 Q60 82.5 66 78", fill: "none", stroke: "#1a1020", "stroke-width": 2, "stroke-linecap": "round", "stroke-opacity": 0.7 }),
-    hairFront(look.hairStyle, look) ?? node("g"),
+    // The rim: the same shapes in light, nudged right and up, peeking out behind the figure.
+    node("g", { transform: "translate(2.6 -1.4)", opacity: 0.85 }, ...shapesOf(look, mix(look.from, "#ffffff", 0.55), mix(look.from, "#ffffff", 0.55))),
+    ...shapesOf(look, deep, hairTone),
+    node("path", { d: SHOULDERS[look.build] ?? SHOULDERS.broad, fill: `url(#${id}-fade)` }),
     emblemOf(look, name),
   );
-  return node("svg", { viewBox: "0 0 120 152", class: "portrait", "aria-hidden": "true", focusable: "false" }, node("defs", {}, shade, cloth), figure);
+  return node("svg", { viewBox: "0 0 120 152", class: "portrait", "aria-hidden": "true", focusable: "false" }, node("defs", {}, fade), figure);
 }
 
 const ICONS = {
