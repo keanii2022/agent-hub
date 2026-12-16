@@ -12,6 +12,7 @@ import { growthOf, levelsOf, markSeen, nextReveal, POINTS_PER_LEVEL } from "./le
 import { mallOf } from "./mall.js";
 import { CREW, faceOf, nameOf, paint, standeeOf } from "./people.js";
 import { dollarsOf, hallTurnsOf, isOnTheJob, presenceOf } from "./presence.js";
+import { trainingOf } from "./training.js";
 import { facesOfRoom, groupOf, imOf, levelStampOf, profileOf } from "./window.js";
 
 const FAST_MS = 4000;
@@ -386,6 +387,8 @@ function renderWindow(ctx) {
   const frame = shown.kind === "group" ? groupOf(ctx, shown.prefill ?? "") : shown.kind === "profile" ? profileOf(shown.agent, ctx) : imOf(shown.agent, ctx);
   // The bot stands between the header and the talk, the same element across redraws so its eyes don't restart.
   if (shown.kind !== "profile") frame.querySelector(".window-top")?.after(chatBot.element);
+  const training = shown.kind === "profile" ? trainingOf(shown.agent, state.learning) : null;
+  if (training !== null) frame.querySelector(".stage")?.after(training);
   box.replaceChildren(frame);
   restore();
   if (fresh && shown.prefill) box.querySelector(".composer input")?.focus();

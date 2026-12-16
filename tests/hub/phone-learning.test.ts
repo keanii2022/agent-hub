@@ -26,6 +26,7 @@ describe("learning by crew member", () => {
     });
     expect(lessonOf("just a topic")).toEqual({ topic: "just a topic", summary: "", why: "" });
     expect(lessonOf("test pyramid\n\nTitle: The test pyramid\n\nMostly small tests.").summary).toBe("Mostly small tests.");
+    expect(lessonOf("contrast\n\nBody text needs 4.5 to 1. Big text needs 3.").summary).toBe("Body text needs 4.5 to 1. Big text needs 3.");
   });
 
   it("clips a long reason at a word", () => {

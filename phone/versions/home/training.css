@@ -1,0 +1,19 @@
+/* "Learned lately" on a profile: flat date blocks in their colour, the lesson in words beside it. */
+.training { padding: 18px 0 0; border-top: 1px solid var(--edge); display: flex; flex-direction: column; gap: 12px; }
+.training-head { display: flex; align-items: center; gap: 10px; }
+.training-head h3 { margin: 0; font: 400 12px/1 var(--mono); letter-spacing: 0.02em; color: var(--faint); }
+.training-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.lesson { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: start; }
+.lesson-day {
+  padding: 7px 0 6px;
+  background: var(--from, var(--lamp));
+  color: #14110e;
+  font: 700 11px/1 var(--mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-align: center;
+}
+.lesson-words { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.lesson-topic { font: 600 17px/1.15 var(--grotesk); letter-spacing: -0.01em; color: var(--ink); overflow-wrap: anywhere; }
+.lesson-said { margin: 0; font-size: 14px; line-height: 1.35; color: var(--dim); }
+.lesson:not(:first-child) .lesson-day { background: none; color: var(--dim); box-shadow: inset 0 0 0 1px var(--edge); }

@@ -58,7 +58,7 @@ export function lessonOf(text: string): { topic: string; summary: string; why: s
   const paragraphs = rest.join("\n").split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter((paragraph) => paragraph !== "");
   const why = paragraphs.find((paragraph) => WHY_LEAD.test(paragraph))?.replace(WHY_LEAD, "") ?? "";
   const body = paragraphs.find((paragraph) => !WHY_LEAD.test(paragraph) && !/^(sources?|title):/i.test(paragraph) && !paragraph.startsWith("- ")) ?? "";
-  const sentences = body.replace(/\s+/g, " ").match(/[^.!?]+[.!?]+(\s|$)/g) ?? [body.replace(/\s+/g, " ")];
+  const sentences = body.replace(/\s+/g, " ").match(/(?:[^.!?]|[.!?](?!\s|$))+[.!?]+(?:\s|$)/g) ?? [body.replace(/\s+/g, " ")];
   return { topic: topicLine.trim() || "Lesson", summary: clipped(sentences.slice(0, 2).join("").trim(), SUMMARY_LETTERS_AT_MOST), why: clipped(why.replace(/\s+/g, " "), WHY_LETTERS_AT_MOST) };
 }
 

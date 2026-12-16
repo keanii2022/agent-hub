@@ -36,7 +36,7 @@ function writeSchool(root: string): void {
     for (const [file, text] of Object.entries(files)) writeFileSync(join(school, agent, file), text);
   };
   member("sora", {
-    "learned.md": `# sora\n\n## ${today} Quiet motion\nTitle: Quiet motion\nSource: a book on motion design.\n`,
+    "learned.md": `# sora\n\n## ${today} Quiet motion\nTitle: Quiet motion\nSource: a book on motion design.\n\n## 2026-12-10 five-second-test\n\nShow a screen for five seconds, then ask what it was for. What people remember is what the screen says.\n\n## 2026-12-04 Contrast\n\nBody text needs 4.5 to 1 against its background.\n\n## 2026-11-20 Grids\n\nAn older lesson that stays off the strip.\n`,
     "goals.json": JSON.stringify([{ goal: "Ship a calm screen", kind: "my own growth", steps: 4, done: 2, updated: today }]),
     "used.jsonl": lines({ at, lesson: "Quiet motion", how: "Slowed the card animation.", project: PHONE_PROJECT, result: "caught 2 jumpy screens" }),
     "creations/calm-card.svg": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="#241d30"/><rect x="2" y="2" width="4" height="4" fill="#f2b134"/></svg>',
@@ -209,6 +209,23 @@ test.describe("phone", () => {
     await buddy(page, "Mars").click();
     await chat(page).getByRole("tab", { name: "Profile" }).click();
     await expect(chat(page).locator(".fresh")).toHaveText("Fresh. No lessons yet");
+  });
+
+  test("a profile shows the last three lessons, newest first, with dates", async ({ page }) => {
+    await pair(page);
+    await page.goto(`${hub.origin}${PAGE}`);
+    const reveal = page.locator(".reveal");
+    if (await reveal.isVisible().catch(() => false)) await reveal.getByRole("button", { name: "Nice" }).click();
+    await buddy(page, "Sora").click();
+    await chat(page).getByRole("tab", { name: "Profile" }).click();
+    const strip = chat(page).locator(".stage + .training");
+    await expect(strip.locator("h3")).toHaveText("Learned lately");
+    await expect(strip.locator(".face .picture")).toBeVisible();
+    await expect(strip.locator(".lesson-topic")).toHaveText(["Quiet motion", "Five second test", "Contrast"]);
+    await expect(strip.locator(".lesson-day").nth(1)).toHaveText("Dec 10");
+    await expect(strip.locator(".lesson-day").nth(1)).toHaveAttribute("datetime", "2026-12-10");
+    await expect(strip.locator(".lesson-said").first()).toHaveText("Show a screen for five seconds, then ask what it was for. What people remember is what the screen says.");
+    await plainWords(page);
   });
 
   test("an ask and a yes arrive: IM, Undo, the bot's eyes, the crew chat", async ({ page }) => {
