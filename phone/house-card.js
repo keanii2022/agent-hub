@@ -145,6 +145,11 @@ export function startHouseCard({ api, houseApi, box, field, more, menu, details,
       showWhere(card?.reason ?? `Couldn't read where ${project} is at.`, true, null);
       return;
     }
+    // A folder with no plan and no commits (the money crew's house) has nothing to report: no card beats a card of blanks.
+    if (card.steps === null && card.lastBuilt === null && card.days === null) {
+      box.hidden = true;
+      return;
+    }
     showWhere(card.where ?? MISSING.where, card.where === null, card.steps);
     body.replaceChildren(...cardNodes(card));
   }

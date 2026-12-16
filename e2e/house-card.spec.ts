@@ -112,12 +112,11 @@ test.describe("on a phone", () => {
     await expect(page.locator(".hc-body")).toBeVisible();
   });
 
-  test("a house with no plan, git or sessions says each piece is missing", async ({ page }) => {
+  test("a house with no plan, git or sessions shows no card at all (nothing to report beats a card of blanks)", async ({ page }) => {
+    const cardRead = page.waitForResponse((response) => response.url().includes("/card"));
     await openHouse(page, true, BARE_HOUSE);
-    const card = page.getByRole("region", { name: "Where it's at" });
-    await expect(card.locator(".hc-where")).toHaveText("No plan steps found in PLAN.md.");
-    await expect(card.locator(".hc-number")).toHaveText(["–", "–", "0"]);
-    await expect(card.locator(".hc-part .hc-missing")).toHaveText(["No commits yet.", "No plan steps found.", /^Not written down yet/]);
+    await cardRead;
+    await expect(page.getByRole("region", { name: "Where it's at" })).toBeHidden();
     await shoot(page, "phone-missing");
   });
 });

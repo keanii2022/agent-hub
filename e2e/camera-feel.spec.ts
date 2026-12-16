@@ -1193,7 +1193,10 @@ test.describe("the free camera's feel", () => {
       const endPx = (end[axis] - edge[axis]) * end.zoom * size;
       const backPx = past(back)[axis] * size;
       expect.soft(endPx, `px past the ${axis} edge after the spring`).toBeLessThan(0.5);
-      expect.soft(Math.abs(endPx - Math.min(0, backPx)), `px between where ${axis} rests and the edge (or where the fingers left it inside)`).toBeLessThan(2);
+      // `back` is read mid-follow (before the 120 ms rest springs the other axis), so an axis already inside still
+      // trails a few px further in after the read; the edge case (outside) has no trail and keeps the tight 2 px.
+      const slack = backPx < 0 ? 4 : 2;
+      expect.soft(Math.abs(endPx - Math.min(0, backPx)), `px between where ${axis} rests and the edge (or where the fingers left it inside)`).toBeLessThan(slack);
     }
 
     // One axis pulled, the other walks freely: right past the edge while scrolling up.

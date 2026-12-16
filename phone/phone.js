@@ -531,7 +531,7 @@ const hall = startHall({
   voiceApi,
   lockNow: () => lock.lockNow(),
   lost,
-  back: () => (history.state?.hall ? history.back() : showHome()),
+  back: () => backHome(),
   replyNodes,
   iconButton,
   showTitle,
@@ -1526,6 +1526,8 @@ const quickButtons = village.QUICK_ASKS.map((ask) => {
   return button;
 });
 const resumeButton = hotbarButton("resume", "Resume");
+// Hidden until the first read says a reply stopped; otherwise Next and Resume both show while the house loads.
+resumeButton.hidden = true;
 resumeButton.addEventListener("click", () => {
   if (resumeButton.dataset.parallel === "yes") askFirst(village.parallelConfirmWords(openHouse), "Run it", runParallel);
   else if (lastRead?.lastAgent) sendMessage(village.resumeMessageFor(lastRead.lastAgent.display));
@@ -1613,6 +1615,8 @@ $("elsewhere").addEventListener("click", () => {
   if (project) openChat(project);
 });
 
+const WORKSHOP_PROJECT = "agent-hub";
+
 // ---- the switcher: a tiny house per project under the chat's header, so another house is one tap away
 
 function showSwitcher(needYou) {
@@ -1621,16 +1625,22 @@ function showSwitcher(needYou) {
   const key = JSON.stringify([streetHouses.map((house) => house.project), openHouse, needYou]);
   if (strip.dataset.key === key) return;
   strip.dataset.key = key;
-  const buttons = streetHouses.map((house) => {
+  const hasHeart = streetHouses.some((house) => house.build === "heart");
+  const tabs = streetHouses.filter((house) => !(hasHeart && house.build !== "heart" && house.project === WORKSHOP_PROJECT));
+  const buttons = tabs.map((house) => {
+    // The heart is the hub's workshop (step 141), so its tab is the workshop's chat (agent-hub), not the old approval-desk's.
+    const isHeart = house.build === "heart";
+    const project = isHeart ? WORKSHOP_PROJECT : house.project;
+    const name = isHeart ? "workshop" : house.project;
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = house.project;
-    button.dataset.project = house.project;
-    const here = house.project === openHouse;
-    const needs = needYou.includes(house.project);
+    button.textContent = name;
+    button.dataset.project = project;
+    const here = project === openHouse;
+    const needs = needYou.includes(project);
     if (here) button.setAttribute("aria-current", "page");
     if (needs) button.dataset.needs = "yes";
-    button.setAttribute("aria-label", `${house.project}${needs ? ": needs you" : ""}`);
+    button.setAttribute("aria-label", `${name}${needs ? ": needs you" : ""}`);
     return button;
   });
   strip.replaceChildren(...buttons);
@@ -1813,9 +1823,16 @@ $("pinned").querySelector("button").addEventListener("click", async () => {
   await api(houseApi(openHouse, "unpin"), {}).catch(() => null);
   chatStep();
 });
+// Back shows the street at once, then rewinds history. Waiting for popstate first (slow on iPhone Safari)
+// left the chat on screen for a beat, and a tap in that beat landed on the chat instead of the street.
+let homeShownBeforePop = false;
 function backHome() {
-  if (history.state?.house) history.back();
-  else showHome();
+  const fromHistory = Boolean(history.state?.house || history.state?.hall);
+  showHome();
+  if (fromHistory) {
+    homeShownBeforePop = true;
+    history.back();
+  }
 }
 $("back").addEventListener("click", backHome);
 $("gone").addEventListener("click", backHome);
@@ -1873,6 +1890,10 @@ function openChat(project, { push = true } = {}) {
 }
 
 window.addEventListener("popstate", (event) => {
+  if (homeShownBeforePop) {
+    homeShownBeforePop = false;
+    if (!event.state?.hall && !event.state?.house) return;
+  }
   if (event.state?.hall) openHall({ push: false });
   else if (event.state?.house) openChat(event.state.house, { push: false });
   else showHome();
