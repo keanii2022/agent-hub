@@ -67,8 +67,8 @@
 
 /* ---- Commit + push fills while it's held */
 
-.quick [data-ask="commit"] { background-image: linear-gradient(90deg, color-mix(in srgb, var(--ember) 30%, transparent), color-mix(in srgb, var(--ember) 45%, transparent)); background-repeat: no-repeat; background-size: 0% 100%; }
-.quick [data-ask="commit"][data-charging="yes"] { animation: charge 700ms ease-in forwards; }
+#house-menu [data-ask="commit"] { background-image: linear-gradient(90deg, color-mix(in srgb, var(--ember) 30%, transparent), color-mix(in srgb, var(--ember) 45%, transparent)); background-repeat: no-repeat; background-size: 0% 100%; }
+#house-menu [data-ask="commit"][data-charging="yes"] { animation: charge 700ms ease-in forwards; }
 @keyframes charge { to { background-size: 100% 100%; color: var(--cream); } }
 
 @media (prefers-reduced-motion: reduce) {

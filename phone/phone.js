@@ -47,6 +47,8 @@ const NOTHING_TO_MOVE_IN_WORDS = "No project folder is free to move in.";
 const API_WAIT_MS = 10000;
 /** Hearing 30 s of speech or saying a long turn takes the Mac a while. */
 const VOICE_WAIT_MS = 60000;
+/** scripts/hub/talk-to-house.ts DENIED_WORDS. */
+const DENIED_NOTE = "Something the crew asked to do wasn't allowed.";
 const QUICK_GLYPHS = { next: "next", left: "left", commit: "commit", phone: "phone" };
 const VOLUME_STEPS = [0, 50, 100];
 /** How near the bottom still counts as reading the newest. */
@@ -293,13 +295,13 @@ startThemePicker($("more-menu"));
 
 function showMusic() {
   const words = `Music: ${MODE_NAMES[soundtrack.mode]}`;
-  for (const button of [$("music"), $("tune-chat")]) {
+  for (const button of [$("music")]) {
     iconButton(button, "music", words);
     button.dataset.on = soundtrack.mode === "off" ? "no" : "yes";
     button.dataset.mode = soundtrack.mode;
   }
 }
-startPicker({ sheet: $("tune"), openers: [$("music"), $("tune-chat")], soundtrack });
+startPicker({ sheet: $("tune"), openers: [$("music")], soundtrack });
 soundtrack.onChange(showMusic);
 // Hidden (another app, the phone locked), the music fades out, and back in on return.
 document.addEventListener("visibilitychange", () => soundtrack.setVisible(document.visibilityState === "visible"));
@@ -1552,31 +1554,20 @@ const pushButton = otherQuickButtons.find((button) => button.dataset.ask === PUS
 pushButton?.classList.add("risky");
 parallelButton.classList.add("risky");
 const linkButton = otherQuickButtons.find((button) => button.dataset.ask === "phone");
-// Step 70: one everyday row; Link and the buttons that push or run a whole plan wait in a tray above it, away from the thumb.
-const moreButton = document.createElement("button");
-moreButton.type = "button";
-const moreWords = document.createElement("span");
-moreWords.textContent = "More";
-moreButton.append(glyph("more"), moreWords);
-moreButton.setAttribute("aria-label", "More: Link, Commit + push, Parallel, Run");
-moreButton.setAttribute("aria-controls", "quick-tray");
-const tray = document.createElement("div");
-tray.id = "quick-tray";
-tray.className = "quick-row quick-tray";
-tray.append(...[linkButton, pushButton, parallelButton].filter(Boolean));
 const actions = startActions({ api, houseApi, askFirst, say: keepSaying, hotbarButton, glyph, answered: (project) => money.answered(project) });
-tray.append(actions.runButton);
+// Step 143: one place to act. The thumb row keeps only the everyday ask (Next, or Resume after a stop);
+// Link and the buttons that push or run a whole plan live in the header's one "⋯", below a line.
+// "To do" is gone: the house card already lists what's left.
+const houseMenu = $("house-menu");
+for (const button of [linkButton, pushButton, parallelButton, actions.runButton].filter(Boolean)) {
+  button.classList.add("menu-item");
+  houseMenu.append(button);
+}
+(linkButton ?? pushButton)?.classList.add("menu-split");
 const everydayRow = document.createElement("div");
 everydayRow.className = "quick-row";
-everydayRow.append(nextButton, resumeButton, ...otherQuickButtons.filter((button) => button !== pushButton && button !== linkButton), moreButton);
-$("quick").append(tray, everydayRow);
-function showTray(open) {
-  tray.hidden = !open;
-  moreButton.setAttribute("aria-expanded", String(open));
-}
-showTray(false);
-moreButton.addEventListener("click", () => showTray(tray.hidden));
-tray.addEventListener("click", () => showTray(false));
+everydayRow.append(nextButton, resumeButton);
+$("quick").append(everydayRow);
 
 const confirmYes = $("confirm").querySelector(".yes");
 const confirmNo = $("confirm").querySelector(".no");
@@ -1676,6 +1667,8 @@ function showRunning(read) {
 function showRead(read) {
   const finished = turnFinished(lastRead, read);
   const replied = newReplyIn(lastRead, read);
+  // A house with talk in it opens on the card's one line, so the chat gets the room; tap it for the rest.
+  if (lastRead === null && read.turns?.length > 0) houseCard.fold(true);
   lastRead = read;
   hearHouse(openHouse, read);
   // The reply ding is rung here in the answering crew member's own voice; a finished turn rings "done" in its place,
@@ -1699,7 +1692,8 @@ function showRead(read) {
   showRunning(read);
   if (read.running) chatSaid(onItWords(read));
   else if (Date.now() < keptUntil) return;
-  else chatSaid(read.note ?? "");
+  // The "wasn't allowed" note gave nothing to act on; a denial you made already shows in the log.
+  else chatSaid(read.note === DENIED_NOTE ? "" : (read.note ?? ""));
 }
 
 /** The agent of a reply that arrived since `before` in the same house, or null; the first read of a house never counts. */
@@ -1842,7 +1836,6 @@ function openChat(project, { push = true } = {}) {
   allowedThisReply = false;
   openedWhole.clear();
   shownTurns = 0;
-  showTray(false);
   $("newer").hidden = true;
   sounds.forget();
   knocks.moveTo("chat", project);

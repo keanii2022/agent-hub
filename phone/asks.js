@@ -354,7 +354,9 @@ export function startActions({ api, houseApi, askFirst, say, hotbarButton, glyph
     setPicture(shrunk);
   });
 
-  $("composer").prepend(attachButton, pictureField);
+  // Step 143: like the hall, a picture is added from the one "⋯"; the composer is just the field and send.
+  $("house-menu").prepend(attachButton);
+  $("composer").prepend(pictureField);
   $("composer").before(attachedRow);
   readAsks();
 

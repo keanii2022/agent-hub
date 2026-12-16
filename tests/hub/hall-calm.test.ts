@@ -186,14 +186,26 @@ describe("the workshop", () => {
     const { items } = workshopOf(dataFolder, new Date(AT));
     expect(items.map((item) => item.title)).toEqual([
       "A chat ran out of time (kite)",
-      "2 runs failed (agent-hub, demo-day)",
+      "Paused: usage limit (agent-hub, demo-day)",
       "An ask timed out with nobody answering (kite)",
       "You reported: Voice not working",
     ]);
-    expect(items[1]).toMatchObject({ count: 2, detail: "You've hit your weekly limit · resets 7pm", lastAt: "2026-12-15T09:00:00.000Z" });
+    // A usage limit is resting, not broken: a calm row saying when it's back, nothing to fix.
+    expect(items[1]).toMatchObject({ count: 2, detail: "Back at 7pm.", lastAt: "2026-12-15T09:00:00.000Z", paused: true });
+    expect(items.filter((item) => item.paused)).toHaveLength(1);
     expect(new Set(items.map((item) => item.id)).size).toBe(items.length);
-    expect(fixMessageOf(items[1])).toContain("weekly limit");
     expect(workshopOf(join(temporaryFolder(), "none"), new Date(AT)).items).toEqual([]);
+  });
+
+  it("names jobs in plain words: the self-improve round by what it is, others with the right article", () => {
+    const dataFolder = join(temporaryFolder(), "data");
+    mkdirSync(dataFolder, { recursive: true });
+    const runs = [
+      { at: "2026-12-15T08:00:00.000Z", kind: "run_finished", project: "agent-hub", job: "improve round", outcome: "failed", error: "Exit 1" },
+      { at: "2026-12-15T09:00:00.000Z", kind: "run_finished", project: "kite", job: "inbox sweep", outcome: "timed_out" },
+    ];
+    writeFileSync(join(dataFolder, "hub-log.jsonl"), runs.map((line) => JSON.stringify(line)).join("\n") + "\n");
+    expect(workshopOf(dataFolder, new Date(AT)).items.map((item) => item.title)).toEqual(["An inbox sweep ran out of time (kite)", "Hub self-improve failed (agent-hub)"]);
   });
 
   it("'Fix this' and 'something's off' start agent-hub's chat in the hub's folder, even off the street", () => {

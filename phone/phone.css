@@ -46,9 +46,38 @@
   --radius: 12px;
   --radius-panel: 18px;
   --radius-sheet: 24px;
+  --radius-pill: 999px;
   --glide: cubic-bezier(0.4, 0, 0.2, 1);
   /* A spring that settles without bouncing: fast out, soft landing. */
   --spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Step 143, motion: Material 3's easing and duration tokens (m3.material.io/styles/motion/easing-and-duration),
+     kept short and quiet per Apple's HIG on motion. Things arrive on --ease-out, move on --ease-standard, leave on --ease-in.
+     Every animation here stops under prefers-reduced-motion (bottom of this file). */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-in: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --dur-short: 150ms;
+  --dur-medium: 300ms;
+  --dur-long: 450ms;
+
+  /* Step 143, type: one scale for every screen, learning and the sheets included. */
+  --text-title: 22px;
+  --text-hero: 30px;
+  --weight-body: 400;
+  --weight-label: 500;
+  --weight-strong: 600;
+  /* Section labels ("NEXT UP", "ROLE CHECKS"): one look everywhere. */
+  --label-size: var(--text-xs);
+  --label-track: 0.06em;
+  --label-colour: var(--mist);
+  /* Panels: one surface, one edge, one radius. */
+  --surface: var(--glass);
+  --surface-edge: var(--hairline);
+  --surface-radius: var(--radius-panel);
+  --surface-pad: var(--space-4);
+  /* The widest a reading column gets on a desktop. */
+  --column: 720px;
 }
 
 * { box-sizing: border-box; }
@@ -139,7 +168,7 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
   gap: var(--space-2);
 }
 .screen[hidden] { display: none; }
-#chat:not([hidden]), #hall:not([hidden]) { animation: settle-in 260ms var(--spring) backwards; }
+#chat:not([hidden]), #hall:not([hidden]), #home:not([hidden]) { animation: settle-in var(--dur-medium) var(--ease-out) backwards; }
 /* Step 70: the chat follows the visual viewport (set by phone.js), so the box rides on the keyboard. */
 #chat, #hall { height: var(--view-height, 100dvh); translate: 0 var(--view-top, 0); }
 #hall[data-keyboard="yes"] { padding-bottom: var(--space-2); }
@@ -147,7 +176,7 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px sol
 #chat[data-keyboard="yes"] { padding-bottom: var(--space-2); }
 #chat[data-keyboard="yes"] :is(#quick, #workshop) { display: none; }
 /* While you're mid-message the crew member stays in view as a slim strip, head and thought bubble, listening. */
-#chat[data-keyboard="yes"][data-listening="yes"] #workshop:not([hidden]) { display: block; height: 72px; }
+#chat[data-keyboard="yes"][data-listening="yes"] #workshop:not([hidden]) { display: block; height: 56px; }
 
 .bar { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; }
 .bar h1 {
@@ -363,7 +392,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 #answering[data-state="done"] { color: var(--grass); font-weight: 600; }
 
 /* Inside the house (step 61k): the crew at the bench, one canvas, square pixels, framed in glass. */
-.workshop { position: relative; flex: none; height: 112px; overflow: hidden; border: 1px solid var(--hairline); border-radius: var(--radius-panel); background: var(--night); box-shadow: var(--lift); }
+.workshop { position: relative; flex: none; height: 64px; overflow: hidden; border: 1px solid var(--hairline); border-radius: var(--radius-panel); background: var(--night); box-shadow: var(--lift); }
 .workshop[hidden] { display: none; }
 .workshop canvas { display: block; max-width: 100%; image-rendering: pixelated; }
 .workshop .done-tag { position: absolute; top: var(--space-2); right: var(--space-2); padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--grass) 18%, var(--glass-strong)); border: 1px solid color-mix(in srgb, var(--grass) 45%, transparent); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); color: var(--grass); font: 600 var(--text-xs)/1.3 var(--font-ui); animation: rise-in 320ms var(--spring) backwards; }
@@ -561,25 +590,21 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 #chat[data-asking="yes"] :is(#quick, #said:not([data-kept="yes"])) { display: none; }
 #chat[data-asking="yes"] #log { opacity: 0.5; }
 
-/* The hotbar (step 61e): equal slots, an icon over its word; Resume takes Next's slot after a stopped reply. One glass tray. */
-.quick { display: flex; flex-direction: column; gap: var(--space-3); flex: none; padding: 6px; border: 1px solid var(--hairline); border-radius: 20px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--shine); }
-.quick button { min-width: 0; min-height: 56px; flex-direction: column; gap: 5px; padding: 0 2px; border-color: transparent; border-radius: 14px; background-color: var(--fill); box-shadow: none; font: 600 var(--text-xs)/1 var(--font-ui); letter-spacing: 0.01em; color: var(--cloud); }
-.quick button:active:not(:disabled) { background-color: color-mix(in srgb, var(--accent) 14%, transparent); }
-.quick button span:not(.glyph) { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: clip; }
-.quick .glyph { color: var(--accent); }
-/* Step 62: Push and Parallel wear an ember outline with no fill, so neither reads as the default.
-   Step 70: they and Link sit in the More tray, above the everyday row under a hairline. */
-.quick-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
-.quick-tray { position: relative; }
-.quick-tray[hidden] { display: none; }
-.quick-tray::after { content: ""; position: absolute; left: var(--space-2); right: var(--space-2); bottom: calc(var(--space-3) / -2 - 1px); height: 0; border-top: 1px solid var(--hairline); }
-.quick .quick-tray button { min-height: 44px; flex-direction: column; gap: 4px; }
-/* On a 320px screen "Commit + push" is wider than its quarter of the tray; it wraps onto two lines rather than being cut. */
-.quick .quick-tray button > span:not(.glyph) { white-space: normal; text-align: center; line-height: 1.15; }
-.quick button[aria-expanded="true"] { background-color: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--cream); }
-.quick .risky { min-height: 44px; flex-direction: row; gap: var(--space-2); border-color: color-mix(in srgb, var(--ember) 45%, transparent); background: color-mix(in srgb, var(--ember) 6%, transparent); color: color-mix(in srgb, var(--ember) 45%, var(--cream)); }
-.quick .risky .glyph { color: color-mix(in srgb, var(--ember) 75%, var(--cream)); }
+/* The thumb row (step 61e, slimmed in step 143): one suggestion pill above the field, Next or Resume after a stop.
+   Everything rarer lives in the header's one "⋯". */
+.quick { flex: none; display: flex; }
+.quick-row { display: flex; gap: var(--space-2); }
+.quick button { min-height: 44px; padding: 0 var(--space-4) 0 var(--space-3); gap: var(--space-2); border-color: color-mix(in srgb, var(--accent) 30%, var(--hairline)); border-radius: var(--radius-pill); background-color: color-mix(in srgb, var(--accent) 8%, var(--surface)); box-shadow: none; font: var(--weight-strong) var(--text-sm)/1 var(--font-ui); color: var(--cream); }
+.quick button:active:not(:disabled) { background-color: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+.quick .glyph { width: 18px; height: 18px; color: var(--accent); }
 .quick button[hidden] { display: none; }
+.quick:not(:has(button:not([hidden]))) { display: none; }
+
+/* The rare asks in the house's "⋯": Link first, then the ones that push or run a whole plan, under a hairline, in ember. */
+.more-menu .menu-item { gap: var(--space-3); }
+.more-menu .menu-item .glyph { color: var(--accent); }
+.more-menu .menu-split { margin-top: var(--space-1); border-top: 1px solid var(--hairline); border-radius: 0 0 14px 14px; padding-top: 2px; }
+.more-menu .risky, .more-menu .risky .glyph { color: color-mix(in srgb, var(--ember) 55%, var(--cream)); }
 
 /* No faded mush: a disabled button keeps a crisp, dark look. */
 #chat button:disabled { opacity: 1; background-color: rgba(255, 255, 255, 0.02); background-image: none; border-color: var(--hairline); color: var(--stone); box-shadow: none; transform: none; }
@@ -652,6 +677,8 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 /* Opacity only: a moving transform would leave tap targets measuring a hair under 44px mid-animation. */
 @keyframes rise-in { from { opacity: 0; } }
 @keyframes settle-in { from { opacity: 0; } }
+/* A sheet slides up from below: translate only, so nothing in it ever measures smaller mid-rise. */
+@keyframes sheet-rise { from { opacity: 0; translate: 0 32px; } }
 /* New turns spring up into place, the way a text lands; a slide, not a scale, so tap targets keep their size. */
 .turn[data-fresh="yes"] { animation: turn-in 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
 .turn.you[data-fresh="yes"] { animation-duration: 300ms; }
@@ -666,7 +693,7 @@ body[data-offline="yes"] .road { filter: grayscale(1); }
 @keyframes typing-dot { 0%, 60%, 100% { opacity: 0.35; translate: 0 0; } 30% { opacity: 1; translate: 0 -3px; } }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; }
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .street { transition: none; }
   #answering[data-state="working"] .name::after { content: "..."; }
   button, .composer textarea { transition: none; }
@@ -776,7 +803,11 @@ body[data-offline="yes"] .for-sale { filter: grayscale(1); opacity: 0.6; }
 
 /* Step 76i: the theme swatches at the foot of the "⋯" menu. */
 .theme-row { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-2) var(--space-1); border-top: 1px solid var(--hairline); margin-top: var(--space-1); }
-.theme-label { margin: 0; font: 600 var(--text-xs)/1 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; color: var(--mist); }
+.theme-label { display: flex; align-items: center; min-height: 44px; margin: calc(-1 * var(--space-3)) 0 0; padding: 0 var(--space-1); list-style: none; cursor: pointer; font: var(--weight-label) var(--text-md)/1 var(--font-ui); color: var(--cream); }
+.theme-label::-webkit-details-marker { display: none; }
+.theme-label::after { content: ""; width: 7px; height: 7px; margin-left: auto; border: solid var(--mist); border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -2px; transition: rotate var(--dur-short) var(--ease-standard); }
+.theme-row[open] .theme-label::after { rotate: 225deg; translate: 0 2px; }
+.theme-row:not([open]) { padding-bottom: 0; }
 .theme-swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
 .more-menu .theme-swatch { display: grid; justify-items: center; align-content: center; gap: 6px; min-width: 0; min-height: 44px; padding: 4px 0; border: 0; background: none; box-shadow: none; color: var(--mist); font: 500 var(--text-xs)/1.2 var(--font-ui); }
 .theme-tile { width: 40px; height: 26px; border-radius: 9px; background: var(--swatch); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
@@ -791,4 +822,36 @@ body[data-offline="yes"] .for-sale { filter: grayscale(1); opacity: 0.6; }
 @media (orientation: landscape) and (max-height: 500px) {
   #home > .street { margin-top: calc(-1 * var(--space-2)); }
   #home > .road { min-height: 48px; }
+}
+
+/* ---- Step 143: one calm hub ---- */
+
+/* The street's "⋯" in one order whatever loads first: places you open, a line, then the switches, then the look. */
+#more-menu > #learning { order: 1; }
+#more-menu > #ledger { order: 2; }
+#more-menu > #shelf { order: 3; }
+#more-menu > #art { order: 4; }
+#more-menu > #music { order: 10; margin-top: var(--space-1); border-top: 1px solid var(--hairline); border-radius: 0 0 14px 14px; }
+#more-menu > #volume { order: 11; }
+#more-menu > #alerts { order: 12; }
+#more-menu > #lock-now { order: 13; }
+#more-menu > .theme-row { order: 20; }
+
+/* The house's room is a window under the tabs now, not a wall between the card and the chat. */
+#chat > .workshop { margin-bottom: calc(-1 * var(--space-1)); border-radius: var(--surface-radius) var(--surface-radius) 10px 10px; }
+@media (max-height: 640px) { #chat > .workshop { display: none !important; } }
+
+/* Sheets rise; menus open from their button; tapped things answer at once and settle soft. */
+.sheet-card { animation: sheet-rise var(--dur-medium) var(--ease-out) backwards; }
+.more-menu { animation-duration: var(--dur-short); animation-timing-function: var(--ease-out); }
+button { transition: transform var(--dur-short) var(--ease-out), background-color var(--dur-short) var(--ease-standard), border-color var(--dur-short) var(--ease-standard), box-shadow var(--dur-short) var(--ease-standard), opacity var(--dur-short) var(--ease-standard), color var(--dur-short) var(--ease-standard); }
+
+/* Panel titles and section labels: one size and weight everywhere. */
+.sheet-bar h2 { font-size: var(--text-title); }
+
+/* On a desktop the page is a calm reading column in the middle, not a 1280px stretch; the street keeps its full width. */
+@media (min-width: 900px) {
+  #chat, #hall { width: 100%; max-width: calc(var(--column) + 2 * var(--space-4)); margin-inline: auto; }
+  .sheet { align-items: center; padding: var(--space-5); }
+  .sheet-card { max-width: 560px; border-bottom: 1px solid var(--hairline-strong); border-radius: var(--radius-sheet); }
 }

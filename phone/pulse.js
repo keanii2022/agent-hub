@@ -193,14 +193,7 @@ function startPulse() {
   look.href = "/phone/pulse.css";
   document.head.append(look);
 
-  const button = element("button", "icon");
-  button.id = "pulse";
-  button.type = "button";
-  button.setAttribute("aria-label", "Pulse");
-  button.title = "Pulse";
-  button.append(lineIcon("ask"));
-  document.getElementById("more-menu")?.append(button);
-
+  // Step 143: the strip under the title is the pulse's one door; no second one in "⋯".
   const strip = element("button", "pulse-strip");
   strip.id = "pulse-strip";
   strip.type = "button";
@@ -212,10 +205,6 @@ function startPulse() {
   const show = (read) => {
     if (read === null) return;
     const flagged = pulseProblemsOf(read.pulses[0]).length > 0;
-    for (const target of [button, document.getElementById("more")]) {
-      if (flagged) target?.setAttribute("data-pulse", "flagged");
-      else target?.removeAttribute("data-pulse");
-    }
     stripWords.textContent = stripWordsOf(read);
     // Amber when the Mac needs a look, magenta when approvals wait on the owner.
     if (flagged) strip.dataset.flag = "mac";
@@ -223,7 +212,6 @@ function startPulse() {
     else delete strip.dataset.flag;
   };
   const open = makeSheet(show);
-  button.addEventListener("click", open);
   strip.addEventListener("click", open);
   const refresh = () => {
     if (document.visibilityState === "visible") readPulses().then(show);

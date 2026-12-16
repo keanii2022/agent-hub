@@ -28,3 +28,7 @@
 }
 .ws-off textarea:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 .ws-send { align-self: flex-end; }
+/* Step 143: a usage limit is resting, not broken: dimmer, a quiet dot, no button. */
+.ws-item.ws-paused { background: transparent; border-style: dashed; }
+.ws-paused .ws-title { color: var(--cloud); font-weight: 500; }
+.ws-paused .ws-title::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: var(--space-2); border-radius: 50%; background: var(--neon-amber); vertical-align: 1px; }

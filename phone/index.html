@@ -12,6 +12,15 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/phone/icons/apple-touch-icon.png?v=77" />
     <link rel="icon" href="/phone/icons/icon-192.png?v=77" />
+    <!-- Step 143: paints before any file loads, so the first open is dark with the name showing, never a blank white page. -->
+    <style>
+      html, body { margin: 0; background: #06070c; color: #eaf3ff; }
+      .shell { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; font: 700 30px/1.1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; letter-spacing: -0.03em; }
+      .shell i { width: 36px; height: 3px; border-radius: 2px; background: #2de2e6; opacity: 0.35; animation: shell-breathe 1.4s ease-in-out infinite; }
+      @keyframes shell-breathe { 50% { opacity: 0.9; } }
+      @media (prefers-reduced-motion: reduce) { .shell i { animation: none; } }
+      body:has(.screen:not([hidden])) .shell { display: none; }
+    </style>
     <link rel="stylesheet" href="/phone/phone.css" />
     <link rel="stylesheet" href="/phone/ledger.css" />
     <link rel="stylesheet" href="/phone/mail.css" />
@@ -24,6 +33,7 @@
     <script type="module" src="/phone/phone.js"></script>
   </head>
   <body>
+    <div class="shell" aria-hidden="true">Hub<i></i></div>
     <main id="pair" class="screen" hidden>
       <div id="pair-house" class="pair-house"></div>
       <h1>Pair this phone</h1>
@@ -52,10 +62,10 @@
       <header class="bar">
         <h1>Hub</h1>
         <button id="mailbox" class="icon labelled" type="button" data-label="Mail"></button>
-        <button id="music" class="icon labelled" type="button" data-label="Music"></button>
         <div class="more">
           <button id="more" class="icon labelled" type="button" data-label="More" aria-expanded="false" aria-controls="more-menu"></button>
           <div id="more-menu" class="more-menu" hidden>
+            <button id="music" class="icon" type="button"></button>
             <button id="volume" class="icon" type="button"></button>
             <button id="alerts" class="icon" type="button"></button>
             <button id="lock-now" class="icon" type="button" hidden></button>
@@ -90,12 +100,15 @@
           <button id="house-more" class="icon" type="button" aria-expanded="false" aria-controls="house-menu"></button>
           <div id="house-menu" class="more-menu" hidden>
             <button id="house-details" class="icon" type="button"></button>
-            <button id="tune-chat" class="icon" type="button"></button>
             <button id="space" class="icon" type="button"></button>
           </div>
         </div>
       </header>
       <nav id="switcher" class="switcher" aria-label="Other houses" hidden></nav>
+      <div id="workshop" class="workshop" hidden>
+        <canvas aria-hidden="true"></canvas>
+        <span class="done-tag" aria-hidden="true" hidden>Done</span>
+      </div>
       <section id="house-card" class="house-card" aria-label="Where it's at" hidden></section>
       <div id="status" class="status" hidden>
         <button id="status-line" type="button" aria-label="The plan" aria-expanded="false" aria-controls="details"><span class="progress" aria-hidden="true"><i></i></span><span class="words"></span><span class="details-tag" aria-hidden="true">details</span></button>
@@ -106,10 +119,6 @@
         <details id="last-run" class="last-run" hidden><summary><span class="label">Last run</span><span class="when"></span></summary><img alt="" hidden><p class="words"></p></details>
       </div>
       <section id="money" class="money" aria-label="Money lanes" hidden></section>
-      <div id="workshop" class="workshop" hidden>
-        <canvas aria-hidden="true"></canvas>
-        <span class="done-tag" aria-hidden="true" hidden>Done</span>
-      </div>
       <p id="pinned" class="pinned" hidden><a target="_blank" rel="noopener noreferrer"></a><button class="icon" type="button" aria-label="Unpin the link" title="Unpin"></button></p>
       <ol id="log" class="log" aria-label="Conversation" tabindex="-1"></ol>
       <div class="newer-dock"><button id="newer" class="newer" type="button" hidden>new reply ↓</button></div>

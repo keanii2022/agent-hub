@@ -495,8 +495,10 @@ const STATIC_TYPES: Record<string, string> = {
   ".m4a": "audio/mp4",
 };
 
+/** The hash of index.html's one inline <style>: the dark shell that paints before any file loads (step 143). tests/hub/phone-shell.test.ts keeps it in step. */
+export const SHELL_STYLE_HASH = "sha256-syR0RtEhSk0lS/VRWQWZ15BLsvsdeF0t624A2/tV78A=";
 const SECURITY_HEADERS = {
-  "content-security-policy": "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  "content-security-policy": `default-src 'self'; img-src 'self' data:; style-src 'self' '${SHELL_STYLE_HASH}'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
 };

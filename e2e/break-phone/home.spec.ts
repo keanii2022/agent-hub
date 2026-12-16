@@ -22,8 +22,8 @@ test("the street keeps the street file's order, so a house never jumps plots whe
   await page.goto(hub.origin);
   await expect(page.locator(".house")).toHaveCount(6);
   expect(await houseNames(page)).toEqual(["rest-a", "dark-a", "work-a", "need-a", "rest-b", "work-b"]);
-  await expect(page.locator(".house", { hasText: "work-a" }).locator(".crew")).toHaveText("Hexx · on it");
-  await expect(page.locator(".house", { hasText: "need-a" }).locator(".crew")).toHaveText("Hexx · needs you");
+  await expect(page.locator(".house", { hasText: "work-a" }).locator(".crew")).toHaveAttribute("title", "Hexx · on it");
+  await expect(page.locator(".house", { hasText: "need-a" }).locator(".crew")).toHaveAttribute("title", "Hexx · needs you");
   await expect(page.locator(".house", { hasText: "rest-a" }).locator(".crew")).toHaveText("");
 });
 

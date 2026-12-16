@@ -42,7 +42,7 @@
 .ask-note[hidden] { display: none; }
 
 /* Run in the More tray: hidden for a house with no run command, dimmed while it runs. */
-.quick .quick-tray button[aria-disabled="true"] { opacity: 0.5; }
+#house-menu button[aria-disabled="true"] { opacity: 0.5; }
 
 /* The picture button by the chat box, and the picture waiting for the next send. */
 .composer .attach { flex: none; }

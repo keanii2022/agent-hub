@@ -17,7 +17,8 @@ const ITEMS_AT_MOST = 12;
 const DETAIL_LETTERS_AT_MOST = 200;
 const OFF_LETTERS_AT_MOST = 1000;
 
-export type WorkshopItem = { id: string; title: string; detail: string; count: number; lastAt: string; projects: string[] };
+/** `paused`: a usage limit, not a bug: the phone shows it calmly with no "fix this". */
+export type WorkshopItem = { id: string; title: string; detail: string; count: number; lastAt: string; projects: string[]; paused?: boolean };
 export type WorkshopNow = { items: WorkshopItem[]; checkedAt: string };
 
 const cut = (text: string, letters: number) => (text.length <= letters ? text : `${text.slice(0, letters - 1).trimEnd()}…`);
@@ -26,7 +27,15 @@ const idOf = (key: string) => createHash("sha256").update(key).digest("hex").sli
 // Times and counts change between two lines of the same failure; the grouping ignores them.
 const sameKindOf = (text: string) => text.toLowerCase().replace(/\d+/g, "#");
 
-type Group = { key: string; title: (count: number, projects: string[]) => string; detail: string; at: string; project?: string };
+type Group = { key: string; title: (count: number, projects: string[]) => string; detail: string; at: string; project?: string; paused?: boolean };
+
+/** Jobs whose log names aren't plain words. */
+const JOB_WORDS: Record<string, string> = { "improve round": "Hub self-improve" };
+const jobWordsOf = (job: string) => JOB_WORDS[job] ?? `${/^[aeiou]/i.test(job) ? "An" : "A"} ${job}`;
+const USAGE_LIMIT = /hit your .*limit/i;
+/** "You've hit your 5-hour limit · resets 12:30am (America/Los_Angeles)" -> "12:30am". */
+const resetOf = (error: string) => /resets\s+([^(·]+?)\s*(?:\(|·|$)/i.exec(error)?.[1] ?? null;
+const inProjects = (projects: string[]) => (projects.length === 0 ? "" : ` (${projects.join(", ")})`);
 
 function groupsOf(entries: readonly HubLogEntry[]): Group[] {
   return entries.flatMap((entry): Group[] => {
@@ -34,9 +43,20 @@ function groupsOf(entries: readonly HubLogEntry[]): Group[] {
       const job = entry.job ?? "run";
       const error = headlineOf(entry.error ?? "");
       const how = entry.outcome === "failed" ? "failed" : "ran out of time";
+      if (USAGE_LIMIT.test(error)) {
+        const reset = resetOf(error);
+        return [{
+          key: `limit:${sameKindOf(error)}`,
+          title: (_count, projects) => `Paused: usage limit${inProjects(projects)}`,
+          detail: reset === null ? "Back when the limit resets." : `Back at ${reset}.`,
+          at: entry.at,
+          project: entry.project,
+          paused: true,
+        }];
+      }
       return [{
         key: error === "" ? `run:${entry.outcome}:${entry.project}:${job}` : `run:${entry.outcome}:${sameKindOf(error)}`,
-        title: (count, projects) => `${count === 1 ? `A ${job}` : `${count} runs`} ${how}${projects.length === 0 ? "" : ` (${projects.join(", ")})`}`,
+        title: (count, projects) => `${count === 1 ? jobWordsOf(job) : `${count} runs`} ${how}${inProjects(projects)}`,
         detail: error === "" ? `No error was logged. Job: ${job}.` : error,
         at: entry.at,
         project: entry.project,
@@ -71,7 +91,7 @@ export function workshopOf(dataFolder: string, now: Date): WorkshopNow {
   }
   const fromLogs = [...merged.values()].map(({ group, count, lastAt, projects }): WorkshopItem => {
     const named = [...projects].sort();
-    return { id: idOf(group.key), title: group.title(count, named), detail: group.detail, count, lastAt, projects: named };
+    return { id: idOf(group.key), title: group.title(count, named), detail: group.detail, count, lastAt, projects: named, ...(group.paused ? { paused: true } : {}) };
   });
   const reported = reportsOf(dataFolder)
     .filter((report) => report.status !== "fixed")

@@ -112,6 +112,12 @@ function makeSheet() {
     const row = element("li", "ws-item");
     const words = element("div", "ws-words");
     words.append(element("p", "ws-title", item.title), element("p", "ws-detail", item.detail), element("p", "ws-when", agoOf(item.lastAt, now)));
+    // A usage limit isn't broken, just resting: nothing to fix, so no button.
+    if (item.paused === true) {
+      row.classList.add("ws-paused");
+      row.append(words);
+      return row;
+    }
     const fix = element("button", "ws-fix", "Fix this");
     fix.type = "button";
     fix.setAttribute("aria-label", `Fix this: ${item.title}`);

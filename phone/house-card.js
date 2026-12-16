@@ -149,7 +149,7 @@ export function startHouseCard({ api, houseApi, box, field, more, menu, details,
     body.replaceChildren(...cardNodes(card));
   }
 
-  // ---- the header's one "more": plan details, music and make space, folded away from every day
+  // ---- the header's one "more": plan details, make space, and the rare asks phone.js adds (Link, push, Parallel, Run)
   more.replaceChildren(lineIcon("more"));
   more.setAttribute("aria-label", "More");
   more.title = "More";
@@ -177,5 +177,5 @@ export function startHouseCard({ api, houseApi, box, field, more, menu, details,
     }
   });
 
-  return { open };
+  return { open, fold };
 }

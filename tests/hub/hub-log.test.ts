@@ -116,7 +116,7 @@ describe("the owner's log and the usage report (step 113)", () => {
 
   it("knows the page's buttons and the ones the sheets add to More", () => {
     const ids = knownButtonsOf(PHONE_FOLDER).map((button) => button.id);
-    expect(ids).toEqual(expect.arrayContaining(["more", "shelf", "learning", "ledger", "pulse"]));
+    expect(ids).toEqual(expect.arrayContaining(["more", "shelf", "learning", "ledger", "music"]));
     expect(knownButtonsOf(PHONE_FOLDER).find((button) => button.id === "learning")?.label).toBe("Learning");
   });
 

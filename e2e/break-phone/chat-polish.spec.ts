@@ -106,9 +106,10 @@ test("A2: Deny is calm (stone and cloud, not red) and sits 12px left of Allow", 
 
 test("A4: Parallel and Push ask first, Not now left and the yes right in magenta", async ({ page }) => {
   const posts = await openMocked(page, readOf("quiet", { turns: [{ who: "you", text: "hi" }, agentSaid("Hey.")] }));
-  const more = page.locator("#quick").getByRole("button", { name: /^More/ });
+  // Step 143: the risky asks live in the house's one "⋯", not a tray above the field.
+  const more = page.locator("#house-more");
   await more.tap();
-  await page.locator("#quick-tray").getByRole("button", { name: "Parallel" }).tap();
+  await page.locator("#house-menu").getByRole("button", { name: "Parallel" }).tap();
   const confirm = page.locator("#confirm");
   const notNow = confirm.getByRole("button", { name: "Not now" });
   const runIt = confirm.getByRole("button", { name: "Run it" });
@@ -119,12 +120,12 @@ test("A4: Parallel and Push ask first, Not now left and the yes right in magenta
   await expect(confirm).toBeHidden();
 
   await more.tap();
-  await page.locator("#quick-tray").getByRole("button", { name: "Commit + push" }).tap();
+  await page.locator("#house-menu").getByRole("button", { name: "Commit + push" }).tap();
   await expect(confirm).toContainText("Commit and push quiet?");
   await confirm.getByRole("button", { name: "Not now" }).tap();
   expect(posts.filter((post) => post.path.endsWith("/send"))).toEqual([]);
   await more.tap();
-  await page.locator("#quick-tray").getByRole("button", { name: "Commit + push" }).tap();
+  await page.locator("#house-menu").getByRole("button", { name: "Commit + push" }).tap();
   await confirm.getByRole("button", { name: "Push it" }).tap();
   await expect.poll(() => posts.filter((post) => post.path.endsWith("/send")).length).toBe(1);
 });
@@ -132,15 +133,17 @@ test("A4: Parallel and Push ask first, Not now left and the yes right in magenta
 test.describe("A5 at 320px wide", () => {
   test.use({ ...iPhone15, viewport: { width: 320, height: 700 } });
 
-  // Step 70: one everyday row; Link, Push and Parallel wait in a tray above it, behind More.
-  test("the hotbar keeps the everyday asks in one row and the risky ones in a tray above it, nothing cut or sticking out", async ({ page }) => {
+  // Step 143: the row is one suggestion pill; Link, Push and Parallel moved into the header's "⋯".
+  test("the thumb row is just Next, and the rare asks sit in the house menu, nothing cut or sticking out", async ({ page }) => {
     await openMocked(page, readOf("quiet", { turns: [{ who: "you", text: "hi" }, agentSaid("Hey.")] }));
-    const row = page.locator("#quick .quick-row:not(.quick-tray) button:visible");
-    await expect(row).toHaveText(["Next", "To do", "More"]);
-    await page.locator("#quick").getByRole("button", { name: /^More/ }).tap();
-    const tray = page.locator("#quick-tray button:visible");
-    await expect(tray.first()).toBeVisible();
-    for (const slots of [row, tray]) {
+    const row = page.locator("#quick button:visible");
+    await expect(row).toHaveText(["Next"]);
+    await page.locator("#house-more").tap();
+    const menu = page.locator("#house-menu button:visible");
+    await expect(menu.first()).toBeVisible();
+    // The menu opens with a small scale-in; measure it once it has landed.
+    await page.locator("#house-menu").evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+    for (const slots of [row, menu]) {
       const boxes = await slots.evaluateAll((buttons) => buttons.map((button) => ({ ...button.getBoundingClientRect().toJSON(), cut: [...button.querySelectorAll("span")].some((span) => span.scrollWidth > span.clientWidth) })));
       for (const box of boxes) {
         expect(box.cut).toBe(false);
@@ -148,16 +151,13 @@ test.describe("A5 at 320px wide", () => {
         expect(box.height).toBeGreaterThanOrEqual(44);
       }
     }
-    // A clear gap between the tray and the row, so a thumb can't slide from Next onto Push.
-    const trayBottom = Math.max(...(await tray.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().bottom))));
-    const rowTop = Math.min(...(await row.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top))));
-    expect(rowTop - trayBottom).toBeGreaterThanOrEqual(10);
+    await expect(page.locator("#house-menu").getByRole("button", { name: "Commit + push" })).toBeVisible();
     await expectNoSidewaysOverflow(page);
   });
 
   test("Resume takes Next's slot after a stopped reply", async ({ page }) => {
     await openMocked(page, readOf("stopped", { turns: [{ who: "you", text: "hi" }, agentSaid("Hal")], resumable: true }));
-    await expect(page.locator("#quick .quick-row:not(.quick-tray) button:visible")).toHaveText(["Resume", "To do", "More"]);
+    await expect(page.locator("#quick button:visible")).toHaveText(["Resume"]);
   });
 });
 

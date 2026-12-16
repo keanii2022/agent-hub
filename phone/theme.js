@@ -42,12 +42,12 @@ export function applyTheme(theme) {
   return chosen;
 }
 
-/** The swatch row in the street's "⋯" menu. Tapping one switches at once and remembers it. */
+/** The swatch row in the street's "⋯" menu, folded to one "Look" line until opened (step 143). Tapping one switches at once and remembers it. */
 export function startThemePicker(menu) {
   let current = applyTheme(savedTheme());
-  const row = document.createElement("div");
+  const row = document.createElement("details");
   row.className = "theme-row";
-  const label = document.createElement("p");
+  const label = document.createElement("summary");
   label.className = "theme-label";
   const swatches = document.createElement("div");
   swatches.className = "theme-swatches";
@@ -76,7 +76,7 @@ export function startThemePicker(menu) {
   });
 
   function show() {
-    label.textContent = `Theme · ${THEMES[current].name}`;
+    label.textContent = `Look · ${THEMES[current].name}`;
     for (const swatch of buttons) swatch.setAttribute("aria-checked", String(swatch.dataset.theme === current));
   }
 

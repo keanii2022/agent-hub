@@ -20,20 +20,17 @@ export function dollarsOf(amount) {
   return `${sign}$${Number.isInteger(whole) ? whole : whole.toFixed(2)}`;
 }
 
+/** One lane at a glance: name and stage, its profit on the right, then the one next thing (yours first). */
 function laneRow(lane) {
   const row = element("li", "money-lane");
   row.dataset.stage = lane.status;
   const head = element("p", "money-head");
-  head.append(element("span", "money-name", lane.name), element("span", "money-stage", STAGE_WORDS[lane.status] ?? lane.status));
-  const numbers = element("p", "money-numbers");
-  numbers.append(
-    element("span", "", `Sales ${dollarsOf(lane.sales)}`),
-    element("span", "", `Costs ${dollarsOf(lane.costs)}`),
-    element("span", "money-profit", `Profit ${dollarsOf(lane.profit)}`),
-  );
-  row.append(head, numbers);
-  if (lane.next !== null) row.append(element("p", "money-next", `Next: ${lane.next.who} · ${lane.next.what}`));
+  head.append(element("span", "money-name", lane.name), element("span", "money-stage", STAGE_WORDS[lane.status] ?? lane.status), element("span", "money-profit", dollarsOf(lane.profit)));
+  head.lastChild.setAttribute("aria-label", `Profit ${dollarsOf(lane.profit)}, sales ${dollarsOf(lane.sales)}, costs ${dollarsOf(lane.costs)}`);
+  head.lastChild.title = `Sales ${dollarsOf(lane.sales)} · Costs ${dollarsOf(lane.costs)}`;
+  row.append(head);
   if (lane.yours > 0) row.append(element("p", "money-yours", lane.yours === 1 ? "1 thing on your list" : `${lane.yours} things on your list`));
+  else if (lane.next !== null) row.append(element("p", "money-next", `Next: ${lane.next.who} · ${lane.next.what}`));
   return row;
 }
 
@@ -51,76 +48,23 @@ export function boardLineOf(money) {
   return profit === null ? lanes : `${lanes} · ${dollarsOf(profit)} profit`;
 }
 
-function makeSheet(glyph) {
-  const sheet = element("div", "sheet");
-  sheet.hidden = true;
-  sheet.setAttribute("role", "dialog");
-  sheet.setAttribute("aria-modal", "true");
-  sheet.setAttribute("aria-labelledby", "money-sheet-title");
-  const card = element("div", "sheet-card");
-  const bar = element("header", "sheet-bar");
-  const title = element("h2", "", "Lanes");
-  title.id = "money-sheet-title";
-  const close = element("button", "icon");
-  close.type = "button";
-  close.setAttribute("aria-label", "Close");
-  close.title = "Close";
-  close.append(glyph("close"));
-  const body = element("div", "sheet-body money-sheet");
-  bar.append(title, close);
-  card.append(bar, body);
-  sheet.append(card);
-  document.body.append(sheet);
-
-  let returnFocus = null;
-  const hide = () => {
-    if (sheet.hidden) return;
-    sheet.hidden = true;
-    returnFocus?.focus();
-  };
-  close.addEventListener("click", hide);
-  sheet.addEventListener("click", (event) => {
-    if (event.target === sheet) hide();
-  });
-  document.addEventListener("keydown", (event) => {
-    if (!sheet.hidden && event.key === "Escape") hide();
-  });
-
-  return {
-    fill(money) {
-      const list = element("ul", "money-lanes");
-      list.append(...money.lanes.map(laneRow));
-      const parts = [];
-      if (money.waiting > 0) parts.push(element("p", "money-waiting", money.waiting === 1 ? "1 ask waits on you" : `${money.waiting} asks wait on you`));
-      parts.push(money.lanes.length > 0 ? list : element("p", "money-next", "No lanes yet. Pitch one in the hall."));
-      const [last] = money.moves;
-      if (last !== undefined) parts.push(element("p", "money-moved", `Last move · ${last.who}: ${last.moved}`));
-      body.replaceChildren(...parts);
-    },
-    show() {
-      returnFocus = document.activeElement;
-      sheet.hidden = false;
-      body.scrollTop = 0;
-      close.focus();
-    },
-    hide,
-  };
-}
-
-export function startMoney({ api, board, glyph }) {
+// Step 143: the lanes show right in the house, no button and no sheet: a glance, not a tap.
+export function startMoney({ api, board }) {
   let openProject = null;
-  const sheet = makeSheet(glyph);
 
   function showBoard(money) {
-    sheet.fill(money);
-    const open = element("button", "money-open");
-    open.type = "button";
-    open.setAttribute("aria-haspopup", "dialog");
-    open.append(element("span", "money-label", "Lanes"), element("span", "money-line", boardLineOf(money)));
-    if (money.waiting > 0) open.append(element("span", "money-badge", String(money.waiting)));
-    open.append(glyph("chevron"));
-    open.addEventListener("click", () => sheet.show());
-    board.replaceChildren(open);
+    const top = element("p", "money-top");
+    top.append(element("span", "money-label", "Money"), element("span", "money-line", boardLineOf(money)));
+    if (money.waiting > 0) top.append(element("span", "money-waiting", money.waiting === 1 ? "1 ask waits on you" : `${money.waiting} asks wait on you`));
+    const parts = [top];
+    if (money.lanes.length > 0) {
+      const list = element("ul", "money-lanes");
+      list.append(...money.lanes.map(laneRow));
+      parts.push(list);
+    } else parts.push(element("p", "money-next", "No lanes yet. Pitch one in the hall."));
+    const [last] = money.moves;
+    if (last !== undefined) parts.push(element("p", "money-moved", `Last move · ${last.who}: ${last.moved}`));
+    board.replaceChildren(...parts);
     board.hidden = false;
   }
 
@@ -140,7 +84,6 @@ export function startMoney({ api, board, glyph }) {
     openedHouse(project) {
       openProject = project;
       board.hidden = true;
-      sheet.hide();
       if (project !== null) void refresh();
     },
     answered(project) {

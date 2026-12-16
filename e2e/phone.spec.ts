@@ -69,15 +69,16 @@ test("pair, see the houses, open one, send, get a reply, allow a request, go bac
 
   await field.fill("read the plan");
   await page.getByRole("button", { name: "Send", exact: true }).tap();
-  const request = page.getByRole("region", { name: "Jig wants to read PLAN.md" });
+  // The plan sits outside the house, so the card names its whole path: Allow approves exactly that.
+  const request = page.getByRole("region", { name: /^Jig wants to read \/.*\/shared\/PLAN\.md$/ });
   await expect(request).toBeVisible();
   await expect(page.locator("#answering")).toContainText("Jig needs you");
   const read = await (await page.request.get(new URL(`/api/houses/${PHONE_PROJECT}`, page.url()).href)).json();
-  expect(read.approvals[0]).toMatchObject({ risk: "read", words: "Jig wants to read PLAN.md" });
+  expect(read.approvals[0]).toMatchObject({ risk: "read", words: expect.stringMatching(/^Jig wants to read \/.*\/shared\/PLAN\.md$/) });
   await expect(request.locator(".why")).toHaveCount(0);
   await request.getByRole("button", { name: "Allow", exact: true }).tap();
   await expect(page.locator(".turn.agent").last()).toContainText("I read PLAN.md.");
-  await expect(page.locator(".log li").last()).toHaveText("Allowed: read PLAN.md");
+  await expect(page.locator(".log li").last()).toHaveText(/^Allowed: read \/.*\/shared\/PLAN\.md$/);
 
   for (const target of await page.locator("#chat button:visible").all()) {
     const box = await target.boundingBox();

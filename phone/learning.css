@@ -1,10 +1,10 @@
 /* The Learning sheet (step 113, phone/learning.js): crew tiles first, then one member's lessons; the sheet itself is ledger.css's. */
 .learning-text { margin-top: var(--space-1); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-sm); }
 .learning-text a, .learning-links a { color: var(--accent); }
-.learning-kind { margin: var(--space-4) 0 var(--space-2); color: var(--mist); font: 600 var(--text-xs)/1.2 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; }
+.learning-kind { margin: var(--space-4) 0 var(--space-2); color: var(--label-colour); font: var(--weight-strong) var(--label-size)/1.2 var(--font-ui); letter-spacing: var(--label-track); text-transform: uppercase; }
 
 .learning-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.learning-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 76px; padding: var(--space-3); border: 1px solid var(--hairline); border-radius: 16px; background: var(--fill); box-shadow: var(--shine); color: var(--cream); font: inherit; text-align: left; cursor: pointer; }
+.learning-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 76px; padding: var(--space-3); border: 1px solid var(--hairline); border-radius: var(--surface-radius); background: var(--fill); box-shadow: var(--shine); color: var(--cream); font: inherit; text-align: left; cursor: pointer; }
 .learning-tile:active { background: var(--fill-press); }
 .learning-tile[data-empty="yes"] { opacity: 0.55; }
 .learning-tile-name { font: 600 var(--text-md)/1.2 var(--font-ui); text-transform: capitalize; }
@@ -17,14 +17,14 @@
 .learning-who { margin: 0; font: 600 var(--text-lg)/1.2 var(--font-ui); text-transform: capitalize; }
 
 .lesson-list { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.lesson { padding: var(--space-3); border: 1px solid var(--hairline); border-radius: 16px; background: var(--fill); box-shadow: var(--shine); }
+.lesson { padding: var(--space-3); border: 1px solid var(--hairline); border-radius: var(--surface-radius); background: var(--fill); box-shadow: var(--shine); }
 .lesson p { margin: 0; }
 .lesson .lesson-summary { margin-top: var(--space-1); font-size: var(--text-sm); line-height: 1.45; }
 .lesson .lesson-why { margin-top: var(--space-2); padding-left: var(--space-2); border-left: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); color: color-mix(in srgb, var(--cream) 80%, transparent); font-size: var(--text-sm); line-height: 1.4; }
 .lesson-why b { color: var(--accent); font-weight: 600; }
 .lesson-more summary { margin-top: var(--space-2); color: var(--mist); font-size: var(--text-xs); cursor: pointer; }
 
-.learning-files { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--hairline); border-radius: 16px; background: var(--fill); }
+.learning-files { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--hairline); border-radius: var(--surface-radius); background: var(--fill); }
 .learning-file { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-3); font-size: var(--text-sm); }
 .learning-file + .learning-file { border-top: 1px solid var(--hairline); }
 .learning-thumb { flex: none; width: 32px; height: 32px; object-fit: cover; border-radius: 6px; background: var(--fill-press); }
@@ -38,7 +38,7 @@
 /* Step 142: proof first. One calm card per member: name, a bar per check run, the latest score, then what changed. */
 .proof-lead { margin: calc(-1 * var(--space-1)) 0 var(--space-2); color: var(--mist); font-size: var(--text-xs); line-height: 1.4; }
 .proof-list, .proof-notes, .proof-flips, .proof-tasks { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.proof-card, .proof-note { padding: var(--space-3); border: 1px solid var(--hairline); border-radius: 16px; background: var(--fill); box-shadow: var(--shine); }
+.proof-card, .proof-note { padding: var(--space-3); border: 1px solid var(--hairline); border-radius: var(--surface-radius); background: var(--fill); box-shadow: var(--shine); }
 .proof-card[data-empty="yes"] { opacity: 0.55; padding-block: var(--space-2); }
 .proof-card p, .proof-note p { margin: 0; }
 .proof-top { display: flex; align-items: center; gap: var(--space-3); }
@@ -58,7 +58,7 @@
 .proof-flip-lesson b { color: var(--accent); font-weight: 600; }
 .proof-answers summary { display: block; list-style: none; cursor: pointer; }
 .proof-answers summary::-webkit-details-marker { display: none; }
-.proof-top svg { flex: none; width: 16px; height: 16px; color: var(--mist); transition: transform 0.15s; }
+.proof-top svg { flex: none; width: 16px; height: 16px; color: var(--mist); transition: transform var(--dur-short) var(--ease-standard); }
 .proof-answers[open] .proof-top svg { transform: rotate(90deg); }
 .proof-tasks { margin-top: var(--space-2); }
 .proof-task { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--text-sm); }

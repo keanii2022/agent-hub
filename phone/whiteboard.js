@@ -19,8 +19,6 @@ import { replyLinesOf } from "/widget/chat.js";
 const CANT_REACH_WORDS = "The phone couldn't reach the hub. Try again.";
 const READ_EVERY_MS = 5 * 60_000;
 const WEEK_MS = 7 * 24 * 60 * 60_000;
-/** Above this many steps a goal draws as one marker stroke instead of tally marks. */
-const TALLY_MOST = 20;
 /**
  * Each goal's kind as a short tag, its neon (what the street's board scribbles in)
  * and its ink (the same hue dark enough to read on the sheet's off-white board).
@@ -107,79 +105,12 @@ function robotOf(agent) {
   return canvas;
 }
 
-// ---- the marker work: checkboxes, tally marks, stars
+// ---- the marker work: stars
 
 const STAR = "M8 1.5l1.9 4.3 4.6.4-3.5 3 1.1 4.6L8 11.4l-4.1 2.4 1.1-4.6-3.5-3 4.6-.4z";
 
-/** The goal's own checkbox: a slightly wonky marker square, ticked once it's done. */
-function checkboxOf(goal) {
-  const ink = kindOf(goal.kind).colour;
-  const parts = [["path", { d: "M3 3.4c4.6-.6 9.4-.5 14.2 0 .4 4.4.5 8.9 0 13.3-4.7.5-9.4.4-14 0-.5-4.4-.6-8.9-.2-13.3z", fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linejoin": "round" }]];
-  if (isDone(goal)) parts.push(["path", { class: "wb-tick", d: "M5 10.5l3.6 3.8L20 2.5", fill: "none", stroke: ink, "stroke-width": 2.6, "stroke-linecap": "round", "stroke-linejoin": "round", pathLength: 1 }]);
-  return drawing(22, 20, "wb-check", parts);
-}
-
-/** Steps as tally marks: done ones in the kind's marker, four and a slash a bundle; the rest as ghosts. */
-function tallyOf(goal) {
-  const ink = kindOf(goal.kind).colour;
-  const steps = Number(goal.steps) || 0;
-  const done = Math.min(Number(goal.done) || 0, steps);
-  const words = steps > 0 ? `${done} of ${steps} steps` : "No steps set";
-  if (steps <= 0 || steps > TALLY_MOST) {
-    // Too many for tallies: one marker stroke over a ghost of the whole way.
-    const width = 96;
-    const parts = [["path", { d: `M2 6c${width / 3} -1.5 ${(width * 2) / 3} 1.5 ${width - 4} 0`, fill: "none", stroke: "currentColor", "stroke-opacity": 0.16, "stroke-width": 5, "stroke-linecap": "round" }]];
-    const reach = Math.round((width - 4) * shareOf(goal));
-    if (reach > 0) parts.push(["path", { d: `M2 6c${reach / 3} -1.5 ${(reach * 2) / 3} 1.5 ${reach} 0`, fill: "none", stroke: ink, "stroke-width": 5, "stroke-linecap": "round" }]);
-    const svg = drawing(width, 12, "wb-tally", parts);
-    svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", words);
-    svg.removeAttribute("aria-hidden");
-    return svg;
-  }
-  const parts = [];
-  const xOf = (step) => 3 + step * 6 + Math.floor(step / 5) * 8;
-  for (let step = 0; step < steps; step += 1) {
-    const x = xOf(step);
-    const lean = ((step * 7) % 3) - 1;
-    const struck = step < done;
-    const inBundle = step % 5 === 4;
-    if (inBundle && struck) parts.push(["path", { d: `M${xOf(step - 4) - 3} 14.5L${x - 2} 3.5`, fill: "none", stroke: ink, "stroke-width": 2.2, "stroke-linecap": "round" }]);
-    else parts.push(["path", { d: `M${x} ${2.5 + (lean > 0 ? 0.6 : 0)}L${x + lean * 0.6} ${15.5 - (lean < 0 ? 0.6 : 0)}`, fill: "none", stroke: struck ? ink : "currentColor", "stroke-opacity": struck ? 1 : 0.18, "stroke-width": 2.2, "stroke-linecap": "round" }]);
-  }
-  const width = xOf(steps - 1) + 4;
-  const svg = drawing(width, 18, "wb-tally", parts);
-  svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", words);
-  svg.removeAttribute("aria-hidden");
-  return svg;
-}
-
 function starOf(className) {
   return drawing(16, 16, className, [["path", { d: STAR, fill: "#f5b301", stroke: "#8a5a00", "stroke-width": 1, "stroke-linejoin": "round" }]]);
-}
-
-function goalRowOf(goal) {
-  const kind = kindOf(goal.kind);
-  const row = element("li", "wb-goal");
-  row.style.setProperty("--ink", kind.colour);
-  if (isDone(goal)) row.dataset.done = "yes";
-  const words = element("div", "wb-goal-words");
-  const name = element("p", "wb-goal-name", goal.goal ?? "Goal");
-  const meta = element("p", "wb-goal-meta");
-  const steps = Number(goal.steps) || 0;
-  meta.append(element("span", "wb-kind", kind.tag), element("span", "wb-count", isDone(goal) ? "done" : steps > 0 ? `${Math.min(Number(goal.done) || 0, steps)} of ${steps}` : "no steps yet"));
-  const progress = element("div", "wb-goal-progress");
-  progress.append(tallyOf(goal), meta);
-  words.append(name, progress);
-  row.append(checkboxOf(goal), words);
-  if (isDone(goal)) {
-    const burst = element("span", "wb-burst");
-    burst.setAttribute("aria-hidden", "true");
-    burst.append(starOf("wb-star"));
-    row.append(burst);
-  }
-  return row;
 }
 
 function pixelWords(className, text, scale) {
@@ -408,6 +339,26 @@ function confetti() {
  * A member's row: face in their goal ring and name, today's lesson (tap to ask about it), and any lesson that paid
  * off on real work, said plainly. The whole row is one button for their goals; the taps sit above it.
  */
+/** A goal in one line: its words, how far along, and a thin bar in its kind's colour. */
+function goalLineOf(goal) {
+  const kind = kindOf(goal.kind);
+  const steps = Number(goal.steps) || 0;
+  const done = Math.min(Number(goal.done) || 0, steps);
+  const row = element("li", "wb-goal-line");
+  row.style.setProperty("--ink", kind.colour);
+  if (isDone(goal)) row.dataset.done = "yes";
+  const count = isDone(goal) ? "done" : steps > 0 ? `${done} of ${steps}` : "no steps yet";
+  row.append(element("span", "wb-goal-line-name", goal.goal ?? "Goal"), element("span", "wb-goal-line-count", count));
+  const bar = element("span", "wb-goal-line-bar");
+  bar.setAttribute("aria-hidden", "true");
+  const fill = element("i");
+  fill.style.width = `${steps > 0 ? (100 * done) / steps : 0}%`;
+  bar.append(fill);
+  row.append(bar);
+  row.title = `${kind.tag}: ${count}`;
+  return row;
+}
+
 export function rowOf(member, index, now = Date.now(), { mode = "day", isNew = false } = {}) {
   const today = todayOf(member, now);
   const payoffs = (mode === "new" ? today.payoffs.filter((payoff) => payoff.newSinceSeen === true) : today.payoffs).slice(0, 2);
@@ -421,43 +372,26 @@ export function rowOf(member, index, now = Date.now(), { mode = "day", isNew = f
   if (isNew && mode === "day") ring.append(element("span", "wb-new-dot"));
   const name = pixelWords("wb-name", nameOf(member), 1);
   name.setAttribute("aria-hidden", "true");
-  const who = element("button", "wb-who");
-  who.type = "button";
-  who.setAttribute("aria-expanded", "false");
-  who.setAttribute("aria-label", `${nameOf(member)}. ${words}. Show goals`);
+  // Step 143: everything shows on the row, no tap to open it: the face is a label, the goals sit right under it.
+  const who = element("div", "wb-who");
+  who.setAttribute("role", "img");
+  who.setAttribute("aria-label", `${nameOf(member)}. ${words}`);
   const panel = element("div", "wb-detail");
   panel.id = `wb-detail-${member.agent}`;
-  panel.hidden = true;
-  who.setAttribute("aria-controls", panel.id);
-  const toggle = () => {
-    const opening = panel.hidden;
-    if (opening && panel.childElementCount === 0) {
-      if (today.rule) {
-        const rule = element("p", "wb-detail-rule");
-        rule.append(element("span", "wb-detail-rule-key", "New rule"), element("span", "", today.rule));
-        panel.append(rule);
-      }
-      if (goals.length === 0) panel.append(element("p", "wb-detail-side", "No goals picked yet."));
-      else {
-        const list = element("ul", "wb-goals");
-        list.append(...goals.map(goalRowOf));
-        panel.append(list);
-      }
-    }
-    panel.hidden = !opening;
-    who.setAttribute("aria-expanded", String(opening));
-    row.dataset.open = opening ? "yes" : "no";
-  };
-  who.addEventListener("click", toggle);
+  if (today.rule) {
+    const rule = element("p", "wb-detail-rule");
+    rule.append(element("span", "wb-detail-rule-key", "New rule"), element("span", "", today.rule));
+    panel.append(rule);
+  }
+  if (goals.length === 0) panel.append(element("p", "wb-detail-side", "No goals picked yet."));
+  else {
+    const list = element("ul", "wb-goal-lines");
+    list.append(...goals.map(goalLineOf));
+    panel.append(list);
+  }
   const taps = element("div", "wb-taps");
   if (today.rule) {
-    const rule = chipOf("button", "wb-chip-rule", "", "New rule");
-    rule.setAttribute("aria-label", `See ${nameOf(member)}'s new rule`);
-    rule.setAttribute("aria-controls", panel.id);
-    rule.addEventListener("click", () => {
-      if (panel.hidden) toggle();
-      panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    });
+    const rule = chipOf("span", "wb-chip-rule", "", "New rule");
     rule.append(confetti());
     taps.append(rule);
   }

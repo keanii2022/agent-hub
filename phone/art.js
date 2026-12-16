@@ -31,10 +31,13 @@ export function artAnswerOf(answer, note = "") {
   return { body: { answer, note: words } };
 }
 
+/** The art queue, or null when it can't be read; a missing list or count reads as none (mocked or older hubs answer {}). */
 async function readArt() {
-  return fetch("/api/art", { credentials: "same-origin" })
+  const art = await fetch("/api/art", { credentials: "same-origin" })
     .then((response) => (response.ok ? response.json() : null))
     .catch(() => null);
+  if (art === null || typeof art !== "object") return null;
+  return { pieces: Array.isArray(art.pieces) ? art.pieces : [], more: Number.isFinite(art.more) ? art.more : 0 };
 }
 
 async function sendAnswer(piece, body) {
