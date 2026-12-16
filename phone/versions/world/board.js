@@ -15,7 +15,8 @@ function make(tag, className = "", words = "") {
 }
 
 /** Split-flap letters: each new word flips in once; the same word stays still. */
-function flap(element, words) {
+function flap(element, words, tone = "") {
+  element.dataset.tone = tone;
   if (element.dataset.words === words) return;
   element.dataset.words = words;
   element.replaceChildren();
@@ -95,7 +96,7 @@ export function startBoard(sheet, { talk, closed }) {
       row.element.dataset.light = town.light;
       row.name.textContent = town.project;
       row.words.textContent = town.line;
-      flap(row.state, STATE_WORDS[town.light] ?? "");
+      flap(row.state, STATE_WORDS[town.light] ?? "", town.light === "idle" ? "quiet" : "");
       row.element.setAttribute("aria-label", `${town.project}: ${town.line}. Talk to its crew`);
       lineRows.push(row.element);
     }
@@ -139,7 +140,7 @@ export function startBoard(sheet, { talk, closed }) {
         goals.length > 0 ? `${goals.filter((goal) => goal.done >= goal.steps).length}/${goals.length} goals` : "",
       ].filter(Boolean);
       row.words.textContent = said.join(" · ");
-      flap(row.state, latest ? `CHECK ${latest.passed}/${latest.total}` : "NO CHECK YET");
+      flap(row.state, latest ? `CHECK ${latest.passed}/${latest.total}` : "NO CHECK YET", latest ? "" : "quiet");
       return row.element;
     });
     if (crewRows.length === 0) crewRows.push(make("p", "board-empty", "The crew list hasn't come in yet."));

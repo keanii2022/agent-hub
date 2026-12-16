@@ -130,7 +130,8 @@ export function townsOf(picture, line) {
   return (picture.houses ?? []).map((house) => {
     const waiting = line.filter((visit) => visit.project === house.project && needsAnswer(visit));
     const light = waiting.length > 0 && house.light !== "dark" ? "needs-you" : house.light;
-    return { project: house.project, light, line: townLineOf(house, light, waiting) };
+    const worker = light === "working" ? house.answering?.agent ?? house.lastAgent ?? null : null;
+    return { project: house.project, light, line: townLineOf(house, light, waiting), worker };
   });
 }
 

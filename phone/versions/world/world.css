@@ -700,7 +700,8 @@ button.board-row::after {
   color: #8cf5c0;
 }
 
-.board-row[data-light="dark"] .flap-cell {
+.board-row[data-light="dark"] .flap-cell,
+[data-tone="quiet"] .flap-cell {
   color: #6b6580;
 }
 

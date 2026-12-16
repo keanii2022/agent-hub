@@ -80,12 +80,21 @@ function render(picture) {
   const line = lineOf(picture, read);
   towns = townsOf(picture, line);
   scene.setTowns(towns);
+  $("car").setAttribute("aria-label", carWordsOf(picture, towns));
   showCaption();
   table.show(line, picture);
   board.show(picture, { towns });
   const waiting = towns.filter((town) => town.light === "needs-you").length;
   $("board-open").dataset.waiting = waiting > 0 ? "yes" : "no";
   $("offline").hidden = !picture.offline;
+}
+
+/** What the car shows, in words, for screen readers. */
+function carWordsOf(picture, list) {
+  const nameOf = (agent) => picture.hall?.roster?.find((member) => member.agent === agent)?.name ?? agent;
+  const busy = list.filter((town) => town.worker !== null).slice(0, 2).map((town) => `${nameOf(town.worker)} is working on ${town.project}`);
+  const working = busy.length === 0 ? "Nobody is working right now." : `${busy.join(". ")}.`;
+  return `The lounge car. Each town out the window is a project, lit by what its crew is doing. ${working}`;
 }
 
 function problem(kind) {

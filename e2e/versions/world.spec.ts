@@ -202,6 +202,18 @@ test.describe("phone", () => {
     await expect(page.locator(".visit-said")).toHaveText(/^Allowed\. .+ carries on\.$/, { timeout: 10_000 });
     await expect.poll(async () => (await (await page.request.get(`${hub.origin}/api/houses/${PHONE_PROJECT}`)).json()).approvals.length).toBe(0);
   });
+
+  test("a crew member at work sits in the corner of the car while their town is on the move", async ({ page }) => {
+    test.setTimeout(90_000);
+    await board(page);
+    await page.request.post(`${hub.origin}/api/houses/${SECOND}/send`, { data: { message: "slow" }, headers: { origin: hub.origin } });
+    await expect(page.locator("#car")).toHaveAttribute("aria-label", new RegExp(`is working on ${SECOND}\\.$`), { timeout: 20_000 });
+    await page.getByRole("button", { name: "Board" }).tap();
+    await expect(page.locator("#board").getByRole("button", { name: new RegExp(`^${SECOND}: `) }).locator(".board-state")).toHaveAttribute("aria-label", "ON THE MOVE");
+    await page.getByRole("button", { name: "Done" }).tap();
+    await snap(page, "phone-working");
+    await page.request.post(`${hub.origin}/api/houses/${SECOND}/stop`, { headers: { origin: hub.origin } });
+  });
 });
 
 test.describe("desktop", () => {

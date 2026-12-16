@@ -318,6 +318,22 @@ export function startScene(canvas, passing) {
     }
   }
 
+  /** Whoever is working right now sits in the corner seats with a laptop glowing, one per busy project. */
+  function drawWorkers(time) {
+    const working = towns.filter((town) => town.worker !== null).slice(0, 2);
+    working.forEach((town, index) => {
+      const x = 4 + index * 14;
+      const frame = reducedMotion.matches ? 0 : Math.floor(time / 420 + index) % 2;
+      context.fillStyle = "#3a2633";
+      context.fillRect(x - 2, 84, 14, 14);
+      drawCrew(context, town.worker, x, 76, "work", frame);
+      context.fillStyle = "#2a2d3a";
+      context.fillRect(x + 1, 88, 7, 1);
+      context.fillStyle = frame === 1 ? "#9fe8ff" : "#7cc7e8";
+      context.fillRect(x + 2, 84, 5, 4);
+    });
+  }
+
   function drawVisitor(time) {
     const x = seatedX(visitor, time);
     if (visitor === null || x === null) return;
@@ -339,6 +355,7 @@ export function startScene(canvas, passing) {
     context.save();
     context.translate(0, sway);
     drawInside(time);
+    drawWorkers(time);
     drawVisitor(time);
     drawTable(time);
     context.restore();
