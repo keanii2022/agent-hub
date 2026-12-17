@@ -81,7 +81,7 @@ function jsonLinesIn(path: string): unknown[] {
   });
 }
 
-const dayOf = (date: Date) => date.toISOString().slice(0, 10);
+const dayOf = (date: Date) => localDayOf(date.toISOString());
 
 // ---- the calendar -------------------------------------------------------
 
@@ -277,20 +277,52 @@ export function bestEvidenceOf(goal: ClassroomGoal): GoalProof | null {
   return null;
 }
 
+/** The newest then-vs-now row, only when it counts: judged while the judge was trusted, on pieces a week or more apart. */
+function countedJudgingOf(card: ReportCard, room: Classroom): Classroom["thenVsNow"][number] | null {
+  const newest = room.thenVsNow[0] as (Classroom["thenVsNow"][number] & { judgeNote?: string }) | undefined;
+  if (!card.judgeTrusted || newest === undefined || newest.judgeNote !== undefined || newest.tooSoon) return null;
+  return newest;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "Nov 15" for a YYYY-MM-DD day, with the year only when it isn't this one. */
+function shortDayOf(day: string, today: string): string {
+  const [year, month, date] = day.split("-");
+  return `${MONTHS[Number(month) - 1]} ${Number(date)}${year === today.slice(0, 4) ? "" : `, ${year}`}`;
+}
+
+/** Unfinished goals the hub flagged stuck (no movement in two checkpoints), and unfinished goals past their due day. */
+function stuckAndOverdueOf(card: ReportCard, room: Classroom): { stuck: CardGoal[]; overdue: { goal: CardGoal; due: string }[] } {
+  const today = localDayOf(card.at);
+  const open = card.goals.flatMap((goal) => {
+    const live = room.goals.find((each) => each.id === goal.id);
+    return goal.mark === "exceeding" || live === undefined ? [] : [{ goal, live }];
+  });
+  return {
+    stuck: open.filter(({ live }) => live.stuck === true).map(({ goal }) => goal),
+    overdue: open.flatMap(({ goal, live }) => (typeof live.due === "string" && live.due < today ? [{ goal, due: shortDayOf(live.due, today) }] : [])),
+  };
+}
+
 export function strengthsOf(card: ReportCard, room: Classroom): string[] {
   const strengths = card.goals.filter((goal) => goal.mark === "meeting" || goal.mark === "exceeding").map((goal) => `${goal.goal}: ${goal.label ?? goal.mark}, ${goal.done} of ${goal.steps} steps`);
-  const moved = card.goals.filter((goal) => goal.stepsThisWindow > 0 && goal.mark !== "meeting" && goal.mark !== "exceeding").map((goal) => `${goal.goal}: ${goal.stepsThisWindow} new step${goal.stepsThisWindow === 1 ? "" : "s"} this window`);
+  const moved = card.goals.filter((goal) => goal.stepsThisWindow > 0 && goal.mark !== "meeting" && goal.mark !== "exceeding").map((goal) => `${goal.goal}: ${goal.stepsThisWindow} new step${goal.stepsThisWindow === 1 ? "" : "s"} since the last checkpoint`);
   const newestCheck = room.exams.series.find((series) => series.checks === room.exams.comparedOn?.checks && series.model === room.exams.comparedOn?.model)?.runs.at(-1);
   const exams = room.exams.verdict === "better" ? ["Role check score went up"] : newestCheck !== undefined && newestCheck.passed === newestCheck.total ? ["Passed every task on the latest role check"] : [];
-  const judged = card.judgeTrusted && room.thenVsNow[0]?.winner === "newer" ? ["Newest work beat older work in a blind judging"] : [];
+  const judged = countedJudgingOf(card, room)?.winner === "newer" ? ["Newest work beat older work in a blind judging"] : [];
   return [...strengths, ...moved, ...exams, ...judged];
 }
 
 export function stuckSpotsOf(card: ReportCard, room: Classroom): string[] {
-  const stalled = card.goals.filter((goal) => goal.mark !== "exceeding" && goal.stepsThisWindow === 0).map((goal) => `${goal.goal}: no new proof this window (${goal.done} of ${goal.steps})`);
+  const { stuck, overdue } = stuckAndOverdueOf(card, room);
+  const stalled = card.goals
+    .filter((goal) => goal.mark !== "exceeding" && goal.stepsThisWindow === 0)
+    .map((goal) => `${goal.goal}: ${stuck.includes(goal) ? "stuck, no movement in two checkpoints" : "no new proof since the last checkpoint"} (${goal.done} of ${goal.steps})`);
+  const late = overdue.map(({ goal, due }) => `${goal.goal}: was due ${due}, ${goal.done} of ${goal.steps} done`);
   const exams = room.exams.verdict === "worse" ? ["Role check score went down"] : [];
-  const judged = card.judgeTrusted && room.thenVsNow[0]?.winner === "older" ? ["Older work beat the newest in a blind judging"] : [];
-  return [...stalled, ...exams, ...judged];
+  const judged = countedJudgingOf(card, room)?.winner === "older" ? ["Older work beat the newest in a blind judging"] : [];
+  return [...stalled, ...late, ...exams, ...judged];
 }
 
 /** Career only, résumé style: goals they own or teach, and the lessons proven on real jobs. */
@@ -326,13 +358,17 @@ export function transcriptIn(folder: string): StageRecord[] {
  */
 export function saveTranscript(folder: string, current: StageRecord, history: readonly StageMove[]): void {
   updateFileLocked(join(folder, TRANSCRIPT_FILE), (text: string | null) => {
-    const records: StageRecord[] = (text ?? "").split("\n").flatMap((line) => {
+    const records: StageRecord[] = [];
+    // A damaged line is still part of the record: kept as-is so a hand fix can bring the stage back.
+    const damaged: string[] = [];
+    for (const line of (text ?? "").split("\n")) {
+      if (line.trim() === "") continue;
       try {
-        return line.trim() === "" ? [] : [JSON.parse(line) as StageRecord];
+        records.push(JSON.parse(line) as StageRecord);
       } catch {
-        return [];
+        damaged.push(line);
       }
-    });
+    }
     const ordered = [...history].sort((one, other) => one.at.localeCompare(other.at));
     ordered.forEach((move, index) => {
       const open = records.find((record) => record.stage === move.from && record.to === null);
@@ -345,7 +381,7 @@ export function saveTranscript(folder: string, current: StageRecord, history: re
     if (at === -1) records.push(current);
     else records[at] = current;
     records.sort((one, other) => one.from.localeCompare(other.from));
-    return `${records.map((record) => JSON.stringify(record)).join("\n")}\n`;
+    return `${[...records.map((record) => JSON.stringify(record)), ...damaged].join("\n")}\n`;
   });
 }
 
@@ -377,17 +413,17 @@ export function folderTextOf(member: string, world: OfficeWorld, card: ReportCar
     "",
     `Role: ${card.role}. Level ${level}, from ${uses} proven use${uses === 1 ? "" : "s"}; level ${level + 1} at ${nextLevelAt}.`,
     `Stage: ${stage.name} (${stage.band}), since ${stage.since.slice(0, 10)}.`,
-    `Updated ${dayOf(world.now)}, ${card.window.name} (${card.window.start.slice(0, 10)} to ${card.window.end.slice(0, 10)}).`,
+    `Updated ${dayOf(world.now)}, ${card.window.name} (${localDayOf(card.window.start)} to ${localDayOf(card.window.end)}).`,
     "",
     ...trusted,
     "## Proven lessons",
     ...bullets(rules.map((rule) => `${rule.rule} (${rule.lesson})`), "None proven yet."),
     "",
     "## Strengths",
-    ...bullets(strengthsOf(card, room), "Nothing shown yet this window."),
+    ...bullets(strengthsOf(card, room), "Nothing shown yet since the last checkpoint."),
     "",
     "## Stuck spots",
-    ...bullets(stuckSpotsOf(card, room), "None this window."),
+    ...bullets(stuckSpotsOf(card, room), "None right now."),
     "",
     "## Stage record (kept for life)",
     "",
@@ -443,6 +479,10 @@ export function fileRecords(world: OfficeWorld): string[] {
 /** Text that reads well out loud: no symbols, slashes or brackets, just words, numbers and plain punctuation. */
 export function spoken(text: string): string {
   return text
+    .replace(/\+\+/g, " plus plus ")
+    .replace(/%/g, " percent")
+    .replace(/\+/g, " plus ")
+    .replace(/&/g, " and ")
     .replace(/[_/\\]+/g, " ")
     .replace(/[^A-Za-z0-9 ,.:'?!-]+/g, " ")
     .replace(/\s+-\s+|\s-|-\s/g, " ")
@@ -476,11 +516,16 @@ export function conferenceParagraphOf(member: string, card: ReportCard, room: Cl
   const better = [
     ...card.goals.filter((goal) => goal.stepsThisWindow > 0).map((goal) => `${goal.goal} with ${goal.stepsThisWindow} new step${goal.stepsThisWindow === 1 ? "" : "s"}`),
     ...(room.exams.verdict === "better" ? ["their role check score"] : []),
-    ...(card.judgeTrusted && room.thenVsNow[0]?.winner === "newer" ? ["the quality of their newest work, judged blind"] : []),
+    ...(countedJudgingOf(card, room)?.winner === "newer" ? ["the quality of their newest work, judged blind"] : []),
+  ];
+  const { stuck: flagged, overdue } = stuckAndOverdueOf(card, room);
+  const notStarted = [
+    ...card.goals.filter((goal) => goal.mark !== "exceeding" && goal.stepsThisWindow === 0 && goal.done === 0 && !flagged.includes(goal)).map((goal) => goal.goal),
+    ...(room.exams.verdict === "worse" ? ["their role check score, which dropped"] : []),
   ];
   const stuck = [
-    ...card.goals.filter((goal) => goal.mark !== "exceeding" && goal.stepsThisWindow === 0 && goal.done === 0).map((goal) => goal.goal),
-    ...(room.exams.verdict === "worse" ? ["their role check score, which dropped"] : []),
+    ...(notStarted.length === 0 ? [] : [`Stuck on ${listed(notStarted)}, with no real work on ${notStarted.length === 1 ? "it" : "them"} yet.`]),
+    ...(flagged.length === 0 ? [] : [`${listed(flagged.map((goal) => goal.goal))} ${flagged.length === 1 ? "hasn't" : "haven't"} moved in two checkpoints, so ${flagged.length === 1 ? "it's" : "they're"} stuck.`]),
   ];
   const next = nextGoalOf(card);
   const windowWords = (id: string) => id.replace("-", " ");
@@ -490,10 +535,11 @@ export function conferenceParagraphOf(member: string, card: ReportCard, room: Cl
   const sentences = [
     stageSentenceOf(name, card, history),
     `As our ${card.role}, they're at level ${card.level}.`,
-    better.length === 0 ? "No new proof of growth this window." : `Got better at ${listed(better)}.`,
-    stuck.length === 0 ? "Nothing stuck right now." : `Stuck on ${listed(stuck)}, with no real work on ${stuck.length === 1 ? "it" : "them"} yet.`,
+    better.length === 0 ? "No new proof of growth since the last checkpoint." : `Got better at ${listed(better)}.`,
+    ...(stuck.length === 0 ? ["Nothing stuck right now."] : stuck),
+    ...overdue.map(({ goal, due }) => `${goal.goal} was due ${due}, ${goal.done} of ${goal.steps} done.`),
     ...gaps,
-    next === null ? "Every goal is done, so it's time to set a new one." : `Next goal: ${next.goal}, ${next.done} of ${next.steps} steps done.`,
+    card.goals.length === 0 ? "No goals set yet." : next === null ? "Every goal is done, so it's time to set a new one." : `Next goal: ${next.goal}, ${next.done} of ${next.steps} steps done.`,
   ];
   return spoken(sentences.join(" "));
 }
@@ -591,7 +637,8 @@ export function retention(schoolFolder: string, now: Date, dryRun: boolean): Mov
 /**
  * A deliberately worse copy of a piece: code and list steps cut, each paragraph
  * down to its first sentence with numbers made vague. Prose files lose detail;
- * anything else keeps only its first quarter.
+ * anything else keeps only its first quarter. Nothing is put in their place:
+ * a stock filler line would let the judge spot the copy without judging it.
  */
 export function weakenedOf(text: string): string {
   const sections = text.split(/^(?=--- file \d+ \()/m);
@@ -601,7 +648,7 @@ export function weakenedOf(text: string): string {
       const isFile = /^--- file \d+ \(/.test(header);
       const kind = /\(([^)]*)\)/.exec(header)?.[1] ?? "md";
       const lines = isFile ? body : [header, ...body];
-      const weak = ["md", "txt", "no kind"].includes(kind) ? weakenedProse(lines) : [...lines.slice(0, Math.ceil(lines.length / 4)), "(the rest is left out)"];
+      const weak = ["md", "txt", "no kind"].includes(kind) ? weakenedProse(lines) : lines.slice(0, Math.ceil(lines.length / 4));
       return (isFile ? [header, ...weak] : weak).join("\n");
     })
     .join("\n");
@@ -610,21 +657,17 @@ export function weakenedOf(text: string): string {
 function weakenedProse(lines: readonly string[]): string[] {
   const out: string[] = [];
   let inCode = false;
-  let listCut = false;
   for (const line of lines) {
     if (line.trim().startsWith("```")) {
-      if (!inCode) out.push("(some code would go here)");
       inCode = !inCode;
       continue;
     }
-    if (inCode) continue;
-    if (/^\s*([-*+]|\d+[.)])\s/.test(line)) {
-      if (!listCut) out.push("- Do the usual steps.");
-      listCut = true;
+    if (inCode || /^\s*([-*+]|\d+[.)])\s/.test(line)) continue;
+    if (line.trim() === "") {
+      if (out.length > 0 && out.at(-1)?.trim() !== "") out.push(line);
       continue;
     }
-    listCut = false;
-    if (/^#{1,6}\s/.test(line) || line.trim() === "") {
+    if (/^#{1,6}\s/.test(line)) {
       out.push(line);
       continue;
     }
@@ -662,7 +705,9 @@ export function runJudgeCheck(world: CompareWorld): JudgeCheck {
   const counted = pairs.filter((pair) => pair.result !== "skipped");
   const correct = counted.filter((pair) => pair.result === "right").length;
   const accuracy = counted.length === 0 ? 0 : correct / counted.length;
-  const check: JudgeCheck = { at: world.now.toISOString(), model: CHECK_MODEL, correct, total: counted.length, accuracy, trusted: counted.length > 0 && accuracy >= JUDGE_TRUSTED_AT_LEAST, pairs };
+  // Most of the known pairs must get a real answer: one lucky pick while the model is down isn't a score.
+  const enoughCounted = counted.length > 0 && counted.length * 2 > pairs.length;
+  const check: JudgeCheck = { at: world.now.toISOString(), model: CHECK_MODEL, correct, total: counted.length, accuracy, trusted: enoughCounted && accuracy >= JUDGE_TRUSTED_AT_LEAST, pairs };
   updateFileLocked(join(world.schoolFolder, JUDGE_CHECK_FILE), (current: string | null) => `${current ?? ""}${JSON.stringify(check)}\n`);
   return check;
 }
@@ -676,12 +721,19 @@ function roleOfFrom(crew: ReturnType<typeof crewMembersIn>) {
 function main(): void {
   const args = process.argv.slice(2);
   const at = args.indexOf("--school");
+  if (at !== -1 && (args[at + 1] === undefined || args[at + 1].startsWith("--"))) {
+    console.error("--school needs a folder after it.");
+    process.exitCode = 1;
+    return;
+  }
   const schoolFolder = at === -1 ? SCHOOL_FOLDER : resolve(args[at + 1]);
   const command = args.find((arg, index) => !arg.startsWith("--") && (at === -1 || index !== at + 1));
   const crew = crewMembersIn(AGENTS_FOLDER);
   const world: OfficeWorld = { schoolFolder, crewFile: crewFileOf(), now: new Date(), roleOf: roleOfFrom(crew) };
   if (command === "records") {
-    for (const line of fileRecords(world)) console.log(line);
+    const filed = fileRecords(world);
+    if (filed.length === 0) console.log(existsSync(schoolFolder) ? `No crew shelves in ${schoolFolder}.` : `No school folder at ${schoolFolder}.`);
+    for (const line of filed) console.log(line);
   } else if (command === "conference") {
     console.log(conferenceOf(world));
   } else if (command === "retention") {

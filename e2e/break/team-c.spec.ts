@@ -219,11 +219,10 @@ test("C16 VoiceOver skips the goal's step count: the label sits on a plain div",
 });
 
 test("C17 the whole record and the conference say 'this window'", async ({ page }) => {
-  test.fail(!process.env.BREAK_SHOW);
   const classroom = richClassroom() as { crew: Record<string, unknown>[]; conference: { text: string } };
   // The exact lines scripts/crew/office.ts writes into the conference and the folder.
-  classroom.conference.text = "Sora is in Pre-K. As our Designer, they're at level 2. No new proof of growth this window.";
-  classroom.crew[1].folder = "# Sora\n\n## Strengths\n- Nothing shown yet this window.\n\n## Stuck spots\n- Ship a calm screen: no new proof this window (2 of 4)\n";
+  classroom.conference.text = "Sora is in Pre-K. As our Designer, they're at level 2. No new proof of growth since the last checkpoint.";
+  classroom.crew[1].folder = "# Sora\n\n## Strengths\n- Nothing shown yet since the last checkpoint.\n\n## Stuck spots\n- Ship a calm screen: no new proof since the last checkpoint (2 of 4)\n";
   await home(page, classroom);
   await openClassroom(page);
   await page.locator("#window .seat", { hasText: "Sora" }).click({ timeout: 5000 });

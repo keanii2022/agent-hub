@@ -97,7 +97,7 @@ describe("judge check", () => {
   it("weakens a piece into a vaguer copy with the steps and code cut", () => {
     const weak = weakenedOf(`--- file 1 (md) ---\n${REAL_PIECE}`);
     expect(weak).toContain("# Retry budget");
-    expect(weak).toContain("- Do the usual steps.");
+    expect(weak).not.toContain("Retry-After");
     expect(weak).not.toContain("waitMs");
     expect(weak).not.toContain("800");
     expect(weak.length).toBeLessThan(REAL_PIECE.length);
@@ -183,7 +183,7 @@ describe("cumulative folder and handoffs", () => {
     expect(text).toContain("### Pre-K (Early): 2026-11-01 to now\nGoals met: Blender chair.\nBest work:\n- Write a retry budget: creations/retry-budget (creation, 2026-12-15)");
     expect(text).toContain("Report card: Window 2: 1 beginning, 1 meeting, 1 exceeding.");
     expect(text).not.toContain("What they can be trusted with");
-    expect(text).toMatch(/## Stuck spots\n- Set up GitHub test runs \(CI\): no new proof this window/);
+    expect(text).toMatch(/## Stuck spots\n- Set up GitHub test runs \(CI\): no new proof since the last checkpoint/);
     expect(existsSync(join(root, "hexx", "handoffs"))).toBe(false);
   });
 
