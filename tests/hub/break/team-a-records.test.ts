@@ -41,7 +41,7 @@ describe("A16 a record written by a newer hub", () => {
 });
 
 describe("A17 the hub log only rolls when the hub starts", () => {
-  it.fails("a hub that keeps running doesn't grow its log past the cap", () => {
+  it("a hub that keeps running doesn't grow its log past the cap", () => {
     const folder = temp();
     const log = join(folder, "phone-hub.log");
     const cap = 1000;

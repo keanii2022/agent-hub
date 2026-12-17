@@ -194,9 +194,9 @@ describe("the hub's log roll on start", () => {
     const folder = mkdtempSync(join(tmpdir(), "agent-hub-log-"));
     temporaryFolders.push(folder);
     const log = join(folder, "it's phone-hub.log");
-    writeFileSync(log, "small\n");
+    writeFileSync(log, "s\n");
     runScript(log);
-    expect(readFileSync(log, "utf8")).toBe("small\nstarted\n");
+    expect(readFileSync(log, "utf8")).toBe("s\nstarted\n");
     expect(existsSync(`${log}.1`)).toBe(false);
   });
 

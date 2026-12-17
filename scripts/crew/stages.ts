@@ -11,7 +11,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { updateFileLocked } from "./safe-write.mjs";
+import { appendLinesLocked } from "./safe-write.mjs";
 
 const HUB_FOLDER = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCHOOL_FOLDER = join(HUB_FOLDER, "data", "crew-school");
@@ -91,7 +91,7 @@ export function isHeld(schoolFolder: string, member: string): boolean {
 }
 
 function addEvent(schoolFolder: string, event: StageEvent): void {
-  updateFileLocked(join(schoolFolder, STAGE_HISTORY_FILE), (current: string | null) => `${current ?? ""}${JSON.stringify(event)}\n`);
+  appendLinesLocked(join(schoolFolder, STAGE_HISTORY_FILE), [JSON.stringify(event)]);
 }
 
 /** Starts a member at Pre-K once; a member already in school is left as is. */

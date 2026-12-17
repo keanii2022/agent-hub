@@ -28,7 +28,7 @@ import { FIRST_STAGE, type StageNow } from "./stages";
 import { crewMembersIn, rulesIn, SCHOOL_FOLDER } from "./school";
 import { blindNamesOf, blindTextOf, blindVerdictOf, creationsIn, JUDGE_CHECK_FILE, JUDGE_TRUSTED_AT_LEAST, judgeOf, judgeTrustedIn, type CompareWorld, type Creation, type JudgeCheck, type JudgeCheckPair } from "./then-vs-now";
 import { logShelfRead } from "./access-log";
-import { updateFileLocked, writeFileAtomic } from "./safe-write.mjs";
+import { appendLinesLocked, updateFileLocked, writeFileAtomic } from "./safe-write.mjs";
 
 const AGENTS_FOLDER = join(homedir(), ".claude", "agents");
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -619,7 +619,7 @@ export function applyMove(schoolFolder: string, move: Move, now: Date): void {
   const jobs = join(folder, JOBS_FILE);
   const old = readFileSync(jobs, "utf8").split("\n").filter((line) => line.trim() !== "" && isOld(line));
   if (old.length === 0) return;
-  updateFileLocked(join(folder, move.to), (current: string | null) => `${current ?? ""}${old.join("\n")}\n`);
+  appendLinesLocked(join(folder, move.to), old);
   updateFileLocked(jobs, (current: string | null) => {
     const kept = (current ?? "").split("\n").filter((line) => line.trim() !== "" && !isOld(line));
     return kept.length === 0 ? "" : `${kept.join("\n")}\n`;
@@ -708,7 +708,7 @@ export function runJudgeCheck(world: CompareWorld): JudgeCheck {
   // Most of the known pairs must get a real answer: one lucky pick while the model is down isn't a score.
   const enoughCounted = counted.length > 0 && counted.length * 2 > pairs.length;
   const check: JudgeCheck = { at: world.now.toISOString(), model: CHECK_MODEL, correct, total: counted.length, accuracy, trusted: enoughCounted && accuracy >= JUDGE_TRUSTED_AT_LEAST, pairs };
-  updateFileLocked(join(world.schoolFolder, JUDGE_CHECK_FILE), (current: string | null) => `${current ?? ""}${JSON.stringify(check)}\n`);
+  appendLinesLocked(join(world.schoolFolder, JUDGE_CHECK_FILE), [JSON.stringify(check)]);
   return check;
 }
 

@@ -40,7 +40,7 @@ import {
   type Tier,
 } from "./role-check";
 import { startSchool, stageHistoryIn, stageOf, type StageEvent, type StageNow } from "./stages";
-import { updateFileLocked } from "./safe-write.mjs";
+import { appendLinesLocked, updateFileLocked } from "./safe-write.mjs";
 
 const HUB_FOLDER = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCHOOL_FOLDER = join(HUB_FOLDER, "data", "crew-school");
@@ -219,12 +219,13 @@ export function passingExamsOf(folder: string): string[] {
   });
 }
 
-function crewRunsOf(crewFile: string | null, member: string): CrewRun[] {
+/** Every run in crew.json (open ones and each member's history), so a run id can be checked against its real owner. */
+function crewRunsOf(crewFile: string | null): CrewRun[] {
   if (crewFile === null || !existsSync(crewFile)) return [];
   try {
     const data = JSON.parse(readFileSync(crewFile, "utf8")) as { open?: Record<string, CrewRun>; agents?: Record<string, { history?: CrewRun[] }> };
-    const history = data.agents?.[member]?.history;
-    return [...Object.values(data.open ?? {}), ...(Array.isArray(history) ? history : [])].filter((run) => run?.who === member && typeof run.id === "string");
+    const histories = Object.values(data.agents ?? {}).flatMap((agent) => (Array.isArray(agent?.history) ? agent.history : []));
+    return [...Object.values(data.open ?? {}), ...histories].filter((run) => typeof run?.id === "string");
   } catch {
     return [];
   }
@@ -237,18 +238,33 @@ export type ProvenUse = { at: string; run: string };
  * USED lines a real job backs: lines carrying their run id (survives
  * crew.json trimming its history), plus older lines without one matched to a
  * finished crew.json run by time. A line whose run has vanished doesn't count.
+ * A run-id line needs a real `at`, and a run crew.json still has must be this
+ * member's. Each (run, lesson) counts once, however often it was filed.
  */
 export function provenUsesOf(folder: string, member: string, crewFile: string | null): ProvenUse[] {
-  const runs = crewRunsOf(crewFile, member).flatMap((run) => (typeof run.started === "number" && typeof run.ended === "number" ? [{ id: run.id as string, from: run.started * 1000, to: run.ended * 1000 + USED_LINE_GRACE_MS }] : []));
+  const allRuns = crewRunsOf(crewFile);
+  const ownerOf = new Map(allRuns.map((run) => [run.id as string, run.who]));
+  const runs = allRuns.flatMap((run) => (run.who === member && typeof run.started === "number" && typeof run.ended === "number" ? [{ id: run.id as string, from: run.started * 1000, to: run.ended * 1000 + USED_LINE_GRACE_MS }] : []));
   const notes = fixNotesIn(folder);
-  return (jsonLinesOf(join(folder, USED_FILE)) as { at?: unknown; run?: unknown; project?: unknown; neededFix?: unknown }[]).flatMap((line) => {
-    const at = String(line?.at);
-    // Levels and job proof count only jobs Keani didn't have to fix.
-    if (line?.neededFix === true || neededFixOf(at, line?.project, notes)) return [];
-    if (typeof line?.run === "string" && line.run !== "") return [{ at, run: line.run }];
+  const counted = new Set<string>();
+  return (jsonLinesOf(join(folder, USED_FILE)) as { at?: unknown; run?: unknown; lesson?: unknown; project?: unknown; neededFix?: unknown }[]).flatMap((line) => {
+    const at = typeof line?.at === "string" ? line.at : "";
     const atMs = Date.parse(at);
-    const run = Number.isFinite(atMs) ? runs.find((each) => atMs >= each.from && atMs <= each.to) : undefined;
-    return run === undefined ? [] : [{ at, run: run.id }];
+    if (!Number.isFinite(atMs)) return [];
+    // Levels and job proof count only jobs Keani didn't have to fix.
+    if (line.neededFix === true || neededFixOf(at, line.project, notes)) return [];
+    let run: string | undefined;
+    if (typeof line.run === "string" && line.run !== "") {
+      if (ownerOf.has(line.run) && ownerOf.get(line.run) !== member) return [];
+      run = line.run;
+    } else {
+      run = runs.find((each) => atMs >= each.from && atMs <= each.to)?.id;
+    }
+    if (run === undefined) return [];
+    const key = JSON.stringify([run, typeof line.lesson === "string" ? line.lesson.trim().toLowerCase() : ""]);
+    if (counted.has(key)) return [];
+    counted.add(key);
+    return [{ at, run }];
   });
 }
 
@@ -364,7 +380,7 @@ export function saveGoalsRecounted(folder: string, member: string, crewFile: str
 /** Files one proof record; a note that isn't a fact with a link to the work is refused (returns false). */
 export function addProof(folder: string, proof: GoalProof): boolean {
   if (proofNoteProblemOf(proof) !== null) return false;
-  updateFileLocked(join(folder, PROOF_FILE), (current: string | null) => `${current ?? ""}${JSON.stringify(proof)}\n`);
+  appendLinesLocked(join(folder, PROOF_FILE), [JSON.stringify(proof)]);
   return true;
 }
 

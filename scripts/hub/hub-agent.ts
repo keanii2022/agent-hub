@@ -132,22 +132,44 @@ function shellQuoted(words: string): string {
 }
 
 /**
- * The sh script launchd runs before the hub: over `capBytes`, the log rolls to
- * .1 (.1 to .2 and so on, keeping `kept`), then the hub's output goes to the
- * log and the hub replaces the shell. The hub's own command follows as "$@".
+ * The sh script launchd runs around the hub: the log rolls to .1 (.1 to .2
+ * and so on, keeping `kept`) whenever it is over `capBytes`, on start and
+ * after each line the hub writes, so a hub that stays up for weeks stays near
+ * the cap. Whole lines only, so a record is never split across two files.
+ * The hub's command follows as "$@" and replaces the shell, so launchd's
+ * signals still reach it; its output goes through a fifo to a background
+ * roller that drains until the hub closes it.
  */
 export function logRollScriptOf(log: string, capBytes: number = HUB_AGENT_LOG_CAP_BYTES, kept: number = HUB_AGENT_LOGS_KEPT): string {
   return [
     `log=${shellQuoted(log)}`,
-    `if [ -f "$log" ] && [ $(wc -c < "$log") -gt ${capBytes} ]; then`,
+    `roll() {`,
     `  n=${kept}`,
     `  while [ "$n" -gt 1 ]; do`,
     `    if [ -f "$log.$((n - 1))" ]; then mv -f "$log.$((n - 1))" "$log.$n"; fi`,
     `    n=$((n - 1))`,
     `  done`,
     `  mv -f "$log" "$log.1"`,
-    `fi`,
-    `exec >>"$log" 2>&1`,
+    `  : >>"$log"`,
+    `}`,
+    `if [ -f "$log" ] && [ $(wc -c < "$log") -gt ${capBytes} ]; then roll; fi`,
+    `: >>"$log"`,
+    `pipe=$(mktemp -d 2>/dev/null) && mkfifo "$pipe/out" 2>/dev/null || { exec >>"$log" 2>&1; exec "$@"; }`,
+    // TERM is ignored so the roller keeps draining while the hub shuts down; it ends when the hub closes the fifo.
+    // LC_ALL=C makes ${#line} count bytes, not characters.
+    `{`,
+    `  trap '' TERM HUP INT`,
+    `  rm -rf "$pipe"`,
+    `  LC_ALL=C`,
+    `  size=$(wc -c < "$log")`,
+    `  while :; do`,
+    `    if IFS= read -r line; then printf '%s\\n' "$line" >>"$log"; size=$((size + \${#line} + 1))`,
+    `    elif [ -n "$line" ]; then printf '%s' "$line" >>"$log"; size=$((size + \${#line}))`,
+    `    else break; fi`,
+    `    if [ "$size" -gt ${capBytes} ]; then roll; size=0; fi`,
+    `  done`,
+    `} <"$pipe/out" &`,
+    `exec >"$pipe/out" 2>&1`,
     `exec "$@"`,
   ].join("\n");
 }

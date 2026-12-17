@@ -88,6 +88,21 @@ export function updateFileLocked(path, change) {
 }
 
 /**
+ * Locked append of whole lines. A crash can leave the file ending mid-line;
+ * the new lines then start on a fresh line so they never glue onto the
+ * broken one (readers skip just that line).
+ * @param {string} path
+ * @param {readonly string[]} lines
+ */
+export function appendLinesLocked(path, lines) {
+  if (lines.length === 0) return;
+  updateFileLocked(path, (current) => {
+    const before = current === null || current === "" || current.endsWith("\n") ? current ?? "" : `${current}\n`;
+    return `${before}${lines.map((line) => `${line}\n`).join("")}`;
+  });
+}
+
+/**
  * Reads JSON. A file that won't parse (or fails `isGood`) is moved aside to
  * `<name>.bad-<timestamp>` and logged before the caller starts fresh, so it is
  * never overwritten silently. Returns undefined for missing or set-aside files.

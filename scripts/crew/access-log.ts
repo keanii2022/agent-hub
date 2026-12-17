@@ -5,7 +5,7 @@
 // office.ts can both log without importing each other.
 
 import { join } from "node:path";
-import { updateFileLocked } from "./safe-write.mjs";
+import { appendLinesLocked } from "./safe-write.mjs";
 
 export const ACCESS_FILE = "access.jsonl";
 export const HUB_READER = "hub";
@@ -17,6 +17,6 @@ export type AccessLine = { at: string; member: string; reader: string; what: str
 export function logShelfRead(schoolFolder: string, read: ShelfRead): boolean {
   if (read.reader === read.member || read.reader === HUB_READER) return false;
   const line: AccessLine = { at: (read.at ?? new Date()).toISOString(), member: read.member, reader: read.reader, what: [...read.what], via: read.via };
-  updateFileLocked(join(schoolFolder, ACCESS_FILE), (current: string | null) => `${current ?? ""}${JSON.stringify(line)}\n`);
+  appendLinesLocked(join(schoolFolder, ACCESS_FILE), [JSON.stringify(line)]);
   return true;
 }
