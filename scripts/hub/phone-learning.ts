@@ -11,7 +11,7 @@ import { dirname, extname, join, resolve, sep } from "node:path";
 import { ROLE_CHECKS, type RoleTask } from "../../config/role-checks";
 import { jsonLinesOf } from "../../lib/hub/capped-log";
 import { checksIn, localDayOf, type CheckRecord } from "../crew/role-check";
-import { classroomOf, crewFileOf, levelOfUses, provenUsesOf } from "../crew/goals";
+import { classroomOf, crewFileOf, levelOfUses, usesOf } from "../crew/goals";
 import { candidatesIn, rulesIn, type Candidate } from "../crew/school";
 import { crewFeedbackFileOf, sendBacksFileOf, type ReworkArrived, type SentBack } from "./send-back";
 import { hubDataFolderOf, hubReportOf } from "../../lib/hub/hub-log";
@@ -292,7 +292,8 @@ export function phoneClassroomOf(schoolFolder: string, crewFile: string | null =
     ...(conference !== null && { conference }),
     crew: names.map((name) => {
       const folder = join(schoolFolder, name);
-      const provenUses = provenUsesOf(folder, name, crewFile).length;
+      const uses = usesOf(folder, name, crewFile);
+      const provenUses = uses.proven.length;
       const { goals, exams, thenVsNow, stage, tier, calendar } = classroomOf(name, schoolFolder, crewFile);
       // An open window is the checkpoint to make now; otherwise the next one coming.
       const checkpoint = calendar === undefined ? null : calendar.current !== null ? { start: calendar.current.start, end: calendar.current.end, open: true } : { start: calendar.next.start, end: calendar.next.end, open: false };
@@ -302,6 +303,7 @@ export function phoneClassroomOf(schoolFolder: string, crewFile: string | null =
         name,
         ...levelOfUses(provenUses),
         provenUses,
+        unchecked: uses.unchecked,
         goals,
         exams,
         thenVsNow: judgeTrusted ? thenVsNow : thenVsNow.map((each) => ({ ...each, judgeNote: JUDGE_NOT_TRUSTED })),

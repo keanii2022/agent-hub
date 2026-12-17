@@ -16,6 +16,7 @@ import {
   provenUsesOf,
   saveGoalsRecounted,
   standingProofOf,
+  usesOf,
   type GoalProof,
 } from "../../../scripts/crew/goals";
 import { saveAfterTask } from "../../../scripts/crew/after-task.mjs";
@@ -151,4 +152,22 @@ describe("A8 two goals sharing one id", () => {
 it("levels stay sane at negative and huge counts", () => {
   expect(levelOfUses(-5).level).toBe(0);
   expect(levelOfUses(1e12).level).toBe(1e6);
+});
+
+describe("A6 receipts: once runs are filed, a made-up run id stops counting", () => {
+  it("a forged line with a real-looking time doesn't count, and shows as unchecked", () => {
+    const { folder } = shelf();
+    const crewFile = join(folder, "..", "crew.json");
+    writeFileSync(crewFile, JSON.stringify({ open: {}, agents: { hexx: { history: [] } }, filed: { "run-old": "hexx" } }));
+    writeFileSync(join(folder, "used.jsonl"), [{ at: NOW.toISOString(), lesson: "x", run: "made-up" }, { at: NOW.toISOString(), lesson: "y", run: "run-old" }].map((line) => JSON.stringify(line)).join("\n") + "\n");
+    expect(usesOf(folder, "hexx", crewFile)).toEqual({ proven: [{ at: NOW.toISOString(), run: "run-old" }], unchecked: 1 });
+  });
+
+  it("before receipts start (no filed list), old wins still count", () => {
+    const { folder } = shelf();
+    const crewFile = join(folder, "..", "crew.json");
+    writeFileSync(crewFile, JSON.stringify({ open: {}, agents: { hexx: { history: [] } } }));
+    writeFileSync(join(folder, "used.jsonl"), `${JSON.stringify({ at: NOW.toISOString(), lesson: "x", run: "trimmed-long-ago" })}\n`);
+    expect(usesOf(folder, "hexx", crewFile)).toEqual({ proven: [{ at: NOW.toISOString(), run: "trimmed-long-ago" }], unchecked: 0 });
+  });
 });

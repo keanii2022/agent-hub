@@ -220,14 +220,17 @@ export function passingExamsOf(folder: string): string[] {
 }
 
 /** Every run in crew.json (open ones and each member's history), so a run id can be checked against its real owner. */
-function crewRunsOf(crewFile: string | null): CrewRun[] {
-  if (crewFile === null || !existsSync(crewFile)) return [];
+/** crew.json's runs, plus `filed`: every run id ever closed and whose it was. No `filed` yet (null) means receipts haven't started on this hub. */
+function crewDataOf(crewFile: string | null): { runs: CrewRun[]; filed: Map<string, unknown> | null } {
+  if (crewFile === null || !existsSync(crewFile)) return { runs: [], filed: null };
   try {
-    const data = JSON.parse(readFileSync(crewFile, "utf8")) as { open?: Record<string, CrewRun>; agents?: Record<string, { history?: CrewRun[] }> };
+    const data = JSON.parse(readFileSync(crewFile, "utf8")) as { open?: Record<string, CrewRun>; agents?: Record<string, { history?: CrewRun[] }>; filed?: unknown };
     const histories = Object.values(data.agents ?? {}).flatMap((agent) => (Array.isArray(agent?.history) ? agent.history : []));
-    return [...Object.values(data.open ?? {}), ...histories].filter((run) => typeof run?.id === "string");
+    const runs = [...Object.values(data.open ?? {}), ...histories].filter((run) => typeof run?.id === "string");
+    const filed = typeof data.filed === "object" && data.filed !== null && !Array.isArray(data.filed) ? new Map(Object.entries(data.filed)) : null;
+    return { runs, filed };
   } catch {
-    return [];
+    return { runs: [], filed: null };
   }
 }
 
@@ -242,30 +245,46 @@ export type ProvenUse = { at: string; run: string };
  * member's. Each (run, lesson) counts once, however often it was filed.
  */
 export function provenUsesOf(folder: string, member: string, crewFile: string | null): ProvenUse[] {
-  const allRuns = crewRunsOf(crewFile);
+  return usesOf(folder, member, crewFile).proven;
+}
+
+/**
+ * Proven uses, plus how many run-id lines didn't check out: once receipts
+ * started (crew.json has `filed`), a run id has to be a run crew.json has or
+ * filed, and this member's. Wins logged before receipts were seeded into
+ * `filed`, so turning this on drops no one's level.
+ */
+export function usesOf(folder: string, member: string, crewFile: string | null): { proven: ProvenUse[]; unchecked: number } {
+  const { runs: allRuns, filed } = crewDataOf(crewFile);
   const ownerOf = new Map(allRuns.map((run) => [run.id as string, run.who]));
   const runs = allRuns.flatMap((run) => (run.who === member && typeof run.started === "number" && typeof run.ended === "number" ? [{ id: run.id as string, from: run.started * 1000, to: run.ended * 1000 + USED_LINE_GRACE_MS }] : []));
   const notes = fixNotesIn(folder);
   const counted = new Set<string>();
-  return (jsonLinesOf(join(folder, USED_FILE)) as { at?: unknown; run?: unknown; lesson?: unknown; project?: unknown; neededFix?: unknown }[]).flatMap((line) => {
+  const unchecked = new Set<string>();
+  const proven = (jsonLinesOf(join(folder, USED_FILE)) as { at?: unknown; run?: unknown; lesson?: unknown; project?: unknown; neededFix?: unknown }[]).flatMap((line) => {
     const at = typeof line?.at === "string" ? line.at : "";
     const atMs = Date.parse(at);
     if (!Number.isFinite(atMs)) return [];
     // Levels and job proof count only jobs Keani didn't have to fix.
     if (line.neededFix === true || neededFixOf(at, line.project, notes)) return [];
+    const lesson = typeof line.lesson === "string" ? line.lesson.trim().toLowerCase() : "";
     let run: string | undefined;
     if (typeof line.run === "string" && line.run !== "") {
-      if (ownerOf.has(line.run) && ownerOf.get(line.run) !== member) return [];
+      const owner = ownerOf.has(line.run) ? ownerOf.get(line.run) : filed?.get(line.run);
+      if ((owner === undefined && filed !== null) || (owner !== undefined && owner !== member)) {
+        unchecked.add(JSON.stringify([line.run, lesson]));
+        return [];
+      }
       run = line.run;
     } else {
       run = runs.find((each) => atMs >= each.from && atMs <= each.to)?.id;
     }
-    if (run === undefined) return [];
-    const key = JSON.stringify([run, typeof line.lesson === "string" ? line.lesson.trim().toLowerCase() : ""]);
-    if (counted.has(key)) return [];
+    const key = JSON.stringify([run, lesson]);
+    if (run === undefined || counted.has(key)) return [];
     counted.add(key);
     return [{ at, run }];
   });
+  return { proven, unchecked: unchecked.size };
 }
 
 /** Runs for the member that left a USED line on the shelf. */

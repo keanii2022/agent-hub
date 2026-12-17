@@ -159,7 +159,7 @@ function levelLineOf(member) {
   const level = countOf(member.level);
   if (level <= 0) {
     box.dataset.fresh = "yes";
-    box.append(make("span", "desk-new", "New"), make("p", "desk-hint", "First level: use one lesson on a real job."));
+    box.append(make("span", "desk-new", "New"), make("p", "desk-hint", "First level: use one lesson on a real job."), ...uncheckedNoteOf(member));
     return box;
   }
   const proven = countOf(member.provenUses);
@@ -173,8 +173,14 @@ function levelLineOf(member) {
   const toGo = Math.max(1, nextAt - proven);
   const stamp = make("span", "level-stamp");
   stamp.append(make("span", "level-word", "Level"), " ", make("b", "level-num", String(level)));
-  box.append(stamp, bar, make("p", "desk-hint", `${toGo} more real ${toGo === 1 ? "win" : "wins"} to level ${level + 1}`));
+  box.append(stamp, bar, make("p", "desk-hint", `${toGo} more real ${toGo === 1 ? "win" : "wins"} to level ${level + 1}`), ...uncheckedNoteOf(member));
   return box;
+}
+
+/** A quiet line when a logged win had no real job behind it, so a level that didn't move doesn't look broken. */
+function uncheckedNoteOf(member) {
+  const count = countOf(member.unchecked);
+  return count > 0 ? [make("p", "desk-unchecked", `${count} logged ${count === 1 ? "win" : "wins"} didn't check out`)] : [];
 }
 
 function markOf(graded) {

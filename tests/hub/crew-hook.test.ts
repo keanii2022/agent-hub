@@ -84,6 +84,17 @@ describe("the crew hook", () => {
     expect(stopped.agents.hexx.history[0].ended).toBeGreaterThanOrEqual(started.open.a1.started);
   });
 
+  it("files every closed run, and seeds receipts with the runs old USED lines already name", () => {
+    const at = place();
+    const shelf = join(at.crewFile, "..", "crew-school", "sora");
+    mkdirSync(shelf, { recursive: true });
+    writeFileSync(join(shelf, "used.jsonl"), `${JSON.stringify({ at: "2026-12-01T10:00:00.000Z", lesson: "x", run: "trimmed-long-ago" })}\n{"cut off`);
+    hook(at, "start", startOf(at, "a1"));
+    expect(crewOf(at).filed).toEqual({ "trimmed-long-ago": "sora" });
+    hook(at, "stop", JSON.stringify({ agent_id: "a1", agent_type: "hexx", agent_transcript_path: agentFiles(at, "a1", []) }));
+    expect(crewOf(at).filed).toEqual({ "trimmed-long-ago": "sora", a1: "hexx" });
+  });
+
   it("marks a run failed with an API error as its last word", () => {
     const at = place();
     hook(at, "start", startOf(at, "a1"));

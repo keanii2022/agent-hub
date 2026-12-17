@@ -243,7 +243,7 @@ describe("the phone's Learning routes (step 113)", () => {
     const { status, body } = await hub.call("GET", "/api/classroom");
     expect(status).toBe(200);
     expect(body.crew.map((member: { name: string }) => member.name)).toEqual(["hexx", "jig"]);
-    expect(body.crew[0]).toEqual({ name: "hexx", level: 2, provenUses: 4, levelStartsAt: 4, nextLevelAt: 9, goals: [], exams: { verdict: "not enough yet", comparedOn: null, series: [] }, thenVsNow: [], judgeTrusted: false });
+    expect(body.crew[0]).toEqual({ name: "hexx", level: 2, provenUses: 4, unchecked: 0, levelStartsAt: 4, nextLevelAt: 9, goals: [], exams: { verdict: "not enough yet", comparedOn: null, series: [] }, thenVsNow: [], judgeTrusted: false });
     expect(body.crew[1]).toMatchObject({ name: "jig", level: 0, provenUses: 0, nextLevelAt: 1 });
   });
 

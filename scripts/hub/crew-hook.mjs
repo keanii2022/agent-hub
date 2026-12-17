@@ -18,7 +18,7 @@
 // sends no SubagentStop at all, so every write also sweeps the open runs.
 
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -184,7 +184,31 @@ function readCrewData(file) {
   const data = /** @type {any} */ (read ?? {});
   if (typeof data.open !== "object" || data.open === null) data.open = {};
   if (typeof data.agents !== "object" || data.agents === null) data.agents = {};
+  if (typeof data.filed !== "object" || data.filed === null || Array.isArray(data.filed)) data.filed = filedBeforeReceiptsOf(file, data);
   return data;
+}
+
+// Receipts start here: every run crew.json still has, plus every run id the crew's USED lines already
+// name, is filed as real. Old wins whose runs were trimmed from history keep counting, so no level drops.
+function filedBeforeReceiptsOf(file, data) {
+  const filed = {};
+  const runs = [...Object.values(data.open), ...Object.values(data.agents).flatMap((agent) => (Array.isArray(agent?.history) ? agent.history : []))];
+  for (const run of runs) if (typeof run?.id === "string" && typeof run.who === "string") filed[run.id] = run.who;
+  const school = join(dirname(file), "crew-school");
+  if (!existsSync(school)) return filed;
+  for (const member of readdirSync(school)) {
+    const used = join(school, member, "used.jsonl");
+    if (!existsSync(used)) continue;
+    for (const text of readFileSync(used, "utf8").split("\n")) {
+      try {
+        const run = JSON.parse(text)?.run;
+        if (typeof run === "string" && run !== "" && !(run in filed)) filed[run] = member;
+      } catch {
+        // A cut-off line names no run.
+      }
+    }
+  }
+  return filed;
 }
 
 function close(data, agentId, status, reason = null) {
@@ -192,6 +216,7 @@ function close(data, agentId, status, reason = null) {
   if (!run) return;
   delete data.open[agentId];
   Object.assign(run, { status, reason, ended: nowSeconds() });
+  data.filed[run.id] = run.who;
   const agent = (data.agents[run.who] ??= {});
   agent.history = [run, ...(Array.isArray(agent.history) ? agent.history : [])].slice(0, HISTORY);
 }
