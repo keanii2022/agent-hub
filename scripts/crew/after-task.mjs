@@ -14,7 +14,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { updateFileLocked } from "./safe-write.mjs";
+import { appendLinesLocked } from "./safe-write.mjs";
 
 const LINE_LETTERS_AT_MOST = 300;
 const LINES_AT_MOST = 3;
@@ -97,6 +97,32 @@ export function neededFixOf(at, project, notes) {
   return notes.some((note) => note.project === project && Math.abs(Date.parse(note.at) - atMs) <= FIX_NOTE_WITHIN_MS);
 }
 
+/**
+ * USED lines worth filing: one per lesson, minus lessons this run already
+ * filed (the hook can see the same reply twice). Without a run id only the
+ * repeats inside this reply are dropped.
+ * @param {string} usedFile
+ * @param {{ lesson: string, how: string }[]} used
+ * @param {string | null} runId
+ */
+function usedNotYetFiled(usedFile, used, runId) {
+  const keyOf = (lesson) => lesson.trim().toLowerCase();
+  const seen = new Set();
+  if (typeof runId === "string" && runId !== "" && existsSync(usedFile)) {
+    for (const text of readFileSync(usedFile, "utf8").split("\n")) {
+      try {
+        const line = JSON.parse(text);
+        if (line?.run === runId && typeof line.lesson === "string") seen.add(keyOf(line.lesson));
+      } catch {}
+    }
+  }
+  return used.filter((line) => {
+    if (seen.has(keyOf(line.lesson))) return false;
+    seen.add(keyOf(line.lesson));
+    return true;
+  });
+}
+
 /** A crew member's own shelf name: lowercase file names only, so a reply can't steer the write elsewhere. */
 const isMember = (agent) => typeof agent === "string" && /^[a-z][a-z0-9-]*$/.test(agent);
 
@@ -121,10 +147,9 @@ export function saveAfterTask(schoolFolder, agent, project, reply, now = new Dat
   const run = typeof runId === "string" && runId !== "" ? { run: runId } : {};
   const jobType = jobTypeOf(task);
   const neededFix = neededFixOf(at, place, fixNotesIn(shelf));
-  const append = (file, records) => {
-    if (records.length > 0) updateFileLocked(join(shelf, file), (current) => `${current ?? ""}${records.map((record) => `${JSON.stringify(record)}\n`).join("")}`);
-  };
-  append("used.jsonl", used.map((line) => ({ at, lesson: line.lesson, rule: "", how: line.how, project: place, result: null, jobType, neededFix, ...run })));
+  const append = (file, records) => appendLinesLocked(join(shelf, file), records.map((record) => JSON.stringify(record)));
+  const fresh = usedNotYetFiled(join(shelf, "used.jsonl"), used, runId);
+  append("used.jsonl", fresh.map((line) => ({ at, lesson: line.lesson, rule: "", how: line.how, project: place, result: null, jobType, neededFix, ...run })));
   append("jobs.jsonl", lessons.map((lesson) => ({ at, project: place, jobType, lesson })));
-  return used.length + lessons.length;
+  return fresh.length + lessons.length;
 }

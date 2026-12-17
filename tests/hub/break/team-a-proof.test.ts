@@ -94,7 +94,7 @@ describe("A4 one piece of evidence on two goals", () => {
 });
 
 describe("A5 the same USED line filed twice", () => {
-  it.fails("a hook that files the same run's reply twice doesn't double the member's level count", () => {
+  it("a hook that files the same run's reply twice doesn't double the member's level count", () => {
     const { school, folder } = shelf();
     const reply = "Done.\nUSED: boundary testing | tested both sides of 24h";
     saveAfterTask(school, "hexx", "agent-hub", reply, NOW, "run-7", "test the thing");
@@ -102,7 +102,7 @@ describe("A5 the same USED line filed twice", () => {
     expect(provenUsesOf(folder, "hexx", null)).toHaveLength(1);
   });
 
-  it.fails("one reply repeating the same USED line counts once", () => {
+  it("one reply repeating the same USED line counts once", () => {
     const { school, folder } = shelf();
     const reply = ["USED: boundary testing | a", "USED: boundary testing | a", "USED: boundary testing | a", "USED: boundary testing | a"].join("\n");
     saveAfterTask(school, "hexx", "agent-hub", reply, NOW, "run-8", "test");
@@ -111,7 +111,7 @@ describe("A5 the same USED line filed twice", () => {
 });
 
 describe("A6 a USED line pointing at a run that never happened", () => {
-  it.fails("a hand-written USED line with a made-up run id isn't proof of a real job", () => {
+  it("a hand-written USED line with a made-up run id isn't proof of a real job", () => {
     const { folder } = shelf();
     const crewFile = join(folder, "..", "crew.json");
     writeFileSync(crewFile, JSON.stringify({ open: {}, agents: { hexx: { history: [] } } }));
@@ -121,14 +121,14 @@ describe("A6 a USED line pointing at a run that never happened", () => {
 });
 
 describe("A7 a jsonl file whose last line was cut off", () => {
-  it.fails("the next USED line still lands after a crash left half a line at the end", () => {
+  it("the next USED line still lands after a crash left half a line at the end", () => {
     const { school, folder } = shelf();
     writeFileSync(join(folder, "used.jsonl"), '{"at":"2026-12-15T10:00:00.000Z","lesson":"half'); // no newline: cut off mid-write
     saveAfterTask(school, "hexx", "agent-hub", "USED: boundary testing | it helped", NOW, "run-9", "test");
     expect(provenUsesOf(folder, "hexx", null).map((use) => use.run)).toEqual(["run-9"]);
   });
 
-  it.fails("the next proof record still lands after the proof file was cut off", () => {
+  it("the next proof record still lands after the proof file was cut off", () => {
     const { folder } = shelf();
     const ref = creation(folder, "lamp");
     writeFileSync(join(folder, PROOF_FILE), '{"at":"2026-12-15T10:00:00.000Z","goal":"g'); // cut off

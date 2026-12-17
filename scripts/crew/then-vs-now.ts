@@ -18,7 +18,7 @@ import { hallNameOf } from "../hub/hall";
 import { SCHOOL_FOLDER, crewMembersIn } from "./school";
 import { PROOF_FILE, THEN_VS_NOW_FILE, type GoalProof, type ThenVsNow } from "./goals";
 import { CHECK_MODEL, agentPromptOf, askClaude, checkArgsOf, type ClaudeAnswer } from "./role-check";
-import { updateFileLocked } from "./safe-write.mjs";
+import { appendLinesLocked } from "./safe-write.mjs";
 import { logShelfRead } from "./access-log";
 
 const AGENTS_FOLDER = join(homedir(), ".claude", "agents");
@@ -264,7 +264,7 @@ export function compareThenVsNow(member: string, world: CompareWorld): CompareRe
     ...(world.window !== undefined && { window: world.window }),
     ...(judgeTrustedIn(world.schoolFolder) ? {} : { judgeNote: JUDGE_NOT_TRUSTED }),
   };
-  updateFileLocked(join(folder, THEN_VS_NOW_FILE), (current: string | null) => `${current ?? ""}${JSON.stringify(record)}\n`);
+  appendLinesLocked(join(folder, THEN_VS_NOW_FILE), [JSON.stringify(record)]);
   return { record };
 }
 
