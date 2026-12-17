@@ -163,6 +163,7 @@ h1, h2, h3, p { margin: 0; }
 .caller-next { display: flex; flex: none; padding: 0; border: 0; background: none; border-radius: 50%; transition: translate 0.08s, opacity 0.2s; animation: caller-in 0.4s both; animation-delay: calc(0.12s + var(--i, 0) * 0.08s); opacity: calc(0.9 - var(--i, 0) * 0.18); scale: calc(1 - var(--i, 0) * 0.12); transform-origin: 50% 100%; }
 .caller-next:hover { opacity: 1; }
 .caller-next:active { translate: 0 2px; }
+.caller-more { flex: none; align-self: center; padding: 4px 9px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--signal); background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 14px -4px var(--signal-glow); backdrop-filter: blur(8px); animation: caller-in 0.4s 0.4s both; }
 @keyframes caller-in { from { opacity: 0; translate: 24px 0; } }
 @keyframes caller-breathe { 0%, 100% { box-shadow: var(--key), 0 0 0 1px rgba(143, 184, 154, 0.3), 0 0 18px -8px var(--signal-glow); } 50% { box-shadow: var(--key), 0 0 0 1px rgba(143, 184, 154, 0.55), 0 0 30px -4px var(--signal-glow); } }
 /* They lean toward you a touch on each breath, like they're about to ask. */
@@ -171,7 +172,8 @@ h1, h2, h3, p { margin: 0; }
 
 /* ---- the lobby floor: the crew in full, standing over the line. Working ones idle on the back row;
    whoever needs you walks to the front mark (left, over the key) and turns to you. Sheets: sprites.js. */
-.floor { position: relative; height: 128px; --w: 96px; --h: 120px; pointer-events: none; }
+/* Isolated so the walkers' z-indexes stay inside the floor and never climb over an open window. */
+.floor { position: relative; isolation: isolate; height: 128px; --w: 96px; --h: 120px; pointer-events: none; }
 .floor:empty { display: none; }
 .floor[data-front]::before { content: ""; position: absolute; left: 6px; bottom: -2px; width: 84px; height: 14px; border-radius: 50%; background: radial-gradient(50% 50% at 50% 50%, rgba(143, 184, 154, 0.3), transparent 75%); }
 .walker {

@@ -39,7 +39,6 @@ async function openClassroom(page: Page): Promise<void> {
 const shot = (page: Page, name: string) => page.screenshot({ path: join(SHOTS, `${name}.png`) });
 
 test("C1 a walking crew member paints over the open classroom (and every phone window)", async ({ page }) => {
-  test.fail(!process.env.BREAK_SHOW);
   await home(page, richClassroom());
   await openClassroom(page);
   await shot(page, "C1-walker-over-classroom");
@@ -99,7 +98,6 @@ test("C5 when the classroom can't load it says nobody's been to class", async ({
 });
 
 test("C7 six callers at once: the front row runs off the floor", async ({ page }) => {
-  test.fail(!process.env.BREAK_SHOW);
   await home(page);
   await expect(page.locator("#hero .floor .walker")).toHaveCount(6);
   await page.waitForTimeout(1500);
@@ -112,7 +110,6 @@ test("C7 six callers at once: the front row runs off the floor", async ({ page }
 });
 
 test("C8 a walker changing its mind mid-walk jumps instead of turning around", async ({ page }) => {
-  test.fail(!process.env.BREAK_SHOW);
   await home(page);
   const jump = await page.evaluate(async (module) => {
     const { walkersOf } = await import(module);
@@ -184,7 +181,6 @@ test("C13 the not-paired page tells Keani to run a terminal command", async ({ p
 });
 
 test("C14 six callers: the hero shows four faces and no count of the rest", async ({ page }) => {
-  test.fail(!process.env.BREAK_SHOW);
   await home(page);
   await expect(page.locator("#hero-go .caller")).toHaveCount(1);
   const faces = await page.locator("#hero-go .caller, #hero-go .caller-next").count();
