@@ -13,7 +13,7 @@ type Tapped = { opened: string[]; messages: unknown[] };
 async function tap(house: string, appOpen: boolean): Promise<Tapped> {
   const tapped: Tapped = { opened: [], messages: [] };
   const handlers = new Map<string, (event: unknown) => void>();
-  const app = { focus: async () => {}, postMessage: (message: unknown) => tapped.messages.push(message) };
+  const app = { url: "http://hub.test/", focus: async () => {}, postMessage: (message: unknown) => tapped.messages.push(message) };
   const self = {
     addEventListener: (name: string, handler: (event: unknown) => void) => handlers.set(name, handler),
     clients: { matchAll: async () => (appOpen ? [app] : []), openWindow: async (address: string) => tapped.opened.push(address) },
