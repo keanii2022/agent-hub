@@ -440,13 +440,15 @@ describe("the clock on the school calendar", () => {
     const reported = clock.saved.at(-1) as ClockState;
     expect(reported).toMatchObject({ reportDayFor: "window-1" });
     const retained = { ...reported, running: null };
-    expect(nextJob(retained, at(12), world())).toEqual({ kind: "script", script: "crew:retention" });
-    const after = fakeDoors(at(12), retained, { world });
+    // Report day wrote its done marker for window-1.
+    const filed = () => calendarWorld({ closedWindow: "window-1", reportedWindow: "window-1" });
+    expect(nextJob(retained, at(12), filed())).toEqual({ kind: "script", script: "crew:retention" });
+    const after = fakeDoors(at(12), retained, { world: filed });
     tickClock(after.doors);
     expect(after.scripts).toEqual(["crew:retention"]);
     const done = { ...(after.saved.at(-1) as ClockState), running: null };
     expect(done).toMatchObject({ reportDayFor: "window-1", retentionFor: "window-1" });
-    expect(nextJob(done, at(13), world())).toEqual({ kind: "build", project: "boxcutter" });
+    expect(nextJob(done, at(13), filed())).toEqual({ kind: "build", project: "boxcutter" });
     expect(nextJob(done, at(13), calendarWorld({ closedWindow: "window-2" }))).toEqual({ kind: "script", script: "crew:report-day" });
   });
 

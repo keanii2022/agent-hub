@@ -21,7 +21,7 @@ import { logSkipOnce } from "./hub-events";
 import { chatOfHouse, chatsFolderOf, isParallelRunning, runParallel, type ChatDesk } from "./talk-to-house";
 import { crewPausedWords, restingNow } from "./window-budget";
 import { SCHOOL_FOLDER, crewMembersIn, nextMemberOf, owedTodayOf, stateOf as schoolStateOf } from "../crew/school";
-import { calendarIn, dueMembersIn, lastClosedWindowOn, localDayOf } from "../crew/role-check";
+import { calendarIn, dueMembersIn, lastClosedWindowOn, localDayOf, reportedWindowIn } from "../crew/role-check";
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { nextNewReportOf } from "../../lib/hub/issue-status";
 import { finishFix, isFixRunning, startFix } from "./fix-report";
@@ -85,8 +85,9 @@ export type ClockState = {
   schoolToday?: { day: string; runs: number };
   /** When the role check last started. */
   lastCheckAt?: string | null;
-  /** The check window whose report day started, so it never runs twice. */
+  /** The check window whose report day last started, and when: a run that didn't finish is retried after REPORT_DAY_RETRY_MS. */
   reportDayFor?: string;
+  reportDayAt?: string;
   /** The check window whose retention started, after its report day. */
   retentionFor?: string;
   /** Whether the last job was school, so a school slot never runs twice in a row and the rest keeps moving. */
@@ -100,9 +101,12 @@ export const BUILD_AGAIN_AFTER_MS = 6 * 60 * 60 * 1000;
 
 /**
  * What the clock can see right now: the houses /parallel could build, the houses done enough for a round, package.json's script names, how many crew members go to school, and the oldest problem report nobody picked up.
- * With the school calendar: `checksDue`, how many members the role check would test now, and `closedWindow`, the newest check window past its finalize-by day. Both are left out when there's no calendar.
+ * With the school calendar: `checksDue`, how many members the role check would test now, `closedWindow`, the newest check window past its finalize-by day, and `reportedWindow`, the newest one whose report day finished. All are left out when there's no calendar.
  */
-export type ClockWorld = { buildable: readonly string[]; roundable: readonly string[]; scripts: ReadonlySet<string>; crewCount?: number; schoolOwed?: number; newReport?: string; checksDue?: number; closedWindow?: string };
+export type ClockWorld = { buildable: readonly string[]; roundable: readonly string[]; scripts: ReadonlySet<string>; crewCount?: number; schoolOwed?: number; newReport?: string; checksDue?: number; closedWindow?: string; reportedWindow?: string };
+
+/** A report day that started but never marked its window done waits this long before it's tried again. */
+export const REPORT_DAY_RETRY_MS = 60 * 60 * 1000;
 
 export const EMPTY_CLOCK_STATE: ClockState = { lastPulseAt: null, slotsRan: {}, running: null, lastRoundAt: {}, lastMoneyAt: null };
 
@@ -157,12 +161,15 @@ function checkDue(state: ClockState, now: Date, world: ClockWorld): boolean {
   return Date.parse(state.lastSchoolAt) > Date.parse(state.lastCheckAt) && now.getTime() - Date.parse(state.lastCheckAt) >= CHECK_EVERY_MS;
 }
 
-function reportDayDue(state: ClockState, world: ClockWorld): boolean {
-  return world.scripts.has(REPORT_DAY_SCRIPT) && world.closedWindow !== undefined && state.reportDayFor !== world.closedWindow;
+/** Done is report day's own marker, never the clock's start stamp, so a crashed run is tried again. */
+function reportDayDue(state: ClockState, now: Date, world: ClockWorld): boolean {
+  if (!world.scripts.has(REPORT_DAY_SCRIPT) || world.closedWindow === undefined || world.reportedWindow === world.closedWindow) return false;
+  if (state.reportDayFor !== world.closedWindow || !state.reportDayAt) return true;
+  return now.getTime() - Date.parse(state.reportDayAt) >= REPORT_DAY_RETRY_MS;
 }
 
 function retentionDue(state: ClockState, world: ClockWorld): boolean {
-  return world.scripts.has(RETENTION_SCRIPT) && world.closedWindow !== undefined && state.reportDayFor === world.closedWindow && state.retentionFor !== world.closedWindow;
+  return world.scripts.has(RETENTION_SCRIPT) && world.closedWindow !== undefined && world.reportedWindow === world.closedWindow && state.retentionFor !== world.closedWindow;
 }
 
 function lastAnyRoundAt(state: ClockState): number | null {
@@ -197,7 +204,7 @@ export function nextJob(state: ClockState, now: Date, world: ClockWorld): ClockJ
   const slot = dueSlots(state, now, world.scripts)[0];
   if (slot !== undefined) return { kind: "script", script: slot.script };
   if (checkDue(state, now, world)) return { kind: "script", script: CHECK_SCRIPT };
-  if (reportDayDue(state, world)) return { kind: "script", script: REPORT_DAY_SCRIPT };
+  if (reportDayDue(state, now, world)) return { kind: "script", script: REPORT_DAY_SCRIPT };
   if (retentionDue(state, world)) return { kind: "script", script: RETENTION_SCRIPT };
   const build = buildProjectOf(state, now, world.buildable);
   if (nothingToWorkOn(world, build) && world.scripts.has(SCHOOL_SCRIPT) && state.lastWasSchool !== true) return { kind: "script", script: SCHOOL_SCRIPT };
@@ -229,7 +236,7 @@ export function startedState(state: ClockState, job: ClockJob, now: Date, pid: n
   const notSchool = { ...state, lastWasSchool: false };
   // A check is small and weekly: like an outreach slot, it leaves the build/rest turn where it was.
   if (job.kind === "script" && job.script === CHECK_SCRIPT) return { ...notSchool, lastCheckAt: now.toISOString(), running };
-  if (job.kind === "script" && job.script === REPORT_DAY_SCRIPT && reportDayDue(state, world)) return { ...notSchool, reportDayFor: world.closedWindow, running };
+  if (job.kind === "script" && job.script === REPORT_DAY_SCRIPT && reportDayDue(state, now, world)) return { ...notSchool, reportDayFor: world.closedWindow, reportDayAt: now.toISOString(), running };
   if (job.kind === "script" && job.script === RETENTION_SCRIPT && retentionDue(state, world)) return { ...notSchool, retentionFor: world.closedWindow, running };
   if (job.kind === "build") return { ...notSchool, lastWasBuild: true, running };
   if (job.kind === "round") return { ...roundStamped(notSchool, job.project, now), lastWasBuild: false, running };
@@ -439,11 +446,12 @@ export function crewHubHouseOf(repo: string, git: (args: readonly string[]) => s
 }
 
 /** Who the role check would test and the newest closed check window, from the school calendar; nothing when there's no calendar, so the old weekly rule stands. */
-export function calendarWorldOf(schoolFolder: string, now: Date): Pick<ClockWorld, "checksDue" | "closedWindow"> {
+export function calendarWorldOf(schoolFolder: string, now: Date): Pick<ClockWorld, "checksDue" | "closedWindow" | "reportedWindow"> {
   const calendar = calendarIn(schoolFolder);
   if (calendar === null) return {};
   const closed = lastClosedWindowOn(calendar, localDayOf(now.toISOString()));
-  return { checksDue: dueMembersIn(schoolFolder, now).length, ...(closed !== null && { closedWindow: closed.id }) };
+  const reported = reportedWindowIn(schoolFolder);
+  return { checksDue: dueMembersIn(schoolFolder, now).length, ...(closed !== null && { closedWindow: closed.id }), ...(reported !== null && { reportedWindow: reported }) };
 }
 
 function scriptNamesOf(repo: string): Set<string> {
