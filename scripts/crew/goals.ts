@@ -612,6 +612,14 @@ function editsBetween(one: string, other: string): number {
 
 const CLOSE_NAME_EDITS_AT_MOST = 2;
 
+/** "No crew member named X. Did you mean Y? Nothing saved." for a name with no shelf, or null when the shelf exists. */
+export function unknownMemberLine(schoolFolder: string, member: string): string | null {
+  const shelves = shelvesIn(schoolFolder);
+  if (shelves.includes(member)) return null;
+  const close = shelves.filter((shelf) => editsBetween(shelf, member) <= CLOSE_NAME_EDITS_AT_MOST);
+  return `No crew member named ${member}.${close.length === 0 ? "" : ` Did you mean ${close.join(" or ")}?`} Nothing saved.`;
+}
+
 /** Runs the tier rule for each member and saves tiers.json; returns the moves made, for Keani's log. */
 export function updateTiers(schoolFolder: string, members: readonly string[], crewFile: string | null, now: Date): TierMove[] {
   const tracks = new Map(members.filter((member) => MEMBER_NAME.test(member)).map((member) => [member, tracksOf(schoolFolder, member, crewFile, now)]));
@@ -640,11 +648,8 @@ export function updateTiers(schoolFolder: string, members: readonly string[], cr
  */
 export function setTierByHand(schoolFolder: string, member: string, call: string, why: string, now: Date, crewFile: string | null = null): string {
   if (!MEMBER_NAME.test(member) || !["1", "2", "auto"].includes(call)) return "Use: npm run crew:tier -- <member> 1|2|auto [why]";
-  const shelves = shelvesIn(schoolFolder);
-  if (!shelves.includes(member) && tiersIn(schoolFolder)[member] === undefined) {
-    const close = shelves.filter((shelf) => editsBetween(shelf, member) <= CLOSE_NAME_EDITS_AT_MOST);
-    return `No crew member named ${member}.${close.length === 0 ? "" : ` Did you mean ${close.join(" or ")}?`} Nothing saved.`;
-  }
+  const unknown = tiersIn(schoolFolder)[member] === undefined ? unknownMemberLine(schoolFolder, member) : null;
+  if (unknown !== null) return unknown;
   const tracks = call === "auto" ? tracksOf(schoolFolder, member, crewFile, now) : [];
   let line = "";
   updateFileLocked(join(schoolFolder, TIERS_FILE), (current: string | null) => {

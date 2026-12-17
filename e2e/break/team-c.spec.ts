@@ -151,6 +151,8 @@ test("C11 a locked hub leaves the phone on a page with no way out", async ({ pag
   await expect(page.locator("#pair")).toBeVisible();
   await shot(page, "C11-locked-dead-end");
   await expect(page.locator("#pair").locator("a, button:visible")).not.toHaveCount(0);
+  await expect(page.locator("#pair h2")).toHaveText("Hub is locked");
+  await expect(page.locator("#pair a.go")).toHaveText("Unlock in the main hub");
 });
 
 test("C12 the classroom's small controls are under 44px tall", async ({ page }) => {

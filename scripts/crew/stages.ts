@@ -11,6 +11,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { unknownMemberLine } from "./goals";
+import { localDayOf } from "./role-check";
 import { appendLinesLocked } from "./safe-write.mjs";
 
 const HUB_FOLDER = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -61,8 +63,12 @@ export function nextStageOf(stage: Stage): Stage | null {
   return STAGES[STAGES.findIndex((each) => each.name === stage.name) + 1] ?? null;
 }
 
-/** `start`: the first line for a member. `promoted`: moved up a stage. `held`/`released`: Keani's hold on moving up. */
-export type StageEvent = { at: string; member: string; kind: "start" | "promoted" | "held" | "released"; from: string | null; to: string; reason: string; by: "hub" | "keani" };
+export function previousStageOf(stage: Stage): Stage | null {
+  return STAGES[STAGES.findIndex((each) => each.name === stage.name) - 1] ?? null;
+}
+
+/** `start`: the first line for a member. `promoted`: moved up a stage. `moved-back`: Keani took a move up back. `held`/`released`: Keani's hold on moving up. */
+export type StageEvent = { at: string; member: string; kind: "start" | "promoted" | "moved-back" | "held" | "released"; from: string | null; to: string; reason: string; by: "hub" | "keani" };
 export type StageNow = { name: string; band: Band; since: string };
 
 export function stageHistoryIn(schoolFolder: string, member?: string): StageEvent[] {
@@ -78,9 +84,9 @@ export function stageHistoryIn(schoolFolder: string, member?: string): StageEven
   });
 }
 
-/** Where the member is now: the newest start or promotion, or null before school started. */
+/** Where the member is now: the newest start, promotion or move back, or null before school started. */
 export function stageOf(schoolFolder: string, member: string): StageNow | null {
-  const moved = stageHistoryIn(schoolFolder, member).filter((event) => event.kind === "start" || event.kind === "promoted").at(-1);
+  const moved = stageHistoryIn(schoolFolder, member).filter((event) => event.kind === "start" || event.kind === "promoted" || event.kind === "moved-back").at(-1);
   if (moved === undefined) return null;
   const stage = stageNamed(moved.to) as Stage;
   return { name: stage.name, band: stage.band, since: moved.at };
@@ -114,7 +120,7 @@ export type StageEvidence = { windowEnded: string | null; goalsTotal: number; go
 export function promotionOf(stage: StageNow, evidence: StageEvidence, held: boolean): { to: Stage; reason: string } | null {
   const current = stageNamed(stage.name);
   const next = current === undefined ? null : nextStageOf(current);
-  if (next === null || held || evidence.windowEnded === null || evidence.windowEnded <= stage.since.slice(0, 10)) return null;
+  if (next === null || held || evidence.windowEnded === null || evidence.windowEnded <= localDayOf(stage.since)) return null;
   if (evidence.goalsTotal === 0 || evidence.goalsAtTarget < evidence.goalsTotal || evidence.barMet === null) return null;
   if (barOf(next).sharedRule && evidence.sharedRule === null) return null;
   const shared = barOf(next).sharedRule ? ` Another member used their rule "${evidence.sharedRule}".` : "";
@@ -129,10 +135,12 @@ export function promote(schoolFolder: string, member: string, from: StageNow, to
   return { name: to.name, band: to.band, since: at.toISOString() };
 }
 
-/** Keani's call: `up` moves the member up now, `hold` stops automatic moves, `release` lifts the hold. Returns the line to print. */
+const STAGE_USAGE = "Use: npm run crew:stage -- <member> up|down|hold|release [why]";
+
+/** Keani's call: `up` moves the member up now, `down` takes a move up back, `hold` stops automatic moves, `release` lifts the hold. Returns the line to print. */
 export function principalCall(schoolFolder: string, member: string, call: string, why: string, at: Date): string {
   const now = stageOf(schoolFolder, member);
-  if (now === null) return `${member} hasn't started school yet.`;
+  if (now === null) return unknownMemberLine(schoolFolder, member) ?? `${member} hasn't started school yet.`;
   const reason = why === "" ? "Keani's call." : `Keani's call: ${why}`;
   if (call === "up") {
     const next = nextStageOf(stageNamed(now.name) as Stage);
@@ -140,16 +148,22 @@ export function principalCall(schoolFolder: string, member: string, call: string
     promote(schoolFolder, member, now, next, at, reason, "keani");
     return `${member}: ${now.name} -> ${next.name}.`;
   }
+  if (call === "down") {
+    const previous = previousStageOf(stageNamed(now.name) as Stage);
+    if (previous === null) return `${member} is already at ${now.name}, the first stage. Nothing changed.`;
+    addEvent(schoolFolder, { at: at.toISOString(), member, kind: "moved-back", from: now.name, to: previous.name, reason: why === "" ? "Moved back by Keani." : `Moved back by Keani: ${why}`, by: "keani" });
+    return `${member}: ${now.name} -> back to ${previous.name}.`;
+  }
   if (call === "hold" || call === "release") {
     addEvent(schoolFolder, { at: at.toISOString(), member, kind: call === "hold" ? "held" : "released", from: now.name, to: now.name, reason, by: "keani" });
     return call === "hold" ? `${member} stays at ${now.name} until released.` : `${member} can move up again.`;
   }
-  return "Use: npm run crew:stage -- <member> up|hold|release [why]";
+  return STAGE_USAGE;
 }
 
 function main(): void {
   const [member = "", call = "", ...why] = process.argv.slice(2);
-  console.log(/^[a-z][a-z0-9-]*$/.test(member) ? principalCall(SCHOOL_FOLDER, member, call, why.join(" "), new Date()) : "Use: npm run crew:stage -- <member> up|hold|release [why]");
+  console.log(/^[a-z][a-z0-9-]*$/.test(member) ? principalCall(SCHOOL_FOLDER, member, call, why.join(" "), new Date()) : STAGE_USAGE);
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

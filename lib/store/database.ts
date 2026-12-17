@@ -31,10 +31,11 @@ export function openHubDatabase(databasePath: string): DatabaseSync {
     // the usual pairing with WAL (a power cut can lose the last commit, never corrupt).
     database.exec("PRAGMA journal_mode = WAL");
     database.exec("PRAGMA synchronous = NORMAL");
-    bringSchemaUpToDate(database);
+    bringSchemaUpToDate(database, databasePath);
     return database;
   } catch (cause) {
     if (database?.isOpen) database.close();
+    if (cause instanceof HubStoreError) throw cause;
     throw new HubStoreError(
       `The hub couldn't open its record at ${databasePath}.`,
       cause,
@@ -46,8 +47,11 @@ function schemaVersionOf(database: DatabaseSync): number {
   return Number((database.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
 }
 
-function bringSchemaUpToDate(database: DatabaseSync): void {
-  if (schemaVersionOf(database) >= HUB_SCHEMA_VERSION) return;
+function bringSchemaUpToDate(database: DatabaseSync, databasePath: string): void {
+  const version = schemaVersionOf(database);
+  // An older hub copy (e.g. the pinned .live one) would write rows a newer schema doesn't expect.
+  if (version > HUB_SCHEMA_VERSION) throw new HubStoreError(`The hub record at ${databasePath} was made by a newer hub (schema ${version}; this one knows up to ${HUB_SCHEMA_VERSION}). Update this hub copy before opening it.`, null);
+  if (version === HUB_SCHEMA_VERSION) return;
   inOneTransaction(database, () => {
     // Asked again under the write lock: another process may have migrated while this one waited.
     if (schemaVersionOf(database) >= HUB_SCHEMA_VERSION) return;

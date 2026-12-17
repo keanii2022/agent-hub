@@ -43,14 +43,14 @@
     </div>
     <div class="toast" id="toast" role="status" hidden></div>
     <section class="pair" id="pair" hidden>
-      <h2>Can't get in yet</h2>
+      <h2 id="pair-title">Can't get in yet</h2>
       <p id="pair-words"></p>
       <form id="pair-form">
         <p>Open your pair link once in this browser, or get a 6-digit pair code from the hub on your Mac and type it here.</p>
         <input id="pair-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Pair code" placeholder="6-digit code" />
         <button class="go" type="submit">Sign on</button>
       </form>
-      <a href="/">Open the main hub</a>
+      <a id="pair-hub" href="/">Open the main hub</a>
     </section>
   </body>
 </html>
