@@ -44,9 +44,14 @@ function settle(body) {
   play(body, anim);
 }
 
+/** Where the body is drawn right now: mid-walk that's partway along, not the target in its dataset. */
+function liveSpotOf(body) {
+  const [x, y] = getComputedStyle(body).translate.split(" ").map(Number.parseFloat);
+  return Number.isFinite(x) ? [x, Number.isFinite(y) ? y : 0] : [Number(body.dataset.x), Number(body.dataset.y)];
+}
+
 function walkTo(body, x, y) {
-  const fromX = Number(body.dataset.x);
-  const fromY = Number(body.dataset.y);
+  const [fromX, fromY] = liveSpotOf(body);
   place(body, x, y);
   if (still.matches) return settle(body);
   // Warm the arrive sheet while they walk, so the turn doesn't blink.
@@ -55,6 +60,11 @@ function walkTo(body, x, y) {
   body.style.setProperty("--from-y", `${fromY}px`);
   body.style.setProperty("--walk", `${(Math.hypot(x - fromX, y - fromY) / SPEED).toFixed(2)}s`);
   body.dataset.face = x < fromX ? "left" : "right";
+  if (body.dataset.anim === "walk") {
+    // Same animation name wouldn't restart, so it'd keep the old clock: drop it and reflow for a fresh start.
+    delete body.dataset.anim;
+    void body.offsetWidth;
+  }
   play(body, "walk");
 }
 
@@ -107,9 +117,14 @@ export function walkersOf() {
     const now = Date.now();
     const roles = rolesOf(people, callers, now);
     const width = root.clientWidth || 342;
+    const backCount = roles.filter(([, role]) => role === "work").length;
+    // Squeeze the gap when a row would run past the floor's edge.
+    const gapFor = (count) => (count > 1 ? Math.min(GAP, (width - W) / (count - 1)) : GAP);
+    const frontGap = gapFor(roles.length - backCount);
+    const backGap = gapFor(backCount);
     let atFront = 0;
     let atBack = 0;
-    const spots = roles.map(([agent, role]) => (role === "work" ? [agent, role, width - W - GAP * atBack++, BACK_ROW] : [agent, role, GAP * atFront++, 0]));
+    const spots = roles.map(([agent, role]) => (role === "work" ? [agent, role, Math.round(width - W - backGap * atBack++), BACK_ROW] : [agent, role, Math.round(frontGap * atFront++), 0]));
 
     const wanted = new Set(roles.map(([agent]) => agent));
     for (const [agent, body] of bodies) {

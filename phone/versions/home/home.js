@@ -250,6 +250,11 @@ function callerKeysOf({ caller, queue }) {
     next.addEventListener("click", () => openFrom(face, agent));
     behind.append(next);
   }
+  if (queue.length > 3) {
+    const more = make("span", "caller-more", `+${queue.length - 3}`);
+    more.setAttribute("aria-label", `${queue.length - 3} more waiting`);
+    behind.append(more);
+  }
   const stage = make("div", "callers");
   stage.append(front, behind);
   return stage;
