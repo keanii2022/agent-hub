@@ -84,7 +84,7 @@ async function crewScript(script: string, args: string[]): Promise<{ code: numbe
 }
 
 describe("A19 a --school with no folder after it", () => {
-  it.fails("crew:compare says what's missing instead of a node stack trace", async () => {
+  it("crew:compare says what's missing instead of a node stack trace", async () => {
     const { out } = await crewScript("scripts/crew/then-vs-now.ts", ["hexx", "--school"]);
     expect(out).not.toMatch(/node:path|validateString|at .+\(node:/);
     expect(out).toMatch(/--school/);
@@ -92,7 +92,7 @@ describe("A19 a --school with no folder after it", () => {
 });
 
 describe("A20 crew:office on an empty or mistyped school folder", () => {
-  it.fails("records says nothing was found instead of printing nothing at all", async () => {
+  it("records says nothing was found instead of printing nothing at all", async () => {
     const missing = join(temp(), "crew-scool");
     const { out } = await crewScript("scripts/crew/office.ts", ["records", "--school", missing]);
     expect(out.trim()).not.toBe("");

@@ -271,6 +271,11 @@ export function compareThenVsNow(member: string, world: CompareWorld): CompareRe
 function main(): void {
   const args = process.argv.slice(2);
   const at = args.indexOf("--school");
+  if (at !== -1 && (args[at + 1] === undefined || args[at + 1].startsWith("--"))) {
+    console.error("--school needs a folder after it.");
+    process.exitCode = 1;
+    return;
+  }
   const schoolFolder = at === -1 ? SCHOOL_FOLDER : resolve(args[at + 1]);
   const member = args.filter((arg, index) => !arg.startsWith("--") && (at === -1 || index !== at + 1))[0];
   if (member === undefined) {

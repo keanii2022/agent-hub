@@ -57,11 +57,12 @@ function piece(schoolFolder: string, member: string, slug: string, text: string,
   utimesSync(file, madeMs / 1000, madeMs / 1000);
 }
 
-/** A judge that always spots the weakened copy: it picks whichever slot doesn't carry the cut-down text. */
+/** A judge that always spots the weakened copy: it picks whichever slot holds the longer, fuller text. */
 function sharpJudge(args: readonly string[]): { said: string; costUsd: null; failure: null } {
   const prompt = args.join("\n");
   const pieceA = prompt.slice(prompt.indexOf("## Piece A"), prompt.indexOf("## Piece B"));
-  const weakInA = pieceA.includes("Do the usual steps") || pieceA.includes("(some code would go here)");
+  const pieceB = prompt.slice(prompt.indexOf("## Piece B"), prompt.indexOf("Reply with exactly"));
+  const weakInA = pieceA.length < pieceB.length;
   return { said: `Winner: ${weakInA ? "B" : "A"}\nWhy: Piece ${weakInA ? "B" : "A"} is more specific.`, costUsd: null, failure: null };
 }
 
@@ -95,7 +96,7 @@ describe("A9 judge replies that read wrong", () => {
 });
 
 describe("A10 the judge check trusts a tiny sample", () => {
-  it.fails("one right answer, with every other pair skipped, doesn't make the judge trusted", () => {
+  it("one right answer, with every other pair skipped, doesn't make the judge trusted", () => {
     const folder = school();
     for (const member of ["hexx", "maya", "sora", "neo", "mars"]) piece(folder, member, "form-test", LONG_PIECE, NOW.getTime());
     // Only the first judging gets a real answer; the model is down for the rest.
@@ -127,18 +128,18 @@ function room(thenVsNow: Classroom["thenVsNow"]): Classroom {
 const JUDGING = { at: "2026-12-01T00:00:00Z", newer: "creations/b", older: "creations/a", winner: "newer" as const, why: "x", model: "m", judge: "mello", tooSoon: false };
 
 describe("A12 report-card strengths from judgings that don't count", () => {
-  it.fails("a pick made while the judge wasn't trusted isn't a strength later, once the judge passes", () => {
+  it("a pick made while the judge wasn't trusted isn't a strength later, once the judge passes", () => {
     const untrusted = { ...JUDGING, judgeNote: JUDGE_NOT_TRUSTED };
     expect(strengthsOf(card(true), room([untrusted]))).not.toContain("Newest work beat older work in a blind judging");
   });
 
-  it.fails("a too-soon judging (pieces under a week apart) isn't a strength", () => {
+  it("a too-soon judging (pieces under a week apart) isn't a strength", () => {
     expect(strengthsOf(card(true), room([{ ...JUDGING, tooSoon: true }]))).not.toContain("Newest work beat older work in a blind judging");
   });
 });
 
 describe("A13 the weakened copy gives itself away", () => {
-  it.fails("the known-answer copy carries no stock phrase the judge could spot instead of judging", () => {
+  it("the known-answer copy carries no stock phrase the judge could spot instead of judging", () => {
     const weak = weakenedOf(`--- file 1 (md) ---\n${LONG_PIECE}`);
     for (const giveaway of ["Do the usual steps.", "(some code would go here)", "(the rest is left out)"]) expect(weak).not.toContain(giveaway);
   });

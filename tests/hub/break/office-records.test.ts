@@ -48,7 +48,7 @@ function student(root: string, member: string, goal: object, proofAt: string): s
 }
 
 describe("B4: transcript.jsonl with one damaged line", () => {
-  it.fails("keeps that stage's line instead of dropping it from the lifelong record", () => {
+  it("keeps that stage's line instead of dropping it from the lifelong record", () => {
     const root = school();
     const folder = join(root, "hexx");
     const record = (stage: string, from: string, to: string | null): StageRecord => ({ stage, band: "Early", from, to, goalsMet: [], bestWork: [], card: "Window 1: 1 meeting", updated: from });
@@ -76,7 +76,7 @@ describe("B6: report day files the card for the wrong four weeks", () => {
 });
 
 describe("B7: the conference and the stuck flag disagree", () => {
-  it.fails("names a goal the hub flagged stuck (no movement in two windows)", () => {
+  it("names a goal the hub flagged stuck (no movement in two windows)", () => {
     const root = school();
     put(join(root, "calendar.json"), JSON.stringify({ startsOn: "2026-10-01" }));
     // 1 of 4 done before its baseline, then nothing through windows 1 and 2.
@@ -90,7 +90,7 @@ describe("B7: the conference and the stuck flag disagree", () => {
 });
 
 describe("B17: a goal past its due date", () => {
-  it.fails("is called out on the conference", () => {
+  it("is called out on the conference", () => {
     const root = school();
     put(join(root, "calendar.json"), JSON.stringify({ startsOn: "2026-10-01" }));
     student(root, "hexx", { id: "chair", goal: "Model a chair", kind: "learning", steps: 4, done: 1, updated: "2026-10-03", baseline: 0, baselineAt: "2026-10-01", target: 4, due: "2026-11-15" }, "2026-12-10T18:00:00Z");
@@ -100,7 +100,7 @@ describe("B17: a goal past its due date", () => {
 });
 
 describe("B8: a member with no goals", () => {
-  it.fails("isn't told every goal is done", () => {
+  it("isn't told every goal is done", () => {
     const root = school();
     mkdirSync(join(root, "sora"));
     const text = conferenceOf(officeWorld(root, new Date("2026-12-16T18:00:00Z")));
@@ -110,7 +110,7 @@ describe("B8: a member with no goals", () => {
 });
 
 describe("B20: the read-aloud conference eats symbols that carry meaning", () => {
-  it.fails("keeps '90%' and 'C++' sayable instead of dropping them", () => {
+  it("keeps '90%' and 'C++' sayable instead of dropping them", () => {
     const root = school();
     const goal = { id: "chair", goal: "Get the C++ check to 90%", kind: "learning", steps: 4, done: 1, updated: "2026-12-10" };
     student(root, "hexx", goal, "2026-12-10T18:00:00Z");
@@ -123,7 +123,7 @@ describe("B20: the read-aloud conference eats symbols that carry meaning", () =>
 });
 
 describe("B16: folder and handoff dates use the UTC day", () => {
-  it.fails("stamps folder.md with the Mac's own day (Los Angeles, 8pm Jan 21)", () => {
+  it("stamps folder.md with the Mac's own day (Los Angeles, 8pm Jan 21)", () => {
     process.env.TZ = "America/Los_Angeles";
     const root = school();
     const folder = student(root, "hexx", { id: "chair", goal: "Model a chair", kind: "learning", steps: 4, done: 1, updated: "2026-12-10" }, "2026-12-10T18:00:00Z");
