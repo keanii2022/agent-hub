@@ -646,6 +646,9 @@ whenUnpaired((locked, reason) => {
   $("pair").hidden = false;
   $("pair-words").textContent = locked ? "The hub is locked. Unlock it with Face ID in the main hub, then come back." : (reason ?? "This phone isn't paired yet.");
   $("pair-form").hidden = locked;
+  $("pair-title").textContent = locked ? "Hub is locked" : "Can't get in yet";
+  $("pair-hub").textContent = locked ? "Unlock in the main hub" : "Open the main hub";
+  $("pair-hub").classList.toggle("go", locked);
 });
 
 $("pair-form").addEventListener("submit", async (event) => {

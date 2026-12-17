@@ -29,7 +29,7 @@ function temp(): string {
 }
 
 describe("A16 a record written by a newer hub", () => {
-  it.fails("an older hub copy refuses a record whose schema is newer than it knows", () => {
+  it("an older hub copy refuses a record whose schema is newer than it knows", () => {
     const path = join(temp(), "hub.sqlite");
     openHubStore(path).close();
     const raw = new DatabaseSync(path);
@@ -53,7 +53,7 @@ describe("A17 the hub log only rolls when the hub starts", () => {
 });
 
 describe("A18 pruning old pinned copies after a switch back", () => {
-  it.fails("pinning a new commit keeps the copy the running hub was switched back to", () => {
+  it("pinning a new commit keeps the copy the running hub was switched back to", () => {
     const repo = temp();
     const live = join(repo, ".live");
     const sha = (letter: string) => letter.repeat(40);

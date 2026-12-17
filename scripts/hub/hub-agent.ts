@@ -8,7 +8,7 @@
 // private/ and node_modules/ are links back to the repo, so there is one record.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { PHONE_HOST, PHONE_PORT, servedNameRefusal } from "./phone-api";
@@ -86,7 +86,11 @@ export function pinLiveCopy(repo: string, ref: string, live: string, run: Comman
   if (!resolved.ok || !/^[0-9a-f]{40}$/.test(sha)) throw new Error(`${ref} isn't a commit in ${repo}.`);
   mkdirSync(live, { recursive: true });
   const folder = join(live, sha);
-  if (!existsSync(folder)) {
+  if (existsSync(folder)) {
+    // Pruning keeps the newest copies by folder time, so a re-pinned copy counts as new again.
+    const now = new Date();
+    utimesSync(folder, now, now);
+  } else {
     // Built beside the real name and renamed at the end, so a cut-off copy is never taken as whole.
     const partial = `${folder}.partial`;
     const archive = `${folder}.tar`;
@@ -107,19 +111,21 @@ export function pinLiveCopy(repo: string, ref: string, live: string, run: Comman
     const link = join(folder, name);
     if (!isThere(link)) symlinkSync(join(repo, name), link);
   }
+  // The copy launchd still runs until bootout, and the one to roll back to: never pruned in this pin.
+  const wasCurrent = isThere(currentLiveOf(live)) ? readlinkSync(currentLiveOf(live)) : null;
   // A new link renamed over the old one, so `current` is never missing, even for a moment.
   const next = `${currentLiveOf(live)}.next`;
   rmSync(next, { force: true });
   symlinkSync(sha, next);
   renameSync(next, currentLiveOf(live));
-  pruneLiveCopies(live, sha);
+  pruneLiveCopies(live, sha, OLDER_COPIES_KEPT, wasCurrent);
   return { sha, folder };
 }
 
-/** Removes all but the current copy and the newest `kept` others. Each is a copy of a commit git still has. */
-export function pruneLiveCopies(live: string, currentSha: string, kept: number = OLDER_COPIES_KEPT): string[] {
+/** Removes all but the current copy, `alsoKept`, and the newest `kept` others. Each is a copy of a commit git still has. */
+export function pruneLiveCopies(live: string, currentSha: string, kept: number = OLDER_COPIES_KEPT, alsoKept: string | null = null): string[] {
   const older = readdirSync(live)
-    .filter((name) => /^[0-9a-f]{40}$/.test(name) && name !== currentSha)
+    .filter((name) => /^[0-9a-f]{40}$/.test(name) && name !== currentSha && name !== alsoKept)
     .map((name) => ({ name, madeMs: lstatSync(join(live, name)).mtimeMs }))
     .sort((a, b) => b.madeMs - a.madeMs);
   const removed = older.slice(kept).map(({ name }) => name);

@@ -52,7 +52,7 @@ describe("B3: goals.json with a hand-edit typo", () => {
 });
 
 describe("B10: moving up checks the window end against a UTC day", () => {
-  it.fails("lets a member promoted on the evening before a window's last day move up when that window ends (Los Angeles)", () => {
+  it("lets a member promoted on the evening before a window's last day move up when that window ends (Los Angeles)", () => {
     process.env.TZ = "America/Los_Angeles";
     // Reached Kindergarten at 8pm on Jan 18 local, which is already Jan 19 in UTC; window 1 ends Jan 19.
     const stage = { name: "Kindergarten", band: "Early" as const, since: "2027-01-19T04:00:00.000Z" };
@@ -91,7 +91,7 @@ describe("B18: crew:tier on a name that isn't on the crew", () => {
 });
 
 describe("B19: crew:stage has no undo", () => {
-  it.fails("lets Keani take back an accidental 'up'", () => {
+  it("lets Keani take back an accidental 'up'", () => {
     const root = school();
     startSchool(root, "hexx", new Date("2026-12-01T00:00:00Z"), "Joined.");
     principalCall(root, "hexx", "up", "", NOW);
