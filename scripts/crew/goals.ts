@@ -135,22 +135,51 @@ export function goalIdOf(text: string, taken: ReadonlySet<string>): string {
   return id;
 }
 
-function goalsOfText(text: string | null): Goal[] {
+/** A count, hand-typed ("3") or not, as a number; null when it isn't one. */
+function countOf(value: unknown): number | null {
+  const count = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  return typeof count === "number" && Number.isFinite(count) ? count : null;
+}
+
+/**
+ * goals.json read: every entry with goal text and counts (counts typed as text read as
+ * numbers, a missing or repeated id given a fresh one), plus the entries it
+ * can't read, kept as they were so a rewrite never drops them. Null when the
+ * text isn't a JSON array: the caller must leave the file alone.
+ */
+function goalsFileOf(text: string | null): { goals: Goal[]; unreadable: unknown[] } | null {
   let list: unknown;
   try {
     list = JSON.parse(text ?? "");
   } catch {
-    return [];
+    return null;
   }
-  if (!Array.isArray(list)) return [];
-  const goals = list.filter((item): item is Omit<Goal, "id"> & { id?: unknown } => typeof item?.goal === "string" && Number.isFinite(item?.steps) && Number.isFinite(item?.done));
-  const taken = new Set(goals.flatMap((item) => (typeof item.id === "string" && item.id !== "" ? [item.id] : [])));
-  return goals.map((item) => {
-    if (typeof item.id === "string" && item.id !== "") return { ...item, id: item.id };
-    const id = goalIdOf(item.goal, taken);
-    taken.add(id);
-    return { ...item, id };
+  if (!Array.isArray(list)) return null;
+  const readable = (item: unknown): item is Record<string, unknown> & { goal: string } =>
+    typeof item === "object" && item !== null && typeof (item as { goal?: unknown }).goal === "string" && countOf((item as { steps?: unknown }).steps) !== null && countOf((item as { done?: unknown }).done) !== null;
+  const entries = list.filter(readable);
+  const taken = new Set(entries.flatMap((item) => (typeof item.id === "string" && item.id !== "" ? [item.id] : [])));
+  const used = new Set<string>();
+  const goals = entries.map((item): Goal => {
+    const steps = countOf(item.steps) as number;
+    const done = countOf(item.done) as number;
+    let id = typeof item.id === "string" && item.id !== "" && !used.has(item.id) ? item.id : "";
+    if (id === "") {
+      id = goalIdOf(item.goal, taken);
+      taken.add(id);
+    }
+    used.add(id);
+    return { ...(item as unknown as Goal), id, steps, done };
   });
+  return { goals, unreadable: list.filter((item) => !readable(item)) };
+}
+
+function goalsOfText(text: string | null): Goal[] {
+  return goalsFileOf(text)?.goals ?? [];
+}
+
+function warnDamagedGoals(folder: string): void {
+  process.stderr.write(`${join(folder, GOALS_FILE)} is damaged (not a JSON list); left it as it is. Fix the typo by hand.\n`);
 }
 
 /** The goals as kept, each with an id (older files without one get it from their words). */
@@ -250,21 +279,25 @@ export function proofStands(folder: string, member: string, proof: GoalProof, cr
   }
 }
 
-/** Notes that judge instead of telling what happened. */
-const PRAISE = /\b(great|good job|awesome|amazing|excellent|nice|well done|did well|crushed|nailed|solid|perfect|impressive|fantastic|proud)\b/i;
+/** Notes that judge instead of telling what happened. A word joined by a hyphen ("solid-color") is a description, not praise. */
+const PRAISE = /(?<![\w-])(great|good job|awesome|amazing|excellent|outstanding|brilliant|superb|stellar|wonderful|terrific|incredible|phenomenal|exceptional|flawless|top-notch|nice|well done|did well|crushed|nailed|solid|perfect|impressive|fantastic|proud)(?![\w-])/i;
+/** "Made <link>." is a fact; the link alone isn't. */
+const NOTE_WORDS_AT_LEAST = 1;
 
-/** Why a proof note isn't a fact with a link to the work, or null when it is. */
+/** Why a proof note isn't a fact with a link to the work, or null when it is. The link itself is left out of the word checks. */
 export function proofNoteProblemOf(proof: GoalProof): string | null {
   if (proof.ref === "" || !proof.note.includes(proof.ref)) return `the note doesn't link the work it points at (${proof.ref || "no ref"})`;
-  if (PRAISE.test(proof.note)) return "the note judges the work instead of saying what happened";
+  const words = proof.note.split(proof.ref).join(" ");
+  if ((words.match(/\p{L}+/gu) ?? []).length < NOTE_WORDS_AT_LEAST) return "the note is only the link; say what was done";
+  if (PRAISE.test(words)) return "the note judges the work instead of saying what happened";
   return null;
 }
 
-/** Proof that still stands, one record per goal and thing pointed at, its note a fact with a link. */
+/** Proof that still stands, its note a fact with a link. One thing counts once: the first goal to claim it keeps it. */
 export function standingProofOf(folder: string, member: string, crewFile: string | null): GoalProof[] {
   const seen = new Set<string>();
   return proofIn(folder).filter((proof) => {
-    const key = JSON.stringify([proof.goal, proof.kind, proof.ref]);
+    const key = JSON.stringify([proof.kind, proof.ref]);
     if (seen.has(key) || proofNoteProblemOf(proof) !== null || !proofStands(folder, member, proof, crewFile)) return false;
     seen.add(key);
     return true;
@@ -313,11 +346,17 @@ export function saveGoalsRecounted(folder: string, member: string, crewFile: str
   let saved: Goal[] = [];
   updateFileLocked(join(folder, GOALS_FILE), (current: string | null) => {
     if (current === null) return null;
-    saved = goalsWithProof(goalsOfText(current), proof).map((goal) => {
+    const file = goalsFileOf(current);
+    if (file === null) {
+      warnDamagedGoals(folder);
+      return null;
+    }
+    if (file.unreadable.length > 0) process.stderr.write(`${join(folder, GOALS_FILE)}: ${file.unreadable.length} entr${file.unreadable.length === 1 ? "y" : "ies"} without goal text or step counts; kept as they are but not counted.\n`);
+    saved = goalsWithProof(file.goals, proof).map((goal) => {
       const kept = withIep(moved !== undefined && goal.id === moved.id ? { ...goal, updated: moved.today } : goal, today);
       return { ...kept, stuck: stuckOf(kept, proof, calendar, today) };
     });
-    return `${JSON.stringify(saved, null, 2)}\n`;
+    return `${JSON.stringify([...saved, ...file.unreadable], null, 2)}\n`;
   });
   return saved;
 }
@@ -342,14 +381,19 @@ export function addStageGoals(folder: string, added: readonly { goal: string; st
   const today = localDayOf(now.toISOString());
   let made: Goal[] = [];
   updateFileLocked(join(folder, GOALS_FILE), (current: string | null) => {
-    const goals = goalsOfText(current ?? "[]");
+    const file = goalsFileOf(current ?? "[]");
+    if (file === null) {
+      warnDamagedGoals(folder);
+      return null;
+    }
+    const goals = file.goals;
     const taken = new Set(goals.map((goal) => goal.id));
     made = added.map((each) => {
       const id = goalIdOf(each.goal, taken);
       taken.add(id);
       return withIep({ id, goal: each.goal, kind: "stage goal", steps: each.steps, done: 0, updated: today, stage }, today);
     });
-    return made.length === 0 ? null : `${JSON.stringify([...goals, ...made], null, 2)}\n`;
+    return made.length === 0 ? null : `${JSON.stringify([...goals, ...file.unreadable, ...made], null, 2)}\n`;
   });
   return made;
 }
@@ -379,7 +423,10 @@ export function goalsAfterRun(folder: string, member: string, said: string, arti
     job: `Used a lesson on a real job (run ${evidence.ref}).`,
   };
   const record: GoalProof = { at: now.toISOString(), goal: goal.id, kind: evidence.kind, ref: evidence.ref, note: notes[evidence.kind] };
-  addProof(folder, record);
+  if (!addProof(folder, record)) {
+    saveGoalsRecounted(folder, member, crewFile);
+    return null;
+  }
   saveGoalsRecounted(folder, member, crewFile, { id: goal.id, today });
   return record;
 }
@@ -524,15 +571,41 @@ export function tracksOf(schoolFolder: string, member: string, crewFile: string 
 
 export type TierMove = TierChange & { member: string };
 
+/** tiers.json as written, or null when it's damaged (not a JSON object): then nothing may write over it. */
+function tiersOfText(current: string | null): Record<string, TierRecord> | null {
+  try {
+    const tiers = JSON.parse(current ?? "{}") as unknown;
+    return typeof tiers === "object" && tiers !== null && !Array.isArray(tiers) ? (tiers as Record<string, TierRecord>) : null;
+  } catch {
+    return null;
+  }
+}
+
+const TIERS_DAMAGED = `${TIERS_FILE} is damaged (one typo makes it unreadable); left it as it is so nobody's tier history is lost. Fix it by hand, then try again.`;
+
+/** Fewest single-letter edits from one name to the other. */
+function editsBetween(one: string, other: string): number {
+  let row = Array.from({ length: other.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= one.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= other.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (one[i - 1] === other[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[other.length];
+}
+
+const CLOSE_NAME_EDITS_AT_MOST = 2;
+
 /** Runs the tier rule for each member and saves tiers.json; returns the moves made, for Keani's log. */
 export function updateTiers(schoolFolder: string, members: readonly string[], crewFile: string | null, now: Date): TierMove[] {
   const tracks = new Map(members.filter((member) => MEMBER_NAME.test(member)).map((member) => [member, tracksOf(schoolFolder, member, crewFile, now)]));
   const moves: TierMove[] = [];
   updateFileLocked(join(schoolFolder, TIERS_FILE), (current: string | null) => {
-    let tiers: Record<string, TierRecord> = {};
-    try {
-      tiers = JSON.parse(current ?? "{}") as Record<string, TierRecord>;
-    } catch {}
+    const tiers = tiersOfText(current);
+    if (tiers === null) {
+      process.stderr.write(`${TIERS_DAMAGED}\n`);
+      return null;
+    }
     for (const [member, memberTracks] of tracks) {
       const before = tiers[member];
       const after = tierAfter(before, memberTracks, now);
@@ -544,22 +617,34 @@ export function updateTiers(schoolFolder: string, members: readonly string[], cr
   return moves;
 }
 
-/** Keani's call on a member's tier: 1 or 2 holds until "auto" hands it back to the hub. Returns the line to print. */
-export function setTierByHand(schoolFolder: string, member: string, call: string, why: string, now: Date): string {
+/**
+ * Keani's call on a member's tier: 1 or 2 holds until "auto" hands it back to
+ * the hub, which works the tier out from today's tracks right away. Only names
+ * with a shelf (or a tier record) are taken. Returns the line to print.
+ */
+export function setTierByHand(schoolFolder: string, member: string, call: string, why: string, now: Date, crewFile: string | null = null): string {
   if (!MEMBER_NAME.test(member) || !["1", "2", "auto"].includes(call)) return "Use: npm run crew:tier -- <member> 1|2|auto [why]";
+  const shelves = shelvesIn(schoolFolder);
+  if (!shelves.includes(member) && tiersIn(schoolFolder)[member] === undefined) {
+    const close = shelves.filter((shelf) => editsBetween(shelf, member) <= CLOSE_NAME_EDITS_AT_MOST);
+    return `No crew member named ${member}.${close.length === 0 ? "" : ` Did you mean ${close.join(" or ")}?`} Nothing saved.`;
+  }
+  const tracks = call === "auto" ? tracksOf(schoolFolder, member, crewFile, now) : [];
   let line = "";
   updateFileLocked(join(schoolFolder, TIERS_FILE), (current: string | null) => {
-    let tiers: Record<string, TierRecord> = {};
-    try {
-      tiers = JSON.parse(current ?? "{}") as Record<string, TierRecord>;
-    } catch {}
+    const tiers = tiersOfText(current);
+    if (tiers === null) {
+      line = TIERS_DAMAGED;
+      return null;
+    }
     const record = tiers[member] ?? firstTierOf(now);
     const at = now.toISOString();
     const before = record.override?.tier ?? record.tier;
     if (call === "auto") {
       const reason = `Keani handed the tier back to the hub${why === "" ? "" : `: ${why}`}.`;
-      tiers[member] = { ...record, override: null, history: [...record.history, { at, from: before, to: record.tier, reason, by: "keani" }] };
-      line = `${member}: tier ${record.tier}, set by the hub again.`;
+      const handedBack = tierAfter({ ...record, override: null, history: [...record.history, { at, from: before, to: record.tier, reason, by: "keani" }] }, tracks, now);
+      tiers[member] = handedBack;
+      line = `${member}: tier ${handedBack.tier}, set by the hub again.`;
     } else {
       const tier: Tier = call === "2" ? 2 : 1;
       const reason = `Keani set tier ${tier}${why === "" ? "" : `: ${why}`}.`;
@@ -699,7 +784,7 @@ export function migrateSchool(schoolFolder: string, crewFile: string | null, now
 
 function main(): void {
   const [first = "", call = "", ...why] = process.argv.slice(2);
-  const lines = first === "--migrate" ? migrateSchool(SCHOOL_FOLDER, crewFileOf(), new Date()) : [setTierByHand(SCHOOL_FOLDER, first, call, why.join(" "), new Date())];
+  const lines = first === "--migrate" ? migrateSchool(SCHOOL_FOLDER, crewFileOf(), new Date()) : [setTierByHand(SCHOOL_FOLDER, first, call, why.join(" "), new Date(), crewFileOf())];
   for (const line of lines) console.log(line);
 }
 

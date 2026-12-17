@@ -30,7 +30,7 @@ const NOW = new Date("2026-12-16T18:00:00Z");
 const tierRecord = (tier: 1 | 2, extra: object = {}) => ({ tier, since: "2026-11-01T00:00:00.000Z", reason: "r", because: [], override: null, history: [{ at: "2026-11-01T00:00:00.000Z", from: null, to: tier, reason: "r", by: "hub" }], ...extra });
 
 describe("B2: tiers.json with one stray comma", () => {
-  it.fails("keeps every other member's tier record when Keani sets one member's tier", () => {
+  it("keeps every other member's tier record when Keani sets one member's tier", () => {
     const root = school();
     const good = JSON.stringify({ sora: tierRecord(2), mello: tierRecord(1) }, null, 2);
     // A hand edit that left a trailing comma.
@@ -41,7 +41,7 @@ describe("B2: tiers.json with one stray comma", () => {
 });
 
 describe("B3: goals.json with a hand-edit typo", () => {
-  it.fails("never rewrites a member's goals as an empty list", () => {
+  it("never rewrites a member's goals as an empty list", () => {
     const root = school();
     const folder = join(root, "hexx");
     const goals = JSON.stringify([{ id: "chair", goal: "Model a chair in Blender", kind: "learning", steps: 3, done: 0, updated: "2026-12-01" }], null, 2);
@@ -64,24 +64,24 @@ describe("B10: moving up checks the window end against a UTC day", () => {
 describe("B9: proof notes", () => {
   const proof = (note: string) => ({ at: "2026-12-16T18:00:00Z", goal: "bg", kind: "creation" as const, ref: "creations/bg", note });
 
-  it.fails("accepts a plain fact that happens to use a 'praise' word", () => {
+  it("accepts a plain fact that happens to use a 'praise' word", () => {
     const root = school();
     expect(addProof(join(root, "sora"), proof("Added a solid-color background to creations/bg."))).toBe(true);
   });
 
-  it.fails("refuses a note that is only the link, with no fact about what was done", () => {
+  it("refuses a note that is only the link, with no fact about what was done", () => {
     const root = school();
     expect(addProof(join(root, "sora"), proof("creations/bg"))).toBe(false);
   });
 
-  it.fails("refuses praise the word list misses", () => {
+  it("refuses praise the word list misses", () => {
     const root = school();
     expect(addProof(join(root, "sora"), proof("Outstanding, brilliant work in creations/bg."))).toBe(false);
   });
 });
 
 describe("B18: crew:tier on a name that isn't on the crew", () => {
-  it.fails("doesn't create a tier record for a typo and says the name is unknown", () => {
+  it("doesn't create a tier record for a typo and says the name is unknown", () => {
     const root = school();
     mkdirSync(join(root, "hexx"));
     const said = setTierByHand(root, "hexxx", "2", "", NOW);
@@ -102,7 +102,7 @@ describe("B19: crew:stage has no undo", () => {
 });
 
 describe("B15: handing the tier back to auto", () => {
-  it.fails("uses what the hub sees now, not the tier frozen weeks ago when Keani took over", () => {
+  it("uses what the hub sees now, not the tier frozen weeks ago when Keani took over", () => {
     const root = school();
     const folder = join(root, "hexx");
     put(join(folder, "creations", "chair", "chair.md"), "A chair.");
