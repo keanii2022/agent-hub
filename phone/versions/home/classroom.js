@@ -6,7 +6,7 @@
 // whole record one tap away, and the saved parent conference as plain text.
 // Everything comes from GET /api/classroom.
 
-import { button, make } from "./api.js";
+import { button, get, make } from "./api.js";
 import { faceOf, nameOf, paint } from "./people.js";
 import { dayOf, topicWordsOf } from "./training.js";
 
@@ -41,7 +41,7 @@ function newestProofAt(member) {
 /** "creations/five-second-test" or "creations/calm-card.svg" -> "Five second test" / "Calm card". */
 export function pieceWordsOf(ref) {
   const last = String(ref ?? "").split("/").filter(Boolean).at(-1) ?? "";
-  return topicWordsOf(last.replace(/\.[a-z0-9]+$/i, ""));
+  return topicWordsOf(last.replace(/\.[a-z0-9]+$/i, "")).replace(/\b(ux|ui|3d|ai)\b/gi, (word) => word.toUpperCase());
 }
 
 /** What earned a step, in one plain line. Built from the kind, never the raw note (it carries file paths and run ids). */
@@ -63,6 +63,8 @@ const capital = (words) => (words === "" ? "" : words[0].toUpperCase() + words.s
 
 /** An ISO time as the owner's own day: "Jan 13". */
 export function localDayOf(iso) {
+  // A bare date is already the owner's day; new Date() would read it as UTC midnight and slip a day back.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(iso ?? ""))) return dayOf(iso);
   const at = new Date(iso);
   if (!Number.isFinite(at.getTime())) return "";
   const pad = (number) => String(number).padStart(2, "0");
@@ -143,29 +145,35 @@ function seatOf(member, picked, pick, order) {
   const disc = paint(make("span", "seat-disc"), member.name);
   disc.append(ring, faceOf(member.name, { size: 56 }));
   const tag = make("span", "seat-tag", member.level > 0 ? `Lv ${member.level}` : "new");
-  if (member.level === 0) tag.dataset.fresh = "yes";
+  if (!(member.level > 0)) tag.dataset.fresh = "yes";
   seat.append(disc, make("span", "seat-name", nameOf(member.name)), tag);
   return seat;
 }
 
 // ---- the desk
 
+const countOf = (value) => (Number.isFinite(value) ? value : 0);
+
 function levelLineOf(member) {
   const box = make("div", "desk-level");
-  if (member.level === 0) {
+  const level = countOf(member.level);
+  if (level <= 0) {
     box.dataset.fresh = "yes";
     box.append(make("span", "desk-new", "New"), make("p", "desk-hint", "First level: use one lesson on a real job."));
     return box;
   }
-  const span = Math.max(1, member.nextLevelAt - member.levelStartsAt);
+  const proven = countOf(member.provenUses);
+  const startsAt = countOf(member.levelStartsAt);
+  const nextAt = countOf(member.nextLevelAt);
+  const span = Math.max(1, nextAt - startsAt);
   const fill = make("span", "bar-fill");
-  fill.style.setProperty("--fill", `${Math.round(((member.provenUses - member.levelStartsAt) / span) * 100)}%`);
+  fill.style.setProperty("--fill", `${Math.min(100, Math.max(0, Math.round(((proven - startsAt) / span) * 100)))}%`);
   const bar = make("span", "bar");
   bar.append(fill);
-  const toGo = member.nextLevelAt - member.provenUses;
+  const toGo = Math.max(1, nextAt - proven);
   const stamp = make("span", "level-stamp");
-  stamp.append(make("span", "level-word", "Level"), " ", make("b", "level-num", String(member.level)));
-  box.append(stamp, bar, make("p", "desk-hint", `${toGo} more real ${toGo === 1 ? "win" : "wins"} to level ${member.level + 1}`));
+  stamp.append(make("span", "level-word", "Level"), " ", make("b", "level-num", String(level)));
+  box.append(stamp, bar, make("p", "desk-hint", `${toGo} more real ${toGo === 1 ? "win" : "wins"} to level ${level + 1}`));
   return box;
 }
 
@@ -197,7 +205,7 @@ function goalOf(goal, index, graded) {
   const said = make("p", "step-proof");
   said.setAttribute("aria-live", "polite");
   said.hidden = true;
-  const proofs = [...(goal.proof ?? [])].sort((one, other) => Date.parse(one.at) - Date.parse(other.at));
+  const proofs = [...(goal.proof ?? [])].sort((one, other) => (Date.parse(one.at) || 0) - (Date.parse(other.at) || 0));
   for (let step = 0; step < goal.steps; step++) {
     const proof = proofs[step];
     const done = step < goal.done && proof !== undefined;
@@ -208,7 +216,7 @@ function goalOf(goal, index, graded) {
           key.setAttribute("aria-expanded", String(!showing));
           said.hidden = showing;
           if (!showing) {
-            said.replaceChildren(make("span", "", proofWordsOf(proof)), make("time", "step-day", dayOf(proof.at.slice(0, 10))));
+            said.replaceChildren(make("span", "", proofWordsOf(proof)), make("time", "step-day", localDayOf(proof.at)));
             said.dataset.kind = proof.kind;
             // Re-run the slide-in each time a different step is opened.
             said.classList.remove("shown");
@@ -247,14 +255,18 @@ function pieceCardOf(ref, when, side, lit) {
   return card;
 }
 
-function thenVsNowOf(record) {
+function thenVsNowOf(record, judgeTrusted) {
+  // The hub notes when its judge hasn't passed its own check yet; until then its pick isn't shown as a win.
+  const unchecked = judgeTrusted === false || Boolean(record.judgeNote);
+  const winner = unchecked ? "unsure" : record.winner;
   const box = make("div", "tvn");
-  box.dataset.winner = record.winner;
+  box.dataset.winner = winner;
   const pair = make("div", "tvn-pair");
-  const lit = (side) => (record.winner === side ? "won" : record.winner === "tie" ? "even" : record.winner === "unsure" ? "unsure" : "lost");
-  pair.append(pieceCardOf(record.older, "", "older", lit("older")), make("span", "tvn-vs", "vs"), pieceCardOf(record.newer, dayOf(record.at.slice(0, 10)), "newer", lit("newer")));
+  const lit = (side) => (winner === side ? "won" : winner === "tie" ? "even" : winner === "unsure" ? "unsure" : "lost");
+  pair.append(pieceCardOf(record.older, "", "older", lit("older")), make("span", "tvn-vs", "vs"), pieceCardOf(record.newer, localDayOf(record.at), "newer", lit("newer")));
   box.append(pair);
-  if (record.winner === "unsure") box.append(make("p", "tvn-why", "Judge couldn’t decide"));
+  if (unchecked) box.append(make("p", "tvn-why", "Judge is still being checked"));
+  else if (record.winner === "unsure") box.append(make("p", "tvn-why", "Judge couldn’t decide"));
   else if (record.winner === "tie") box.append(make("p", "tvn-why", "About the same"));
   else {
     const why = shortWhyOf(record.why);
@@ -333,7 +345,7 @@ export function conferenceOf(conference, picked) {
   toggle.setAttribute("aria-expanded", String(talkOpen));
   toggle.setAttribute("aria-controls", body.id);
   const title = make("span", "talk-title");
-  title.append(make("b", "", "Parent conference"), make("span", "talk-day", dayOf(String(conference.at ?? "").slice(0, 10))));
+  title.append(make("b", "", "Parent conference"), make("span", "talk-day", localDayOf(conference.at)));
   const more = make("span", "talk-more", talkOpen ? "Less" : "Read it all");
   toggle.append(title, more);
   // Closed, it shows the picked member's paragraph (else the first) as a two-line teaser.
@@ -375,7 +387,7 @@ function deskOf(member) {
   const hasExams = (member.exams?.series ?? []).length > 0;
   const latest = (member.thenVsNow ?? [])[0];
   if (hasExams) desk.append(blockOf("Quiz", trendOf(member.exams)));
-  if (latest !== undefined) desk.append(blockOf("Then vs now", thenVsNowOf(latest)));
+  if (latest !== undefined) desk.append(blockOf("Then vs now", thenVsNowOf(latest, member.judgeTrusted)));
 
   if (goals.length === 0 && !hasExams && latest === undefined) desk.append(make("p", "desk-empty", "No goals yet."));
   else if (latest === undefined) desk.append(make("p", "desk-quiet", "Then vs now shows up after two things made."));
@@ -408,11 +420,45 @@ export function classroomOf(agent, ctx) {
   frame.append(head);
 
   const body = make("div", "profile class-body");
-  if (members.length === 0) {
-    body.append(make("p", "desk-empty", "No one’s been to class yet."));
-    frame.append(body);
+  frame.append(body);
+  // The home poll leaves the classroom null when /api/classroom failed; an empty crew is a real answer.
+  if (ctx.state.classroom === null || ctx.state.classroom === undefined) {
+    body.append(unreachableOf(agent, ctx));
     return frame;
   }
+  if (members.length === 0) {
+    body.append(make("p", "desk-empty", "No one’s been to class yet."));
+    return frame;
+  }
+  try {
+    roomOf(body, members, picked, arriving, ctx);
+  } catch (error) {
+    // One odd record must not take the whole window (and its back button) down with it.
+    console.error("classroom render failed", error);
+    body.replaceChildren(make("p", "desk-empty", "Part of the classroom couldn’t be shown."));
+  }
+  return frame;
+}
+
+function unreachableOf(agent, ctx) {
+  const box = make("div", "class-unreachable");
+  const said = make("p", "desk-empty", "Can’t reach the classroom right now.");
+  said.setAttribute("aria-live", "polite");
+  const retry = button("class-retry", "Try again", async () => {
+    retry.disabled = true;
+    try {
+      ctx.state.classroom = await get("classroom");
+      ctx.open({ kind: "classroom", agent });
+    } catch {
+      said.textContent = "Still can’t reach it. It fills in when the hub answers.";
+      retry.disabled = false;
+    }
+  });
+  box.append(said, retry);
+  return box;
+}
+
+function roomOf(body, members, picked, arriving, ctx) {
   const seats = make("div", "seats");
   seats.dataset.arrive = arriving ? "yes" : "no";
   seats.setAttribute("role", "group");
@@ -427,6 +473,4 @@ export function classroomOf(agent, ctx) {
   if (talk !== null) body.append(talk);
   body.append(seats);
   if (member !== undefined) body.append(deskOf(member));
-  frame.append(body);
-  return frame;
 }

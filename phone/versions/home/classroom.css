@@ -166,6 +166,9 @@
 .tvn[data-winner="unsure"] .tvn-why { color: var(--faint); font-style: italic; }
 .tvn-soon, .desk-quiet { font: 400 12px/1.3 var(--mono); color: var(--faint); }
 .desk-empty { font-size: 15px; color: var(--faint); }
+.class-unreachable { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.class-retry { min-height: 44px; padding: 0 18px; border: 1px solid var(--edge); border-radius: 999px; background: none; color: var(--ink); font: 600 15px/1 var(--grotesk); }
+.class-retry:disabled { opacity: 0.5; }
 
 /* ---- the school side: one matte slab, grade / help / next checkpoint as values over quiet labels */
 
