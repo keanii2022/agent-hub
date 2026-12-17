@@ -16,13 +16,13 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ROLE_CHECKS, type PassBar, type RoleTask } from "../../config/role-checks";
-import { appendCapped } from "../../lib/hub/capped-log";
-import { updateFileLocked } from "./safe-write.mjs";
+import { LOG_MAX_BYTES, appendCapped, tailOf } from "../../lib/hub/capped-log";
+import { updateFileLocked, writeFileAtomic } from "./safe-write.mjs";
 
 const HUB_FOLDER = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCHOOL_FOLDER = join(HUB_FOLDER, "data", "crew-school");
@@ -70,11 +70,19 @@ function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 }
 
-/** Window `number` (1 is the first after the baseline day). */
+/** Window `number` (1 is the first after the baseline day): as listed in calendar.json when Keani moved it, else worked out from the start day. */
 export function windowOf(calendar: SchoolCalendar, number: number): CheckWindow {
+  const listed = calendar.windows[number - 1];
+  if (listed?.id === `window-${number}`) return listed;
   const start = dayPlus(calendar.startsOn, calendar.everyDays * number);
   const end = dayPlus(start, calendar.openDays - 1);
   return { id: `window-${number}`, start, end, finalizeBy: dayPlus(end, calendar.finalizeDaysAfter) };
+}
+
+/** Window-N's number, or null for anything else. */
+export function windowNumberOf(id: string): number | null {
+  const number = /^window-(\d+)$/.exec(id)?.[1];
+  return number === undefined ? null : Number(number);
 }
 
 /** A calendar starting on `startsOn` (the baseline day), listing windows through `through` and some ahead. */
@@ -84,12 +92,31 @@ export function calendarFrom(startsOn: string, through: string = startsOn): Scho
   return { ...base, windows: Array.from({ length: count }, (_, at) => windowOf(base, at + 1)) };
 }
 
+const isDay = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+/** A hand-moved window is kept when its dates make sense: in order, and after the window before it closed. */
+function withListedWindows(calendar: SchoolCalendar, listed: unknown): SchoolCalendar {
+  if (!Array.isArray(listed)) return calendar;
+  const windows = [...calendar.windows];
+  for (const window of listed as Partial<CheckWindow>[]) {
+    const number = typeof window?.id === "string" ? windowNumberOf(window.id) : null;
+    if (number === null || number < 1 || number > windows.length) continue;
+    const { start, end, finalizeBy } = window;
+    const before = number === 1 ? calendar.startsOn : windows[number - 2].finalizeBy;
+    if (!isDay(start) || !isDay(end) || !isDay(finalizeBy) || !(before < start && start <= end && end <= finalizeBy)) {
+      console.error(`calendar.json: ${window.id} has dates out of order (${start} to ${end}, finalize by ${finalizeBy}); kept the worked-out dates instead.`);
+      continue;
+    }
+    windows[number - 1] = { id: window.id as string, start, end, finalizeBy };
+  }
+  return { ...calendar, windows };
+}
+
 export function calendarIn(schoolFolder: string): SchoolCalendar | null {
   try {
     const calendar = JSON.parse(readFileSync(join(schoolFolder, CALENDAR_FILE), "utf8")) as Partial<SchoolCalendar>;
-    if (typeof calendar.startsOn !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(calendar.startsOn)) return null;
-    // The windows follow from the start day; the stored list is there for reading.
-    return calendarFrom(calendar.startsOn);
+    if (!isDay(calendar.startsOn)) return null;
+    return withListedWindows(calendarFrom(calendar.startsOn), calendar.windows);
   } catch {
     return null;
   }
@@ -97,29 +124,68 @@ export function calendarIn(schoolFolder: string): SchoolCalendar | null {
 
 /** The calendar, written on first use (starting `today`) and extended so the list always runs ahead of today. */
 export function ensureCalendar(schoolFolder: string, today: string): SchoolCalendar {
+  const file = join(schoolFolder, CALENDAR_FILE);
   let kept = calendarFrom(today);
-  updateFileLocked(join(schoolFolder, CALENDAR_FILE), (current: string | null) => {
-    const startsOn = (current === null ? null : calendarIn(schoolFolder)?.startsOn) ?? today;
-    kept = calendarFrom(startsOn, today);
+  updateFileLocked(file, (current: string | null) => {
+    let stored: Partial<SchoolCalendar> = { startsOn: today };
+    if (current !== null) {
+      try {
+        stored = JSON.parse(current) as Partial<SchoolCalendar>;
+      } catch {
+        // A damaged file must never restart school from today: every stamped window would point at new dates.
+        const startsOn = /"startsOn"\s*:\s*"(\d{4}-\d{2}-\d{2})"/.exec(current)?.[1];
+        const aside = `${file}.bad-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+        writeFileSync(aside, current);
+        if (startsOn === undefined) throw new Error(`calendar.json is damaged and its start day can't be read; nothing was changed (a copy is at ${aside}). Fix startsOn by hand.`);
+        console.error(`calendar.json was damaged; kept its start day ${startsOn}, rewrote the rest, and saved the damaged copy as ${aside}.`);
+        stored = { startsOn };
+      }
+      if (!isDay(stored.startsOn)) throw new Error(`calendar.json has no readable startsOn; nothing was changed. Fix it by hand.`);
+    }
+    kept = withListedWindows(calendarFrom(stored.startsOn as string, today), stored.windows);
     return `${JSON.stringify(kept, null, 2)}\n`;
   });
   return kept;
 }
 
+/** The window numbers worth looking at around `day`: a hand-moved window stays near its worked-out place. */
+function numbersAround(calendar: SchoolCalendar, day: string): number[] {
+  const number = Math.floor(daysBetween(calendar.startsOn, day) / calendar.everyDays);
+  return [number + 1, number, number - 1, number - 2].filter((each) => each >= 1);
+}
+
 /** The window open on `day` (start through finalize-by), or null. */
 export function openWindowOn(calendar: SchoolCalendar, day: string): CheckWindow | null {
-  const since = daysBetween(calendar.startsOn, day);
-  const number = Math.floor(since / calendar.everyDays);
-  if (number < 1) return null;
-  const window = windowOf(calendar, number);
-  return day >= window.start && day <= window.finalizeBy ? window : null;
+  for (const number of numbersAround(calendar, day)) {
+    const window = windowOf(calendar, number);
+    if (day >= window.start && day <= window.finalizeBy) return window;
+  }
+  return null;
 }
 
 /** The newest window whose finalize-by day is before `day`, or null when none has closed. */
 export function lastClosedWindowOn(calendar: SchoolCalendar, day: string): CheckWindow | null {
-  const number = Math.floor(daysBetween(calendar.startsOn, day) / calendar.everyDays);
-  if (number >= 1 && windowOf(calendar, number).finalizeBy < day) return windowOf(calendar, number);
-  return number >= 2 ? windowOf(calendar, number - 1) : null;
+  for (const number of numbersAround(calendar, day)) {
+    const window = windowOf(calendar, number);
+    if (window.finalizeBy < day) return window;
+  }
+  return null;
+}
+
+/** The marker report day writes once a window's report day finished, so a crash means it's tried again. */
+export const REPORT_DAY_FILE = "report-day.json";
+
+/** The newest window whose report day finished: the marker, or for schools from before it, the saved conference's window (office.ts CONFERENCE_FILE). */
+export function reportedWindowIn(schoolFolder: string): string | null {
+  for (const name of [REPORT_DAY_FILE, "conference.json"]) {
+    try {
+      const read = JSON.parse(readFileSync(join(schoolFolder, name), "utf8")) as { window?: unknown };
+      if (typeof read.window === "string" && windowNumberOf(read.window) !== null) return read.window;
+    } catch {
+      // Missing or damaged: try the next.
+    }
+  }
+  return null;
 }
 
 /** A check counts for `window` when it names it, or (saved before windows were stamped) falls inside it. */
@@ -153,8 +219,8 @@ export function checkpointStatusOf(calendar: SchoolCalendar, checks: readonly Ch
 
 /** The next window starting after `day`. */
 export function nextWindowAfter(calendar: SchoolCalendar, day: string): CheckWindow {
-  const number = Math.max(1, Math.floor(daysBetween(calendar.startsOn, day) / calendar.everyDays) + 1);
-  return windowOf(calendar, number);
+  for (const number of numbersAround(calendar, day).reverse()) if (windowOf(calendar, number).start > day) return windowOf(calendar, number);
+  return windowOf(calendar, Math.max(1, Math.floor(daysBetween(calendar.startsOn, day) / calendar.everyDays) + 2));
 }
 
 /** What a check at `at` counts as, given the earlier checks on the same question set and model. */
@@ -357,6 +423,38 @@ export type CheckWorld = {
   members?: readonly string[];
 };
 
+/**
+ * Adds one check line. Past the log cap it keeps the newer half like any log,
+ * plus every baseline: growth is measured from them, so cutting one would
+ * quietly move "since the start" to some later check.
+ */
+export function appendCheck(file: string, record: CheckRecord, maxBytes: number = LOG_MAX_BYTES): void {
+  if (!existsSync(dirname(file))) return appendCapped(file, record, maxBytes);
+  try {
+    appendFileSync(file, `${JSON.stringify(record)}\n`);
+    if (statSync(file).size > maxBytes) keepBaselinesTrimming(file, maxBytes);
+  } catch (problem) {
+    console.error(`${file}: check log not written (${problem instanceof Error ? problem.message : String(problem)}).`);
+  }
+}
+
+function keepBaselinesTrimming(file: string, maxBytes: number): void {
+  const newer = tailOf(file, maxBytes / 2);
+  const kept = new Set(newer.split("\n"));
+  const seen = new Set<string>();
+  const baselines = readFileSync(file, "utf8").split("\n").filter((line) => {
+    try {
+      const check = JSON.parse(line) as CheckRecord;
+      const first = !seen.has(seriesKeyOf(check));
+      seen.add(seriesKeyOf(check));
+      return (first || check.kind === "baseline") && !kept.has(line);
+    } catch {
+      return false;
+    }
+  });
+  writeFileAtomic(file, [...baselines, newer.trimEnd()].filter((part) => part !== "").join("\n") + "\n");
+}
+
 /** Checks every due member in turn, keeping under the total cap: the log lines it ends with. */
 export function runRoleChecks(world: CheckWorld): string[] {
   const lines: string[] = [];
@@ -407,7 +505,7 @@ export function runRoleChecks(world: CheckWorld): string[] {
       costUsd: costs.includes(null) ? null : costs.reduce((sum: number, cost) => sum + (cost ?? 0), 0),
       ...(makeup !== null ? { kind: "checkpoint" as const, window: makeup.id, late: true } : checkKindOf(calendar, earlier.filter((check) => check.checks === version && check.model === CHECK_MODEL), at)),
     };
-    appendCapped(join(folder, CHECKS_FILE), record);
+    appendCheck(join(folder, CHECKS_FILE), record);
     lines.push(
       record.without === null
         ? `${member}: ${record.passed} of ${record.total} passed (no lessons yet).`

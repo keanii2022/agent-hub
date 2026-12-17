@@ -61,7 +61,7 @@ describe("B4: transcript.jsonl with one damaged line", () => {
 });
 
 describe("B6: report day files the card for the wrong four weeks", () => {
-  it.fails("on window 1's report day, the card covers the four weeks that closed with window 1", async () => {
+  it("on window 1's report day, the card covers the four weeks that closed with window 1", async () => {
     const root = school();
     put(join(root, "calendar.json"), JSON.stringify({ startsOn: "2026-12-16" }));
     const folder = student(root, "hexx", { id: "chair", goal: "Model a chair", kind: "learning", steps: 4, done: 0, updated: "2026-12-20" }, "2026-12-20T18:00:00Z");

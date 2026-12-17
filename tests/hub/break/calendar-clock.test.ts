@@ -49,7 +49,7 @@ function startedSchool(): string {
 }
 
 describe("B1: a damaged calendar.json", () => {
-  it.fails("keeps the school's real start day instead of quietly restarting school today", () => {
+  it("keeps the school's real start day instead of quietly restarting school today", () => {
     const root = startedSchool();
     const text = readFileSync(join(root, "calendar.json"), "utf8");
     // Cut off mid-file (a full disk, a crash, a bad hand edit).
@@ -61,7 +61,7 @@ describe("B1: a damaged calendar.json", () => {
 });
 
 describe("B14: hand edits to the window dates", () => {
-  it.fails("moves a window Keani pushed back a week, or says it can't", () => {
+  it("moves a window Keani pushed back a week, or says it can't", () => {
     const root = startedSchool();
     const calendar = JSON.parse(readFileSync(join(root, "calendar.json"), "utf8"));
     // Away Jan 13-19: Keani moves window 1 a week later in the file.
@@ -72,7 +72,7 @@ describe("B14: hand edits to the window dates", () => {
 });
 
 describe("B13: report day run twice for the same window", () => {
-  it.fails("sends the phone push once", async () => {
+  it("sends the phone push once", async () => {
     const root = startedSchool();
     const pushed: PushPayload[] = [];
     const push = async (payload: PushPayload) => void pushed.push(payload);
@@ -85,7 +85,7 @@ describe("B13: report day run twice for the same window", () => {
 });
 
 describe("B11: the clock marks report day done when it starts it", () => {
-  it.fails("tries report day again when the run it started didn't finish", () => {
+  it("tries report day again when the run it started didn't finish", () => {
     const world: ClockWorld = { buildable: [], roundable: [], scripts: new Set([REPORT_DAY_SCRIPT]), closedWindow: "window-1" };
     const now = new Date("2027-01-22T18:00:00Z");
     const job = nextJob(EMPTY_CLOCK_STATE, now, world);
@@ -97,7 +97,7 @@ describe("B11: the clock marks report day done when it starts it", () => {
 });
 
 describe("B12: the Mac off through two windows", () => {
-  it.fails("still files window 1's report day when it wakes after window 2 closed", async () => {
+  it("still files window 1's report day when it wakes after window 2 closed", async () => {
     const root = startedSchool();
     const now = new Date("2027-02-20T18:00:00Z");
     const said = await runReportDay({ office: officeWorld(root, now), compare: compareWorld(root, now), push: async () => {} });
@@ -106,7 +106,7 @@ describe("B12: the Mac off through two windows", () => {
 });
 
 describe("B5: a long role-check history", () => {
-  it.fails("keeps the baseline when checks.jsonl hits its size cap", () => {
+  it("keeps the baseline when checks.jsonl hits its size cap", () => {
     const root = startedSchool();
     const folder = join(root, "hexx");
     const version = checksVersionOf(ROLE_CHECKS.hexx);

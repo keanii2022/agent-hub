@@ -3,7 +3,7 @@
 // member (stamped with the window), the office round (report cards and
 // folders), then the conference: saved where the classroom reads it, and one
 // short push to the owner's phone that opens the classroom.
-//   npm run crew:report-day [-- --school <crew-school folder>]
+//   npm run crew:report-day [-- --school <crew-school folder>] [--force]
 
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -15,7 +15,8 @@ import { tokenFileOf, writePrivately } from "../hub/phone-api";
 import { pushKeeperOf, type PushPayload } from "../hub/push";
 import { crewFileOf } from "./goals";
 import { conferenceOf, fileRecords, membersIn, runJudgeCheck, saveConference, type OfficeWorld } from "./office";
-import { askClaude, calendarIn, lastClosedWindowOn, localDayOf } from "./role-check";
+import { REPORT_DAY_FILE, askClaude, calendarIn, lastClosedWindowOn, localDayOf, reportedWindowIn, windowNumberOf, windowOf, type CheckWindow } from "./role-check";
+import { writeFileAtomic } from "./safe-write.mjs";
 import { SCHOOL_FOLDER, crewMembersIn } from "./school";
 import { compareThenVsNow, latestJudgeCheckIn, type CompareWorld } from "./then-vs-now";
 
@@ -26,19 +27,52 @@ export const JUDGE_CHECK_EVERY_WINDOWS = 3;
 /** Its house is the reserved classroom name: the phone opens Home's classroom on it, never a chat. */
 export const reportPushOf = (): PushPayload => ({ title: "Report cards are in", body: "Tap to open the classroom.", house: CLASSROOM_HOUSE });
 
-export type ReportDayWorld = { office: OfficeWorld; compare: CompareWorld; push: (payload: PushPayload) => Promise<void> };
+/** Mac off for longer than this many windows: the oldest are skipped (and said so), so one wake-up can't pay for months of then vs now. */
+export const MOST_WINDOWS_CAUGHT_UP = 3;
+
+export type ReportDayWorld = { office: OfficeWorld; compare: CompareWorld; push: (payload: PushPayload) => Promise<void>; force?: boolean };
 
 export function judgeCheckDueOn(schoolFolder: string, windowId: string): boolean {
-  const number = Number(/^window-(\d+)$/.exec(windowId)?.[1] ?? 0);
-  return latestJudgeCheckIn(schoolFolder) === null || number % JUDGE_CHECK_EVERY_WINDOWS === 0;
+  return latestJudgeCheckIn(schoolFolder) === null || (windowNumberOf(windowId) ?? 0) % JUDGE_CHECK_EVERY_WINDOWS === 0;
 }
 
-/** Runs report day for the newest closed window: the log lines it ends with. */
+function markReported(schoolFolder: string, window: CheckWindow, now: Date): void {
+  writeFileAtomic(join(schoolFolder, REPORT_DAY_FILE), `${JSON.stringify({ window: window.id, at: now.toISOString() }, null, 2)}\n`);
+}
+
+/**
+ * Report day for every closed window since the last one reported, oldest
+ * first, with one push at the end: the log lines it ends with. A window
+ * already reported is skipped unless `force`. The newest window is marked
+ * done only after its push went out, so a crash anywhere means a retry.
+ */
 export async function runReportDay(world: ReportDayWorld): Promise<string[]> {
   const { schoolFolder, now } = world.office;
   const calendar = calendarIn(schoolFolder);
-  const window = calendar === null ? null : lastClosedWindowOn(calendar, localDayOf(now.toISOString()));
-  if (window === null) return ["No check window has closed yet: no report day."];
+  const newest = calendar === null ? null : lastClosedWindowOn(calendar, localDayOf(now.toISOString()));
+  if (calendar === null || newest === null) return ["No check window has closed yet: no report day."];
+  const newestNumber = windowNumberOf(newest.id) as number;
+  const reported = reportedWindowIn(schoolFolder);
+  const lastReported = world.force ? newestNumber - 1 : (reported === null ? 0 : (windowNumberOf(reported) ?? 0));
+  if (lastReported >= newestNumber) return [`Report day already done for ${newest.id}: nothing sent. Run with --force to redo it.`];
+  const first = Math.max(lastReported + 1, newestNumber - MOST_WINDOWS_CAUGHT_UP + 1);
+  const lines: string[] = [];
+  if (first > lastReported + 1) lines.push(`Skipped report day for window-${lastReported + 1} through window-${first - 1}: the Mac was off too long to catch up.`);
+  for (let number = first; number <= newestNumber; number++) {
+    const window = windowOf(calendar, number);
+    lines.push(...reportWindow(world, window));
+    if (number < newestNumber) markReported(schoolFolder, window, now);
+  }
+  await world.push(reportPushOf());
+  markReported(schoolFolder, newest, now);
+  lines.push("Conference saved and sent to the phone.");
+  return lines;
+}
+
+/** One window's judge check (when due), then vs now, records and conference. */
+function reportWindow(world: ReportDayWorld, window: CheckWindow): string[] {
+  const { schoolFolder, now } = world.office;
+  const office = { ...world.office, closing: windowNumberOf(window.id) as number };
   const lines: string[] = [`Report day for ${window.id} (${window.start} to ${window.end}).`];
   // First, so this window's compares carry the fresh trust note.
   if (judgeCheckDueOn(schoolFolder, window.id)) {
@@ -49,10 +83,8 @@ export async function runReportDay(world: ReportDayWorld): Promise<string[]> {
     const result = compareThenVsNow(member, { ...world.compare, window: window.id });
     lines.push("skipped" in result ? `${member}: then vs now skipped, ${result.skipped}.` : `${member}: then vs now, ${result.record.winner}.`);
   }
-  lines.push(...fileRecords(world.office));
-  saveConference(schoolFolder, { window: window.id, at: now.toISOString(), text: conferenceOf(world.office) });
-  await world.push(reportPushOf());
-  lines.push("Conference saved and sent to the phone.");
+  lines.push(...fileRecords(office));
+  saveConference(schoolFolder, { window: window.id, at: now.toISOString(), text: conferenceOf(office) });
   return lines;
 }
 
@@ -83,6 +115,7 @@ async function main(): Promise<void> {
       coin: () => Math.random() < 0.5,
     },
     push: (payload) => pushes.sendToAll(payload),
+    force: args.includes("--force"),
   });
   for (const line of lines) console.log(line);
 }

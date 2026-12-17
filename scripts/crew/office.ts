@@ -59,7 +59,8 @@ export type ReportCard = { at: string; member: string; role: string; level: numb
 export type StageMove = { from: string; to: string; at: string; reason: string };
 /** One stage on the lifelong transcript; `to` is null while they're still in it. */
 export type StageRecord = { stage: string; band: string; from: string; to: string | null; goalsMet: string[]; bestWork: { goal: string; ref: string; kind: string; at: string }[]; card: string; updated: string };
-export type OfficeWorld = { schoolFolder: string; crewFile: string | null; now: Date; roleOf: (member: string) => string };
+/** `closing`: on report day, the check window being reported, so cards cover the period that closed with it, not the one holding today. */
+export type OfficeWorld = { schoolFolder: string; crewFile: string | null; now: Date; roleOf: (member: string) => string; closing?: number };
 
 export function membersIn(schoolFolder: string): string[] {
   if (!existsSync(schoolFolder)) return [];
@@ -100,9 +101,13 @@ const localMidnightOf = (day: string) => new Date(`${day}T00:00:00`).toISOString
  * the four weeks that close with check window n (its id). Before the calendar
  * starts, 4-week periods count from the member's first record.
  */
-export function windowOf(folder: string, schoolFolder: string, now: Date): SchoolWindow {
+export function windowOf(folder: string, schoolFolder: string, now: Date, closing?: number): SchoolWindow {
   const calendar = calendarIn(schoolFolder);
   const today = localDayOf(now.toISOString());
+  if (calendar !== null && closing !== undefined) {
+    const start = closing === 1 ? calendar.startsOn : checkWindowOf(calendar, closing - 1).start;
+    return { name: `Window ${closing}`, start: localMidnightOf(start), end: localMidnightOf(checkWindowOf(calendar, closing).start) };
+  }
   if (calendar !== null && calendar.startsOn <= today) {
     const index = Math.floor((Date.parse(today) - Date.parse(calendar.startsOn)) / DAY_MS / calendar.everyDays);
     const start = dayPlus(calendar.startsOn, index * calendar.everyDays);
@@ -116,11 +121,11 @@ export function windowOf(folder: string, schoolFolder: string, now: Date): Schoo
 }
 
 /** The role checks of the window this period closes with and the one before it, so a gap that just went past making up shows as missed. */
-export function cardCheckpointsOf(folder: string, schoolFolder: string, now: Date): CardCheckpoint[] {
+export function cardCheckpointsOf(folder: string, schoolFolder: string, now: Date, closing?: number): CardCheckpoint[] {
   const calendar = calendarIn(schoolFolder);
   const today = localDayOf(now.toISOString());
   if (calendar === null || calendar.startsOn > today) return [];
-  const index = Math.floor((Date.parse(today) - Date.parse(calendar.startsOn)) / DAY_MS / calendar.everyDays);
+  const index = closing ?? Math.floor((Date.parse(today) - Date.parse(calendar.startsOn)) / DAY_MS / calendar.everyDays);
   const checks = checksIn(folder);
   return [index - 1, index]
     .filter((number) => number >= 1)
@@ -201,8 +206,8 @@ const inWindow = (at: string, window: SchoolWindow) => Date.parse(window.start) 
 export function reportCardOf(member: string, world: OfficeWorld, room: Classroom = classroomOf(member, world.schoolFolder, world.crewFile)): ReportCard {
   const folder = join(world.schoolFolder, member);
   const role = world.roleOf(member);
-  const window = windowOf(folder, world.schoolFolder, world.now);
-  const checkpoints = cardCheckpointsOf(folder, world.schoolFolder, world.now);
+  const window = windowOf(folder, world.schoolFolder, world.now, world.closing);
+  const checkpoints = cardCheckpointsOf(folder, world.schoolFolder, world.now, world.closing);
   const { stage } = stageOf(room, folder, world.now);
   const voice = voiceOf(stage.band);
   const goals = room.goals.map((goal): CardGoal => {
