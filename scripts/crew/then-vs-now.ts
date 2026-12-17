@@ -16,7 +16,7 @@ import { extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hallNameOf } from "../hub/hall";
 import { SCHOOL_FOLDER, crewMembersIn } from "./school";
-import { THEN_VS_NOW_FILE, type ThenVsNow } from "./goals";
+import { PROOF_FILE, THEN_VS_NOW_FILE, type GoalProof, type ThenVsNow } from "./goals";
 import { CHECK_MODEL, agentPromptOf, askClaude, checkArgsOf, type ClaudeAnswer } from "./role-check";
 import { updateFileLocked } from "./safe-write.mjs";
 import { logShelfRead } from "./access-log";
@@ -40,7 +40,7 @@ const DATE_PATTERNS: readonly RegExp[] = [
   new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}(?:,?\\s+\\d{4})?\\b`, "gi"),
 ];
 
-/** A creations/<slug> folder: when its files last changed, and its text as the judge will read it. */
+/** A creations/<slug> folder: when it was made, and its text as the judge will read it. */
 export type Creation = { ref: string; madeMs: number; text: string };
 export type Pair = { newer: Creation; older: Creation; tooSoon: boolean };
 export type Pick = { winner: "A" | "B" | "tie"; why: string };
@@ -68,15 +68,43 @@ function filesUnder(folder: string): string[] {
     });
 }
 
+/** The first time each creation was filed as proof, by its creations/<slug> ref. */
+function filedAtOf(memberFolder: string): Map<string, number> {
+  const path = join(memberFolder, PROOF_FILE);
+  const filed = new Map<string, number>();
+  if (!existsSync(path)) return filed;
+  for (const line of readFileSync(path, "utf8").split("\n")) {
+    let proof: Partial<GoalProof>;
+    try {
+      proof = JSON.parse(line) as Partial<GoalProof>;
+    } catch {
+      continue;
+    }
+    const atMs = typeof proof?.at === "string" ? Date.parse(proof.at) : Number.NaN;
+    const slug = typeof proof?.ref === "string" ? /^creations\/([^/]+)/.exec(proof.ref)?.[1] : undefined;
+    if (slug === undefined || Number.isNaN(atMs)) continue;
+    const ref = `creations/${slug}`;
+    filed.set(ref, Math.min(filed.get(ref) ?? atMs, atMs));
+  }
+  return filed;
+}
+
+/** Without a proof line: when its first file came to be. Edits, copies and checkouts reset mtime, so birth time wins when it's older. */
+function bornMsOf(file: string): number {
+  const { birthtimeMs, mtimeMs } = statSync(file);
+  return birthtimeMs > 0 ? Math.min(birthtimeMs, mtimeMs) : mtimeMs;
+}
+
 /** File names are left out on purpose: they often carry the slug or a date. */
 export function creationsIn(memberFolder: string): Creation[] {
   const folder = join(memberFolder, "creations");
   if (!existsSync(folder)) return [];
+  const filedAt = filedAtOf(memberFolder);
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
     if (!entry.isDirectory() || entry.name.startsWith(".")) return [];
     const files = filesUnder(join(folder, entry.name));
     if (files.length === 0) return [];
-    const madeMs = Math.max(...files.map((file) => statSync(file).mtimeMs));
+    const madeMs = filedAt.get(`creations/${entry.name}`) ?? Math.min(...files.map(bornMsOf));
     const text = files
       .map((file, index) => {
         const kind = extname(file).toLowerCase();
@@ -129,9 +157,14 @@ export function judgePromptOf(role: string, pieceA: string, pieceB: string): str
   ].join("\n");
 }
 
-/** The judge's pick, or null when the reply has no readable Winner line. */
+/**
+ * The judge's pick, or null when the reply has no readable Winner line. The pick
+ * must end the line, so "a tie" isn't read as A; the last such line wins, so an
+ * echoed "Winner: A, B or tie" template is passed over.
+ */
 export function pickOf(said: string): Pick | null {
-  const winner = /^\W*winner\W*:\W*(?:piece\s+)?(a|b|tie)\b/im.exec(said)?.[1]?.toLowerCase();
+  const winners = [...said.matchAll(/^\W*winner\W*:\W*(?:(?:piece|a)\s+)?(a|b|tie)\s*[.!*]*\s*$/gim)];
+  const winner = winners.at(-1)?.[1]?.toLowerCase();
   if (winner === undefined) return null;
   const why = /^\W*why\W*:\s*(.+)$/im.exec(said)?.[1]?.replace(/\*+/g, "").trim() ?? "";
   return { winner: winner === "tie" ? "tie" : winner === "a" ? "A" : "B", why };
@@ -181,14 +214,14 @@ export const JUDGE_NOT_TRUSTED = "judge not trusted yet";
 export type JudgeCheckPair = { member: string; ref: string; judge: string; result: "right" | "wrong" | "unsure" | "skipped"; why: string };
 export type JudgeCheck = { at: string; model: string; correct: number; total: number; accuracy: number; trusted: boolean; pairs: JudgeCheckPair[] };
 
-/** The newest judge check, or null when the judge was never checked. */
+/** The newest judge check that judged something, or null when none has. An outage or empty run proves nothing, so it can't wipe earned trust. */
 export function latestJudgeCheckIn(schoolFolder: string): JudgeCheck | null {
   const path = join(schoolFolder, JUDGE_CHECK_FILE);
   if (!existsSync(path)) return null;
   const checks = readFileSync(path, "utf8").split("\n").flatMap((line) => {
     try {
       const item = JSON.parse(line) as JudgeCheck;
-      return typeof item?.at === "string" && typeof item.accuracy === "number" ? [item] : [];
+      return typeof item?.at === "string" && typeof item.accuracy === "number" && item.total > 0 ? [item] : [];
     } catch {
       return [];
     }
@@ -205,6 +238,10 @@ export function judgeTrustedIn(schoolFolder: string): boolean {
 export function compareThenVsNow(member: string, world: CompareWorld): CompareResult {
   if (!MEMBER_NAME.test(member)) return { skipped: "not a crew member's name" };
   const folder = join(world.schoolFolder, member);
+  if (!existsSync(folder)) {
+    const shelves = readdirSync(world.schoolFolder).filter((name) => MEMBER_NAME.test(name) && statSync(join(world.schoolFolder, name)).isDirectory());
+    return { skipped: `no shelf with that name${shelves.length > 0 ? ` (shelves: ${shelves.join(", ")})` : ""}` };
+  }
   const pair = pairOf(creationsIn(folder));
   if (pair === null) return { skipped: "fewer than 2 creations" };
   const judge = judgeOf(member);

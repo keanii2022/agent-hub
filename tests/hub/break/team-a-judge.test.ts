@@ -78,11 +78,11 @@ function world(schoolFolder: string, overrides: Partial<CompareWorld> = {}): Com
 }
 
 describe("A9 judge replies that read wrong", () => {
-  it.fails("'Winner: a tie' is a tie, not a win for Piece A", () => {
+  it("'Winner: a tie' is a tie, not a win for Piece A", () => {
     expect(pickOf("Winner: a tie\nWhy: They are equally useful.")?.winner).toBe("tie");
   });
 
-  it.fails("a judge that echoes the template line first is read by its real pick", () => {
+  it("a judge that echoes the template line first is read by its real pick", () => {
     expect(pickOf("Winner: A, B or tie\n\nWinner: B\nWhy: Piece B names the steps.")?.winner).toBe("B");
   });
 
@@ -108,7 +108,7 @@ describe("A10 the judge check trusts a tiny sample", () => {
 });
 
 describe("A11 an outage wipes out the judge's trust", () => {
-  it.fails("a judge check where every model call failed keeps the last real score", () => {
+  it("a judge check where every model call failed keeps the last real score", () => {
     const folder = school();
     piece(folder, "hexx", "form-test", LONG_PIECE, NOW.getTime());
     writeFileSync(join(folder, JUDGE_CHECK_FILE), `${JSON.stringify({ at: "2026-12-10T00:00:00Z", model: "m", correct: 9, total: 10, accuracy: 0.9, trusted: true, pairs: [] })}\n`);
@@ -145,7 +145,7 @@ describe("A13 the weakened copy gives itself away", () => {
 });
 
 describe("A14 newer and older come from file times", () => {
-  it.fails("touching an old piece (a typo fix, a copy, a checkout) doesn't make it the 'newer' one", () => {
+  it("touching an old piece (a typo fix, a copy, a checkout) doesn't make it the 'newer' one", () => {
     const folder = school();
     piece(folder, "hexx", "a-first-try", "First try.", NOW.getTime() - 30 * DAY_MS);
     piece(folder, "hexx", "b-latest", "Latest.", NOW.getTime() - 1 * DAY_MS);
@@ -156,7 +156,7 @@ describe("A14 newer and older come from file times", () => {
 });
 
 describe("A15 crew:compare on a name with no shelf", () => {
-  it.fails("a typo'd member name says there's no such shelf, not 'fewer than 2 creations'", () => {
+  it("a typo'd member name says there's no such shelf, not 'fewer than 2 creations'", () => {
     const folder = school();
     mkdirSync(join(folder, "mello"));
     const result = compareThenVsNow("melo", world(folder));
