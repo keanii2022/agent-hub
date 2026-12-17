@@ -34,7 +34,7 @@ function writeSchool(root: string): void {
   writeFileSync(join(school, "sora", "used.jsonl"), lines({ at, run: "run-sora-1", lesson: "Quiet motion", how: "Slowed the card animation.", project: PHONE_PROJECT, result: "caught 2 jumpy screens" }));
 }
 
-function writeAsk(root: string): void {
+function writeAsk(root: string, id = "walk-ask-1"): void {
   const store = openHubStore(join(root, "data", "hub.sqlite"));
   try {
     store.addLines([
@@ -46,7 +46,7 @@ function writeAsk(root: string): void {
         status: "needs_human",
         when: new Date().toISOString(),
         demo: false,
-        id: "walk-ask-1",
+        id,
         what: "Post the launch note?",
         choices: [
           { id: "approve", label: "Post it" },
@@ -61,7 +61,7 @@ function writeAsk(root: string): void {
   }
 }
 
-function classroomOf() {
+function classroomOf(soraTier = 1) {
   const now = Date.now();
   const iso = (daysAgo: number) => new Date(now - daysAgo * 86_400_000).toISOString();
   const exams = (verdict: string, runs: number) => ({ verdict, comparedOn: runs > 0 ? { checks: "v1", model: "haiku" } : null, series: runs > 0 ? [{ checks: "v1", model: "haiku", runs: Array.from({ length: runs }, (_, at) => ({ at: iso(9 - at), score: 0.5 + at / 10, passed: 3 + at, total: 6 })), verdict }] : [] });
@@ -84,7 +84,7 @@ function classroomOf() {
         exams: exams("better", 3),
         thenVsNow: [{ at: iso(0.5), newer: "creations/five-second-test", older: "creations/ux-laws", winner: "newer", why: "The newer piece is a usable layout with a clear first read, while the older one is a generic checklist.", model: "haiku", judge: "mello", tooSoon: false }],
         stage,
-        tier: 1,
+        tier: soraTier,
         checkpoint,
         reportCard: {
           at: "2026-12-16T22:43:24.556Z",
@@ -129,7 +129,7 @@ async function say(page: Page, id: string): Promise<void> {
   const scene = sceneOf(id);
   shown += 1;
   await page.evaluate(
-    ({ title, how, count, color }) => {
+    ({ title, how, count, color, mark }) => {
       // The hub's CSP blocks style attributes in HTML, so every style goes through .style.
       const make = (css: string, text = "") => {
         const box = document.createElement("div");
@@ -145,12 +145,20 @@ async function say(page: Page, id: string): Promise<void> {
       card.id = "walk-caption";
       card.setAttribute("aria-hidden", "true");
       const top = make("display:flex;justify-content:space-between;align-items:baseline");
-      top.append(make("font-size:19px;font-weight:650;text-shadow:0 0 14px rgba(170,140,255,.55)", title), make("font-size:12px;opacity:.6", count));
+      const counter = make("font-size:12px;opacity:.6", count);
+      top.append(make("font-size:19px;font-weight:650;text-shadow:0 0 14px rgba(170,140,255,.55)", title), counter);
+      if (mark) {
+        const option = mark === "option";
+        top.prepend(make(`flex:none;margin-right:10px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:750;letter-spacing:.06em;color:${option ? "#0d1a10" : "#f4f1fa"};background:${option ? "#9fd3a8" : "rgba(255,255,255,.16)"}`, option ? "IF YOU PICK IT" : "NOW"));
+        top.style.justifyContent = "flex-start";
+        counter.style.marginLeft = "auto";
+        if (option) card.style.borderColor = "#9fd3a8";
+      }
       card.append(top);
       if (how) card.append(make("margin-top:5px;color:#d9d1f2", how));
       document.body.append(tag, card);
     },
-    { title: scene.title, how: scene.how, count: `${shown} / ${SCENES.length}`, color: TAG_COLORS[timeline.length % 3] },
+    { title: scene.title, how: scene.how, count: `${shown} / ${SCENES.length}`, color: TAG_COLORS[timeline.length % 3], mark: scene.mark },
   );
   await hold(page, scene);
 }
@@ -284,7 +292,58 @@ test("walkthrough", async ({ page }) => {
   await room.locator(".desk-name").waitFor({ timeout: 15_000 });
   await say(page, "ping");
 
-  for (const id of ["school", "calendar", "report-day", "behind", "outro"]) await slate(page, id);
+  for (const id of ["school", "calendar", "report-day", "behind", "calls"]) await slate(page, id);
+
+  // Your calls: each look as it is now, then the option drawn over the real page.
+  writeAsk(hub.root, "walk-ask-2");
+  await page.goto(`${hub.origin}${PAGE}`);
+  await page.locator("#hero-go .caller").waitFor({ timeout: 30_000 });
+  if (await reveal.isVisible()) await reveal.getByRole("button", { name: "Nice" }).click();
+  await page.evaluate(() => scrollTo(0, 0));
+  await say(page, "call1-now");
+  await page.evaluate(() => {
+    const floor = document.querySelector(".floor");
+    if (floor instanceof HTMLElement) floor.style.transform = "scaleX(-1)";
+  });
+  await say(page, "call1-option");
+  await page.evaluate(() => {
+    const floor = document.querySelector(".floor");
+    if (floor instanceof HTMLElement) floor.style.transform = "";
+  });
+  await say(page, "call2-now");
+  await page.evaluate(() => {
+    for (const bust of document.querySelectorAll("#hero-go .caller .standee")) if (bust instanceof HTMLElement) bust.style.visibility = "hidden";
+  });
+  await say(page, "call2-option");
+
+  await page.unroute("**/api/classroom");
+  await page.route("**/api/classroom", (route) => route.fulfill({ json: classroomOf(2) }));
+  await page.goto(`${hub.origin}${PAGE}#classroom`);
+  await room.locator(".desk-name").waitFor({ timeout: 15_000 });
+  await room.locator(".seat", { hasText: "Sora" }).click();
+  // The classroom comes in on the home poll, so the extra-help crew shows a beat after load.
+  await room.locator('.stand[data-lit="yes"]').waitFor({ timeout: 45_000 });
+  await room.locator(".standing").scrollIntoViewIfNeeded();
+  await say(page, "call3-now");
+  await page.evaluate(() => {
+    for (const stand of document.querySelectorAll('.stand[data-lit="yes"]')) if (stand instanceof HTMLElement) delete stand.dataset.lit;
+  });
+  await say(page, "call3-option");
+  await page.evaluate(() => scrollTo(0, 0));
+  await room.locator(".seats, .seat").first().scrollIntoViewIfNeeded();
+  await say(page, "call4-now");
+  await page.evaluate(() => {
+    for (const seat of document.querySelectorAll('.seat:not([aria-pressed="true"])')) if (seat instanceof HTMLElement) seat.style.opacity = "0.75";
+  });
+  await say(page, "call4-option");
+  await room.locator(".desk-block h3").first().scrollIntoViewIfNeeded();
+  await say(page, "call5-now");
+  await page.evaluate(() => {
+    for (const label of document.querySelectorAll(".desk-block h3")) if (label instanceof HTMLElement) label.style.color = "var(--dim)";
+  });
+  await say(page, "call5-option");
+
+  await slate(page, "outro");
 
   writeFileSync(join(BUILD, "timeline.json"), JSON.stringify(timeline, null, 2));
   await page.close();
