@@ -286,9 +286,9 @@ function thenVsNowOf(record, judgeTrusted) {
   return box;
 }
 
-function blockOf(title, ...children) {
+function blockOf(title, what, ...children) {
   const block = make("section", "desk-block");
-  block.append(make("h3", "", title), ...children);
+  block.append(make("h3", "", title), make("p", "desk-what", what), ...children);
   return block;
 }
 
@@ -377,7 +377,7 @@ function deskOf(member) {
   top.append(make("h2", "desk-name", nameOf(member.name)));
   const standing = standingStripOf(member);
   if (standing !== null) top.append(standing);
-  top.append(levelLineOf(member));
+  top.append(levelLineOf(member), make("p", "desk-what", "Level is practice: real jobs where it used a lesson and you didn't have to fix anything."));
   desk.append(top);
 
   const goals = member.goals ?? [];
@@ -386,7 +386,7 @@ function deskOf(member) {
   if (goals.length > 0) {
     const list = make("ol", "desk-goals");
     list.append(...goals.map((goal, index) => goalOf(goal, index, marks.get(goal.id))));
-    const block = blockOf("Goals", list);
+    const block = blockOf("Goals", "What it's working toward, step by step.", list);
     if (card?.window?.start && card.window.end) {
       const span = make("span", "card-span", `Report card ${localDayOf(card.window.start)} to ${localDayOf(card.window.end)}`);
       block.querySelector("h3").append(span);
@@ -396,8 +396,8 @@ function deskOf(member) {
 
   const hasExams = (member.exams?.series ?? []).length > 0;
   const latest = (member.thenVsNow ?? [])[0];
-  if (hasExams) desk.append(blockOf("Quiz", trendOf(member.exams)));
-  if (latest !== undefined) desk.append(blockOf("Then vs now", thenVsNowOf(latest, member.judgeTrusted)));
+  if (hasExams) desk.append(blockOf("Quiz", "Skill: the same test, retaken over time, with no internet. Going up means it's getting better.", trendOf(member.exams)));
+  if (latest !== undefined) desk.append(blockOf("Then vs now", "Growth: a judge with no internet picks between its old and new work without knowing which is which.", thenVsNowOf(latest, member.judgeTrusted)));
 
   if (goals.length === 0 && !hasExams && latest === undefined) desk.append(make("p", "desk-empty", "No goals yet."));
   else if (latest === undefined) desk.append(make("p", "desk-quiet", "Then vs now shows up after two things made."));

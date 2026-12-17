@@ -391,6 +391,7 @@ export function learnedIn(memberFolder: string): string {
 
 const lessonCountOf = (learned: string) => (learned.match(/^#{1,3}\s+\d{4}-\d{2}-\d{2}\b/gm) ?? []).length;
 
+/** No tools at all, the web included: an answer it could look up proves nothing it learned. The judge runs the same way. */
 export function checkArgsOf(systemPrompt: string, prompt: string): string[] {
   return [
     "-p",
