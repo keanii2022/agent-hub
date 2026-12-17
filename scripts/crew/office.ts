@@ -136,10 +136,14 @@ export function cardCheckpointsOf(folder: string, schoolFolder: string, now: Dat
 
 // ---- stages -------------------------------------------------------------
 
-/** The stage from classroomOf (stages.ts sets it); missing means Pre-K since the first record. Only promotions count as moves. */
+/** The stage from classroomOf (stages.ts sets it); missing means Pre-K since the first record. Only promotions count as moves; a move back cancels the promotion it undid. */
 export function stageOf(room: Classroom, folder: string, now: Date): { stage: StageNow; history: StageMove[] } {
   const stage = room.stage ?? { ...FIRST_STAGE, since: (firstOnRecordOf(folder) ?? now).toISOString() };
-  const history = (room.stageHistory ?? []).flatMap((event) => (event.kind === "promoted" && event.from !== null ? [{ from: event.from, to: event.to, at: event.at, reason: event.reason }] : []));
+  const history: StageMove[] = [];
+  for (const event of room.stageHistory ?? []) {
+    if (event.kind === "promoted" && event.from !== null) history.push({ from: event.from, to: event.to, at: event.at, reason: event.reason });
+    if (event.kind === "moved-back") history.pop();
+  }
   return { stage, history };
 }
 

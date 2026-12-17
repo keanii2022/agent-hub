@@ -287,8 +287,6 @@
   .piece[data-lit="won"] { box-shadow: 0 0 24px -6px var(--signal-glow); }
 }
 
-/* Home's sound toggle sits over the classroom too; lift it to a 44px thumb target. */
-.sound { min-height: 44px; }
 
 /* The way in: a list row like Crew chat; its line shows only when someone just earned a step. */
 .classroom-row { margin-bottom: 4px; }
