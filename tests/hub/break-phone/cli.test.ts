@@ -27,7 +27,8 @@ describe("hub:phone on the command line", () => {
       expect(run.stderr, host).toMatch(/isn't loopback or a Tailscale address|takes an IP address/);
       expect(existsSync(run.tokenFile), host).toBe(false);
     }
-  });
+    // Nine CLI starts one after another: past vitest's 5s when the whole suite shares the CPU.
+  }, 30_000);
 
   it("refuses a bad port, a --host with no address, and words it doesn't know", () => {
     for (const args of [["--port", "0"], ["--port", "65536"], ["--port", "abc"], ["--port", "-1"], ["--host"], ["--hots", "127.0.0.1"], ["serve"]]) {
