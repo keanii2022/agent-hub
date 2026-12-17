@@ -126,7 +126,6 @@ test("C8 a walker changing its mind mid-walk jumps instead of turning around", a
 });
 
 test("C9 ten crew with long names: seat names run into each other", async ({ page }) => {
-  test.fail(!process.env.BREAK_SHOW);
   const names = ["benjamin", "big-bro", "carmina", "hexx", "jig", "mars", "maya", "mello", "neo", "maximiliano-de-la-cruz-the-third"];
   await home(page, { crew: names.map((name) => memberOf(name)) });
   await openClassroom(page);
@@ -155,7 +154,6 @@ test("C11 a locked hub leaves the phone on a page with no way out", async ({ pag
 });
 
 test("C12 the classroom's small controls are under 44px tall", async ({ page }) => {
-  test.fail(!process.env.BREAK_SHOW);
   await home(page, richClassroom());
   await openClassroom(page);
   const heights = await page.evaluate(() =>
@@ -183,7 +181,6 @@ test("C14 six callers: the hero shows four faces and no count of the rest", asyn
 });
 
 test("C15 dim labels: the report card dates and 'vs' fail contrast", async ({ page }) => {
-  test.fail(!process.env.BREAK_SHOW);
   await home(page, richClassroom());
   await openClassroom(page);
   const ratios = await page.evaluate(() => {
@@ -203,7 +200,6 @@ test("C15 dim labels: the report card dates and 'vs' fail contrast", async ({ pa
 });
 
 test("C16 VoiceOver skips the goal's step count: the label sits on a plain div", async ({ page }) => {
-  test.fail(!process.env.BREAK_SHOW);
   await home(page, richClassroom());
   await openClassroom(page);
   const steps = page.locator("#window .steps").first();

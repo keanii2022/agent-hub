@@ -199,9 +199,13 @@ function goalOf(goal, index, graded) {
   const named = make("div", "desk-goal-named");
   named.append(make("span", "desk-goal-name", goal.goal));
   if (graded !== undefined && MARKS.includes(graded.mark)) named.append(markOf(graded));
-  head.append(named, make("span", "desk-goal-count", `${Math.min(goal.done, goal.steps)}/${goal.steps}`));
+  const count = make("span", "desk-goal-count", `${Math.min(goal.done, goal.steps)}/${goal.steps}`);
+  // The keys' group label already says the count; "2/4" would be read as "two slash four".
+  count.setAttribute("aria-hidden", "true");
+  head.append(named, count);
   const keys = make("div", "steps");
-  keys.setAttribute("aria-label", `${goal.done} of ${goal.steps} steps done`);
+  keys.setAttribute("role", "group");
+  keys.setAttribute("aria-label", `${goal.goal}, ${Math.min(goal.done, goal.steps)} of ${goal.steps} steps done`);
   const said = make("p", "step-proof");
   said.setAttribute("aria-live", "polite");
   said.hidden = true;
