@@ -49,7 +49,7 @@ function creation(folder: string, slug: string): string {
 const GOAL = (id: string, steps = 3) => ({ id, goal: `Goal ${id}`, kind: "skill", steps, done: 0, updated: "2026-12-01" });
 
 describe("A1 goals.json with one bad goal", () => {
-  it.fails("a recount keeps a goal whose `done` was hand-typed as text instead of dropping it", () => {
+  it("a recount keeps a goal whose `done` was hand-typed as text instead of dropping it", () => {
     const { folder } = shelf();
     writeGoals(folder, [GOAL("keep-me"), { ...GOAL("typed-by-hand"), done: "1" }]);
     saveGoalsRecounted(folder, "hexx", null, undefined, NOW);
@@ -59,7 +59,7 @@ describe("A1 goals.json with one bad goal", () => {
 });
 
 describe("A2 goals.json that isn't valid JSON", () => {
-  it.fails("a recount leaves a broken goals.json alone instead of overwriting it with []", () => {
+  it("a recount leaves a broken goals.json alone instead of overwriting it with []", () => {
     const { folder } = shelf();
     const broken = `${JSON.stringify([GOAL("one"), GOAL("two")], null, 2)}\n,`; // one stray comma from a hand edit
     writeGoals(folder, broken);
@@ -69,7 +69,7 @@ describe("A2 goals.json that isn't valid JSON", () => {
 });
 
 describe("A3 a creation whose name has a praise word in it", () => {
-  it.fails("a school run that made creations/solid-cube files its proof", () => {
+  it("a school run that made creations/solid-cube files its proof", () => {
     const { folder } = shelf();
     writeGoals(folder, [GOAL("model-in-blender")]);
     const ref = creation(folder, "solid-cube");
@@ -82,7 +82,7 @@ describe("A3 a creation whose name has a praise word in it", () => {
 });
 
 describe("A4 one piece of evidence on two goals", () => {
-  it.fails("the same creation can't move two different goals", () => {
+  it("the same creation can't move two different goals", () => {
     const { folder } = shelf();
     writeGoals(folder, [GOAL("first"), GOAL("second")]);
     const ref = creation(folder, "chair");
@@ -138,7 +138,7 @@ describe("A7 a jsonl file whose last line was cut off", () => {
 });
 
 describe("A8 two goals sharing one id", () => {
-  it.fails("two goals with the same id don't both count the same proof", () => {
+  it("two goals with the same id don't both count the same proof", () => {
     const { folder } = shelf();
     writeGoals(folder, [GOAL("same"), { ...GOAL("same"), goal: "A different goal" }]);
     const ref = creation(folder, "mug");

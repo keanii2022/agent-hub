@@ -48,7 +48,7 @@ describe("whiteboardOf", () => {
       { ...goodGoal, kind: "fun" },
       { ...goodGoal, kind: "Learning" },
       { goal: "no kind", steps: 1, done: 0, updated: "x" },
-      { ...goodGoal, steps: "3" },
+      { ...goodGoal, steps: "three" },
       { ...goodGoal, done: null },
       { ...goodGoal, steps: undefined },
       { ...goodGoal, updated: 5 },
