@@ -33,3 +33,6 @@ private/
 # The widget package, built from the village source by scripts/widget-build
 dist/
 node_modules
+
+# walkthrough video output (big files, rebuilt by scripts/walkthrough/make-video.sh)
+docs/walkthrough/
