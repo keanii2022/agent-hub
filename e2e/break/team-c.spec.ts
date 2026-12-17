@@ -55,7 +55,6 @@ test("C1 a walking crew member paints over the open classroom (and every phone w
 });
 
 test("C2 one then-vs-now record without a date blanks the whole classroom", async ({ page }) => {
-  test.fail(!process.env.BREAK_SHOW);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await home(page, { crew: [memberOf("sora", { thenVsNow: [{ newer: "creations/a", older: "creations/b", winner: "newer", why: "Clearer." }] })] });
@@ -67,7 +66,6 @@ test("C2 one then-vs-now record without a date blanks the whole classroom", asyn
 });
 
 test("C3 an untrusted judge's pick is shown as a fact", async ({ page }) => {
-  test.fail(!process.env.BREAK_SHOW);
   const classroom = richClassroom() as { crew: Record<string, unknown>[] };
   for (const member of classroom.crew) {
     member.judgeTrusted = false;
@@ -81,7 +79,6 @@ test("C3 an untrusted judge's pick is shown as a fact", async ({ page }) => {
 });
 
 test("C4 a member with no level numbers reads 'NaN more real wins to level NaN'", async ({ page }) => {
-  test.fail(!process.env.BREAK_SHOW);
   await home(page, { crew: [{ name: "neo", goals: [], exams: { verdict: "not enough yet", series: [] }, thenVsNow: [] }] });
   await openClassroom(page);
   await shot(page, "C4-nan-level");
@@ -89,7 +86,6 @@ test("C4 a member with no level numbers reads 'NaN more real wins to level NaN'"
 });
 
 test("C5 when the classroom can't load it says nobody's been to class", async ({ page }) => {
-  test.fail(!process.env.BREAK_SHOW);
   await page.route("**/api/classroom", (route) => route.abort());
   await home(page);
   await openClassroom(page);
@@ -142,7 +138,6 @@ test("C9 ten crew with long names: seat names run into each other", async ({ pag
 });
 
 test("C10 piece names lose their capitals: 'UX laws' reads 'Ux laws'", async ({ page }) => {
-  test.fail(!process.env.BREAK_SHOW);
   await home(page, richClassroom());
   await openClassroom(page);
   await page.locator("#window .tvn").scrollIntoViewIfNeeded();
