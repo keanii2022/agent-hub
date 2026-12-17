@@ -146,7 +146,6 @@ test("C10 piece names lose their capitals: 'UX laws' reads 'Ux laws'", async ({ 
 });
 
 test("C11 a locked hub leaves the phone on a page with no way out", async ({ page }) => {
-  test.fail(!process.env.BREAK_SHOW);
   await page.goto(hub.pairLink);
   await page.route("**/api/**", (route) => route.fulfill({ status: 401, json: { locked: true } }));
   await page.goto(`${hub.origin}${PAGE}`);
@@ -167,7 +166,6 @@ test("C12 the classroom's small controls are under 44px tall", async ({ page }) 
 });
 
 test("C13 the not-paired page tells Keani to run a terminal command", async ({ page }) => {
-  test.fail(!process.env.BREAK_SHOW);
   await page.route("**/api/**", (route) => route.fulfill({ status: 401, json: {} }));
   await page.goto(`${hub.origin}${PAGE}`);
   await expect(page.locator("#pair")).toBeVisible();

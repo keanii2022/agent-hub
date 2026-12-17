@@ -78,7 +78,11 @@ self.addEventListener("notificationclick", (event) => {
         return;
       }
       await app.focus();
-      if (house !== "") app.postMessage({ open: house });
+      if (house === "") return;
+      // Only the street page and Home listen for { open }; any other page (the hub picker, a trial) would drop it.
+      const path = new URL(app.url).pathname;
+      if (path === "/" || path.startsWith("/phone/versions/home/")) app.postMessage({ open: house });
+      else await app.navigate(address);
     })(),
   );
 });

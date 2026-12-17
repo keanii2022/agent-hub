@@ -37,12 +37,12 @@ const listens = (page: string) => page === "/" || page.startsWith("/phone/versio
 const landsSomewhere = (page: string, tapped: Tapped) => tapped.opened.length + tapped.navigated.length > 0 || (listens(page) && tapped.messages.length > 0);
 
 describe("C6 an alert tapped while the app sits on the hub picker", () => {
-  it.fails("opens the report card, not just the picker again", async () => {
+  it("opens the report card, not just the picker again", async () => {
     const page = "/phone/versions/index.html";
     expect(landsSomewhere(page, await tapWhileOn(page, "classroom"))).toBe(true);
   });
 
-  it.fails("opens a waiting house, not just the picker again", async () => {
+  it("opens a waiting house, not just the picker again", async () => {
     const page = "/phone/versions/index.html";
     expect(landsSomewhere(page, await tapWhileOn(page, "kite-shop"))).toBe(true);
   });
