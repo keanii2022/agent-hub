@@ -877,6 +877,24 @@ Decided so far:
 - **Goal:** Its object comes forward: what's happening, who's on it, what needs Keani. Money crew shows earnings here.
 - **Dependencies:** 153.
 
+### 158. Crew names never collide
+- **Status:** pending
+- **Goal:** On the crew ring, no two names ever sit on top of each other or on someone's head (Hexx's name was fading in over C). A name that would overlap waits until it has room. Calm on a phone and a Mac.
+- **Scope:** phone/versions/stage/crew-ring.js, phone/versions/stage/stage.css, e2e/versions/crew.spec.ts.
+- **Dependencies:** 154.
+
+### 159. The 3D home opens first
+- **Status:** pending
+- **Goal:** Opening the hub (the Home Screen app, or the bare address) lands on the 3D home. Pairing still works the same and lands there after. "Old hub" still opens the old home, and every old page keeps working.
+- **Scope:** scripts/hub/phone-api.ts (the page routing only), phone/manifest.webmanifest, phone/versions/stage/index.html, e2e/versions/*.spec.ts, tests/hub/phone*.test.ts.
+- **Dependencies:** 153.
+
+### 160. Change what the crew may do
+- **Status:** pending
+- **Goal:** In Settings, each "Can" line under "What the crew may do" is a switch Keani can turn off and back on, and the crew's real rules follow it. The "Never" lines stay locked: no switch can ever allow force push, rm, curl/wget or the web.
+- **Scope:** phone/versions/stage/settings.js, phone/versions/stage/settings.css, lib/hub/settings.ts, config/houses.ts, scripts/hub/phone-api.ts (the settings routes only), tests/hub/settings*.test.ts, e2e/versions/settings.spec.ts.
+- **Dependencies:** 156.
+
 ## Calls to review
 
 - **Stage 5 shell, 154:** the crew ring uses the animated sprites as flat standees until the Meshy bodies land. The plan said "no stopgap ring of renders"; this is that stopgap, so the crew shows up now.
