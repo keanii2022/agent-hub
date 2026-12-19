@@ -59,7 +59,8 @@ import { HEAR_BYTES_AT_MOST, VoiceNotReady, voiceOf, type HearRound, type Voice 
 import type { Previews } from "./phone-preview";
 import { addToRing, readRing, removeFromRing, ringCandidatesOf, ringProjectsOf } from "../../lib/hub/ring";
 import { ringDetailOf } from "../../lib/hub/ring-detail";
-import { crewBodiesOf, frameFileOf, isCrewAgent, isObjectName, objectFileOf, queueObjectBuild, startObjectBuilds } from "../../lib/hub/object-build";
+import { crewBodiesOf, frameFileOf, isCrewAgent, isObjectName, objectFileOf, queueObjectBuild } from "../../lib/hub/object-build";
+import { startObjectBuilds } from "./object-builder";
 import { settingsOf, switchCrewClock, type CrewClockDoors } from "../../lib/hub/settings";
 import { defaultChatRule } from "../../config/houses";
 import { commandRun, launchAgentsFolderOf } from "./hub-agent";

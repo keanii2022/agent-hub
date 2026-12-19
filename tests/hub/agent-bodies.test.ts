@@ -2,22 +2,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  CREW_AGENTS,
-  MESHY_API,
-  approveAgentBody,
-  bodyNameOf,
-  crewBodiesOf,
-  objectFileOf,
-  pitchObject,
-  queueAgentBody,
-  queueAllAgentBodies,
-  queueObjectBuild,
-  readObjectJobs,
-  runObjectBuilds,
-  type BuildDoors,
-  type CleanShape,
-} from "../../lib/hub/object-build";
+import { CREW_AGENTS, approveAgentBody, bodyNameOf, crewBodiesOf, objectFileOf, pitchObject, queueAgentBody, queueAllAgentBodies, queueObjectBuild, readObjectJobs } from "../../lib/hub/object-build";
+import { MESHY_API, runObjectBuilds, type BuildDoors, type CleanShape } from "../../scripts/hub/object-builder";
 import { cropToFigure, decodePng, encodePng, isolateFigure, pickFrame, type Picture } from "../../scripts/hub/agent-frames";
 
 const NOW = new Date("2026-12-18T12:00:00Z");

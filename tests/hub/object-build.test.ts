@@ -2,22 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  APPROVED_PITCHES,
-  MESHY_API,
-  OBJECTS_FILE,
-  isObjectName,
-  meshyKeyOf,
-  objectFileOf,
-  pitchObject,
-  queueObjectBuild,
-  readObjectJobs,
-  runObjectBuilds,
-  startImageTo3d,
-  waitForModel,
-  type BuildDoors,
-  type ObjectJobs,
-} from "../../lib/hub/object-build";
+import { APPROVED_PITCHES, OBJECTS_FILE, isObjectName, objectFileOf, pitchObject, queueObjectBuild, readObjectJobs, type ObjectJobs } from "../../lib/hub/object-build";
+import { MESHY_API, meshyKeyOf, runObjectBuilds, startImageTo3d, waitForModel, type BuildDoors } from "../../scripts/hub/object-builder";
 
 const KEY = "msy_test_key";
 const NOW = new Date("2026-12-18T12:00:00Z");

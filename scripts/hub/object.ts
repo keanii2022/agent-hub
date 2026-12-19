@@ -1,17 +1,6 @@
 import { dirname } from "node:path";
-import {
-  approveAgentBody,
-  isCrewAgent,
-  isObjectName,
-  objectFileOf,
-  pitchObject,
-  queueAgentBody,
-  queueAllAgentBodies,
-  queueObjectBuild,
-  readObjectJobs,
-  runObjectBuilds,
-  type BodyAnswer,
-} from "../../lib/hub/object-build";
+import { approveAgentBody, isCrewAgent, isObjectName, objectFileOf, pitchObject, queueAgentBody, queueAllAgentBodies, queueObjectBuild, readObjectJobs, type BodyAnswer } from "../../lib/hub/object-build";
+import { runObjectBuilds } from "./object-builder";
 import { hubDatabasePath } from "../../lib/hub/running";
 
 // npm run hub:object -- pitch <project> "<text>" | build <project> | body <agent> [--again] | body --all | approve <agent> | status

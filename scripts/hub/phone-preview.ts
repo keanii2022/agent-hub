@@ -47,14 +47,16 @@ export function previewsOf({ hubPorts, portOf = devServerPortOf }: { hubPorts: r
   };
 }
 
-const HUB_COOKIE_NAMES = [COOKIE_NAME, UNLOCK_COOKIE_NAME, SETUP_COOKIE_NAME];
+// Built on each call: phone-api and this file import each other, so a top-level list can read COOKIE_NAME before it is set.
+const hubCookieNames = () => [COOKIE_NAME, UNLOCK_COOKIE_NAME, SETUP_COOKIE_NAME];
 
 /** The Cookie header without the hub's own cookies, so a dev server never sees them; undefined when nothing is left. */
 export function withoutHubCookie(header: string | undefined): string | undefined {
+  const names = hubCookieNames();
   const kept = (header ?? "")
     .split(";")
     .map((part) => part.trim())
-    .filter((part) => part !== "" && !HUB_COOKIE_NAMES.includes(part.split("=")[0].trim()));
+    .filter((part) => part !== "" && !names.includes(part.split("=")[0].trim()));
   return kept.length === 0 ? undefined : kept.join("; ");
 }
 
