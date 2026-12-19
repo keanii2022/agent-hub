@@ -894,6 +894,12 @@ Decided so far:
 - **Scope:** phone/versions/stage/crew-ring.js, phone/versions/stage/stage.js, phone/versions/stage/stage.css, lib/hub/object-build.ts, tests/hub/object-build*.test.ts, e2e/versions/crew.spec.ts.
 - **Dependencies:** 158.
 
+### 164. Objects made in Blender
+- **Status:** current
+- **Goal:** No Meshy key needed for the ring's objects (Keani 2026-12-19: "why can't u just do it"). The four approved objects are modelled by a Blender script on the Mac: the round meeting table (hall), cardboard box (boxcutter), steel safe (money-crew), clapperboard (content-pipeline). Clean, low-poly-but-premium, matching the dark Liquid Glass stage. Each lands as the object's GLB and its job turns ready, so the stage swaps it in. Meshy stays for crew bodies only.
+- **Scope:** scripts/blender/model-object.py (new), scripts/hub/object.ts (a `model <name>` command), package.json (one script line if needed), tests/hub/object-model*.test.ts (new).
+- **Dependencies:** 151.
+
 ### 158. Crew names never collide
 - **Status:** done (names fade out when they'd land on someone; project names not checked yet)
 - **Goal:** On the crew ring, no two names ever sit on top of each other or on someone's head (Hexx's name was fading in over C). A name that would overlap waits until it has room. Calm on a phone and a Mac.
