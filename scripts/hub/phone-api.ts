@@ -57,6 +57,7 @@ import { phoneLockOf, type PhoneLock } from "./phone-lock";
 import { restingNow } from "./window-budget";
 import { HEAR_BYTES_AT_MOST, VoiceNotReady, voiceOf, type HearRound, type Voice } from "./voice";
 import type { Previews } from "./phone-preview";
+import { addToRing, removeFromRing, ringCandidatesOf, ringProjectsOf } from "../../lib/hub/ring";
 import { approvalNudger, pushKeeperOf, subscriptionFrom, type PushKeeper, type PushPayload, type WaitingApproval } from "./push";
 
 export const PHONE_PORT = 4180;
@@ -966,6 +967,21 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       const { chatsFolder } = deskNow();
       const seenAt = seenAtIn(join(hubDataFolderOf(chatsFolder), WHITEBOARD_SEEN_FILE));
       return send(response, 200, whiteboardOf(schoolFolderOf(chatsFolder), Date.now(), join(hubDataFolderOf(chatsFolder), "crew-clock.log"), seenAt));
+    }
+    if (method === "GET" && path === "/api/ring") {
+      const desk = deskNow();
+      const dataFolder = hubDataFolderOf(desk.chatsFolder);
+      const waiting = new Set(housesOf(desk).filter((card) => card.light === "needs-you").map((card) => card.project));
+      const ring = ringProjectsOf(dataFolder, files.phone).map((entry) => ({ ...entry, waiting: waiting.has(entry.project) }));
+      return send(response, 200, { ring, candidates: ringCandidatesOf(dataFolder, liveStreet(desk.environment).projectsFolders) });
+    }
+    if (method === "POST" && (path === "/api/ring/add" || path === "/api/ring/remove")) {
+      const body = await readBody(request);
+      if (typeof body?.project !== "string") return send(response, 400, NOT_UNDERSTOOD);
+      const desk = deskNow();
+      const dataFolder = hubDataFolderOf(desk.chatsFolder);
+      const change = path.endsWith("/add") ? addToRing(dataFolder, body.project, liveStreet(desk.environment).projectsFolders) : removeFromRing(dataFolder, body.project);
+      return send(response, change.changed ? 200 : 409, change);
     }
     if (method === "GET" && path === "/api/workshop") return send(response, 200, workshopOf(hubDataFolderOf(deskNow().chatsFolder), new Date()));
     if (method === "POST" && path === "/api/workshop/fix") {

@@ -817,6 +817,66 @@ Money crew and school screens get the same treatment: what they show stays as de
 - **Done when:** button count is clearly down, phone and desktop screenshots before/after, existing UI specs pass.
 - **Dependencies:** 140, 141, 142.
 
+## Stage 5: the 3D home (Keani 2026-12-18)
+
+Keani, after the walkthrough video: the hub is ~8 kinds of screens and ~40 places to land, too much to just log in and see what's up. BoxCutter's site is straight to the point; the hub should be too. Nothing gets cut, it moves one tap deeper.
+
+Decided so far:
+- Log in → a dark stage, two slowly turning rings: crew on top, projects below. Houses aren't required. It has to look real good and premium.
+- Each project gets its own Blender object that stands for it.
+- Anything waiting on Keani glows on its ring. No asks page.
+- Agents are real full-body 3D models, not the bust renders. Wait for real 3D; no stopgap ring of renders.
+- Tap an agent → the whole character steps to the front, no card (call 2). The caller bust showing twice and the name-only button both go. Under it, three tabs to switch between, not three doors: Talk, School, Jobs.
+- Tap a project → its object comes forward: what's happening, who's on it, what needs Keani.
+- School is one line per agent ("Sora · level 2 · getting better ↑"); goals, quiz and then vs now sit one tap deeper as the proof.
+- Walkers keep facing as they do now (call 1).
+- Agent models: Meshy from a full-body picture of each agent (Keani's Meshy account, by hand on the site; no API key), then Blender cuts each into solid stiff parts so nothing melts, like the demo-day robots.
+- Everything else lives inside an agent or project: group chat = tap the middle of the crew ring; calendar = each agent's School tab; money crew (Etsy + Fiverr, one lane) = one object on the project ring; the workshop = in Settings.
+- The stage is just the two rings. No status line.
+- Look: Liquid Glass. Dark stage, soft glass panels, gentle light on the models.
+- BoxCutter is the aura only: straight to the point, one thing on screen, confident. None of its colors, glow or parts.
+
+- Project ring = only real work: portfolio projects and boxcutter. The projects that built the workflow (agent-hub, approval-desk which now runs under the hub, the village, big-bro-pager, phone-setup, life-plan, rag-by-hand) are not on the ring and stop being houses the crew talks about; Keani changes them from a Claude chat. Keani can add or remove ring projects. A project with no object yet gets a plain glass stand-in with its name, so adding one never breaks anything.
+- Ring today: boxcutter, money crew, content-pipeline (Keani wants to finish it).
+- Adding or removing a ring project has to be easy (one tap each). Starting a new project kicks off its object build on its own: Claude pitches the object, Meshy makes it (API, text-to-3D), Blender cleans it into solid pieces, and it lands on the ring. The glass stand-in shows until then. Meshy's API needs a Pro plan and an API key on Keani's account, with prepaid credits (~20-30 credits a model). Keani thinks they're on Pro; the key goes in the hub's `.env` as `MESHY_API_KEY`, typed by Keani, never in chat.
+- Object pitches: boxcutter = the cardboard box, flap slightly open; money crew = a small heavy steel safe, door cracked with light inside; content-pipeline = a film clapperboard (it turns clips into short videos). All matte, premium, no cartoon. Keani approved all 3 (2026-12-18).
+- Community hall (the crew group chat) = tap the middle of the crew ring; the whole crew steps forward.
+- What's worth keeping from those workflow projects goes into one small Settings: crew clock on/off, what the crew may do without asking, Big Bro pager status, "something's off" (the workshop). Kept small on purpose.
+- Agent models start from the full-body walk/idle sprites already in the hub (no new pictures). Try one agent through Meshy first; the sprites are small and three-quarter view, so check the result before doing all 10.
+- Everything has to look premium: objects, models, stage.
+- Project objects: Claude pitches one per project with a line on why, Keani vetoes, then Blender builds them.
+- Phone and Mac. Phone: rings stack, swipe to spin. Mac: they turn on their own.
+
+### 150. Project ring list, add and remove
+- **Status:** done (built 2026-12-18, waiting on Keani's commit)
+- **Goal:** One saved list of which projects are on the ring, starting from the active ones. Add a project (pick a folder) or remove one, from the phone and the Mac. A project with no object shows a glass stand-in with its name. Workflow projects (agent-hub, pager, etc.) are not on the list.
+- **Done when:** tests cover add, remove, and the stand-in; a removed project's files are never touched.
+
+### 151. Project objects
+- **Status:** pending
+- **Goal:** Claude pitches one object per ring project, with a line on why. Keani vetoes. Blender builds each one headless: small GLB, clean light, reads at thumbnail size.
+- **Done when:** every ring project has an approved object, and a preview sheet shows them all.
+
+### 152. Agent bodies
+- **Status:** pending
+- **Goal:** Take each agent's best full-body frame from its existing walk/idle sprite. Keani runs Sora through Meshy first to check quality, then the rest. Blender cuts each model into solid stiff parts so nothing melts, and lights them the same way.
+- **Done when:** all 10 agents are approved GLBs under a size budget, with a preview sheet.
+
+### 153. The stage
+- **Status:** current (project ring, glass stand-ins, glow, swipe, reduced motion built at /phone/versions/stage/; real objects wait on 151, crew ring on 152; becomes the landing page once 154-155 make taps useful)
+- **Goal:** Log in → dark Liquid Glass stage, crew ring on top, project ring below, slowly turning; swipe to spin on the phone. Anything waiting on Keani glows. Smooth on an iPhone, and reduced motion respected. The crew ring only shows once 152's real models exist.
+- **Dependencies:** 150, 151.
+
+### 154. Tap an agent
+- **Status:** pending
+- **Goal:** The whole character steps to the front with no card. Three tabs to switch between: Talk, School, Jobs. School is one line ("Sora · level 2 · getting better ↑") with goals, quiz and then vs now one tap deeper, and that agent's calendar inside. Tapping the middle of the crew ring brings the whole crew forward for the group chat.
+- **Dependencies:** 152, 153.
+
+### 155. Tap a project
+- **Status:** pending
+- **Goal:** Its object comes forward: what's happening, who's on it, what needs Keani. Money crew shows earnings here.
+- **Dependencies:** 153.
+
 ## Calls to review
 
 - 140: house card top line reads "Building step N, Name." / "Waiting on you: …"; tiles are steps done, days building (active days), sessions. Plain at a glance.
