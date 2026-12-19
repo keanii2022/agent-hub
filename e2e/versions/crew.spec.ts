@@ -96,7 +96,12 @@ async function namesNeverTouch(page: Page, size: string): Promise<void> {
     const shown = await tags(page).evaluateAll((all) =>
       all
         .filter((tag) => Number((tag as HTMLElement).style.opacity) >= 0.3)
-        .map((tag) => ({ name: tag.textContent, box: tag.getBoundingClientRect().toJSON() as DOMRect })),
+        // The words as drawn; the tap boxes around them are bigger and may overlap.
+        .map((tag) => {
+          const words = document.createRange();
+          words.selectNodeContents(tag);
+          return { name: tag.textContent, box: words.getBoundingClientRect().toJSON() as DOMRect };
+        }),
     );
     expect(shown.length).toBeGreaterThanOrEqual(3);
     const touching: string[] = [];

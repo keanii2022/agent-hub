@@ -7,7 +7,6 @@ import { animateMember, backToIdle, faceForward, HALL_TABLE, hallTableOf, measur
 import { forget, readCrew, redraw, roleWordsOf, showHall, showMember } from "./crew-panel.js";
 import { crewListOf, hallRowsOf } from "./crew-words.js";
 
-const TURN_PER_SECOND = 0.12;
 const CREW_TURN_PER_SECOND = -0.07;
 /** The crew ring stands on its own floor this high above the projects; a tall phone screen has room to spread them apart. */
 const CREW_Y = 3.7;
@@ -324,7 +323,7 @@ hallNameSpot.position.set(0, 0, HALL_TABLE.radius * 0.5);
 hallTable.add(hallNameSpot);
 /** The hall's name settles with the crew's; it counts as front-most, so it always shows and theirs make room. */
 const OFF_SCREEN = { left: -1e6, right: -1e6, top: -1e6, bottom: -1e6 };
-const hallName = { label: hallLabel, nameBox: { left: 0, right: 0, top: 0, bottom: 0 }, nameSize: { w: 0, h: 0 }, bodyBox: OFF_SCREEN, nameDepth: 1, nameWant: 0, nameRoom: 1, nameShown: false };
+const hallName = { label: hallLabel, nameBox: { left: 0, right: 0, top: 0, bottom: 0 }, nameSize: { w: 0, h: 0, box: 0 }, bodyBox: OFF_SCREEN, nameDepth: 1, nameWant: 0, nameRoom: 1, nameShown: false };
 let names = [hallName];
 
 function layOutCrew(list) {
@@ -439,7 +438,7 @@ function frameCamera() {
   // Fit by looking: the back crew's heads, the front project's name and both rings' sides must land on screen.
   // The crew also climbs until the front crew's names clear the back projects by a name and some air.
   const between = (2 * 36) / height;
-  for (let pass = 0; pass < 10; pass += 1) {
+  for (let pass = 0; pass < 16; pass += 1) {
     placeCamera();
     const crewFront = ndcOf(0, aim.crewY, crewShape.z).y;
     const projectsBack = ndcOf(0, 0.62, -projectShape.z).y;
@@ -451,6 +450,14 @@ function frameCamera() {
     const reachX = Math.max(ndcOf(crewShape.x + 0.42, aim.crewY + 0.5, 0).x, ndcOf(projectShape.x, 0, 0).x + (2 * (widestName / 2 + 6)) / width);
     const span = (head - feet) / (roof - ground);
     const across = reachX / side;
+    // A tall phone runs out of width first. The spare height goes into depth: the projects spread further
+    // front to back and the crew stands higher, so the rings fill the screen and turn without stacking up.
+    const spare = tall ? across - span : 0;
+    if (spare > 0.01) {
+      projectShape.z += spare * 1.2;
+      crewShape.z += spare * 0.8;
+      aim.crewY += spare * 1.0;
+    }
     aim.distance *= Math.max(span, across, 0.6) ** 0.9;
     // Slide the aim so the picture sits in the middle of the room it has.
     const slope = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * aim.distance;
@@ -458,6 +465,8 @@ function frameCamera() {
     if (short > 0) aim.crewY += short * slope * 0.8;
   }
   crewFloor.position.y = aim.crewY;
+  crewFloor.scale.set((crewShape.x + 1.1) * 2, (crewShape.z + 1.1) * 2, 1);
+  floor.scale.set((Math.max(projectShape.x, 0.9) + 1.6) * 2, (Math.max(projectShape.z, 0.9) + 1.6) * 2, 1);
   placeCamera();
   crewRing.position.y = aim.crewY;
   // Fog only past the back of the projects, so the safe and the clapperboard keep their colour.
@@ -466,7 +475,8 @@ function frameCamera() {
 }
 
 /** Each ring turns on its own: a swipe turns the one it starts on, with inertia. */
-const projectTurn = { spin: 0, speed: 0, auto: TURN_PER_SECOND };
+// The projects rest on their seats, where the layout is fitted, so nothing stacks up; a swipe turns them a seat at a time.
+const projectTurn = { spin: 0, speed: 0, auto: 0, seats: true };
 const crewTurn = { spin: 0, speed: 0, auto: CREW_TURN_PER_SECOND };
 let dragging = null;
 
@@ -587,7 +597,14 @@ function turnRing(turn, seconds, moving) {
   turn.spin += turn.speed * seconds;
   turn.speed *= Math.pow(0.04, seconds);
   if (moving && Math.abs(turn.speed) < Math.abs(turn.auto)) turn.spin += turn.auto * seconds;
+  if (turn.seats && pieces.length > 0 && Math.abs(turn.speed) < SEAT_SNAP_SPEED) {
+    const seat = (Math.PI * 2) / pieces.length;
+    const nearest = Math.round(turn.spin / seat) * seat;
+    turn.spin += (nearest - turn.spin) * (moving ? 1 - Math.pow(0.02, seconds) : 1);
+  }
 }
+/** Below this turning speed a swiped project ring eases onto the nearest seat. */
+const SEAT_SNAP_SPEED = 0.6;
 
 function frame(now = 0) {
   if (now - lastDrawn < FRAME_GAP_MS) {
@@ -608,7 +625,9 @@ function frame(now = 0) {
   turnRing(projectTurn, seconds, moving);
   turnRing(crewTurn, seconds, moving);
   if (focused === null) {
-    for (const piece of pieces) onOval(piece.home, piece.seat, pieces.length, projectTurn.spin, projectShape, PROJECT_SPREAD);
+    // Resting, the projects rock a little either way on their seats, never far enough to meet.
+    const rock = (moving ? 1 - focusAmount : 0) * Math.sin(time * 0.23) * 0.09;
+    for (const piece of pieces) onOval(piece.home, piece.seat, pieces.length, projectTurn.spin + rock, projectShape, PROJECT_SPREAD);
     for (let index = 0; index < members.length; index += 1) onOval(members[index].home, index, members.length, crewTurn.spin, crewShape);
   }
   scene.updateMatrixWorld();

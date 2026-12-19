@@ -87,7 +87,7 @@ function standeeOf(agent, index, onTap) {
     sharp: null,
     fading: false,
     nameBox: { left: 0, right: 0, top: 0, bottom: 0 },
-    nameSize: { w: 0, h: 0 },
+    nameSize: { w: 0, h: 0, box: 0 },
     bodyBox: { left: 0, right: 0, top: 0, bottom: 0 },
     nameDepth: 0,
     nameWant: 0,
@@ -262,6 +262,9 @@ const BODY_WIDE = STANDEE_WIDTH * 0.4;
 const NAME_FADE_MS = 250;
 /** A name's box starts this far above its spot (the negative margin on .label, .tag in stage.css). */
 const NAME_LIFT_PX = 8;
+/** A little air either side of a name's words when checking it against its neighbours. */
+const NAME_SIDE_PX = 3;
+const textRange = document.createRange();
 /** Front-row names (and the hall's) always show: only another name can push them out, never a body. */
 const FRONT_ROW = 0.84;
 /** How far a name may slide sideways to make room. */
@@ -283,13 +286,17 @@ const head = new THREE.Vector3();
 export function measureName(piece, x, y, scale, depth, want) {
   const size = piece.nameSize;
   if (size.w === 0 || !fontsReady) {
-    size.w = piece.label.offsetWidth;
-    size.h = piece.label.offsetHeight;
+    // Names clear each other by the words you see, not the bigger invisible tap box around them.
+    textRange.selectNodeContents(piece.label);
+    const text = textRange.getBoundingClientRect();
+    size.w = text.width / scale + NAME_SIDE_PX * 2;
+    size.h = text.height / scale;
+    size.box = piece.label.offsetHeight;
   }
   const name = piece.nameBox;
   name.left = x - (size.w * scale) / 2;
   name.right = x + (size.w * scale) / 2;
-  name.top = y - NAME_LIFT_PX + (size.h * (1 - scale)) / 2;
+  name.top = y - NAME_LIFT_PX + (size.box * (1 - scale)) / 2 + ((size.box - size.h) * scale) / 2;
   name.bottom = name.top + size.h * scale;
   piece.nameDepth = depth;
   piece.nameWant = want;
@@ -333,7 +340,8 @@ export function settleNames(members, still) {
   order.sort(frontFirst);
   for (let index = 0; index < order.length; index += 1) {
     const piece = order[index];
-    const pad = NAME_GAP_PX + (piece.nameShown ? 0 : NAME_CLEARANCE_PX);
+    // The extra room before a name comes back only stops flicker while things move; held still, room is room.
+    const pad = NAME_GAP_PX + (piece.nameShown || still ? 0 : NAME_CLEARANCE_PX);
     // A name that just grazes a nearer one slides sideways to clear it instead of vanishing.
     let slide = 0;
     for (let ahead = 0; ahead < index; ahead += 1) {

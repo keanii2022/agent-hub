@@ -24,6 +24,9 @@ const SPREAD = 0.45;
 
 const SIZES = [
   { name: "phone 375x667", width: 375, height: 667, touch: true },
+  // iPhone Pro and Pro Max in Safari, with its own bars taking the rest.
+  { name: "phone 402x714", width: 402, height: 714, touch: true },
+  { name: "phone 430x740", width: 430, height: 740, touch: true },
   { name: "phone 393x852", width: 393, height: 852, touch: true },
   { name: "phone 430x932", width: 430, height: 932, touch: true },
   { name: "tablet 820x1180", width: 820, height: 1180, touch: true },
@@ -97,17 +100,20 @@ async function openLanding(page: Page, { extra = [], waiting }: Options = {}): P
   return problems;
 }
 
-type Name = { text: string; kind: "project" | "crew" | "hall"; left: number; right: number; top: number; bottom: number };
+type Name = { text: string; kind: "project" | "crew" | "hall"; left: number; right: number; top: number; bottom: number; tapWide: number; tapTall: number };
 
-/** Every name you can see right now (faded-out back-of-ring names don't count), as drawn on screen. */
+/** Every name you can see right now (faded-out back-of-ring names don't count): its words as drawn, and the size of its tap box. */
 function shownNames(page: Page): Promise<Name[]> {
   return page.locator(".label, .tag").evaluateAll((all) =>
     all
       .filter((label) => !label.classList.contains("quiet") && Number(getComputedStyle(label).opacity) >= 0.2)
       .map((label) => {
-        const box = label.getBoundingClientRect();
+        const tap = label.getBoundingClientRect();
+        const words = document.createRange();
+        words.selectNodeContents(label);
+        const box = words.getBoundingClientRect();
         const kind = label.classList.contains("label") ? "project" : label.classList.contains("hall-tag") ? "hall" : "crew";
-        return { text: (label.textContent ?? "").trim(), kind, left: box.left, right: box.right, top: box.top, bottom: box.bottom } as Name;
+        return { text: (label.textContent ?? "").trim(), kind, left: box.left, right: box.right, top: box.top, bottom: box.bottom, tapWide: tap.width, tapTall: tap.height } as Name;
       }),
   );
 }
@@ -233,7 +239,8 @@ for (const size of SIZES) {
         if (box.height < TAP_PX) small.push(`"${(await pill.textContent())?.trim()}" button is ${px(box.height)}px tall`);
       }
       for (const name of await shownNames(page)) {
-        if (name.bottom - name.top < TAP_PX) small.push(`"${name.text}" is ${px(name.bottom - name.top)}px tall`);
+        // Half a pixel of give for sub-pixel placement.
+        if (name.tapTall < TAP_PX - 0.5 || name.tapWide < TAP_PX - 0.5) small.push(`"${name.text}" taps in ${px(name.tapWide)}x${px(name.tapTall)}px`);
       }
       expect(small).toEqual([]);
     });
