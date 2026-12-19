@@ -10,9 +10,19 @@ import { crewListOf, hallRowsOf } from "./crew-words.js";
 const TURN_PER_SECOND = 0.12;
 const CREW_TURN_PER_SECOND = -0.07;
 /** The crew ring stands on its own floor this high above the projects; a tall phone screen has room to spread them apart. */
-const CREW_Y = 1.55;
-const CREW_Y_TALL = 2.5;
-const CREW_RADIUS = 1.9;
+const CREW_Y = 3.1;
+const CREW_Y_TALL = 3.9;
+/**
+ * Each ring is an oval that people walk round, not a turning plate: wide on a wide screen so the
+ * crew at the sides stand clear of each other, deep on a tall one so the back row rises above the front.
+ */
+const CREW_OVAL = { x: 3.1, z: 2.4 };
+const CREW_OVAL_TALL = { x: 2.15, z: 2.6 };
+/** How far the camera looks down (rise over distance): steeper on a tall screen so the back of each ring opens up above the front. */
+const LOOK_DOWN = 0.56;
+const LOOK_DOWN_TALL = 0.62;
+/** The first load: the rings rise into place over this long. */
+const ENTRANCE_S = 1.6;
 const RING_POLL_MS = 30_000;
 const OBJECT_SIZE = 1.25;
 const PIECE_HEIGHT = 1.3;
@@ -29,18 +39,21 @@ const hint = document.getElementById("hint");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(navigator.webdriver ? 1 : Math.min(window.devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.1;
+renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
 scene.background = backdrop();
 const environment = new THREE.PMREMGenerator(renderer).fromScene(new THREE.RoomEnvironment(), 0.04).texture;
 scene.environment = environment;
-scene.environmentIntensity = 0.7;
+scene.environmentIntensity = 0.75;
+// Fog in the backdrop's own dark, so the back of each ring falls away instead of sitting flat.
+const DARK = 0x07090b;
+scene.fog = new THREE.Fog(DARK, 8, 20);
 
 const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
 const key = new THREE.DirectionalLight(0xffffff, 1.6);
 key.position.set(3, 6, 4);
-const rim = new THREE.DirectionalLight(0x9fc4ff, 1.2);
+const rim = new THREE.DirectionalLight(0xa9c8e6, 1.4);
 rim.position.set(-4, 2, -5);
 scene.add(key, rim);
 
@@ -50,10 +63,10 @@ function backdrop() {
   paint.width = 512;
   paint.height = 512;
   const brush = paint.getContext("2d");
-  const fade = brush.createRadialGradient(256, 210, 0, 256, 256, 420);
-  fade.addColorStop(0, "#161b20");
-  fade.addColorStop(0.5, "#090b0d");
-  fade.addColorStop(1, "#030404");
+  const fade = brush.createRadialGradient(256, 230, 0, 256, 256, 400);
+  fade.addColorStop(0, "#141a1f");
+  fade.addColorStop(0.45, "#0a0d10");
+  fade.addColorStop(1, "#040506");
   brush.fillStyle = fade;
   brush.fillRect(0, 0, 512, 512);
   const texture = new THREE.CanvasTexture(paint);
@@ -62,15 +75,15 @@ function backdrop() {
 }
 
 /** A soft pool of light under the ring that fades to the dark, instead of a hard floor edge. */
-function lightPool(y = -0.95) {
+function lightPool(y = -0.95, strength = 1) {
   const size = 256;
   const paint = document.createElement("canvas");
   paint.width = size;
   paint.height = size;
   const brush = paint.getContext("2d");
   const fade = brush.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  fade.addColorStop(0, "rgba(150, 175, 190, 0.20)");
-  fade.addColorStop(0.45, "rgba(90, 110, 125, 0.08)");
+  fade.addColorStop(0, `rgba(170, 192, 206, ${0.22 * strength})`);
+  fade.addColorStop(0.4, `rgba(100, 120, 135, ${0.09 * strength})`);
   fade.addColorStop(1, "rgba(0, 0, 0, 0)");
   brush.fillStyle = fade;
   brush.fillRect(0, 0, size, size);
@@ -90,8 +103,20 @@ scene.add(ring);
 const crewRing = new THREE.Group();
 crewRing.position.y = CREW_Y;
 scene.add(crewRing);
-const crewFloor = lightPool(CREW_Y);
-crewFloor.scale.setScalar((CREW_RADIUS + 1.1) * 2);
+const crewFloor = lightPool(CREW_Y, 0.75);
+const crewShape = { ...CREW_OVAL };
+const projectShape = { x: 2.2, z: 2.2 };
+
+/**
+ * A seat's spot on its oval, `spin` of the way round. Seats drift apart near the oval's ends,
+ * where the camera sees the ring edge-on, so the people there don't stack up behind each other.
+ */
+const SPREAD_AT_ENDS = 0.22;
+function onOval(home, seat, count, spin, shape) {
+  const even = (seat / count) * Math.PI * 2 + spin;
+  const angle = even - SPREAD_AT_ENDS * Math.sin(2 * even);
+  home.set(Math.sin(angle) * shape.x, 0, Math.cos(angle) * shape.z);
+}
 scene.add(crewFloor);
 
 
@@ -103,28 +128,77 @@ const glassMaterial = () =>
     transmission: 1,
     thickness: 0.7,
     ior: 1.45,
-    iridescence: 0.35,
+    iridescence: 0.2,
     iridescenceIOR: 1.3,
     clearcoat: 1,
     clearcoatRoughness: 0.05,
     attenuationColor: new THREE.Color(0x9fb8c4),
     attenuationDistance: 3,
+    emissive: 0x16222a,
   });
 
 const loader = new THREE.GLTFLoader();
 let pieces = [];
 let radius = 2.2;
 
-/** A project with no model yet: a glass block with a soft light inside, so a new project never leaves a hole. */
-function standIn() {
+/** The glow etched into a stand-in's face: the project's first letter, thin and soft. */
+function etchingOf(project) {
+  const size = 256;
+  const paint = document.createElement("canvas");
+  paint.width = size;
+  paint.height = size;
+  const brush = paint.getContext("2d");
+  brush.fillStyle = "#ffffff";
+  brush.textAlign = "center";
+  brush.textBaseline = "middle";
+  brush.font = '200 150px -apple-system, "SF Pro Display", "Helvetica Neue", sans-serif';
+  brush.shadowColor = "rgba(255, 255, 255, 0.9)";
+  brush.shadowBlur = 18;
+  brush.fillText(project.charAt(0).toUpperCase(), size / 2, size / 2 + 6);
+  brush.shadowBlur = 0;
+  brush.fillText(project.charAt(0).toUpperCase(), size / 2, size / 2 + 6);
+  const texture = new THREE.CanvasTexture(paint);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+const SLAB = { width: 0.98, height: 1.12, depth: 0.42 };
+
+/** The aura round each project: a soft light behind the glass, so its edges glow against the dark. */
+const haloLook = (() => {
+  const size = 128;
+  const paint = document.createElement("canvas");
+  paint.width = size;
+  paint.height = size;
+  const brush = paint.getContext("2d");
+  const fade = brush.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  fade.addColorStop(0, "rgba(255,255,255,0.55)");
+  fade.addColorStop(0.35, "rgba(255,255,255,0.22)");
+  fade.addColorStop(1, "rgba(255,255,255,0)");
+  brush.fillStyle = fade;
+  brush.fillRect(0, 0, size, size);
+  const texture = new THREE.CanvasTexture(paint);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false });
+})();
+const etchShape = new THREE.PlaneGeometry(0.62, 0.62);
+
+/**
+ * A project with no model yet: a thick block of glass lit softly from inside, its first letter
+ * etched on both faces, so a new project never leaves a hole and still says whose it is.
+ */
+function standIn(project) {
   const holder = new THREE.Group();
-  const block = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.95, 1.3, 0.34, 8, 0.16), glassMaterial());
-  const core = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(0.12, 4),
-    new THREE.MeshStandardMaterial({ color: 0x0f1214, emissive: 0xbfd6e0, emissiveIntensity: 0.55, roughness: 0.3 }),
-  );
-  holder.add(block, core);
-  holder.userData.core = core;
+  const glass = glassMaterial();
+  const block = new THREE.Mesh(new THREE.RoundedBoxGeometry(SLAB.width, SLAB.height, SLAB.depth, 8, 0.2), glass);
+  const etchLook = new THREE.MeshBasicMaterial({ map: etchingOf(project), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, color: 0xdfeaf0, opacity: 0.5 });
+  const front = new THREE.Mesh(etchShape, etchLook);
+  front.position.z = SLAB.depth / 2 + 0.002;
+  const back = new THREE.Mesh(etchShape, etchLook);
+  back.position.z = -front.position.z;
+  back.rotation.y = Math.PI;
+  holder.add(block, front, back);
+  holder.userData.glow = { glass, etch: etchLook };
   return holder;
 }
 
@@ -170,27 +244,31 @@ function layOut(entries) {
     piece.label.remove();
   }
   radius = entries.length <= 1 ? 0 : Math.max(1.5, (entries.length * 1.45) / (2 * Math.PI) + 0.9);
-  floor.scale.setScalar((Math.max(radius, 0.9) + 1.6) * 2);
   pieces = entries.map((entry, index) => {
-    const angle = (index / entries.length) * Math.PI * 2;
     const group = new THREE.Group();
-    group.position.set(Math.sin(angle) * radius, 0, Math.cos(angle) * radius);
-    const body = standIn();
-    group.add(body);
+    const body = standIn(entry.project);
+    const halo = new THREE.Sprite(haloLook.clone());
+    halo.scale.set(2.1, 2.3, 1);
+    halo.raycast = () => {};
+    group.add(halo, body);
     ring.add(group);
-    const piece = { kind: "project", project: entry.project, group, home: group.position.clone(), body, label: labelFor(entry.project), waiting: false, bob: index * 1.7 };
+    const piece = { kind: "project", project: entry.project, group, home: group.position.clone(), body, label: labelFor(entry.project), waiting: false, bob: index * 1.7, seat: index, halo };
     if (entry.object !== null) swapInModel(piece, entry.object);
     return piece;
   });
   empty.hidden = entries.length > 0;
   frameCamera();
+  for (const piece of pieces) {
+    onOval(piece.home, piece.seat, pieces.length, projectTurn.spin, projectShape);
+    piece.group.position.copy(piece.home);
+  }
   ring.updateMatrixWorld(true);
   placeLabels();
 }
 
 // ---- the crew ring: everyone on the crew, standing in a slow circle above the projects.
 let members = [];
-const hallDisc = hallDiscOf(glassMaterial());
+const hallDisc = hallDiscOf();
 crewRing.add(hallDisc);
 const hallLabel = button("tag hall-tag glass", "Hall", (event) => focusOn(HALL, { byKeyboard: event.detail === 0 }), "Hall, the whole crew");
 labels.append(hallLabel);
@@ -199,9 +277,8 @@ const HALL = { kind: "hall", label: hallLabel };
 function layOutCrew(list) {
   members = membersOf(list, (piece, byKeyboard) => focusOn(piece, { byKeyboard }));
   members.forEach((piece, index) => {
-    const angle = (index / members.length) * Math.PI * 2;
-    piece.group.position.set(Math.sin(angle) * CREW_RADIUS, 0, Math.cos(angle) * CREW_RADIUS);
-    piece.home.copy(piece.group.position);
+    onOval(piece.home, index, members.length, crewTurn.spin, crewShape);
+    piece.group.position.copy(piece.home);
     crewRing.add(piece.group);
     labels.append(piece.label);
     const body = list[index].body;
@@ -260,28 +337,58 @@ async function refresh() {
   }
 }
 
+const aim = { middle: 0, distance: 10, crewY: CREW_Y };
+const probe = new THREE.Vector3();
+
+/** Where `x, y, z` lands on screen, from -1 to 1 each way. */
+function ndcOf(x, y, z) {
+  return probe.set(x, y, z).project(camera);
+}
+
+function placeCamera() {
+  const rise = camera.aspect < 0.8 ? LOOK_DOWN_TALL : LOOK_DOWN;
+  camera.position.set(0, aim.middle + aim.distance * rise, aim.distance);
+  camera.lookAt(0, aim.middle, 0);
+  camera.updateMatrixWorld();
+  camera.updateProjectionMatrix();
+}
+
 function frameCamera() {
   const width = window.innerWidth;
   const height = window.innerHeight;
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
-  const slope = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  crewRing.position.y = camera.aspect < 0.8 ? CREW_Y_TALL : CREW_Y;
-  crewFloor.position.y = crewRing.position.y;
-  // The hall floats over the ring's middle, high enough to clear the heads at the back from this camera.
-  hallDisc.position.y = camera.aspect < 0.8 ? 1.95 : 1.5;
-  // Both rings and their names fit across; the crew's heads and the projects' names fit top to bottom.
-  const reach = Math.max(radius + 0.75, CREW_RADIUS + 0.55);
-  const bottom = -1.25;
-  const top = crewRing.position.y + Math.max(STANDEE_HEIGHT + 0.15, hallDisc.position.y + 0.35);
-  const fitWidth = reach / slope / Math.min(camera.aspect, 1.6);
-  const fitHeight = ((top - bottom) / 2 + 0.9) / slope;
-  const distance = Math.max(fitWidth * 0.95, fitHeight);
-  const middle = (top + bottom) / 2;
-  // A tall screen looks down a little more, so the back of each ring opens up instead of hiding behind the front.
-  camera.position.set(0, middle + distance * (camera.aspect < 0.8 ? 0.4 : 0.27), distance);
-  camera.lookAt(0, middle, 0);
-  camera.updateProjectionMatrix();
+  const tall = camera.aspect < 0.8;
+  aim.crewY = tall ? CREW_Y_TALL : CREW_Y;
+  Object.assign(crewShape, tall ? CREW_OVAL_TALL : CREW_OVAL);
+  projectShape.x = radius * (tall ? 1 : 1.45);
+  projectShape.z = radius * (tall ? 1.2 : 1);
+  crewFloor.position.y = aim.crewY;
+  crewFloor.scale.set((crewShape.x + 1.1) * 2, (crewShape.z + 1.1) * 2, 1);
+  floor.scale.set((Math.max(projectShape.x, 0.9) + 1.6) * 2, (Math.max(projectShape.z, 0.9) + 1.6) * 2, 1);
+  // The room the rings may use, leaving the header on top and the hint below (in -1 to 1 screen units).
+  const roof = 1 - (2 * (HEADER_ROOM_PX + 6)) / height;
+  const ground = -1 + (2 * 46) / height;
+  const side = 1 - (2 * 14) / width;
+  aim.middle = (aim.crewY + -1) / 2;
+  aim.distance = 10;
+  // Fit by looking: the back crew's heads, the front project's name and both rings' sides must land on screen.
+  for (let pass = 0; pass < 8; pass += 1) {
+    placeCamera();
+    const head = ndcOf(0, aim.crewY + STANDEE_HEIGHT + 0.1, -crewShape.z).y;
+    const feet = ndcOf(0, -0.95 - 0.12, Math.max(projectShape.z, 0.6) + 0.1).y;
+    const reachX = Math.max(ndcOf(crewShape.x + 0.42, aim.crewY + 0.5, 0).x, ndcOf(projectShape.x + 0.7, 0, 0).x);
+    const span = (head - feet) / (roof - ground);
+    const across = reachX / side;
+    aim.distance *= Math.max(span, across, 0.6) ** 0.9;
+    // Slide the aim so the picture sits in the middle of the room it has.
+    const slope = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * aim.distance;
+    aim.middle += (((head + feet) / 2 - (roof + ground) / 2) * slope) / 1.1;
+  }
+  placeCamera();
+  crewRing.position.y = aim.crewY;
+  scene.fog.near = aim.distance * 0.9;
+  scene.fog.far = aim.distance + crewShape.z * 2 + 7;
 }
 
 /** Each ring turns on its own: a swipe turns the one it starts on, with inertia. */
@@ -297,7 +404,7 @@ function turnUnder(x, y) {
   const hit = pieceAt(x, y);
   if (hit?.kind === "member" || hit?.kind === "hall") return crewTurn;
   if (hit?.kind === "project") return projectTurn;
-  between.set(0, (crewRing.position.y + 0.75) / 2, radius).project(camera);
+  between.set(0, (aim.crewY + 0.75) / 2, projectShape.z).project(camera);
   return y < (-between.y * window.innerHeight) / 2 + window.innerHeight / 2 ? crewTurn : projectTurn;
 }
 
@@ -360,7 +467,7 @@ function placeLabel(label, group, depth, below, opacity) {
   spot.project(camera);
   const x = (spot.x + 1) * (window.innerWidth / 2);
   const y = (1 - spot.y) * (window.innerHeight / 2);
-  label.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0) scale(${0.82 + depth * 0.18})`;
+  label.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0) scale(${0.9 + depth * 0.1})`;
   label.style.opacity = String(opacity);
 }
 
@@ -368,21 +475,21 @@ function placeLabels() {
   const fade = 1 - focusAmount;
   for (const piece of pieces) {
     piece.group.getWorldPosition(spot);
-    const depth = radius === 0 ? 1 : (spot.z / radius + 1) / 2;
-    placeLabel(piece.label, piece.group, depth, 0.88, (0.35 + depth * 0.65) * fade);
+    const depth = radius === 0 ? 1 : THREE.MathUtils.clamp((spot.z / projectShape.z + 1) / 2, 0, 1);
+    placeLabel(piece.label, piece.group, depth, SLAB.height / 2 + 0.16, (0.45 + depth * 0.55) * fade);
   }
   const gathered = focused === HALL ? focusAmount : 0;
   for (const piece of members) {
     piece.group.getWorldPosition(spot);
-    const depth = THREE.MathUtils.clamp((spot.z / CREW_RADIUS + 1) / 2, 0, 1);
-    // The back of the ring stays quiet so the front names read; gathered in the hall, everyone's name shows.
-    const ringOpacity = depth < 0.5 ? 0 : (depth - 0.5) / 0.5;
+    const depth = THREE.MathUtils.clamp((spot.z / crewShape.z + 1) / 2, 0, 1);
+    // The back of the ring goes nameless so the names that show read clean; a name comes in fast as they come round.
+    const ringOpacity = THREE.MathUtils.clamp((depth - 0.4) / 0.1, 0, 1);
     const opacity = Math.max(ringOpacity * fade, gathered);
     placeLabel(piece.label, piece.group, gathered > 0.5 ? 1 : depth, 0.02, opacity);
     // A name too faint to see can't be tapped by accident; it still takes the keyboard.
     piece.label.classList.toggle("quiet", opacity < 0.2);
   }
-  placeLabel(hallLabel, hallDisc, 0.6, -0.2, fade);
+  placeLabel(hallLabel, hallDisc, 0.6, -0.02, fade);
 }
 
 // Automated test browsers draw WebGL in software, where glass at full rate starves the page.
@@ -406,10 +513,15 @@ function frame(now = 0) {
   const seconds = clock.getDelta();
   const time = clock.elapsedTime;
   const moving = !stillness.matches;
+  const risen = moving ? easeOut(Math.min(1, time / ENTRANCE_S)) : 1;
+  crewRing.position.y = aim.crewY - 0.45 * (1 - risen);
+  ring.position.y = -0.3 * (1 - risen);
   turnRing(projectTurn, seconds, moving);
   turnRing(crewTurn, seconds, moving);
-  ring.rotation.y = projectTurn.spin;
-  crewRing.rotation.y = crewTurn.spin;
+  if (focused === null) {
+    for (const piece of pieces) onOval(piece.home, piece.seat, pieces.length, projectTurn.spin, projectShape);
+    for (let index = 0; index < members.length; index += 1) onOval(members[index].home, index, members.length, crewTurn.spin, crewShape);
+  }
   scene.updateMatrixWorld();
   if (!stillness.matches) focusAmount += (focusTarget - focusAmount) * (1 - Math.pow(0.0025, seconds));
   const eased = easeInOut(focusAmount);
@@ -419,7 +531,7 @@ function frame(now = 0) {
   // With the crew up front, the projects sink out of the way; glass ignores opacity, so dimming alone leaves it showing.
   const sink = focused !== null && focused.kind !== "project" ? 1.4 * focusAmount : 0;
   for (const piece of pieces) {
-    piece.body.rotation.y = -projectTurn.spin * 0.6 + (moving ? time * 0.25 : 0);
+    piece.body.rotation.y = projectTurn.spin * 0.4 + (moving ? time * 0.25 : 0);
     const bob = moving ? Math.sin(time * 0.8 + piece.bob) * 0.06 : 0;
     if (piece === focused) {
       piece.group.position.lerpVectors(piece.home, front.spot, eased);
@@ -432,17 +544,24 @@ function frame(now = 0) {
       piece.group.scale.setScalar(1 - 0.18 * focusAmount);
       fadeBody(piece, 1 - 0.75 * focusAmount);
     }
-    const core = piece.body.userData.core;
-    if (core !== undefined) {
-      const pulse = piece.waiting && moving ? 0.5 + 0.5 * Math.sin(time * 2.4) : 0;
-      core.material.emissive.setHex(piece.waiting ? 0xffc46e : 0xbfd6e0);
-      core.material.emissiveIntensity = piece.waiting ? 1.4 + pulse * 1.6 : 0.55;
+    piece.halo.material.opacity = (piece.waiting ? 0.75 + (moving ? 0.25 * Math.sin(time * 2.4) : 0) : 0.5) * (piece === focused ? 1 : 1 - 0.85 * focusAmount);
+    piece.halo.material.color.setHex(piece.waiting ? 0xffb35c : 0x8fb6cc);
+    const glow = piece.body.userData.glow;
+    if (glow !== undefined) {
+      // Waiting on Keani: the glass warms from inside and breathes; otherwise a cool, still light.
+      const pulse = piece.waiting && moving ? 0.5 + 0.5 * Math.sin(time * 2.4) : 0.5;
+      glow.glass.emissive.setHex(piece.waiting ? 0x3a2410 : 0x16222a);
+      glow.glass.emissiveIntensity = piece.waiting ? 1 + pulse * 1.2 : 1;
+      glow.etch.color.setHex(piece.waiting ? 0xffd39a : 0xdfeaf0);
+      glow.etch.opacity = (piece.waiting ? 0.7 + pulse * 0.3 : 0.55) * (piece === focused ? 1 : 1 - 0.75 * focusAmount);
     }
   }
   for (let index = 0; index < members.length; index += 1) {
     const piece = members[index];
     let dim = 1 - 0.9 * focusAmount;
+    let sharp = 0;
     if (piece === focused) {
+      sharp = THREE.MathUtils.clamp((eased - 0.5) / 0.4, 0, 1);
       piece.group.position.lerpVectors(piece.home, front.spot, eased);
       piece.group.scale.setScalar(1 + (front.scale - 1) * eased);
       dim = 1;
@@ -455,11 +574,12 @@ function frame(now = 0) {
       piece.group.position.y = -0.35 * focusAmount;
       piece.group.scale.setScalar(1 - 0.18 * focusAmount);
     }
-    animateMember(piece, time, moving, crewRing.rotation.y, dim);
+    animateMember(piece, time, moving, 0, dim, sharp);
   }
   hallDisc.scale.setScalar(1 - 0.6 * focusAmount);
   hallDisc.visible = focusAmount < 0.9;
   hallDisc.userData.glow.material.opacity = 1 - focusAmount;
+  hallDisc.userData.rim.material.opacity = 0.7 * (1 - focusAmount);
   placeLabels();
   renderer.render(scene, camera);
   if (focusTarget === 0 && focusAmount < 0.002) {
@@ -472,6 +592,7 @@ function frame(now = 0) {
 }
 
 const easeInOut = (t) => t * t * (3 - 2 * t);
+const easeOut = (t) => 1 - (1 - t) ** 3;
 
 /** Dims a piece by fading its materials; a material only turns transparent while it is dimmed, so the glass renders as before otherwise. */
 function fadeBody(piece, opacity) {

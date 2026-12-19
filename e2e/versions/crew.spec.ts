@@ -85,7 +85,7 @@ test.describe("on a phone", () => {
     expect((await tags(page).allTextContents()).sort()).toEqual(CREW);
     await expect(page.locator(".label")).toHaveCount(3);
     await expect(page.getByRole("button", { name: "Hall, the whole crew" })).toBeVisible();
-    await expect(page.locator("#hint")).toHaveText("Swipe a ring to turn it · tap anyone");
+    await expect(page.locator("#hint")).toHaveText("Swipe to turn · tap anyone");
     await shoot(page, "phone-ring");
     expect(problems).toEqual([]);
   });

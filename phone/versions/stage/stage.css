@@ -3,7 +3,14 @@
   --ink: #eef2f3;
   --dim: rgba(238, 242, 243, 0.56);
   --glow: #ffd9a0;
-  --edge: rgba(255, 255, 255, 0.16);
+  --edge: rgba(255, 255, 255, 0.12);
+  /* One glass for every panel: a dark fill, a bright top edge, a soft inner shade, a long drop. */
+  --panel-fill: linear-gradient(180deg, rgba(38, 44, 50, 0.62) 0%, rgba(18, 21, 24, 0.74) 40%, rgba(10, 12, 14, 0.82) 100%);
+  --glass-light:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.02),
+    inset 0 -14px 28px rgba(0, 0, 0, 0.22);
+  --glass-drop: 0 24px 60px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3);
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif;
 }
 
@@ -40,23 +47,47 @@ body {
 
 /* Liquid Glass: blurred, lifted, with a thin bright rim and a soft top highlight. */
 .glass {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.035));
   border: 1px solid var(--edge);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 10px 30px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
+    var(--glass-light),
+    0 10px 30px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(24px) saturate(170%);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+}
+
+/* The scene arrives: a slow fade up from the dark (the rings rise in the script). */
+.scene,
+.labels {
+  animation: arrive 1.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.labels {
+  animation-delay: 0.5s;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A soft vignette over the scene: the middle stays lit, the corners fall to dark. */
+.veil {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(130% 90% at 50% 42%, transparent 55%, rgba(2, 3, 4, 0.55) 100%);
 }
 
 .pill {
   display: inline-flex;
   align-items: center;
-  min-height: 40px;
-  padding: 0 18px;
+  min-height: 38px;
+  padding: 0 16px;
   border-radius: 999px;
-  color: var(--ink);
-  font: 500 15px/1 var(--font);
+  color: rgba(238, 242, 243, 0.88);
+  font: 500 14px/1 var(--font);
   letter-spacing: 0.01em;
   text-decoration: none;
   cursor: pointer;
@@ -65,6 +96,7 @@ body {
 .top {
   position: fixed;
   top: max(14px, env(safe-area-inset-top));
+  z-index: 2;
   left: 16px;
   right: 16px;
   display: flex;
@@ -82,34 +114,51 @@ body {
   pointer-events: none;
 }
 
+.top-end {
+  gap: 8px;
+}
+
+/* Names on the stage are words, not buttons: no fill, no rim, a soft dark halo so they read over anything. */
 .label,
 .tag {
   position: absolute;
   left: 0;
   top: 0;
-  padding: 7px 14px;
+  padding: 8px 12px;
   border-radius: 999px;
-  font: 500 14px/1 var(--font);
+  font: 500 13px/1 var(--font);
+  letter-spacing: 0.01em;
   white-space: nowrap;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.9),
+    0 0 14px rgba(0, 0, 0, 0.8);
   will-change: transform, opacity;
+}
+
+.label.glass,
+.tag.glass {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .label.waiting,
 .tag.waiting {
-  color: #fff6e6;
-  border-color: rgba(255, 217, 160, 0.6);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    0 0 22px rgba(255, 196, 110, 0.45);
+  color: #ffe6c2;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.9),
+    0 0 14px rgba(255, 170, 80, 0.45);
 }
 
 .label.waiting::before,
 .tag.waiting::before {
   content: "";
   display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 8px;
+  width: 6px;
+  height: 6px;
+  margin-right: 7px;
   border-radius: 50%;
   background: var(--glow);
   box-shadow: 0 0 10px var(--glow);
@@ -125,6 +174,7 @@ body {
   text-align: center;
   color: var(--dim);
   font: 400 15px/1.4 var(--font);
+  z-index: 1;
 }
 
 .empty {
@@ -134,8 +184,9 @@ body {
 
 .hint {
   bottom: max(22px, env(safe-area-inset-bottom));
-  font-size: 13px;
-  letter-spacing: 0.04em;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: rgba(238, 242, 243, 0.42);
   transition: opacity 1.2s ease;
 }
 
@@ -152,9 +203,11 @@ body {
   max-height: 72vh;
   overflow: auto;
   transform: translateX(-50%);
-  padding: 18px 18px 14px;
+  padding: 20px 20px 16px;
   border-radius: 28px;
-  background: linear-gradient(180deg, rgba(30, 34, 38, 0.72), rgba(14, 16, 18, 0.78));
+  background: var(--panel-fill);
+  box-shadow: var(--glass-light), var(--glass-drop);
+  z-index: 3;
 }
 
 .sheet[hidden],
@@ -281,8 +334,10 @@ body {
   overflow: auto;
   overscroll-behavior: contain;
   padding: 10px 20px 20px;
-  border-radius: 30px;
-  background: linear-gradient(180deg, rgba(34, 39, 44, 0.66), rgba(12, 14, 16, 0.8));
+  border-radius: 28px;
+  background: var(--panel-fill);
+  box-shadow: var(--glass-light), var(--glass-drop);
+  z-index: 3;
   opacity: 0;
   transform: translateY(32px) scale(0.98);
   transition:
@@ -325,12 +380,12 @@ body {
   height: 4px;
   margin-left: -18px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .focus h2 {
   margin: 0;
-  font: 650 26px/1.15 var(--font);
+  font: 650 24px/1.15 var(--font);
   letter-spacing: -0.01em;
   text-transform: capitalize;
 }
@@ -475,6 +530,12 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .scene,
+  .labels {
+    animation-duration: 0.4s;
+    animation-delay: 0s;
+  }
+
   .focus {
     transform: none;
     transition: opacity 0.28s ease;
@@ -497,21 +558,24 @@ body {
 
 /* The crew ring: small, calm names under the standees; the hall's sits on its disc. */
 .tag {
-  padding: 5px 11px;
+  padding: 7px 10px;
   font: 500 12px/1 var(--font);
-  letter-spacing: 0.01em;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
+  color: rgba(238, 242, 243, 0.86);
 }
 
 .tag.quiet {
   pointer-events: none;
 }
 
+/* The hall's name sits on its lit dais, small and spaced, like a word set into the floor. */
 .hall-tag {
-  color: var(--dim);
-  letter-spacing: 0.08em;
+  color: rgba(225, 238, 246, 0.78);
+  letter-spacing: 0.22em;
   text-transform: uppercase;
-  font-size: 10.5px;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 10px 16px;
+  margin-top: -15px;
 }
 
 .focus-title {
@@ -788,4 +852,10 @@ body {
 .focus[data-kind="member"],
 .focus[data-kind="hall"] {
   max-height: 46vh;
+}
+
+/* One thing at a time: the hint steps aside while a sheet or panel is up. */
+body:has(.sheet:not([hidden])) .hint,
+body:has(.focus:not([hidden])) .hint {
+  opacity: 0;
 }

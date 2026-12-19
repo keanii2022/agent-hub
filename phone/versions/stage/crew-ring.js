@@ -84,6 +84,8 @@ function standeeOf(agent, index, onTap) {
     bob: index * 1.3,
     arrivedAt: -1,
     dim: 1,
+    sharp: null,
+    fading: false,
   };
   return piece;
 }
@@ -120,6 +122,7 @@ export function membersOf(list, onTap) {
 /** Turns to face Keani: plays their arrive sheet once, then holds its last frame. */
 export function faceForward(piece, time, still) {
   if (piece.model !== null) return;
+  if (piece.sharp === null) piece.sharp = sharpOf(piece);
   if (piece.arrive === null) piece.arrive = sheetTexture(sheetOf("arrive", piece.agent), SHEETS.arrive.frames);
   piece.look.map = piece.arrive;
   piece.arrivedAt = still ? -Infinity : time;
@@ -131,8 +134,81 @@ export function backToIdle(piece) {
   piece.arrivedAt = -1;
 }
 
-/** One frame of a member: the sheet frame, the float, the glow, the dim. `ringTurn` keeps them facing the camera. */
-export function animateMember(piece, time, moving, ringTurn, dim) {
+const measuring = document.createElement("canvas");
+
+/** Where the body sits inside a sprite frame (0 to 1 from the frame's top left), read off the sheet's first frame. */
+function bodyBoxOf(image, frames) {
+  const width = Math.round(image.width / frames);
+  const height = image.height;
+  measuring.width = width;
+  measuring.height = height;
+  const brush = measuring.getContext("2d", { willReadFrequently: true });
+  brush.clearRect(0, 0, width, height);
+  brush.drawImage(image, 0, 0, width, height, 0, 0, width, height);
+  const { data } = brush.getImageData(0, 0, width, height);
+  let left = width;
+  let right = 0;
+  let top = height;
+  let bottom = 0;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (data[(y * width + x) * 4 + 3] < 128) continue;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+  }
+  if (right <= left || bottom <= top) return null;
+  return { left: left / width, right: right / width, top: top / height, bottom: bottom / height };
+}
+
+/**
+ * The sharp close-up: the member's 1024px cutout on its own plane, sized and placed over the
+ * sprite's body so the two can crossfade. Hidden until it loads.
+ */
+function sharpOf(piece) {
+  const look = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), look);
+  mesh.visible = false;
+  mesh.raycast = () => {};
+  mesh.position.z = 0.01;
+  piece.face.add(mesh);
+  const sharp = { mesh, look, ready: false };
+  look.map = textures.load(`/api/crew-bodies/${piece.agent}.png`, (texture) => {
+    const image = texture.image;
+    const box = piece.idle.image ? bodyBoxOf(piece.idle.image, SHEETS.idle.frames) : null;
+    const span = box ?? { left: 0.3, right: 0.7, top: 0.12, bottom: FRAME.feetY / FRAME.h };
+    const tall = STANDEE_HEIGHT * (span.bottom - span.top) * 1.04;
+    const feet = STANDEE_HEIGHT * (1 - span.bottom) - FEET_UP;
+    mesh.scale.set((tall * image.width) / image.height, tall, 1);
+    mesh.position.set(STANDEE_WIDTH * ((span.left + span.right) / 2 - 0.5), feet + tall / 2 - STANDEE_HEIGHT * 0.01, 0.01);
+    sharp.ready = true;
+  });
+  look.map.colorSpace = THREE.SRGBColorSpace;
+  look.map.anisotropy = 8;
+  return sharp;
+}
+
+/** The sprite gives way to the sharp cutout: alpha-tested while solid (crisp edges), blended only while it fades. */
+function fadeSprite(piece, amount) {
+  const fading = amount < 0.999;
+  if (fading !== piece.fading) {
+    piece.fading = fading;
+    piece.look.transparent = fading;
+    piece.look.alphaTest = fading ? 0.02 : 0.5;
+    piece.look.alphaToCoverage = !fading;
+    piece.look.depthWrite = !fading;
+    piece.look.needsUpdate = true;
+  }
+  piece.look.opacity = amount;
+}
+
+/**
+ * One frame of a member: the sheet frame, the float, the glow, the dim. `ringTurn` keeps them facing the camera;
+ * `sharp` (0 to 1) crossfades to the sharp cutout for the close-up.
+ */
+export function animateMember(piece, time, moving, ringTurn, dim, sharp = 0) {
   piece.face.rotation.y = -ringTurn;
   if (piece.model === null) {
     if (piece.arrivedAt !== -1) {
@@ -146,6 +222,12 @@ export function animateMember(piece, time, moving, ringTurn, dim) {
   piece.face.position.y = lift;
   piece.shadow.scale.setScalar(0.62 - lift * 1.4);
   piece.shadow.material.opacity = (1 - lift * 4) * dim;
+  if (piece.sharp !== null) {
+    const shown = piece.sharp.ready ? sharp : 0;
+    piece.sharp.mesh.visible = shown > 0.001;
+    piece.sharp.look.opacity = shown;
+    fadeSprite(piece, 1 - shown);
+  }
   piece.glow.visible = piece.waiting;
   if (piece.waiting) piece.glow.material.opacity = (moving ? 0.75 + 0.25 * Math.sin(time * 2.4) : 0.9) * dim;
   if (dim !== piece.dim) {
@@ -174,15 +256,24 @@ export function onBody(hit) {
   return hit.uv.x > BODY_SPAN[0] && hit.uv.x < BODY_SPAN[1] && hit.uv.y < 0.95;
 }
 
-/** The hall: a small glass disc glowing softly, floating over the ring's middle (the stage sets its height). */
-export function hallDiscOf(glass) {
+/**
+ * The hall: a circle of light set into the crew's floor, in the middle of the ring: a soft pool,
+ * a faint lit face and one thin bright rim. A wider clear disc takes the tap; the light only glows.
+ */
+export function hallDiscOf() {
   const group = new THREE.Group();
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.05, 48), glass);
-  disc.position.y = 0.03;
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: softDisc("rgba(190,220,235,0.4)", "rgba(190,220,235,0)"), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-  glow.position.y = 0.06;
-  glow.raycast = () => {};
-  group.add(glow, disc);
+  const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false };
+  const face = new THREE.Mesh(new THREE.CircleGeometry(0.62, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, map: softDisc("rgba(170,205,230,0.04)", "rgba(170,205,230,0.16)") }));
+  face.position.y = 0.012;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.007, 6, 128).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, color: 0xe2f0f8, opacity: 0.7 }));
+  rim.position.y = 0.014;
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, map: softDisc("rgba(160,200,225,0.38)", "rgba(160,200,225,0)") }));
+  glow.position.y = 0.01;
+  for (const light of [face, rim, glow]) light.raycast = () => {};
+  const reach = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.4, 24), new THREE.MeshBasicMaterial({ visible: false }));
+  reach.position.y = 0.2;
+  group.add(glow, face, rim, reach);
   group.userData.glow = glow;
+  group.userData.rim = rim;
   return group;
 }
