@@ -672,7 +672,8 @@ let gatheringScale = 1;
 function hallSpots() {
   roomAbove();
   const screenHeight = window.innerHeight;
-  const perRow = camera.aspect < 1 ? 5 : members.length;
+  // A tall sheet leaves a phone only a thin strip above it: two rows of names would climb into the top buttons there.
+  const perRow = camera.aspect < 1 && room.height >= 180 ? 5 : members.length;
   const { spots, rows } = hallRowsOf(members.length, perRow);
   const reach = camera.position.length() * 0.6;
   const visibleHeight = 2 * reach * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -686,7 +687,7 @@ function hallSpots() {
   while (gathering.length < members.length) gathering.push(new THREE.Vector3());
   spots.forEach((seat, index) => {
     // Feet clear their names below; a back row stands a full head above the front one, like a team photo on risers.
-    const feet = room.top + room.height - 30 - seat.row * (standPixels * 0.8 + 40);
+    const feet = room.top + room.height - (perRow > 5 && camera.aspect < 1 ? 44 : 30) - seat.row * (standPixels * 0.8 + 40);
     ahead.set(seat.x * span * 0.94, 1 - (2 * feet) / screenHeight, 0.5).unproject(camera).sub(camera.position).normalize();
     gathering[index].copy(camera.position).addScaledVector(ahead, reach + seat.row * 0.25);
     crewRing.worldToLocal(gathering[index]);

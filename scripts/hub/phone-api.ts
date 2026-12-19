@@ -1039,8 +1039,10 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     }
     // Agent bodies for the stage's crew ring (step 152); a frame is only ever one of the ten crew names.
     if (method === "GET" && path === "/api/crew-bodies") {
-      const crew = crewBodiesOf(hubDataFolderOf(deskNow().chatsFolder));
-      return send(response, 200, crew.map(({ agent, body, frame }) => ({ agent, name: hallNameOf(agent), body, frame })));
+      const dataFolder = hubDataFolderOf(deskNow().chatsFolder);
+      const crew = crewBodiesOf(dataFolder).map(({ agent, body, frame }) => ({ agent, name: hallNameOf(agent), body, frame }));
+      const hall = existsSync(objectFileOf(dataFolder, "hall")) ? "/api/objects/hall.glb" : null;
+      return send(response, 200, { crew, hall });
     }
     if (method === "GET" && path.startsWith("/api/crew-bodies/")) {
       const agent = path.slice("/api/crew-bodies/".length).replace(/\.png$/, "");
