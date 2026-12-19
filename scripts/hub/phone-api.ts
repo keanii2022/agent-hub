@@ -11,7 +11,7 @@ import { phonePulseReadOf, pulsePushOf, pulsesFileOf, readPulses } from "./pulse
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { fixedPushOf, reportsOf } from "../../lib/hub/issue-status";
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { BlockList, isIP } from "node:net";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
@@ -58,6 +58,7 @@ import { restingNow } from "./window-budget";
 import { HEAR_BYTES_AT_MOST, VoiceNotReady, voiceOf, type HearRound, type Voice } from "./voice";
 import type { Previews } from "./phone-preview";
 import { addToRing, removeFromRing, ringCandidatesOf, ringProjectsOf } from "../../lib/hub/ring";
+import { isObjectName, objectFileOf, queueObjectBuild, startObjectBuilds } from "../../lib/hub/object-build";
 import { approvalNudger, pushKeeperOf, subscriptionFrom, type PushKeeper, type PushPayload, type WaitingApproval } from "./push";
 
 export const PHONE_PORT = 4180;
@@ -498,12 +499,14 @@ const STATIC_TYPES: Record<string, string> = {
   ".webp": "image/webp",
   ".wav": "audio/wav",
   ".m4a": "audio/mp4",
+  ".glb": "model/gltf-binary",
 };
 
 /** The hash of index.html's one inline <style>: the dark shell that paints before any file loads (step 143). tests/hub/phone-shell.test.ts keeps it in step. */
 export const SHELL_STYLE_HASH = "sha256-syR0RtEhSk0lS/VRWQWZ15BLsvsdeF0t624A2/tV78A=";
 const SECURITY_HEADERS = {
-  "content-security-policy": `default-src 'self'; img-src 'self' data:; style-src 'self' '${SHELL_STYLE_HASH}'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
+  // blob: is for the 3D stage: GLTFLoader hands a model's textures over as blob: URLs, which Safari loads as images and Chrome fetches.
+  "content-security-policy": `default-src 'self'; img-src 'self' data: blob:; style-src 'self' '${SHELL_STYLE_HASH}'; script-src 'self'; connect-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
 };
@@ -972,7 +975,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       const desk = deskNow();
       const dataFolder = hubDataFolderOf(desk.chatsFolder);
       const waiting = new Set(housesOf(desk).filter((card) => card.light === "needs-you").map((card) => card.project));
-      const ring = ringProjectsOf(dataFolder, files.phone).map((entry) => ({ ...entry, waiting: waiting.has(entry.project) }));
+      const ring = ringProjectsOf(dataFolder).map((entry) => ({ ...entry, waiting: waiting.has(entry.project) }));
       return send(response, 200, { ring, candidates: ringCandidatesOf(dataFolder, liveStreet(desk.environment).projectsFolders) });
     }
     if (method === "POST" && (path === "/api/ring/add" || path === "/api/ring/remove")) {
@@ -981,7 +984,19 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       const desk = deskNow();
       const dataFolder = hubDataFolderOf(desk.chatsFolder);
       const change = path.endsWith("/add") ? addToRing(dataFolder, body.project, liveStreet(desk.environment).projectsFolders) : removeFromRing(dataFolder, body.project);
+      if (change.changed && path.endsWith("/add")) {
+        queueObjectBuild(dataFolder, body.project);
+        // Only the hub behind the https name builds, so a test or second hub never spends Meshy credits.
+        if (servedName !== null) startObjectBuilds(dataFolder);
+      }
       return send(response, change.changed ? 200 : 409, change);
+    }
+    if (method === "GET" && path.startsWith("/api/objects/")) {
+      const project = path.slice("/api/objects/".length).replace(/\.glb$/, "");
+      const file = objectFileOf(hubDataFolderOf(deskNow().chatsFolder), project);
+      if (!path.endsWith(".glb") || !isObjectName(project) || !existsSync(file)) return send(response, 404, { reason: "Nothing here." });
+      response.writeHead(200, { ...SECURITY_HEADERS, "content-type": STATIC_TYPES[".glb"], "cache-control": "no-cache" });
+      return void response.end(readFileSync(file));
     }
     if (method === "GET" && path === "/api/workshop") return send(response, 200, workshopOf(hubDataFolderOf(deskNow().chatsFolder), new Date()));
     if (method === "POST" && path === "/api/workshop/fix") {
@@ -1048,6 +1063,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
   server.on("listening", () => {
     // Only the hub behind the https name sends, so a second hub on the same Mac never doubles a buzz.
     if (servedName === null) return;
+    startObjectBuilds(hubDataFolderOf(deskNow().chatsFolder));
     pushTimer = setInterval(() => {
       try {
         checkForPushes();

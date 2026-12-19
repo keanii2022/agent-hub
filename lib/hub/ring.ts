@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { objectFileOf, readObjectJobs, type ObjectStatus } from "./object-build";
 import { projectFoldersUnder } from "./street-file";
 
 /** The project ring on the 3D home: real work only (Stage 5, Keani 2026-12-18). */
@@ -19,7 +20,7 @@ export const OFF_RING: ReadonlySet<string> = new Set([
   "data-ops-ampd",
 ]);
 
-export type RingProject = { project: string; object: string | null };
+export type RingProject = { project: string; object: string | null; build: ObjectStatus | null };
 export type RingChange = { changed: true; ring: string[] } | { changed: false; reason: string };
 
 function ringFileOf(dataFolder: string): string {
@@ -72,10 +73,12 @@ export function removeFromRing(dataFolder: string, project: string): RingChange 
   return { changed: true, ring: left };
 }
 
-/** Each ring project with its 3D object's address, or null for the glass stand-in until one is built. */
-export function ringProjectsOf(dataFolder: string, phoneFolder: string): RingProject[] {
+/** Each ring project with its 3D object's address (null for the glass stand-in until one is built) and how its build is going. */
+export function ringProjectsOf(dataFolder: string): RingProject[] {
+  const jobs = readObjectJobs(dataFolder);
   return readRing(dataFolder).map((project) => ({
     project,
-    object: existsSync(join(phoneFolder, "objects", `${project}.glb`)) ? `/phone/objects/${project}.glb` : null,
+    object: existsSync(objectFileOf(dataFolder, project)) ? `/api/objects/${project}.glb` : null,
+    build: jobs[project]?.status ?? null,
   }));
 }

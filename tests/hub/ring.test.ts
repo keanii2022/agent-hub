@@ -7,7 +7,6 @@ import { addToRing, readRing, removeFromRing, ringCandidatesOf, ringProjectsOf, 
 let home: string;
 let projects: string;
 let data: string;
-let phone: string;
 
 function project(name: string): string {
   const folder = join(projects, name);
@@ -20,9 +19,7 @@ beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "ring-"));
   projects = join(home, "Projects");
   data = join(home, "data");
-  phone = join(home, "phone");
   mkdirSync(projects);
-  mkdirSync(phone);
 });
 
 afterEach(() => rmSync(home, { recursive: true, force: true }));
@@ -62,13 +59,14 @@ describe("the project ring", () => {
     expect(readRing(data)).toEqual([]);
   });
 
-  it("gives a glass stand-in (no object) until the project's model exists", () => {
-    mkdirSync(join(phone, "objects"));
-    writeFileSync(join(phone, "objects", "boxcutter.glb"), "glb");
-    expect(ringProjectsOf(data, phone)).toEqual([
-      { project: "boxcutter", object: "/phone/objects/boxcutter.glb" },
-      { project: "money-crew", object: null },
-      { project: "content-pipeline", object: null },
+  it("gives a glass stand-in (no object) until the project's model is built, with how its build is going", () => {
+    mkdirSync(join(data, "objects"), { recursive: true });
+    writeFileSync(join(data, "objects", "boxcutter.glb"), "glb");
+    writeFileSync(join(data, "objects.json"), JSON.stringify({ boxcutter: { pitch: "a box", status: "ready", updatedAt: "2026-12-18T00:00:00Z" }, "money-crew": { pitch: "a safe", status: "making", updatedAt: "2026-12-18T00:00:00Z" } }));
+    expect(ringProjectsOf(data)).toEqual([
+      { project: "boxcutter", object: "/api/objects/boxcutter.glb", build: "ready" },
+      { project: "money-crew", object: null, build: "making" },
+      { project: "content-pipeline", object: null, build: null },
     ]);
   });
 
