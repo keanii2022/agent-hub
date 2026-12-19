@@ -93,6 +93,9 @@ export function installClockAgent(place: ClockAgentPlace, doors: ClockAgentDoors
   // A clock already loaded is stopped first, so the new plist is the one launchd uses.
   ran.push(`launchctl bootout ${target}/${CLOCK_AGENT_LABEL}`);
   doors.run("launchctl", ["bootout", `${target}/${CLOCK_AGENT_LABEL}`]);
+  // A clock turned off with `launchctl disable` refuses bootstrap until it's enabled again.
+  ran.push(`launchctl enable ${target}/${CLOCK_AGENT_LABEL}`);
+  doors.run("launchctl", ["enable", `${target}/${CLOCK_AGENT_LABEL}`]);
   ran.push(`launchctl bootstrap ${target} ${file}`);
   const loaded = doors.run("launchctl", ["bootstrap", target, file]);
   return {

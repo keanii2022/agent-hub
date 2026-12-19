@@ -268,7 +268,7 @@ describe("the clock's launchd agent", () => {
     expect(outcome.done).toBe(true);
     expect(calls[0]).toBe(`launchctl bootout gui/501/${MONEY_AGENT_LABEL}`);
     expect(calls[1]).toContain("osascript");
-    expect(calls.slice(2)).toEqual([`launchctl bootout gui/501/${CLOCK_AGENT_LABEL}`, `launchctl bootstrap gui/501 ${clockAgentFileOf(folder)}`]);
+    expect(calls.slice(2)).toEqual([`launchctl bootout gui/501/${CLOCK_AGENT_LABEL}`, `launchctl enable gui/501/${CLOCK_AGENT_LABEL}`, `launchctl bootstrap gui/501 ${clockAgentFileOf(folder)}`]);
     expect(existsSync(clockAgentFileOf(folder))).toBe(true);
   });
 
