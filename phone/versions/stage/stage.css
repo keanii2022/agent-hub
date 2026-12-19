@@ -556,7 +556,7 @@ body {
   outline-offset: 2px;
 }
 
-/* The crew ring: small, calm names under the standees; the hall's sits on its disc. */
+/* The crew ring: small, calm names under the standees and the hall's table. */
 .tag {
   padding: 7px 10px;
   font: 500 12px/1 var(--font);
@@ -567,15 +567,9 @@ body {
   pointer-events: none;
 }
 
-/* The hall's name sits on its lit dais, small and spaced, like a word set into the floor. */
+/* The hall's name is a plain word under its table, a touch cooler than the crew's. */
 .hall-tag {
-  color: rgba(225, 238, 246, 0.78);
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  font-size: 10px;
-  font-weight: 600;
-  padding: 10px 16px;
-  margin-top: -15px;
+  color: rgba(214, 232, 244, 0.82);
 }
 
 .focus-title {
