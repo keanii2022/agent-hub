@@ -38,12 +38,14 @@
     "e2e": "playwright test",
     "check:public": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-public.ts",
     "build:widget": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/widget-build/build.mjs",
-    "widget:install": "npm run build:widget && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON widget/run-install.mjs"
+    "widget:install": "npm run build:widget && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON widget/run-install.mjs",
+    "stage:three": "rolldown scripts/hub/stage-three-entry.js --format esm --minify --file phone/versions/stage/three.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",
     "@types/node": "^24.19.2",
     "@types/web-push": "^3.6.4",
+    "three": "^0.187.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"
   },
