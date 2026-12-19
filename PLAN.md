@@ -930,6 +930,12 @@ Decided so far:
 - **Scope:** phone/versions/stage/stage.js, phone/versions/stage/crew-ring.js, phone/versions/stage/stage.css, e2e/versions/stage.spec.ts, e2e/versions/crew.spec.ts, e2e/versions/objects.spec.ts (screenshots).
 - **Dependencies:** 165.
 
+### 167. The Hall is a building, the crew lives there
+- **Status:** current
+- **Goal:** Each part of the home has one job you can see (Keani 2026-12-19: "the hall being in the middle of the agents... just looks dumb", "I mainly be going to Community Hall to talk to all the agents", projects "look like they're all for the same purpose when they're not"). The Hall stops being a table in the crew ring and becomes its own small community hall building, made in Blender like the other objects: believable light, warm lit windows, no white glow, fits the dark glass stage. The crew no longer has its own spinning ring: they gather around the Hall building in a loose group with gentle idle life, a small tag over anyone who is working ("building", "testing"), and the existing intro card when tapped. Tapping the Hall opens the Hall chat. Projects sit below on their own bases with a subtle tint and a short purpose tag under the name: boxcutter "business", money crew "money", content pipeline "portfolio"; a project's purpose lives in its ring data so new projects can set it. Swipe still turns things. Checked in the iPhone simulator (real Safari) and on a Mac screen.
+- **Scope:** scripts/blender/model-object.py, phone/versions/stage/stage.js, phone/versions/stage/crew-ring.js, phone/versions/stage/stage.css, lib/hub/ring.ts, e2e/versions/stage.spec.ts, e2e/versions/crew.spec.ts, e2e/versions/hall.spec.ts, e2e/versions/landing.spec.ts, e2e/versions/objects.spec.ts.
+- **Dependencies:** 166.
+
 ## Calls to review
 
 - **Stage 5 shell, 154:** the crew ring uses the animated sprites as flat standees until the Meshy bodies land. The plan said "no stopgap ring of renders"; this is that stopgap, so the crew shows up now.
