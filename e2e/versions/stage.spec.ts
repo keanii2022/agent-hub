@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bootHub, iPhone15, type BootedHub } from "../break-phone/boot";
 
@@ -9,8 +10,17 @@ import { bootHub, iPhone15, type BootedHub } from "../break-phone/boot";
 const PAGE = "/phone/versions/stage/index.html";
 let hub: BootedHub;
 
+function writeMoney(): string {
+  const folder = join(mkdtempSync(join(tmpdir(), "stage-money-")), "money-crew");
+  mkdirSync(join(folder, "lanes"), { recursive: true });
+  writeFileSync(join(folder, "lanes", "kit.md"), "# Starter kit\n\nStatus: live\n\n## Numbers\nSales: 120\nCosts: 30\n\n## To do\n- [ ] sora: make the cover\n");
+  writeFileSync(join(folder, "moves.jsonl"), `${JSON.stringify({ at: "2026-12-17T10:00:00Z", lane: "kit", laneName: "Starter kit", who: "benjamin", toDo: "price it", moved: "Priced the starter kit at $24.", ok: true, costUsd: null })}\n`);
+  return folder;
+}
+
 test.beforeAll(async () => {
   test.setTimeout(120_000);
+  process.env.HUB_MONEY_FOLDER = writeMoney();
   hub = await bootHub(["boxcutter"]);
   for (const name of ["demo-day", "big-bro-pager"]) {
     mkdirSync(join(hub.root, "Projects", name), { recursive: true });
@@ -41,6 +51,19 @@ async function shoot(page: Page, name: string): Promise<void> {
 }
 
 const labels = (page: Page) => page.locator(".label");
+const panel = (page: Page) => page.locator("#focus");
+
+/** The front piece (lowest name on screen) and a point on its glass, just above its name. */
+async function frontPiece(page: Page): Promise<{ name: string; x: number; y: number }> {
+  await expect(labels(page)).toHaveCount(3);
+  const found = await labels(page).evaluateAll((all) =>
+    all
+      .map((label) => ({ name: label.textContent ?? "", box: label.getBoundingClientRect() }))
+      .sort((one, other) => other.box.top - one.box.top)
+      .map(({ name, box }) => ({ name, x: box.left + box.width / 2, y: box.top - 45 }))[0],
+  );
+  return found;
+}
 
 test.describe("on a phone", () => {
   test.use({ ...iPhone15 });
@@ -68,6 +91,50 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Close" }).click();
     await expect(sheet).toBeHidden();
   });
+
+  test("tapping a piece brings it forward with its panel, and Close puts it back", async ({ page }) => {
+    const problems = await openStage(page);
+    const front = await frontPiece(page);
+    await page.mouse.click(front.x, front.y);
+    await expect(panel(page)).toBeVisible();
+    await expect(page.locator("#focus-name")).toHaveText(front.name);
+    await expect(panel(page).locator(".focus-part, .focus-calm").first()).toBeVisible();
+    await panel(page).getByRole("button", { name: "Close" }).click();
+    await expect(panel(page)).toBeHidden();
+    await expect(labels(page).first()).toHaveCSS("pointer-events", "auto");
+    expect(problems).toEqual([]);
+  });
+
+  test("a name opens its project too, and the money crew shows its earnings", async ({ page }) => {
+    const problems = await openStage(page);
+    await labels(page).filter({ hasText: "money crew" }).click();
+    await expect(page.locator("#focus-name")).toHaveText("money crew");
+    await expect(panel(page)).toContainText("Benjamin: Priced the starter kit at $24.");
+    await expect(panel(page)).toContainText("$120.00 in sales");
+    await expect(panel(page)).toContainText("$90.00 profit");
+    await expect(panel(page)).toContainText("Nothing needs you.");
+    await expect(panel(page).locator(".who")).toHaveText(["Benjamin", "Sora"]);
+    await shoot(page, "phone-project");
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+    expect(problems).toEqual([]);
+  });
+
+  test("a drag turns the ring without opening anything, and a tap outside closes", async ({ page }) => {
+    await openStage(page);
+    const front = await frontPiece(page);
+    await page.mouse.move(front.x, front.y);
+    await page.mouse.down();
+    await page.mouse.move(front.x + 60, front.y, { steps: 4 });
+    await page.mouse.move(front.x + 140, front.y, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+    await expect(panel(page)).toBeHidden();
+    await labels(page).first().click();
+    await expect(panel(page)).toBeVisible();
+    await page.mouse.click(30, 110);
+    await expect(panel(page)).toBeHidden();
+  });
 });
 
 test.describe("on a Mac", () => {
@@ -81,6 +148,20 @@ test.describe("on a Mac", () => {
       expect(box !== null && box.x > 0 && box.x + box.width < 1440 && box.y > 0 && box.y < 900).toBe(true);
     }
     await shoot(page, "mac-ring");
+    expect(problems).toEqual([]);
+  });
+
+  test("a click opens a project in a panel that fits the wide screen", async ({ page }) => {
+    const problems = await openStage(page);
+    const front = await frontPiece(page);
+    await page.mouse.click(front.x, front.y);
+    await expect(page.locator("#focus-name")).toHaveText(front.name);
+    await expect(panel(page).locator(".focus-part, .focus-calm").first()).toBeVisible();
+    const box = await panel(page).boundingBox();
+    expect(box !== null && box.width <= 520 && box.x > 400 && box.y + box.height <= 900).toBe(true);
+    await shoot(page, "mac-project");
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(panel(page)).toBeHidden();
     expect(problems).toEqual([]);
   });
 });
