@@ -134,6 +134,22 @@ class Painter:
         self.put(lean.inputs[1], self.facing)
         return self.span(lean.outputs["Value"], 0.998, 0.93)
 
+    def lit_by(self, lamp, reach, colour):
+        """Light from a point, baked: fades out over `reach` and only lands on faces turned toward it."""
+        toward = self.node("ShaderNodeVectorMath", Vector=lamp)
+        toward.operation = "SUBTRACT"
+        self.put(toward.inputs[1], self.at)
+        distance = self.node("ShaderNodeVectorMath", Vector=toward.outputs[0])
+        distance.operation = "LENGTH"
+        unit = self.node("ShaderNodeVectorMath", Vector=toward.outputs[0])
+        unit.operation = "NORMALIZE"
+        facing = self.node("ShaderNodeVectorMath", Vector=unit.outputs[0])
+        facing.operation = "DOT_PRODUCT"
+        self.put(facing.inputs[1], self.facing)
+        fade = self.math("POWER", self.span(distance.outputs["Value"], reach, 0.0), 2.0)
+        strength = self.math("MULTIPLY", fade, self.span(facing.outputs["Value"], 0.0, 1.0))
+        return self.mix(strength, (0.0, 0.0, 0.0), colour)
+
     def decal(self, image, centre, size, toward_y=-1):
         """1 where a flat-drawn mask lands on faces looking along toward_y (the front, by default)."""
         across = self.math("DIVIDE", self.math("SUBTRACT", self.axis(self.at, "X"), centre[0] - size[0] / 2), size[0])
@@ -191,30 +207,35 @@ def tape(p):
     return {"colour": colour, "roughness": p.math("ADD", 0.16, p.math("MULTIPLY", wrinkle, 0.12)), "metal": 0.0, "height": (wrinkle, 0.0012)}
 
 
-def brushed(base, bright, wear=1.0):
-    """Brushed metal: fine horizontal grain, and edges worn back to bright bare metal in patches."""
+def brushed(base, bright, wear=1.0, gloss=0.3, spill=None):
+    """Brushed metal: fine horizontal grain, and edges worn back to bright bare metal in patches.
+    spill: (lamp, reach, colour) bakes a lamp's light onto the faces turned toward it."""
 
     def paint(p):
         grain = p.noise(1.0, detail=3, stretch=(6, 6, 420))
         colour = p.mix(grain, tuple(channel * 0.82 for channel in base), tuple(channel * 1.18 for channel in base))
         worn = p.math("MULTIPLY", p.edges(0.014), p.span(p.noise(16, detail=4), 0.32, 0.6, 0.0, wear))
         colour = p.mix(worn, colour, bright)
-        roughness = p.math("SUBTRACT", p.math("ADD", 0.3, p.math("MULTIPLY", grain, 0.16)), p.math("MULTIPLY", worn, 0.14))
-        return {"colour": colour, "roughness": roughness, "metal": 1.0, "height": (grain, 0.0006)}
+        roughness = p.math("SUBTRACT", p.math("ADD", gloss, p.math("MULTIPLY", grain, 0.16)), p.math("MULTIPLY", worn, 0.14))
+        painted = {"colour": colour, "roughness": roughness, "metal": 1.0, "height": (grain, 0.0006)}
+        if spill is not None:
+            painted["glow"] = (p.lit_by(*spill), 1.0)
+        return painted
 
     return paint
 
 
 def brass(p):
     tarnish = p.noise(9, detail=5)
-    colour = p.mix(tarnish, (0.36, 0.22, 0.07), (0.66, 0.44, 0.15))
-    colour = p.mix(p.edges(0.006), colour, (0.92, 0.72, 0.38))
-    return {"colour": colour, "roughness": p.math("ADD", 0.22, p.math("MULTIPLY", tarnish, 0.14)), "metal": 1.0}
+    colour = p.mix(tarnish, (0.62, 0.38, 0.1), (0.9, 0.62, 0.22))
+    colour = p.mix(p.edges(0.006), colour, (1.0, 0.82, 0.48))
+    return {"colour": colour, "roughness": p.math("ADD", 0.12, p.math("MULTIPLY", tarnish, 0.1)), "metal": 1.0}
 
 
 def gold(p):
     rub = p.noise(40, detail=2)
-    return {"colour": p.mix(rub, (0.85, 0.55, 0.18), (1.0, 0.71, 0.3)), "roughness": p.math("ADD", 0.16, p.math("MULTIPLY", rub, 0.1)), "metal": 1.0}
+    # Deep and a touch rough, so the stage's reflections don't wash it out to pale yellow up close.
+    return {"colour": p.mix(rub, (0.48, 0.25, 0.04), (0.66, 0.37, 0.07)), "roughness": p.math("ADD", 0.36, p.math("MULTIPLY", rub, 0.12)), "metal": 1.0}
 
 
 def lining(top, bottom):
@@ -224,8 +245,8 @@ def lining(top, bottom):
         fibre = p.noise(220, detail=2)
         colour = p.mix(fibre, (0.025, 0.017, 0.014), (0.05, 0.034, 0.028))
         # Light pools in the top third, then the felt drops back to near black.
-        wash = p.math("POWER", p.span(p.axis(p.at, "Z"), bottom + (top - bottom) * 0.35, top), 2.2)
-        glow = p.mix(p.math("MULTIPLY", wash, 0.3), (0, 0, 0), (1.0, 0.52, 0.2))
+        wash = p.math("POWER", p.span(p.axis(p.at, "Z"), bottom, top), 1.4)
+        glow = p.mix(p.math("ADD", 0.07, p.math("MULTIPLY", wash, 0.45)), (0, 0, 0), (1.0, 0.44, 0.12))
         return {"colour": colour, "roughness": 0.95, "metal": 0.0, "height": (fibre, 0.0008), "glow": (glow, 1.0)}
 
     return paint
@@ -278,8 +299,25 @@ def enamel(base, chip):
     return paint
 
 
-def smoked_glass(p):
-    return {}
+def smoked_glass(radius):
+    """Smoked glass with its depth baked in: dark at the centre, clearing toward the rim, and a soft diagonal
+    highlight streak in the glow, so the top reads as glass from above whatever the stage reflects."""
+
+    def paint(p):
+        x, y = p.axis(p.at, "X"), p.axis(p.at, "Y")
+        out = p.math("DIVIDE", p.math("SQRT", p.math("ADD", p.math("MULTIPLY", x, x), p.math("MULTIPLY", y, y))), radius)
+        clearing = p.math("POWER", p.span(out, 0.15, 1.0), 1.8)
+        colour = p.mix(clearing, (0.006, 0.008, 0.011), (0.06, 0.085, 0.1))
+        on_top = p.span(p.axis(p.facing, "Z"), 0.5, 0.9)
+        across = p.math("DIVIDE", p.math("SUBTRACT", x, y), radius * math.sqrt(2))
+        wide = p.math("POWER", p.span(p.math("ABSOLUTE", p.math("SUBTRACT", across, 0.12)), 0.22, 0.0), 2.0)
+        thin = p.math("POWER", p.span(p.math("ABSOLUTE", p.math("SUBTRACT", across, -0.16)), 0.045, 0.0), 2.0)
+        streak = p.math("MULTIPLY", p.math("ADD", p.math("MULTIPLY", wide, 0.5), thin), p.span(out, 0.98, 0.6))
+        sheen = p.math("ADD", p.math("MULTIPLY", streak, 0.16), p.math("MULTIPLY", clearing, 0.035))
+        glow = p.mix(p.math("MULTIPLY", sheen, on_top), (0.0, 0.0, 0.0), (0.75, 0.88, 1.0))
+        return {"colour": colour, "roughness": 0.05, "metal": 0.0, "glow": (glow, 1.0)}
+
+    return paint
 
 
 # ---- Shapes: each is built in its own bmesh, bevelled, then poured into the model ----
@@ -507,7 +545,7 @@ def slate_chalk(width, height, rows):
 def hall():
     """A round meeting table: smoked glass top in a thin dark rim with one soft line of light, single pedestal."""
     model = Model("hall")
-    glass = Surface("smoked glass", smoked_glass, glass=True)
+    glass = Surface("smoked glass", smoked_glass(1.0))
     frame = Surface("gunmetal", brushed((0.035, 0.038, 0.045), (0.25, 0.26, 0.28), wear=0.4))
     light = Surface("rim light", lamp((0.62, 0.8, 1.0), 4.0))
 
@@ -578,7 +616,6 @@ def boxcutter():
 def money_crew():
     """A small heavy safe in brushed gunmetal, door swung open on its hinge, warm light on gold and cash inside."""
     model = Model("money-crew")
-    gunmetal = Surface("gunmetal", brushed((0.042, 0.046, 0.054), (0.3, 0.31, 0.33), wear=0.7))
     bare = Surface("bright steel", brushed((0.3, 0.31, 0.33), (0.6, 0.6, 0.62), wear=0.3))
     fittings = Surface("brass", brass)
     bullion = Surface("gold", gold)
@@ -587,8 +624,12 @@ def money_crew():
 
     width, depth, height, wall, lift = 0.78, 0.7, 0.84, 0.085, 0.045
     front_y = -depth / 2
+    # Lighter than true gunmetal and glossier, so it catches the stage lights at ring size; the lamp inside
+    # spills warm onto whatever faces the opening: the door's inner face, the sill, the frame's inner lip.
+    lamp_spot = (0.0, front_y + 0.12, lift + height * 0.62)
+    gunmetal = Surface("gunmetal", brushed((0.072, 0.078, 0.09), (0.36, 0.37, 0.4), wear=0.7, gloss=0.2, spill=(lamp_spot, 0.8, (1.0, 0.45, 0.13))))
     felt = Surface("felt lining", lining(lift + height - wall, lift + wall))
-    strip = Surface("lamp strip", lamp((1.0, 0.66, 0.36), 5.0))
+    strip = Surface("lamp strip", lamp((1.0, 0.7, 0.4), 9.0))
 
     body = box((width, depth, height), (0, 0, lift + height / 2))
     opening = next(face for face in body.faces if face.normal.y < -0.9)
