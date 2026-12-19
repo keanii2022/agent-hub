@@ -4,8 +4,8 @@ import { dirname, join } from "node:path";
 import {
   LOCK_FILE,
   OBJECTS_FOLDER,
-  ObjectJob,
-  ObjectStatus,
+  type ObjectJob,
+  type ObjectStatus,
   changeJob,
   frameDataUriOf,
   objectFileOf,
