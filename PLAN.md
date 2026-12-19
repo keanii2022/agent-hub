@@ -919,7 +919,7 @@ Decided so far:
 - **Dependencies:** 156.
 
 ### 165. Polished objects
-- **Status:** current
+- **Status:** done (baked textures, no chairs, smoked top; table glass reads flat grey from above)
 - **Goal:** The four Blender objects look finished, not blocky (Keani 2026-12-19: "I want those objects to be polished more"). Real surface detail baked into small textures (kraft cardboard with corrugated edges and printed handling marks, brushed gunmetal with worn edges, a slate with hinge hardware and chalk lines), softer bevels, proper proportions, and a look that belongs on the dark Liquid Glass stage. The Hall table follows its pitch: smoked glass top with a soft glowing rim, not walnut. Checked in the real stage lights, not just Blender.
 - **Scope:** scripts/blender/model-object.py, tests/hub/object-model*.test.ts, a new e2e/versions/objects.spec.ts (screenshots only).
 - **Dependencies:** 164.
