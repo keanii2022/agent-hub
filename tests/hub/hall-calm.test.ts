@@ -157,6 +157,14 @@ describe("the hall's notes", () => {
     expect(voice).toContain("Build on the thread");
     expect(voice).toContain("you ask, we answer");
   });
+
+  it("the prompt answers what was just said: a greeting gets a greeting, old open items one line at most", () => {
+    const voice = hallVoiceOf([]);
+    expect(voice).toContain("Answer what the owner just said, first.");
+    expect(voice).toMatch(/A greeting or small talk .* gets a short, warm reply in kind/);
+    expect(voice).toContain("Open items from earlier in the topic come up in at most one plain line");
+    expect(voice.indexOf("Answer what the owner just said")).toBeLessThan(voice.indexOf("Build on the thread"));
+  });
 });
 
 describe("the workshop", () => {

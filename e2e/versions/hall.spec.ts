@@ -1,0 +1,163 @@
+import { expect, test, type Page } from "@playwright/test";
+import { join } from "node:path";
+import { bootHub, iPhone15, type BootedHub } from "../break-phone/boot";
+
+// The Hall on the 3D home (phone/versions/stage/): a tall sheet with the whole
+// topic, who said each line, the topic's name and New topic, and a full chat
+// that grows in place instead of leaving for the old hub. The hall is answered
+// here, so no real reply ever starts. HALL_SHOTS=<folder> saves screenshots.
+
+const PAGE = "/phone/versions/stage/index.html";
+let hub: BootedHub;
+
+test.beforeAll(async () => {
+  test.setTimeout(120_000);
+  hub = await bootHub(["boxcutter"]);
+});
+test.afterAll(async () => hub?.close());
+
+const turnsOf = (count: number) =>
+  Array.from({ length: count }, (_, index) =>
+    index % 2 === 0
+      ? { who: "you", text: `Thinking out loud, part ${index / 2 + 1}: what would a shirt line look like?`, at: `2026-12-19T10:${String(index).padStart(2, "0")}:00Z` }
+      : { who: "agent", agent: index % 4 === 1 ? "neo" : "sora", text: `Here's a take on part ${(index + 1) / 2}: start with three designs and see what sells.`, at: `2026-12-19T10:${String(index).padStart(2, "0")}:30Z` },
+  );
+
+const hallNow = (title: string, turns: unknown[]) => ({
+  topic: { id: title, title, startedAt: "2026-12-19T10:00:00Z" },
+  turns,
+  answering: false,
+  roster: [],
+  topics: [],
+});
+
+async function openStage(page: Page): Promise<{ problems: string[]; newTopics: number[] }> {
+  const newTopics: number[] = [];
+  let hall = hallNow("Shirt ideas", turnsOf(16));
+  await page.route("**/api/hall", (route) => route.fulfill({ json: hall }));
+  await page.route("**/api/hall/new", (route) => {
+    newTopics.push(1);
+    hall = hallNow("New topic", []);
+    return route.fulfill({ json: hall });
+  });
+  await page.goto(hub.pairLink);
+  await expect(page.locator(".house").first()).toBeVisible();
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") problems.push(`${message.text()} ${message.location().url}`);
+  });
+  await page.goto(`${hub.origin}${PAGE}`);
+  await expect(page.locator(".tag[data-agent]")).toHaveCount(10);
+  return { problems, newTopics };
+}
+
+async function shoot(page: Page, name: string): Promise<void> {
+  if (!process.env.HALL_SHOTS) return;
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: join(process.env.HALL_SHOTS, `${name}.png`) });
+}
+
+const panel = (page: Page) => page.locator("#focus");
+const openHall = (page: Page) => page.getByRole("button", { name: "Hall, the whole crew" }).click();
+async function openMember(page: Page, name: string): Promise<void> {
+  await page.locator(".tag[data-agent]").filter({ hasText: new RegExp(`^${name}$`) }).focus();
+  await page.keyboard.press("Enter");
+}
+async function onTheStage(page: Page): Promise<void> {
+  await page.waitForTimeout(300);
+  expect(new URL(page.url()).pathname).toBe(PAGE);
+}
+
+test.describe("on a phone", () => {
+  test.use({ ...iPhone15 });
+
+  test("the Hall opens tall, names its topic and every speaker, and keeps the whole topic", async ({ page }) => {
+    const { problems } = await openStage(page);
+    await openHall(page);
+    await expect(panel(page)).toBeVisible();
+    await expect(panel(page).locator(".hall-topic")).toHaveText("Shirt ideas");
+    await expect(panel(page).getByRole("button", { name: "New topic" })).toBeVisible();
+    await expect(panel(page).locator(".line")).toHaveCount(16);
+    await expect(panel(page).locator(".line-who").first()).toHaveText("You");
+    await expect(panel(page).locator(".line.them .line-who").first()).toHaveText("Neo");
+    await expect(panel(page).locator(".line.them .line-who").nth(1)).toHaveText("Sora");
+    await page.waitForTimeout(500);
+    const box = await panel(page).boundingBox();
+    const height = page.viewportSize()?.height ?? 0;
+    expect(box !== null && box.height >= height * 0.7).toBe(true);
+    await expect(panel(page).locator(".line").last()).toBeInViewport();
+    await shoot(page, "phone-hall");
+    expect(problems).toEqual([]);
+  });
+
+  test("New topic starts a fresh one in place", async ({ page }) => {
+    const { problems, newTopics } = await openStage(page);
+    await openHall(page);
+    await panel(page).getByRole("button", { name: "New topic" }).click();
+    await expect(panel(page).locator(".hall-topic")).toHaveText("New topic");
+    await expect(panel(page)).toContainText("Say hi. The whole crew hears it.");
+    expect(newTopics).toHaveLength(1);
+    expect(problems).toEqual([]);
+  });
+
+  test("Open full chat fills the screen on the stage, never the old hub, and Smaller puts it back", async ({ page }) => {
+    const { problems } = await openStage(page);
+    await openHall(page);
+    await panel(page).getByRole("link", { name: "Open full chat" }).click();
+    await onTheStage(page);
+    await expect(panel(page)).toHaveClass(/\bfull\b/);
+    const box = await panel(page).boundingBox();
+    const size = page.viewportSize();
+    expect(box !== null && size !== null && box.height >= size.height - 2 && box.width >= size.width - 2).toBe(true);
+    await expect(panel(page).locator(".hall-topic")).toHaveText("Shirt ideas");
+    await expect(panel(page).getByRole("textbox", { name: "Message the crew" })).toBeInViewport();
+    await shoot(page, "phone-hall-full");
+    await panel(page).getByRole("button", { name: "Smaller" }).click();
+    await expect(panel(page)).not.toHaveClass(/\bfull\b/);
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+    await openHall(page);
+    await expect(panel(page)).not.toHaveClass(/\bfull\b/);
+    expect(problems).toEqual([]);
+  });
+
+  test("an agent's Talk opens full screen the same way", async ({ page }) => {
+    const { problems } = await openStage(page);
+    await openMember(page, "Sora");
+    await expect(page.locator("#focus-name")).toHaveText("Sora");
+    await panel(page).getByRole("link", { name: "Open full chat" }).click();
+    await onTheStage(page);
+    await expect(panel(page)).toHaveClass(/\bfull\b/);
+    await expect(panel(page).getByRole("tab", { name: "Talk" })).toHaveAttribute("aria-selected", "true");
+    await expect(panel(page).locator(".line.them .line-who").first()).toHaveText("Sora");
+    await expect(panel(page).getByRole("textbox", { name: "Message Sora" })).toBeInViewport();
+    await shoot(page, "phone-talk-full");
+    expect(problems).toEqual([]);
+  });
+});
+
+test.describe("on a Mac", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("the Hall and a full chat stay roomy on a wide screen", async ({ page }) => {
+    const { problems } = await openStage(page);
+    await openHall(page);
+    await expect(panel(page).locator(".hall-topic")).toHaveText("Shirt ideas");
+    await page.waitForTimeout(500);
+    const box = await panel(page).boundingBox();
+    expect(box !== null && box.height >= 900 * 0.7 && box.y >= 0).toBe(true);
+    await shoot(page, "mac-hall");
+    await panel(page).getByRole("link", { name: "Open full chat" }).click();
+    await onTheStage(page);
+    await expect(panel(page)).toHaveClass(/\bfull\b/);
+    await shoot(page, "mac-hall-full");
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+    await openMember(page, "Sora");
+    await panel(page).getByRole("link", { name: "Open full chat" }).click();
+    await expect(panel(page)).toHaveClass(/\bfull\b/);
+    await shoot(page, "mac-talk-full");
+    expect(problems).toEqual([]);
+  });
+});
