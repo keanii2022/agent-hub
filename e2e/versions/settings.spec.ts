@@ -1,0 +1,126 @@
+import { expect, test, type Page } from "@playwright/test";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { bootHub, iPhone15, type BootedHub } from "../break-phone/boot";
+
+// The stage's Settings sheet (step 156). The crew clock's switch is answered by
+// a fake here, so the real launchd clock is never touched. SETTINGS_SHOTS=<folder>
+// saves screenshots there.
+
+const PAGE = "/phone/versions/stage/index.html";
+let hub: BootedHub;
+
+test.beforeAll(async () => {
+  test.setTimeout(120_000);
+  hub = await bootHub(["boxcutter"]);
+  const data = join(hub.root, "data");
+  mkdirSync(data, { recursive: true });
+  const at = new Date(Date.now() - 60 * 60_000).toISOString();
+  appendFileSync(join(data, "hub-log.jsonl"), `${JSON.stringify({ at, kind: "run_finished", project: "kite", job: "clock parallel", outcome: "failed", error: "Error: spawn claude ENOENT" })}\n`);
+  // One report per screen, at its own time (a report's id comes from it), so each ticks off its own.
+  for (const [index, name] of ["phone", "mac"].entries()) {
+    const reportedAt = new Date(Date.now() - (2 + index) * 60 * 60_000).toISOString();
+    appendFileSync(join(data, "issues.jsonl"), `${JSON.stringify({ at: reportedAt, text: `The ${name} ring looks blank`, screen: "stage", recent: [] })}\n`);
+  }
+});
+test.afterAll(async () => hub?.close());
+
+async function openSettings(page: Page): Promise<{ problems: string[]; switched: boolean[] }> {
+  const switched: boolean[] = [];
+  await page.route("**/api/settings/clock", async (route) => {
+    const on = (route.request().postDataJSON() as { on: boolean }).on;
+    switched.push(on);
+    await route.fulfill({ json: { on, canSwitch: true, everyMinutes: 15, done: true, said: "" } });
+  });
+  await page.goto(hub.pairLink);
+  await expect(page.locator(".house").first()).toBeVisible();
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") problems.push(`${message.text()} ${message.location().url}`);
+  });
+  page.on("response", (response) => {
+    if (response.status() >= 400) problems.push(`${response.status()} ${response.url()}`);
+  });
+  await page.goto(`${hub.origin}${PAGE}`);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.locator("#pager-words")).toContainText("Google Apps Script");
+  return { problems, switched };
+}
+
+async function shoot(page: Page, name: string): Promise<void> {
+  if (!process.env.SETTINGS_SHOTS) return;
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: join(process.env.SETTINGS_SHOTS, `${name}.png`) });
+}
+
+for (const [name, look] of [
+  ["phone", iPhone15],
+  ["mac", { viewport: { width: 1440, height: 900 } }],
+] as const) {
+  test.describe(`on a ${name}`, () => {
+    test.use({ ...look });
+
+    test("shows the four rows and flips the crew clock through the hub", async ({ page }) => {
+      const { problems, switched } = await openSettings(page);
+      const sheet = page.locator("#settings");
+      const clock = sheet.getByRole("switch", { name: "Crew clock" });
+      await expect(clock).toBeEnabled();
+      const was = (await clock.getAttribute("aria-checked")) === "true";
+      await expect(sheet.getByRole("button", { name: /What the crew may do/ })).toBeVisible();
+      await expect(sheet.getByRole("button", { name: /Something's off/ })).toBeVisible();
+      await shoot(page, `${name}-settings`);
+
+      await clock.click();
+      await expect(clock).toHaveAttribute("aria-checked", String(!was));
+      expect(switched).toEqual([!was]);
+
+      await sheet.getByRole("button", { name: /What the crew may do/ }).click();
+      await expect(sheet.locator("#crew-lines")).toContainText("Change files in its own project");
+      await expect(sheet.locator("#crew-lines")).toContainText("Force push");
+      await expect(sheet.locator("#crew-lines")).toContainText("parked");
+      await shoot(page, `${name}-crew`);
+
+      await sheet.getByRole("button", { name: "Close settings" }).click();
+      await expect(sheet).toBeHidden();
+      expect(problems).toEqual([]);
+    });
+
+    test("something's off opens the workshop: tick a report off, send the crew a note", async ({ page }) => {
+      const { problems } = await openSettings(page);
+      const sheet = page.locator("#settings");
+      await sheet.getByRole("button", { name: /Something's off/ }).click();
+      await expect(sheet.locator("#ws-list")).toContainText("ENOENT");
+      await expect(sheet.locator("#ws-list")).toContainText(`The ${name} ring looks blank`);
+      await shoot(page, `${name}-workshop`);
+
+      await sheet.getByRole("button", { name: `Tick off as fixed: You reported: The ${name} ring looks blank` }).click();
+      await expect(sheet.locator("#ws-list")).not.toContainText(`The ${name} ring looks blank`);
+
+      // The send itself is answered here, so no crew chat starts in the repo.
+      await page.route("**/api/workshop/fix", (route) => route.fulfill({ json: { sent: true, house: "agent-hub" } }));
+      await sheet.locator("#ws-text").fill("The ring spins backwards");
+      await sheet.getByRole("button", { name: "Send to the crew" }).click();
+      await expect(sheet.locator("#ws-note")).toContainText("Sent to agent-hub's crew");
+      await expect(sheet.locator("#ws-text")).toHaveValue("");
+
+      await sheet.getByRole("button", { name: "Back to settings" }).click();
+      await expect(sheet.getByRole("switch", { name: "Crew clock" })).toBeVisible();
+      expect(problems).toEqual([]);
+    });
+  });
+}
+
+test.describe("with the Projects sheet", () => {
+  test.use({ ...iPhone15 });
+
+  test("only one sheet is up at a time", async ({ page }) => {
+    await openSettings(page);
+    await page.getByRole("button", { name: "Projects" }).click();
+    await expect(page.locator("#settings")).toBeHidden();
+    await expect(page.locator("#sheet")).toBeVisible();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(page.locator("#sheet")).toBeHidden();
+    await expect(page.locator("#settings")).toBeVisible();
+  });
+});

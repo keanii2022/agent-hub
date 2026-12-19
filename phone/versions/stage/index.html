@@ -7,13 +7,18 @@
     <title>Hub</title>
     <link rel="stylesheet" href="./stage.css" />
     <script type="module" src="./stage.js"></script>
+    <link rel="stylesheet" href="./settings.css" />
+    <script type="module" src="./settings.js"></script>
   </head>
   <body>
     <canvas class="scene" id="scene" aria-hidden="true"></canvas>
     <div class="labels" id="labels"></div>
     <header class="top">
       <a class="glass pill" href="/phone/versions/home/index.html">Old hub</a>
-      <button class="glass pill" id="edit" type="button">Projects</button>
+      <div class="top-end">
+        <button class="glass pill" id="edit" type="button">Projects</button>
+        <button class="glass pill" id="settings-open" type="button">Settings</button>
+      </div>
     </header>
     <p class="empty" id="empty" hidden>Nothing on the ring yet. Tap Projects to add one.</p>
     <p class="hint" id="hint">Swipe to turn</p>
@@ -27,6 +32,60 @@
       <h3>Add</h3>
       <ul class="rows" id="off"></ul>
       <p class="note" id="note"></p>
+    </section>
+    <section class="sheet glass settings" id="settings" hidden aria-labelledby="settings-title">
+      <div class="sheet-head">
+        <h2 id="settings-title">Settings</h2>
+        <button class="close" id="settings-close" type="button" aria-label="Close settings">Done</button>
+      </div>
+      <div id="settings-main">
+        <ul class="set-rows">
+          <li class="set-row">
+            <div class="set-words">
+              <p class="set-title">Crew clock</p>
+              <p class="set-sub" id="clock-sub">Checking…</p>
+            </div>
+            <button class="switch" id="clock-switch" type="button" role="switch" aria-checked="false" aria-label="Crew clock" disabled></button>
+          </li>
+          <li class="set-row set-stack">
+            <button class="set-open" id="crew-open" type="button" aria-expanded="false" aria-controls="crew-lines">
+              <span class="set-words">
+                <span class="set-title">What the crew may do</span>
+                <span class="set-sub">Without asking you first</span>
+              </span>
+              <span class="chev" aria-hidden="true"></span>
+            </button>
+            <div class="crew-lines" id="crew-lines" hidden></div>
+          </li>
+          <li class="set-row">
+            <div class="set-words">
+              <p class="set-title">Big Bro pager</p>
+              <p class="set-sub" id="pager-words">Checking…</p>
+            </div>
+          </li>
+          <li class="set-row">
+            <button class="set-open" id="workshop-open" type="button">
+              <span class="set-words">
+                <span class="set-title">Something's off</span>
+                <span class="set-sub">The workshop: what's broken, and a fix</span>
+              </span>
+              <span class="chev" aria-hidden="true"></span>
+            </button>
+          </li>
+        </ul>
+        <p class="note" id="settings-note" role="status"></p>
+      </div>
+      <div id="settings-workshop" hidden>
+        <button class="back" id="workshop-back" type="button" aria-label="Back to settings">Settings</button>
+        <h3>Broken right now</h3>
+        <ul class="ws-list" id="ws-list" aria-label="What's broken now"></ul>
+        <form class="ws-off" id="ws-off">
+          <label class="ws-label" for="ws-text">Tell the crew</label>
+          <textarea id="ws-text" rows="2" maxlength="1000" placeholder="Say what looks wrong"></textarea>
+          <button class="ws-send" id="ws-send" type="submit">Send to the crew</button>
+        </form>
+        <p class="note" id="ws-note" role="status"></p>
+      </div>
     </section>
     <section class="gate glass" id="gate" hidden>
       <p id="gate-words">This phone isn't paired.</p>
