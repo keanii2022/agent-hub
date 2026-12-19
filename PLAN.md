@@ -883,6 +883,11 @@ Decided so far:
 - **Scope:** phone/versions/stage/crew-panel.js, phone/versions/stage/hall.css (new), phone/versions/stage/index.html (one stylesheet link), scripts/hub/hall.ts (the room-talk rules only), tests/hub/hall*.test.ts, e2e/versions/hall.spec.ts (new).
 - **Dependencies:** 154.
 
+### 162. The Hall is the real crew
+- **Status:** pending (waiting on Keani's tweaks to docs/crew-personalities-draft.md)
+- **Goal:** Keani trains and evals the crew, so the Hall must be the real agents, not one AI doing impressions from a rulebook. Each agent's personality card goes into their own file. Each Hall line comes from that agent's own file, School learnings and Keani's notes. Keani's reactions to a line ("that's off", 👍) go back to that agent like approval-card notes do. "Getting better at" feeds their evals. The shared rulebook shrinks to what the room needs (format, safety), not how anyone talks.
+- **Dependencies:** 161.
+
 ### 158. Crew names never collide
 - **Status:** done (names fade out when they'd land on someone; project names not checked yet)
 - **Goal:** On the crew ring, no two names ever sit on top of each other or on someone's head (Hexx's name was fading in over C). A name that would overlap waits until it has room. Calm on a phone and a Mac.
