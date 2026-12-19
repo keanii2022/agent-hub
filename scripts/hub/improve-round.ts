@@ -15,7 +15,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { CREW_MISSION } from "../../config/crew-mission";
-import { defaultChatRule, type HouseChatRule } from "../../config/houses";
+import type { HouseChatRule } from "../../config/houses";
+import { crewChatRuleIn } from "../../lib/hub/crew-rules";
 import { hubDataFolderOf, hubDigestOf, hubLogPlaceOf, hubReportOf } from "../../lib/hub/hub-log";
 import { projectPlanOf } from "../../lib/hub/plans-on-disk";
 import { isForSale } from "../../lib/village/houses/list";
@@ -274,7 +275,7 @@ export function startRound(desk: ChatDesk, project: string, { git = realGit, mak
   const made = ensureRoundWorktree(git, folder, project);
   if ("reason" in made) return { started: false, reason: made.reason };
   const entry = desk.houses.find((looked) => !isForSale(looked) && looked.project === project);
-  const rule = roundRuleOf(entry?.chat ?? defaultChatRule);
+  const rule = roundRuleOf(entry?.chat ?? crewChatRuleIn(hubDataFolderOf(desk.chatsFolder)));
   const runId = makeId();
   const folders = { write: [made.worktree], read: [folder] };
   rememberWindowUse(desk.chatsFolder, readText(files.stream));
