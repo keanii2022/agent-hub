@@ -7,6 +7,7 @@ import {
   MESHY_API,
   OBJECTS_FILE,
   isObjectName,
+  meshyKeyOf,
   objectFileOf,
   pitchObject,
   queueObjectBuild,
@@ -215,5 +216,19 @@ describe("the Meshy client", () => {
     const waits: number[] = [];
     await expect(waitForModel({ key: KEY, fetch: meshy.fetch, sleep: async (ms) => void waits.push(ms) }, "t", 20_000)).rejects.toThrow(/still making it/);
     expect(waits).toEqual([7_500, 11_250, 16_875]);
+  });
+});
+
+describe("the Meshy key", () => {
+  it("comes from the environment first, else only the Meshy line of the hub's .env, else nothing", () => {
+    const folder = mkdtempSync(join(tmpdir(), "meshy-key-"));
+    const file = join(folder, ".env");
+    writeFileSync(file, 'OTHER_SECRET=nope\nexport MESHY_API_KEY="msy_from_file"\n');
+    expect(meshyKeyOf({ MESHY_API_KEY: "msy_from_env", HUB_ENV_FILE: file })).toBe("msy_from_env");
+    expect(meshyKeyOf({ HUB_ENV_FILE: file })).toBe("msy_from_file");
+    expect(meshyKeyOf({ HUB_ENV_FILE: join(folder, "missing") })).toBeNull();
+    writeFileSync(file, "OTHER_SECRET=nope\n");
+    expect(meshyKeyOf({ HUB_ENV_FILE: file })).toBeNull();
+    rmSync(folder, { recursive: true, force: true });
   });
 });

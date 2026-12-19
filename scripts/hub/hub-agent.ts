@@ -189,7 +189,7 @@ export type HubAgentPlace = { repo: string; nodePath: string; servedName: string
 /** `repo` is where data/ and the log live; `pinned` is the code launchd runs. */
 export function hubAgentPlistOf({ repo, nodePath, servedName, path, notifier, previewPort, live = liveFolderOf(repo) }: HubAgentPlace, pinned: string): string {
   const strings = (list: readonly string[]) => list.map((each) => `\t\t<string>${xml(each)}</string>`).join("\n");
-  const environment: [string, string][] = [["PATH", agentPathOf(nodePath, path)], ...(notifier === undefined ? [] : [["HUB_NOTIFIER", notifier] as [string, string]])];
+  const environment: [string, string][] = [["PATH", agentPathOf(nodePath, path)], ["HUB_ENV_FILE", join(repo, ".env")], ...(notifier === undefined ? [] : [["HUB_NOTIFIER", notifier] as [string, string]])];
   const log = join(repo, HUB_AGENT_LOG);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

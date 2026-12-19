@@ -232,9 +232,25 @@ export function hubBuildDoors(environment: Record<string, string | undefined> = 
   return { fetch, environment, clean: blenderClean(environment), sleep: (ms) => new Promise((done) => setTimeout(done, ms)), now: () => new Date(), isAlive: processIsAlive };
 }
 
-function meshyKeyOf(environment: Record<string, string | undefined>): string | null {
-  const key = environment[MESHY_KEY_VARIABLE]?.trim();
+/** launchd hands the hub only PATH, so the installed hub points HUB_ENV_FILE at the repo's .env and only the Meshy key is taken from it. */
+export function meshyKeyOf(environment: Record<string, string | undefined>): string | null {
+  const key = environment[MESHY_KEY_VARIABLE]?.trim() || meshyKeyInFile(environment.HUB_ENV_FILE);
   return key === undefined || key === "" ? null : key;
+}
+
+function meshyKeyInFile(file: string | undefined): string | undefined {
+  if (file === undefined || file === "") return undefined;
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    return undefined;
+  }
+  for (const line of text.split(/\r?\n/)) {
+    const found = new RegExp(`^\\s*(?:export\\s+)?${MESHY_KEY_VARIABLE}\\s*=\\s*(.*?)\\s*$`).exec(line);
+    if (found !== null) return found[1].replace(/^(["'])(.*)\1$/, "$2").trim();
+  }
+  return undefined;
 }
 
 /** One builder per data folder across processes, so the hub and the CLI never make the same object twice. */
