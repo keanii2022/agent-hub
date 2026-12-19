@@ -77,6 +77,39 @@ async function openMember(page: Page, name: string): Promise<void> {
 }
 const panel = (page: Page) => page.locator("#focus");
 
+/** Turns the crew ring by hand a few times; at every stop no two shown names touch. */
+async function namesNeverTouch(page: Page, size: string): Promise<void> {
+  const hall = await page.getByRole("button", { name: "Hall, the whole crew" }).boundingBox();
+  expect(hall).not.toBeNull();
+  for (const [stop, swipe] of [0, 140, -260].entries()) {
+    if (swipe !== 0) {
+      const x = hall!.x + hall!.width / 2;
+      const y = hall!.y - 20;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + swipe, y, { steps: 8 });
+      await page.mouse.up();
+    }
+    await page.waitForTimeout(1500);
+    const shown = await tags(page).evaluateAll((all) =>
+      all
+        .filter((tag) => Number((tag as HTMLElement).style.opacity) >= 0.3)
+        .map((tag) => ({ name: tag.textContent, box: tag.getBoundingClientRect().toJSON() as DOMRect })),
+    );
+    expect(shown.length).toBeGreaterThanOrEqual(3);
+    const touching: string[] = [];
+    shown.forEach((one, index) => {
+      for (const other of shown.slice(index + 1)) {
+        const a = one.box;
+        const b = other.box;
+        if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) touching.push(`${one.name} + ${other.name}`);
+      }
+    });
+    expect(touching, `turn ${stop}`).toEqual([]);
+    await shoot(page, `${size}-names-${stop}`);
+  }
+}
+
 test.describe("on a phone", () => {
   test.use({ ...iPhone15 });
 
@@ -175,6 +208,12 @@ test.describe("on a phone, quieter cases", () => {
     expect(problems).toEqual([]);
   });
 
+  test("no two crew names ever sit on top of each other", async ({ page }) => {
+    const { problems } = await openStage(page);
+    await namesNeverTouch(page, "phone");
+    expect(problems).toEqual([]);
+  });
+
   test("with reduced motion the rings hold still", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openStage(page);
@@ -205,6 +244,12 @@ test.describe("on a Mac", () => {
     await page.getByRole("button", { name: "Hall, the whole crew" }).click();
     await expect(page.locator("#focus-name")).toHaveText("Hall");
     await shoot(page, "mac-hall");
+    expect(problems).toEqual([]);
+  });
+
+  test("no two crew names ever sit on top of each other", async ({ page }) => {
+    const { problems } = await openStage(page);
+    await namesNeverTouch(page, "mac");
     expect(problems).toEqual([]);
   });
 });

@@ -86,6 +86,13 @@ function standeeOf(agent, index, onTap) {
     dim: 1,
     sharp: null,
     fading: false,
+    nameBox: { left: 0, right: 0, top: 0, bottom: 0 },
+    nameSize: { w: 0, h: 0 },
+    bodyBox: { left: 0, right: 0, top: 0, bottom: 0 },
+    nameDepth: 0,
+    nameWant: 0,
+    nameRoom: 1,
+    nameShown: false,
   };
   return piece;
 }
@@ -247,6 +254,90 @@ function darken(model, shade) {
       material.color.copy(material.userData.baseColor).multiplyScalar(shade);
     }
   });
+}
+
+/** The body inside a sprite frame, roughly: below the frame's clear top, across its middle. */
+const BODY_TALL = STANDEE_HEIGHT * (FRAME.feetY / FRAME.h - 0.12);
+const BODY_WIDE = STANDEE_WIDTH * 0.4;
+const NAME_FADE_MS = 160;
+/** A hidden name waits for this much clear space before it comes back, so it can't flicker on an edge. */
+const NAME_CLEARANCE_PX = 6;
+
+let fontsReady = false;
+document.fonts?.ready.then(() => {
+  fontsReady = true;
+});
+
+const feet = new THREE.Vector3();
+const head = new THREE.Vector3();
+
+/**
+ * Where a member's name and body sit on screen this frame. The name is placed with
+ * `translate(x, y) translate(-50%, 0) scale(scale)` around its own middle.
+ */
+export function measureMember(piece, camera, x, y, scale, depth, want) {
+  const size = piece.nameSize;
+  if (size.w === 0 || !fontsReady) {
+    size.w = piece.label.offsetWidth;
+    size.h = piece.label.offsetHeight;
+  }
+  const name = piece.nameBox;
+  name.left = x - (size.w * scale) / 2;
+  name.right = x + (size.w * scale) / 2;
+  name.top = y + (size.h * (1 - scale)) / 2;
+  name.bottom = name.top + size.h * scale;
+  piece.nameDepth = depth;
+  piece.nameWant = want;
+
+  piece.group.getWorldPosition(feet);
+  head.copy(feet);
+  head.y += (BODY_TALL + piece.face.position.y) * piece.group.scale.y;
+  feet.project(camera);
+  head.project(camera);
+  const body = piece.bodyBox;
+  body.top = ((1 - head.y) * window.innerHeight) / 2;
+  body.bottom = ((1 - feet.y) * window.innerHeight) / 2;
+  const half = ((body.bottom - body.top) * BODY_WIDE) / BODY_TALL / 2;
+  const middle = ((feet.x + 1) * window.innerWidth) / 2;
+  body.left = middle - half;
+  body.right = middle + half;
+}
+
+function overlaps(a, b, pad) {
+  return a.left < b.right + pad && b.left < a.right + pad && a.top < b.bottom + pad && b.top < a.bottom + pad;
+}
+
+const frontFirst = (a, b) => b.nameDepth - a.nameDepth;
+const order = [];
+let lastSettled = 0;
+
+/**
+ * Names never sit on each other or on a body: front-most first, a name that would land on a
+ * nearer name or a nearer standee fades out and waits until it has room. Run after measureMember.
+ */
+export function settleNames(members, still) {
+  const now = performance.now();
+  const step = still ? 1 : Math.min(1, (now - lastSettled) / NAME_FADE_MS);
+  lastSettled = now;
+  order.length = 0;
+  for (const piece of members) order.push(piece);
+  order.sort(frontFirst);
+  for (let index = 0; index < order.length; index += 1) {
+    const piece = order[index];
+    const pad = piece.nameShown ? 0 : NAME_CLEARANCE_PX;
+    let room = piece.nameWant > 0.01;
+    for (let ahead = 0; ahead < index && room; ahead += 1) {
+      const nearer = order[ahead];
+      if (nearer.nameShown && overlaps(piece.nameBox, nearer.nameBox, pad)) room = false;
+      else if (overlaps(piece.nameBox, nearer.bodyBox, pad)) room = false;
+    }
+    piece.nameShown = room;
+    piece.nameRoom = room ? Math.min(1, piece.nameRoom + step) : Math.max(0, piece.nameRoom - step * 2);
+    const opacity = piece.nameWant * piece.nameRoom;
+    piece.label.style.opacity = String(opacity);
+    // A name too faint to see can't be tapped by accident; it still takes the keyboard.
+    piece.label.classList.toggle("quiet", opacity < 0.2);
+  }
 }
 
 /** Whether a ray hit landed on a member's body, not the clear edge of their frame. */
