@@ -888,6 +888,12 @@ Decided so far:
 - **Goal:** Keani trains and evals the crew, so the Hall must be the real agents, not one AI doing impressions from a rulebook. Each agent's personality card goes into their own file. Each Hall line comes from that agent's own file, School learnings and Keani's notes. Keani's reactions to a line ("that's off", 👍) go back to that agent like approval-card notes do. "Getting better at" feeds their evals. The shared rulebook shrinks to what the room needs (format, safety), not how anyone talks.
 - **Dependencies:** 161.
 
+### 163. The Hall is a round table
+- **Status:** current
+- **Goal:** The middle of the crew ring stops being an oval with "HALL" in it. It becomes a 3D round meeting table (Keani's pick, 2026-12-19): the crew stands around it, and tapping it opens the Hall. A glass stand-in is built in code right away. The real table goes through the object builder like the box, safe and clapperboard, and swaps in once it's built.
+- **Scope:** phone/versions/stage/crew-ring.js, phone/versions/stage/stage.js, phone/versions/stage/stage.css, lib/hub/object-build.ts, tests/hub/object-build*.test.ts, e2e/versions/crew.spec.ts.
+- **Dependencies:** 158.
+
 ### 158. Crew names never collide
 - **Status:** done (names fade out when they'd land on someone; project names not checked yet)
 - **Goal:** On the crew ring, no two names ever sit on top of each other or on someone's head (Hexx's name was fading in over C). A name that would overlap waits until it has room. Calm on a phone and a Mac.
