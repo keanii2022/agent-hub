@@ -59,6 +59,10 @@ import { HEAR_BYTES_AT_MOST, VoiceNotReady, voiceOf, type HearRound, type Voice 
 import type { Previews } from "./phone-preview";
 import { addToRing, removeFromRing, ringCandidatesOf, ringProjectsOf } from "../../lib/hub/ring";
 import { isObjectName, objectFileOf, queueObjectBuild, startObjectBuilds } from "../../lib/hub/object-build";
+import { settingsOf, switchCrewClock, type CrewClockDoors } from "../../lib/hub/settings";
+import { defaultChatRule } from "../../config/houses";
+import { commandRun, launchAgentsFolderOf } from "./hub-agent";
+import { FROZEN_PROJECTS_VARIABLE } from "./improve-round";
 import { approvalNudger, pushKeeperOf, subscriptionFrom, type PushKeeper, type PushPayload, type WaitingApproval } from "./push";
 
 export const PHONE_PORT = 4180;
@@ -537,6 +541,8 @@ export type PhoneServerOptions = {
   voice?: Voice;
   /** The money crew's private folder (step 79); HUB_MONEY_FOLDER or ~/Projects/money-crew when missing. */
   moneyFolder?: string;
+  /** launchd for the crew clock's switch (step 156); the tests hand in a fake runner. */
+  clock?: CrewClockDoors;
 };
 
 /** The page's files by their path: the phone page, the widget's shared chat helpers, and the built village package. */
@@ -638,8 +644,9 @@ const MADE_FILE_PREFIX = "/api/whiteboard/made/";
 
 const NOT_UNDERSTOOD = { sent: false, reason: "The phone sent something the hub didn't understand." };
 
-export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions, previews, lock, hall = {}, voice = voiceOf(hall), moneyFolder = moneyFolderFrom() }: PhoneServerOptions): Server {
+export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions, previews, lock, hall = {}, voice = voiceOf(hall), moneyFolder = moneyFolderFrom(), clock }: PhoneServerOptions): Server {
   const workshopFolder = hall.hubFolder ?? process.cwd();
+  const clockDoors: CrewClockDoors = clock ?? { folder: launchAgentsFolderOf(), uid: process.getuid?.() ?? null, run: commandRun };
   const allowedHosts = allowedHostsOf(host, port);
   const phoneLock = servedName === null ? null : (lock ?? phoneLockOf({ servedName, tokenFile }));
   // Apple's push service turns down a subject it can't read as a real https URL or mailto.
@@ -1004,6 +1011,14 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       if (body === null) return send(response, 400, NOT_UNDERSTOOD);
       const desk = deskNow();
       return send(response, 200, startWorkshopFix(desk, hubDataFolderOf(desk.chatsFolder), workshopFolder, body));
+    }
+    // Settings (step 156): the crew clock's switch, what the crew may do, the pager.
+    if (method === "GET" && path === "/api/settings") return send(response, 200, settingsOf(clockDoors, defaultChatRule));
+    if (method === "POST" && path === "/api/settings/clock") {
+      const body = await readBody(request);
+      if (typeof body?.on !== "boolean") return send(response, 400, NOT_UNDERSTOOD);
+      const stateFolder = dirname(clockStateFileOf(resolve(deskNow().chatsFolder)));
+      return send(response, 200, switchCrewClock(body.on, clockDoors, () => ({ repo: workshopFolder, nodePath: process.execPath, stateFolder, path: process.env.PATH, frozen: process.env[FROZEN_PROJECTS_VARIABLE] })));
     }
     // The phone says when the whiteboard sheet closes, so the next open can flag what's new since.
     if (method === "POST" && path === "/api/whiteboard/seen") return send(response, 200, markWhiteboardSeen(join(hubDataFolderOf(deskNow().chatsFolder), WHITEBOARD_SEEN_FILE)));
