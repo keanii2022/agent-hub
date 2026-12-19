@@ -895,7 +895,7 @@ Decided so far:
 - **Dependencies:** 158.
 
 ### 164. Objects made in Blender
-- **Status:** current
+- **Status:** done (hub:object model --all; table, box, safe, clapperboard)
 - **Goal:** No Meshy key needed for the ring's objects (Keani 2026-12-19: "why can't u just do it"). The four approved objects are modelled by a Blender script on the Mac: the round meeting table (hall), cardboard box (boxcutter), steel safe (money-crew), clapperboard (content-pipeline). Clean, low-poly-but-premium, matching the dark Liquid Glass stage. Each lands as the object's GLB and its job turns ready, so the stage swaps it in. Meshy stays for crew bodies only.
 - **Scope:** scripts/blender/model-object.py (new), scripts/hub/object.ts (a `model <name>` command), package.json (one script line if needed), tests/hub/object-model*.test.ts (new).
 - **Dependencies:** 151.
