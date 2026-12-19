@@ -3,7 +3,7 @@
 import * as THREE from "./three.js";
 import { at, button, get, make, post, whenUnpaired } from "../home/api.js";
 import { CREW, nameOf } from "../home/people.js";
-import { animateMember, backToIdle, faceForward, hallDiscOf, measureMember, membersOf, onBody, settleNames, STANDEE_HEIGHT, swapInBody } from "./crew-ring.js";
+import { animateMember, backToIdle, faceForward, HALL_TABLE, hallTableOf, measureMember, measureName, membersOf, onBody, settleNames, STANDEE_HEIGHT, swapInBody, swapInTable } from "./crew-ring.js";
 import { forget, readCrew, redraw, roleWordsOf, showHall, showMember } from "./crew-panel.js";
 import { crewListOf, hallRowsOf } from "./crew-words.js";
 
@@ -268,14 +268,23 @@ function layOut(entries) {
 
 // ---- the crew ring: everyone on the crew, standing in a slow circle above the projects.
 let members = [];
-const hallDisc = hallDiscOf();
-crewRing.add(hallDisc);
+const hallTable = hallTableOf();
+crewRing.add(hallTable);
 const hallLabel = button("tag hall-tag glass", "Hall", (event) => focusOn(HALL, { byKeyboard: event.detail === 0 }), "Hall, the whole crew");
 labels.append(hallLabel);
 const HALL = { kind: "hall", label: hallLabel };
+/** The hall's name sits on the floor just past the table's foot, so it reads under the table and clear of the crew in front. */
+const hallNameSpot = new THREE.Object3D();
+hallNameSpot.position.z = HALL_TABLE.radius * 0.45;
+hallTable.add(hallNameSpot);
+/** The hall's name settles with the crew's; it counts as front-most, so it always shows and theirs make room. */
+const OFF_SCREEN = { left: -1e6, right: -1e6, top: -1e6, bottom: -1e6 };
+const hallName = { label: hallLabel, nameBox: { left: 0, right: 0, top: 0, bottom: 0 }, nameSize: { w: 0, h: 0 }, bodyBox: OFF_SCREEN, nameDepth: 1, nameWant: 0, nameRoom: 1, nameShown: false };
+let names = [hallName];
 
 function layOutCrew(list) {
   members = membersOf(list, (piece, byKeyboard) => focusOn(piece, { byKeyboard }));
+  names = [hallName, ...members];
   members.forEach((piece, index) => {
     onOval(piece.home, index, members.length, crewTurn.spin, crewShape);
     piece.group.position.copy(piece.home);
@@ -292,6 +301,8 @@ async function startCrew() {
   // A member with a made 3D body stands as that; everyone else as their sprite, also when the hub can't say.
   const bodies = await get("crew-bodies").catch(() => null);
   layOutCrew(crewListOf(bodies, CREW));
+  // Once the hall's real table is made, the hub names it alongside the bodies; until then the glass stand-in stays.
+  if (typeof bodies?.hall === "string") loader.load(bodies.hall, (gltf) => swapInTable(hallTable, gltf.scene), undefined, () => {});
   refreshCrew();
 }
 
@@ -448,12 +459,12 @@ let hitTargets = [];
 function pieceAt(x, y) {
   pointer.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  hitTargets = [...pieces.map((piece) => piece.group), ...members.map((piece) => piece.face), hallDisc];
+  hitTargets = [...pieces.map((piece) => piece.group), ...members.map((piece) => piece.face), hallTable];
   hits.length = 0;
   raycaster.intersectObjects(hitTargets, true, hits);
   for (const hit of hits) {
     if (hit.object.userData.standee === true && !onBody(hit)) continue;
-    if (hallDisc.getObjectById(hit.object.id) !== undefined || hit.object === hallDisc) return HALL;
+    if (hallTable.getObjectById(hit.object.id) !== undefined) return HALL;
     const owner = [...pieces, ...members].find((piece) => piece.group.getObjectById(hit.object.id) !== undefined);
     if (owner !== undefined) return owner;
   }
@@ -489,8 +500,9 @@ function placeLabels() {
     placeLabel(piece.label, piece.group, gathered > 0.5 ? 1 : depth, 0.02);
     measureMember(piece, camera, placed.x, placed.y, placed.scale, depth, Math.max(ringOpacity * fade, gathered));
   }
-  settleNames(members, stillness.matches);
-  placeLabel(hallLabel, hallDisc, 0.6, -0.02, fade);
+  placeLabel(hallLabel, hallNameSpot, 1, 0);
+  measureName(hallName, placed.x, placed.y, placed.scale, 1, fade);
+  settleNames(names, stillness.matches);
 }
 
 // Automated test browsers draw WebGL in software, where glass at full rate starves the page.
@@ -577,10 +589,11 @@ function frame(now = 0) {
     }
     animateMember(piece, time, moving, 0, dim, sharp);
   }
-  hallDisc.scale.setScalar(1 - 0.6 * focusAmount);
-  hallDisc.visible = focusAmount < 0.9;
-  hallDisc.userData.glow.material.opacity = 1 - focusAmount;
-  hallDisc.userData.rim.material.opacity = 0.7 * (1 - focusAmount);
+  hallTable.scale.setScalar(1 - 0.6 * focusAmount);
+  hallTable.visible = focusAmount < 0.9;
+  hallTable.userData.glow.material.opacity = 1 - focusAmount;
+  const shimmer = moving ? 0.8 + 0.2 * Math.sin(time * 1.6) : 1;
+  hallTable.userData.rim.material.opacity = 0.7 * shimmer * (1 - focusAmount);
   placeLabels();
   renderer.render(scene, camera);
   if (focusTarget === 0 && focusAmount < 0.002) {

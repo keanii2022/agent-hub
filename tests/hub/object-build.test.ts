@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { APPROVED_PITCHES, OBJECTS_FILE, isObjectName, objectFileOf, pitchObject, queueObjectBuild, readObjectJobs, type ObjectJobs } from "../../lib/hub/object-build";
+import { APPROVED_PITCHES, HALL_OBJECT, OBJECTS_FILE, isObjectName, objectFileOf, pitchObject, queueObjectBuild, readObjectJobs, type ObjectJobs } from "../../lib/hub/object-build";
 import { MESHY_API, meshyKeyOf, runObjectBuilds, startImageTo3d, waitForModel, type BuildDoors } from "../../scripts/hub/object-builder";
 
 const KEY = "msy_test_key";
@@ -41,9 +41,12 @@ function doors(scripted: typeof fetch, environment: Record<string, string | unde
   };
 }
 
-function saveJobs(jobs: ObjectJobs): void {
+const HALL_MADE: ObjectJobs = { [HALL_OBJECT]: { pitch: "a table", status: "ready", updatedAt: "x" } };
+
+/** Saves jobs as given; the hall's table counts as made unless a test says otherwise, so only the named jobs build. */
+function saveJobs(jobs: ObjectJobs, withHall: ObjectJobs = HALL_MADE): void {
   mkdirSync(data, { recursive: true });
-  writeFileSync(join(data, OBJECTS_FILE), JSON.stringify(jobs));
+  writeFileSync(join(data, OBJECTS_FILE), JSON.stringify({ ...withHall, ...jobs }));
 }
 
 beforeEach(() => {
@@ -54,9 +57,10 @@ beforeEach(() => {
 afterEach(() => rmSync(join(data, ".."), { recursive: true, force: true }));
 
 describe("object jobs", () => {
-  it("starts with Keani's three approved pitches waiting in the queue", () => {
+  it("starts with Keani's three approved pitches and the hall's table waiting in the queue", () => {
     const jobs = readObjectJobs(data, NOW);
-    expect(Object.keys(jobs)).toEqual(["boxcutter", "money-crew", "content-pipeline"]);
+    expect(Object.keys(jobs)).toEqual(["boxcutter", "money-crew", "content-pipeline", HALL_OBJECT]);
+    expect(jobs[HALL_OBJECT]).toEqual({ pitch: "a round meeting table, dark smoked glass top, single pedestal, modern", status: "queued", updatedAt: NOW.toISOString() });
     expect(jobs["money-crew"]).toEqual({ pitch: APPROVED_PITCHES["money-crew"], status: "queued", updatedAt: NOW.toISOString() });
   });
 
@@ -78,7 +82,15 @@ describe("object jobs", () => {
 
   it("drops broken entries but keeps the good ones", () => {
     saveJobs({ good: { pitch: "a", status: "ready", updatedAt: "x" }, bad: { status: "dancing", updatedAt: "x" } as never, "../evil": { pitch: "a", status: "queued", updatedAt: "x" } });
-    expect(Object.keys(readObjectJobs(data))).toEqual(["good"]);
+    expect(Object.keys(readObjectJobs(data))).toEqual([HALL_OBJECT, "good"]);
+  });
+
+  it("queues the hall's table in a jobs file saved before it existed, but never remakes one already made", () => {
+    saveJobs({ boxcutter: { pitch: "a box", status: "ready", updatedAt: "x" } }, {});
+    expect(readObjectJobs(data, NOW)[HALL_OBJECT]).toEqual({ pitch: APPROVED_PITCHES[HALL_OBJECT], status: "queued", updatedAt: NOW.toISOString() });
+    mkdirSync(join(data, "objects"), { recursive: true });
+    writeFileSync(objectFileOf(data, HALL_OBJECT), "made glb");
+    expect(readObjectJobs(data, NOW)[HALL_OBJECT]?.status).toBe("ready");
   });
 });
 
@@ -87,7 +99,7 @@ describe("building objects", () => {
     const meshy = fakeMeshy([]);
     await runObjectBuilds(data, doors(meshy.fetch, {}));
     expect(meshy.calls).toEqual([]);
-    expect(Object.values(readObjectJobs(data)).map((job) => job.status)).toEqual(["waiting-for-key", "waiting-for-key", "waiting-for-key"]);
+    expect(Object.values(readObjectJobs(data)).map((job) => job.status)).toEqual(["waiting-for-key", "waiting-for-key", "waiting-for-key", "waiting-for-key"]);
   });
 
   it("makes, downloads and cleans each object one at a time, then marks it ready", async () => {
@@ -123,6 +135,7 @@ describe("building objects", () => {
     expect(readFileSync(objectFileOf(data, "boxcutter"), "utf8")).toBe("clean glb");
     expect(existsSync(join(data, "objects", "boxcutter.raw.glb"))).toBe(false);
     expect(readObjectJobs(data)).toEqual({
+      ...HALL_MADE,
       boxcutter: { pitch: "a cardboard box", status: "ready", updatedAt: NOW.toISOString() },
       "money-crew": { pitch: "a safe", status: "ready", updatedAt: NOW.toISOString() },
     });

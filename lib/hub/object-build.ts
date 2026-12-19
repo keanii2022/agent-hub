@@ -16,11 +16,15 @@ export type ObjectStatus = (typeof OBJECT_STATUSES)[number];
 export type ObjectJob = { pitch: string | null; status: ObjectStatus; error?: string; updatedAt: string; taskId?: string; agent?: CrewAgent; approved?: true };
 export type ObjectJobs = Record<string, ObjectJob>;
 
-/** Keani's approved pitches for the starting ring. */
+/** The hall's table in the middle of the crew ring: built like a ring project, but always there (step 163). */
+export const HALL_OBJECT = "hall";
+
+/** Keani's approved pitches for the starting ring, and the hall's table. */
 export const APPROVED_PITCHES: Readonly<Record<string, string>> = {
   boxcutter: "a cardboard box, flap slightly open",
   "money-crew": "a small heavy steel safe, door cracked, warm light inside",
   "content-pipeline": "a film clapperboard",
+  [HALL_OBJECT]: "a round meeting table, dark smoked glass top, single pedestal, modern",
 };
 
 export const CREW_AGENTS = ["benjamin", "big-bro", "carmina", "hexx", "jig", "mars", "maya", "mello", "neo", "sora"] as const;
@@ -83,16 +87,24 @@ export function readObjectJobs(dataFolder: string, now: Date = new Date()): Obje
   try {
     const saved: unknown = JSON.parse(readFileSync(file, "utf8"));
     if (typeof saved !== "object" || saved === null) return {};
-    return Object.fromEntries(
+    const jobs: ObjectJobs = Object.fromEntries(
       Object.entries(saved).flatMap(([project, entry]) => {
         const job = jobFrom(entry);
         return job !== null && isObjectName(project) ? [[project, job]] : [];
       }),
     );
+    return withHallTable(dataFolder, jobs, now);
   } catch {
     // A torn file starts over empty rather than rebuilding everything Keani already paid for.
     return {};
   }
+}
+
+/** A jobs file from before the hall had a table still gets one queued; a table already made counts as ready. */
+function withHallTable(dataFolder: string, jobs: ObjectJobs, now: Date): ObjectJobs {
+  if (jobs[HALL_OBJECT] !== undefined) return jobs;
+  const status: ObjectStatus = existsSync(objectFileOf(dataFolder, HALL_OBJECT)) ? "ready" : "queued";
+  return { ...jobs, [HALL_OBJECT]: { pitch: APPROVED_PITCHES[HALL_OBJECT] ?? null, status, updatedAt: now.toISOString() } };
 }
 
 export function writeObjectJobs(dataFolder: string, jobs: ObjectJobs): void {

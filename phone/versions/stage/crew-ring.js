@@ -1,6 +1,6 @@
 // The crew ring's bodies: each member as a standee cut from their clay sprite sheet
 // (or their 3D body, once one is made), with a contact shadow, a warm glow when they
-// wait on Keani, and the hall's soft disc in the middle.
+// wait on Keani, and the hall's round table in the middle.
 import * as THREE from "./three.js";
 import { button } from "../home/api.js";
 import { nameOf } from "../home/people.js";
@@ -271,11 +271,8 @@ document.fonts?.ready.then(() => {
 const feet = new THREE.Vector3();
 const head = new THREE.Vector3();
 
-/**
- * Where a member's name and body sit on screen this frame. The name is placed with
- * `translate(x, y) translate(-50%, 0) scale(scale)` around its own middle.
- */
-export function measureMember(piece, camera, x, y, scale, depth, want) {
+/** Where a name sits on screen this frame, placed with `translate(x, y) translate(-50%, 0) scale(scale)` round its own middle. */
+export function measureName(piece, x, y, scale, depth, want) {
   const size = piece.nameSize;
   if (size.w === 0 || !fontsReady) {
     size.w = piece.label.offsetWidth;
@@ -288,7 +285,11 @@ export function measureMember(piece, camera, x, y, scale, depth, want) {
   name.bottom = name.top + size.h * scale;
   piece.nameDepth = depth;
   piece.nameWant = want;
+}
 
+/** Where a member's name and body sit on screen this frame. */
+export function measureMember(piece, camera, x, y, scale, depth, want) {
+  measureName(piece, x, y, scale, depth, want);
   piece.group.getWorldPosition(feet);
   head.copy(feet);
   head.y += (BODY_TALL + piece.face.position.y) * piece.group.scale.y;
@@ -347,24 +348,65 @@ export function onBody(hit) {
   return hit.uv.x > BODY_SPAN[0] && hit.uv.x < BODY_SPAN[1] && hit.uv.y < 0.95;
 }
 
+/** The hall's table: round, about half a member tall, wide enough to read on a phone but clear of everyone round it. */
+export const HALL_TABLE = { radius: 0.85, height: 0.6 };
+
 /**
- * The hall: a circle of light set into the crew's floor, in the middle of the ring: a soft pool,
- * a faint lit face and one thin bright rim. A wider clear disc takes the tap; the light only glows.
+ * The hall: a round meeting table in the middle of the ring, a stand-in until its real model is made.
+ * A smoked-glass top with one thin bright rim, a single pedestal on a low base, and a soft cool pool
+ * of light under it. A clear cylinder round it takes the tap; the light only glows.
  */
-export function hallDiscOf() {
+export function hallTableOf() {
+  const { radius, height } = HALL_TABLE;
   const group = new THREE.Group();
+  const stand = new THREE.Group();
   const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false };
-  const face = new THREE.Mesh(new THREE.CircleGeometry(0.62, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, map: softDisc("rgba(170,205,230,0.04)", "rgba(170,205,230,0.16)") }));
-  face.position.y = 0.012;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.007, 6, 128).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, color: 0xe2f0f8, opacity: 0.7 }));
-  rim.position.y = 0.014;
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, map: softDisc("rgba(160,200,225,0.38)", "rgba(160,200,225,0)") }));
+  const smoked = new THREE.MeshPhysicalMaterial({
+    color: 0x1c272e,
+    metalness: 0.2,
+    roughness: 0.08,
+    clearcoat: 0.5,
+    clearcoatRoughness: 0.04,
+    specularIntensity: 0.4,
+    emissive: 0x0b1318,
+    // The room light is bright overhead; seen from above, full reflections wash the smoke out to grey.
+    envMapIntensity: 0.15,
+  });
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.06, 72), smoked);
+  top.position.y = height - 0.03;
+  const sheen = new THREE.Mesh(new THREE.CircleGeometry(radius, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, map: softDisc("rgba(170,205,230,0)", "rgba(170,205,230,0.12)") }));
+  sheen.position.y = height + 0.002;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.012, 8, 128).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, color: 0xe2f0f8, opacity: 0.7 }));
+  rim.position.y = height;
+  const metal = new THREE.MeshStandardMaterial({ color: 0x3a464e, metalness: 0.85, roughness: 0.3 });
+  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, height - 0.08, 24), metal);
+  leg.position.y = (height - 0.08) / 2 + 0.02;
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, 0.04, 48), metal);
+  base.position.y = 0.018;
+  stand.add(base, leg, top, sheen, rim);
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, map: softDisc("rgba(160,200,225,0.38)", "rgba(160,200,225,0)") }));
   glow.position.y = 0.01;
-  for (const light of [face, rim, glow]) light.raycast = () => {};
-  const reach = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.4, 24), new THREE.MeshBasicMaterial({ visible: false }));
-  reach.position.y = 0.2;
-  group.add(glow, face, rim, reach);
+  for (const light of [sheen, rim, glow]) light.raycast = () => {};
+  const reach = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.1, radius + 0.1, height + 0.1, 24), new THREE.MeshBasicMaterial({ visible: false }));
+  reach.position.y = (height + 0.1) / 2;
+  group.add(glow, stand, reach);
   group.userData.glow = glow;
   group.userData.rim = rim;
+  group.userData.stand = stand;
   return group;
+}
+
+/** The real table, once it's made, takes the stand-in's place at the same width, standing on the floor. */
+export function swapInTable(table, model) {
+  const box = new THREE.Box3().setFromObject(model);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  model.position.set(-center.x, -box.min.y, -center.z);
+  const made = new THREE.Group();
+  made.add(model);
+  made.scale.setScalar((HALL_TABLE.radius * 2) / Math.max(size.x, size.z, 0.001));
+  const old = table.userData.stand;
+  table.remove(old);
+  table.add(made);
+  table.userData.stand = made;
 }
