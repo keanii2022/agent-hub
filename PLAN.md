@@ -924,6 +924,12 @@ Decided so far:
 - **Scope:** scripts/blender/model-object.py, tests/hub/object-model*.test.ts, a new e2e/versions/objects.spec.ts (screenshots only).
 - **Dependencies:** 164.
 
+### 166. A stage that breathes
+- **Status:** current
+- **Goal:** The 3D home feels open and alive, not cramped (Keani 2026-12-19, on their phone: "Feels claustrophobic and cramped, not so dynamic. It also feels like a lot of white glow coming off of them and not natural"). More air between the crew ring, the Hall table and the project ring, and nothing crowding the top buttons or the bottom hint. Some gentle life when idle (depth, drift, a slow turn) without making it busy. Lighting that reads natural: soft, tinted, believable light and shadow instead of white halos and white bloom behind every person and object. Waiting-on-Keani pieces still clearly glow. Checked on a phone-size screen and a Mac screen in the real stage.
+- **Scope:** phone/versions/stage/stage.js, phone/versions/stage/crew-ring.js, phone/versions/stage/stage.css, e2e/versions/stage.spec.ts, e2e/versions/crew.spec.ts, e2e/versions/objects.spec.ts (screenshots).
+- **Dependencies:** 165.
+
 ## Calls to review
 
 - **Stage 5 shell, 154:** the crew ring uses the animated sprites as flat standees until the Meshy bodies land. The plan said "no stopgap ring of renders"; this is that stopgap, so the crew shows up now.
