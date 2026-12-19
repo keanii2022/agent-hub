@@ -1,0 +1,153 @@
+/* The Hall sheet and any full chat: the bubbles scroll between a fixed top and composer. */
+.focus[data-kind="hall"]:not([hidden]),
+.focus.full:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.focus[data-kind="hall"] {
+  height: min(78dvh, 760px);
+  max-height: none;
+}
+
+.focus.full {
+  top: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+  padding: max(12px, env(safe-area-inset-top)) 18px max(14px, env(safe-area-inset-bottom));
+}
+
+.focus[data-kind="hall"] .focus-body,
+.focus.full .focus-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.focus[data-kind="hall"] .tab-page,
+.focus.full .tab-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.focus[data-kind="hall"] .lines,
+.focus.full .lines {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  gap: 10px;
+  padding: 4px 2px 8px;
+}
+
+.focus[data-kind="hall"] .focus-calm,
+.focus.full .tab-page > .focus-calm {
+  flex: 1;
+}
+
+.focus[data-kind="hall"] .line,
+.focus.full .line {
+  max-width: 84%;
+  padding: 10px 14px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.line-who {
+  color: var(--glow);
+  font: 600 12px/1.2 var(--font);
+  letter-spacing: 0.01em;
+}
+
+.line.you .line-who {
+  align-self: flex-end;
+  color: rgba(200, 225, 245, 0.85);
+}
+
+.hall-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.hall-topic-words {
+  min-width: 0;
+}
+
+.hall-kicker {
+  margin: 0 0 4px;
+  color: var(--dim);
+  font: 500 11px/1 var(--font);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.hall-topic {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font: 600 17px/1.25 var(--font);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.hall-new {
+  flex: none;
+  min-height: 36px;
+  padding: 0 15px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+  font: 500 14px/1 var(--font);
+  cursor: pointer;
+}
+
+.hall-new:disabled {
+  opacity: 0.5;
+}
+
+.hall-new:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 2px;
+}
+
+.size-toggle {
+  align-self: center;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+@media (min-width: 900px) {
+  .focus[data-kind="hall"] {
+    height: min(80vh, 760px);
+  }
+
+  .focus.full {
+    top: 24px;
+    bottom: 24px;
+    width: min(760px, calc(100% - 64px));
+    height: auto;
+    border-radius: 28px;
+    padding: 12px 28px 22px;
+  }
+}
+
+button.size-toggle::after {
+  content: none;
+}
