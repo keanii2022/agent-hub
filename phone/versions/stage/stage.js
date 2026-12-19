@@ -3,7 +3,7 @@
 import * as THREE from "./three.js";
 import { at, button, get, make, post, whenUnpaired } from "../home/api.js";
 import { CREW, nameOf } from "../home/people.js";
-import { animateMember, backToIdle, faceForward, hallDiscOf, membersOf, onBody, STANDEE_HEIGHT, swapInBody } from "./crew-ring.js";
+import { animateMember, backToIdle, faceForward, hallDiscOf, measureMember, membersOf, onBody, settleNames, STANDEE_HEIGHT, swapInBody } from "./crew-ring.js";
 import { forget, readCrew, redraw, roleWordsOf, showHall, showMember } from "./crew-panel.js";
 import { crewListOf, hallRowsOf } from "./crew-words.js";
 
@@ -461,14 +461,16 @@ function pieceAt(x, y) {
 }
 
 const spot = new THREE.Vector3();
+const placed = { x: 0, y: 0, scale: 1 };
 function placeLabel(label, group, depth, below, opacity) {
   group.getWorldPosition(spot);
   spot.y -= below;
   spot.project(camera);
-  const x = (spot.x + 1) * (window.innerWidth / 2);
-  const y = (1 - spot.y) * (window.innerHeight / 2);
-  label.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0) scale(${0.9 + depth * 0.1})`;
-  label.style.opacity = String(opacity);
+  placed.x = (spot.x + 1) * (window.innerWidth / 2);
+  placed.y = (1 - spot.y) * (window.innerHeight / 2);
+  placed.scale = 0.9 + depth * 0.1;
+  label.style.transform = `translate(${placed.x}px, ${placed.y}px) translate(-50%, 0) scale(${placed.scale})`;
+  if (opacity !== undefined) label.style.opacity = String(opacity);
 }
 
 function placeLabels() {
@@ -484,11 +486,10 @@ function placeLabels() {
     const depth = THREE.MathUtils.clamp((spot.z / crewShape.z + 1) / 2, 0, 1);
     // The back of the ring goes nameless so the names that show read clean; a name comes in fast as they come round.
     const ringOpacity = THREE.MathUtils.clamp((depth - 0.4) / 0.1, 0, 1);
-    const opacity = Math.max(ringOpacity * fade, gathered);
-    placeLabel(piece.label, piece.group, gathered > 0.5 ? 1 : depth, 0.02, opacity);
-    // A name too faint to see can't be tapped by accident; it still takes the keyboard.
-    piece.label.classList.toggle("quiet", opacity < 0.2);
+    placeLabel(piece.label, piece.group, gathered > 0.5 ? 1 : depth, 0.02);
+    measureMember(piece, camera, placed.x, placed.y, placed.scale, depth, Math.max(ringOpacity * fade, gathered));
   }
+  settleNames(members, stillness.matches);
   placeLabel(hallLabel, hallDisc, 0.6, -0.02, fade);
 }
 
