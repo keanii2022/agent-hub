@@ -877,6 +877,12 @@ Decided so far:
 - **Goal:** Its object comes forward: what's happening, who's on it, what needs Keani. Money crew shows earnings here.
 - **Dependencies:** 153.
 
+### 161. A Hall that breathes
+- **Status:** current
+- **Goal:** Keani's notes from the phone: the Hall "feels too tight", "Open full chat" jumps to a different app, and the reply was confusing (a plain "Whaddup" got Neo listing two old open items from an earlier topic). Fix all three: the Hall sheet opens tall and roomy, with the whole topic's conversation scrollable, each bubble showing who's talking, and the topic's name on top, plus a New topic button. Full chat stays inside the 3D home (the sheet goes full screen). Same for an agent's Talk tab. The room answers what was actually said: a greeting gets a short greeting back, and old open items only come up in one plain line.
+- **Scope:** phone/versions/stage/crew-panel.js, phone/versions/stage/hall.css (new), phone/versions/stage/index.html (one stylesheet link), scripts/hub/hall.ts (the room-talk rules only), tests/hub/hall*.test.ts, e2e/versions/hall.spec.ts (new).
+- **Dependencies:** 154.
+
 ### 158. Crew names never collide
 - **Status:** current
 - **Goal:** On the crew ring, no two names ever sit on top of each other or on someone's head (Hexx's name was fading in over C). A name that would overlap waits until it has room. Calm on a phone and a Mac.
