@@ -907,7 +907,7 @@ Decided so far:
 - **Dependencies:** 153.
 
 ### 160. Change what the crew may do
-- **Status:** current
+- **Status:** done (switch per Can line; real chat runs follow it; Never lines locked)
 - **Goal:** In Settings, each "Can" line under "What the crew may do" is a switch Keani can turn off and back on, and the crew's real rules follow it. The "Never" lines stay locked: no switch can ever allow force push, rm, curl/wget or the web.
 - **Scope:** phone/versions/stage/settings.js, phone/versions/stage/settings.css, lib/hub/settings.ts, config/houses.ts, scripts/hub/phone-api.ts (the settings routes only), tests/hub/settings*.test.ts, e2e/versions/settings.spec.ts.
 - **Dependencies:** 156.
