@@ -878,7 +878,7 @@ Decided so far:
 - **Dependencies:** 153.
 
 ### 161. A Hall that breathes
-- **Status:** current
+- **Status:** done (tall sheet, topic + New topic, full chat stays on stage, greeting rule; crew strip framing left for after 163)
 - **Goal:** Keani's notes from the phone: the Hall "feels too tight", "Open full chat" jumps to a different app, and the reply was confusing (a plain "Whaddup" got Neo listing two old open items from an earlier topic). Fix all three: the Hall sheet opens tall and roomy, with the whole topic's conversation scrollable, each bubble showing who's talking, and the topic's name on top, plus a New topic button. Full chat stays inside the 3D home (the sheet goes full screen). Same for an agent's Talk tab. The room answers what was actually said: a greeting gets a short greeting back, and old open items only come up in one plain line.
 - **Scope:** phone/versions/stage/crew-panel.js, phone/versions/stage/hall.css (new), phone/versions/stage/index.html (one stylesheet link), scripts/hub/hall.ts (the room-talk rules only), tests/hub/hall*.test.ts, e2e/versions/hall.spec.ts (new).
 - **Dependencies:** 154.
