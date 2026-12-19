@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { checkpointWordsOf, crewListOf, frameAt, hallRowsOf, onceFrameAt, recentJobsOf, schoolLineOf } from "../../phone/versions/stage/crew-words.js";
+
+const CREW = ["hexx", "sora"];
+
+describe("the crew ring's plain logic", () => {
+  it("stands everyone as a sprite when the hub has no crew bodies yet", () => {
+    expect(crewListOf(null, CREW)).toEqual([
+      { agent: "hexx", body: null },
+      { agent: "sora", body: null },
+    ]);
+    expect(crewListOf({ error: "not found" }, CREW)).toEqual(crewListOf(null, CREW));
+  });
+
+  it("uses a 3D body only where one is made, in either answer shape", () => {
+    const list = [
+      { agent: "sora", name: "Sora", body: "/bodies/sora.glb", frame: "/f.png" },
+      { agent: "hexx", name: "Hexx", body: null, frame: "/f.png" },
+    ];
+    expect(crewListOf(list, CREW)).toEqual([
+      { agent: "hexx", body: null },
+      { agent: "sora", body: "/bodies/sora.glb" },
+    ]);
+    expect(crewListOf({ crew: list }, CREW)).toEqual(crewListOf(list, CREW));
+  });
+
+  it("steps through a sheet at its rate and loops, out of step by phase", () => {
+    expect(frameAt(0, 8, 12)).toBe(0);
+    expect(frameAt(1, 8, 12)).toBe(8);
+    expect(frameAt(1.5, 8, 12)).toBe(0);
+    expect(frameAt(0, 8, 12, 5)).toBe(5);
+    expect(frameAt(-3, 8, 12)).toBe(0);
+  });
+
+  it("plays a once-sheet then holds its last frame", () => {
+    expect(onceFrameAt(0.5, 14, 12)).toBe(7);
+    expect(onceFrameAt(9, 14, 12)).toBe(11);
+  });
+
+  it("says school in one line, from real classroom data only", () => {
+    expect(schoolLineOf("Sora", { level: 2, exams: { verdict: "better" } })).toBe("Sora · level 2 · getting better ↑");
+    expect(schoolLineOf("Jig", { level: 0, exams: { verdict: "not enough yet" } })).toBe("Jig · new");
+    expect(schoolLineOf("Mars", { level: 1 })).toBe("Mars · level 1");
+    expect(schoolLineOf("Neo", undefined)).toBe("Neo · not at school yet");
+  });
+
+  it("reads the school calendar as the next or open checkpoint", () => {
+    const day = (iso: string) => iso.slice(5);
+    expect(checkpointWordsOf({ start: "2026-12-20", end: "2026-12-22", open: true }, day)).toBe("Checkpoint open till 12-22");
+    expect(checkpointWordsOf({ start: "2026-12-20", end: "2026-12-22", open: false }, day)).toBe("Next checkpoint 12-20");
+    expect(checkpointWordsOf(undefined, day)).toBeNull();
+  });
+
+  it("lists recent jobs newest first, never repeating a project", () => {
+    const payoffs = [
+      { lesson: "a", title: "Test pyramid", project: "boxcutter", at: "2026-12-10T10:00:00Z" },
+      { lesson: "b", title: "", project: null, at: "2026-12-12T10:00:00Z" },
+      { lesson: "c", title: "Bad", project: "x", at: "not a time" },
+    ];
+    expect(recentJobsOf(payoffs, ["boxcutter", "money-crew", "agent-hub"], ["agent-hub"])).toEqual([
+      { words: "Used b", at: "2026-12-12T10:00:00Z" },
+      { words: "Used Test pyramid on boxcutter", at: "2026-12-10T10:00:00Z" },
+      { words: "Last on money-crew", at: null },
+    ]);
+  });
+
+  it("gathers the hall in one row on a wide screen and two on a phone", () => {
+    expect(hallRowsOf(3, 10)).toEqual({ rows: 1, spots: [{ x: -1, row: 0 }, { x: 0, row: 0 }, { x: 1, row: 0 }] });
+    const phone = hallRowsOf(10, 5);
+    expect(phone.rows).toBe(2);
+    expect(phone.spots.filter((spot: { row: number }) => spot.row === 0)).toHaveLength(5);
+    expect(phone.spots[0]).toEqual({ x: -1, row: 1 });
+  });
+});

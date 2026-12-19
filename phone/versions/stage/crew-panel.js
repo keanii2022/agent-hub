@@ -1,0 +1,273 @@
+// What the glass panel shows under a crew member up close (Talk, School, Jobs),
+// and under the gathered crew (the hall chat). Everything comes from the old
+// hub's own APIs; nothing here has a backend of its own.
+
+import { agoOf, at, button, get, make, post } from "../home/api.js";
+import { localDayOf, pieceWordsOf, shortWhyOf } from "../home/classroom.js";
+import { nameOf, roleOf } from "../home/people.js";
+import { hallTurnsOf, isOnTheJob, onWordsOf, presenceOf } from "../home/presence.js";
+import { dayOf } from "../home/training.js";
+import { checkpointWordsOf, recentJobsOf, schoolLineOf } from "./crew-words.js";
+
+const OLD_HUB = "/phone/versions/home/index.html";
+const TALK_LINES = 4;
+const HALL_LINES = 12;
+const TREND_WORDS = { better: "Getting better", same: "Holding steady", worse: "Slipped", "not enough yet": "Not enough quizzes yet" };
+const TABS = ["Talk", "School", "Jobs"];
+
+const state = { houses: [], asks: [], hall: null, reads: new Map(), cards: new Map(), whiteboard: null, classroom: null, workshop: null, money: null };
+let crew = [];
+let people = new Map();
+
+/** Everything the crew panel and the ring's glow read, in the old hub's own shape. */
+export async function readCrew(members) {
+  crew = members;
+  const [houses, asks, hall, whiteboard, classroom] = await Promise.all(["houses", "asks", "hall", "whiteboard", "classroom"].map((path) => get(path).catch(() => null)));
+  state.houses = Array.isArray(houses?.houses) ? houses.houses : [];
+  state.asks = Array.isArray(asks?.asks) ? asks.asks : [];
+  state.hall = hall;
+  state.whiteboard = whiteboard;
+  state.classroom = classroom;
+  const wanted = state.houses.filter((house) => house.light === "needs-you" || isOnTheJob(house)).map((house) => house.project);
+  const reads = await Promise.all(wanted.map(async (project) => [project, await get(`houses/${at(project)}`).catch(() => null)]));
+  state.reads = new Map(reads.filter(([, read]) => read !== null && Array.isArray(read?.turns)));
+  people = presenceOf(state, crew, new Map()).people;
+  return people;
+}
+
+const lineOf = (who, text, meta = "") => {
+  const line = make("li", `line ${who === "you" ? "you" : "them"}`);
+  line.append(make("span", "line-words", text));
+  if (meta !== "") line.append(make("span", "line-meta", meta));
+  return line;
+};
+
+function linesOf(lines, empty) {
+  if (lines.length === 0) return make("p", "focus-calm", empty);
+  const list = make("ul", "lines");
+  list.append(...lines);
+  return list;
+}
+
+function composerOf(placeholder, label, send, after) {
+  const form = make("form", "say");
+  const field = make("input", "say-field");
+  field.type = "text";
+  field.maxLength = 2000;
+  field.placeholder = placeholder;
+  field.setAttribute("aria-label", label);
+  field.autocomplete = "off";
+  const go = make("button", "say-go", "Send");
+  go.type = "submit";
+  const note = make("p", "say-note");
+  note.setAttribute("role", "status");
+  form.append(field, go, note);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const text = field.value.trim();
+    if (text === "") return;
+    go.disabled = true;
+    note.textContent = "";
+    try {
+      const answer = await send(text);
+      if (answer?.sent === false) note.textContent = answer.reason ?? "That didn't go through.";
+      else {
+        field.value = "";
+        note.textContent = "Sent.";
+        after();
+      }
+    } catch {
+      note.textContent = "Couldn't reach the hub.";
+    } finally {
+      go.disabled = false;
+    }
+  });
+  return form;
+}
+
+const linkOf = (className, words, href) => {
+  const link = make("a", className, words);
+  link.href = href;
+  return link;
+};
+
+// ---- Talk: their thread on the job they're on, else what they said in the hall; send goes the same way.
+
+function talkOf(agent, after) {
+  const person = people.get(agent);
+  const parts = [];
+  for (const caller of person?.waiting ?? []) {
+    const need = linkOf("need", "", OLD_HUB);
+    need.append(make("span", "need-dot"), make("span", "need-words", caller.title), make("span", "need-go", "›"));
+    parts.push(need);
+  }
+  const job = person?.jobs[0] ?? null;
+  const name = nameOf(agent);
+  const lines = [];
+  if (job !== null) {
+    const turns = state.reads.get(job.project)?.turns ?? [];
+    for (const turn of turns.filter((each) => (each.who === "you" || each.who === "agent") && typeof each.text === "string" && each.text.trim() !== "").slice(-TALK_LINES)) {
+      lines.push(lineOf(turn.who, turn.who === "you" ? turn.text : (turn.short ?? turn.text), turn.who === "you" ? "" : `${nameOf(turn.agent)} · ${job.project}`));
+    }
+    parts.push(linesOf(lines, `Nothing new from ${name} on ${job.project}.`));
+    parts.push(composerOf(`Message ${name} on ${job.project}`, `Message ${name}`, (text) => post(`houses/${at(job.project)}/send`, { message: text }), after));
+  } else {
+    for (const turn of hallTurnsOf(state.hall).filter((each) => each.who === "agent" && each.agent === agent).slice(-TALK_LINES)) {
+      lines.push(lineOf("them", turn.text, `in the hall · ${agoOf(turn.at)}`));
+    }
+    parts.push(linesOf(lines, `Nothing new from ${name}.`));
+    parts.push(composerOf(`Ask ${name} in the hall`, `Message ${name}`, (text) => post("hall/send", { text: `@${name} ${text}` }), after));
+  }
+  parts.push(linkOf("deeper", "Open full chat", OLD_HUB));
+  return parts;
+}
+
+// ---- School: one line, and one tap deeper for goals, quiz, then vs now and their calendar.
+
+function schoolOf(agent) {
+  const member = (state.classroom?.crew ?? []).find((each) => each.name === agent);
+  const line = button("school-line", "", () => {
+    const open = line.getAttribute("aria-expanded") !== "true";
+    line.setAttribute("aria-expanded", String(open));
+    deeper.hidden = !open;
+  });
+  line.setAttribute("aria-expanded", "false");
+  line.append(make("span", "", schoolLineOf(nameOf(agent), member)), make("span", "chev-small"));
+  const deeper = make("div", "school-deeper");
+  deeper.hidden = true;
+  if (member === undefined) deeper.append(make("p", "focus-calm", state.classroom === null ? "Can't reach the classroom right now." : "No classes on record yet."));
+  else deeper.append(...schoolPartsOf(member));
+  deeper.append(linkOf("deeper", "Open the classroom", `${OLD_HUB}#classroom`));
+  return [line, deeper];
+}
+
+function part(title, ...content) {
+  const holder = make("div", "focus-part");
+  holder.append(make("h3", "", title), ...content);
+  return holder;
+}
+
+function schoolPartsOf(member) {
+  const parts = [];
+  const goals = member.goals ?? [];
+  if (goals.length > 0) {
+    const list = make("ul", "goal-list");
+    for (const goal of goals) {
+      const row = make("li", "goal-row");
+      const fill = make("span", "goal-fill");
+      fill.style.setProperty("--fill", `${Math.round((Math.min(goal.done, goal.steps) / Math.max(1, goal.steps)) * 100)}%`);
+      const bar = make("span", "goal-bar");
+      bar.setAttribute("role", "img");
+      bar.setAttribute("aria-label", `${goal.done} of ${goal.steps} steps`);
+      bar.append(fill);
+      row.append(make("span", "goal-words", goal.goal), make("span", "goal-count", `${goal.done}/${goal.steps}`), bar);
+      list.append(row);
+    }
+    parts.push(part("Goals", list));
+  }
+  if ((member.exams?.series ?? []).length > 0) parts.push(part("Quiz", make("p", "focus-line", TREND_WORDS[member.exams.verdict] ?? TREND_WORDS["not enough yet"])));
+  const latest = (member.thenVsNow ?? [])[0];
+  if (latest !== undefined) {
+    const unsure = member.judgeTrusted === false || Boolean(latest.judgeNote) || latest.winner === "unsure";
+    const verdict = unsure ? "Judge still unsure" : latest.winner === "tie" ? "About the same" : latest.winner === "newer" ? "Now wins" : "Then wins";
+    const why = unsure ? "" : shortWhyOf(latest.why);
+    parts.push(part("Then vs now", make("p", "focus-line", `${pieceWordsOf(latest.older)} → ${pieceWordsOf(latest.newer)}`), make("p", "focus-sub", why === "" ? verdict : `${verdict}. ${why}`)));
+  }
+  const calendar = [checkpointWordsOf(member.checkpoint, dayOf), member.stage?.name ? `${member.stage.band === "Career" ? "Career" : "Grade"}: ${member.stage.name}` : null, member.reportCard?.window?.end ? `Last report card ${localDayOf(member.reportCard.window.end)}` : null].filter(Boolean);
+  if (calendar.length > 0) parts.push(part("Calendar", ...calendar.map((words) => make("p", "focus-line", words))));
+  if (parts.length === 0) parts.push(make("p", "focus-calm", "No goals yet."));
+  return parts;
+}
+
+// ---- Jobs: what they're on now, then what they did lately.
+
+function jobsOf(agent) {
+  const person = people.get(agent);
+  const now = (person?.jobs ?? []).map((house) => ({ project: house.project, words: onWordsOf(house, state.cards.get(house.project)) }));
+  const parts = [];
+  if (now.length > 0) {
+    const list = make("ul", "job-list");
+    for (const job of now) {
+      const row = make("li", "job now");
+      row.append(make("span", "job-words", job.words), make("span", "job-meta", job.project));
+      list.append(row);
+    }
+    parts.push(part("On now", list));
+  } else {
+    parts.push(part("On now", make("p", "focus-line", person?.presence === "away" ? person.line : "Not on a job right now.")));
+  }
+  const member = (state.whiteboard?.crew ?? []).find((each) => each.agent === agent);
+  const lastProjects = state.houses.filter((house) => house.lastAgent?.agent === agent).map((house) => house.project);
+  const recent = recentJobsOf(member?.payoffs, lastProjects, now.map((job) => job.project));
+  const list = make("ul", "job-list");
+  for (const job of recent) {
+    const row = make("li", "job");
+    row.append(make("span", "job-words", job.words), make("span", "job-meta", job.at === null ? "" : agoOf(job.at)));
+    list.append(row);
+  }
+  parts.push(part("Recent", recent.length > 0 ? list : make("p", "focus-calm", "No runs on record yet.")));
+  return parts;
+}
+
+// ---- the panel itself
+
+let shown = null;
+
+/** Fills the panel for one member, on the tab picked (Talk first). `after` reads again once a message is sent. */
+export function showMember(body, agent, after, tab = "Talk") {
+  shown = { agent, tab };
+  const tabs = make("div", "tabs");
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", `${nameOf(agent)}`);
+  const page = make("div", "tab-page");
+  page.setAttribute("role", "tabpanel");
+  page.id = "tab-page";
+  for (const name of TABS) {
+    const tabButton = button("tab", name, () => {
+      shown.tab = name;
+      for (const each of tabs.children) each.setAttribute("aria-selected", String(each === tabButton));
+      fillTab(page, agent, name, after);
+    });
+    tabButton.setAttribute("role", "tab");
+    tabButton.setAttribute("aria-controls", "tab-page");
+    tabButton.setAttribute("aria-selected", String(name === tab));
+    tabs.append(tabButton);
+  }
+  fillTab(page, agent, tab, after);
+  body.replaceChildren(tabs, page);
+}
+
+function fillTab(page, agent, tab, after) {
+  page.dataset.tab = tab;
+  page.replaceChildren(...(tab === "Talk" ? talkOf(agent, after) : tab === "School" ? schoolOf(agent) : jobsOf(agent)));
+}
+
+/** The gathered crew: the hall's group chat. */
+export function showHall(body, after) {
+  shown = { agent: null, tab: "Hall" };
+  const lines = hallTurnsOf(state.hall)
+    .filter((turn) => turn.who === "you" || turn.who === "agent")
+    .slice(-HALL_LINES)
+    .map((turn) => lineOf(turn.who, turn.text, turn.who === "you" ? "" : nameOf(turn.agent)));
+  const page = make("div", "tab-page hall-page");
+  const said = linesOf(lines, "Say hi. The whole crew hears it.");
+  page.append(said, composerOf("Message the crew", "Message the crew", (text) => post("hall/send", { text }), after), linkOf("deeper", "Open full chat", OLD_HUB));
+  body.replaceChildren(page);
+  if (said.scrollHeight > said.clientHeight) said.scrollTop = said.scrollHeight;
+}
+
+/** After a poll: draw the open panel again, unless Keani is mid-message or reading deeper. */
+export function redraw(body, after) {
+  if (shown === null) return;
+  const typing = [...body.querySelectorAll(".say-field")].some((field) => field.value !== "" || field === document.activeElement);
+  const opened = body.querySelector('.school-line[aria-expanded="true"]') !== null;
+  if (typing || opened) return;
+  if (shown.agent === null) showHall(body, after);
+  else showMember(body, shown.agent, after, shown.tab);
+}
+
+export const forget = () => {
+  shown = null;
+};
+
+export const roleWordsOf = (agent) => roleOf(agent, "");

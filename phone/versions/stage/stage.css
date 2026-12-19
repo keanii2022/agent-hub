@@ -82,7 +82,8 @@ body {
   pointer-events: none;
 }
 
-.label {
+.label,
+.tag {
   position: absolute;
   left: 0;
   top: 0;
@@ -93,7 +94,8 @@ body {
   will-change: transform, opacity;
 }
 
-.label.waiting {
+.label.waiting,
+.tag.waiting {
   color: #fff6e6;
   border-color: rgba(255, 217, 160, 0.6);
   box-shadow:
@@ -101,7 +103,8 @@ body {
     0 0 22px rgba(255, 196, 110, 0.45);
 }
 
-.label.waiting::before {
+.label.waiting::before,
+.tag.waiting::before {
   content: "";
   display: inline-block;
   width: 7px;
@@ -243,19 +246,22 @@ body {
 }
 
 /* Labels are buttons: tap a name to bring its project forward. */
-.label {
+.label,
+.tag {
   color: var(--ink);
   pointer-events: auto;
   cursor: pointer;
   transition: border-color 0.2s ease;
 }
 
-.label:focus-visible {
+.label:focus-visible,
+.tag:focus-visible {
   outline: 2px solid rgba(255, 255, 255, 0.7);
   outline-offset: 3px;
 }
 
-.focusing .label {
+.focusing .label,
+.focusing .tag {
   pointer-events: none;
 }
 
@@ -487,4 +493,299 @@ body {
 .need:focus-visible {
   outline: 2px solid rgba(255, 255, 255, 0.7);
   outline-offset: 2px;
+}
+
+/* The crew ring: small, calm names under the standees; the hall's sits on its disc. */
+.tag {
+  padding: 5px 11px;
+  font: 500 12px/1 var(--font);
+  letter-spacing: 0.01em;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
+}
+
+.tag.quiet {
+  pointer-events: none;
+}
+
+.hall-tag {
+  color: var(--dim);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 10.5px;
+}
+
+.focus-title {
+  min-width: 0;
+}
+
+.focus-role {
+  margin: 4px 0 0;
+  color: var(--dim);
+  font: 400 13px/1.2 var(--font);
+}
+
+.focus-role:empty {
+  display: none;
+}
+
+/* Talk, School, Jobs: one glass segmented switch. */
+.tabs {
+  display: flex;
+  gap: 2px;
+  margin: 16px 0 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.tab {
+  flex: 1;
+  min-height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--dim);
+  font: 500 14px/1 var(--font);
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.tab[aria-selected="true"] {
+  color: var(--ink);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.07));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.tab:focus-visible,
+.say-go:focus-visible,
+.school-line:focus-visible,
+.deeper:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 2px;
+}
+
+.tab-page {
+  padding-top: 10px;
+}
+
+.tab-page > .need {
+  margin-top: 8px;
+}
+
+.lines {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hall-page .lines {
+  max-height: 34vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.line {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 86%;
+  padding: 9px 13px;
+  border-radius: 18px;
+  font: 400 15px/1.35 var(--font);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.line.them {
+  align-self: flex-start;
+  background: rgba(255, 255, 255, 0.07);
+  border-bottom-left-radius: 6px;
+}
+
+.line.you {
+  align-self: flex-end;
+  background: rgba(160, 200, 230, 0.2);
+  border-bottom-right-radius: 6px;
+}
+
+.line-meta {
+  color: var(--dim);
+  font-size: 11.5px;
+}
+
+.say {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.say-field {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--ink);
+  font: 400 16px/1 var(--font);
+  outline: none;
+}
+
+.say-field:focus {
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.say-go {
+  min-width: 68px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--ink);
+  font: 600 15px/1 var(--font);
+  cursor: pointer;
+}
+
+.say-note {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--dim);
+  font: 400 13px/1.3 var(--font);
+}
+
+.say-note:empty {
+  display: none;
+}
+
+.deeper {
+  display: inline-block;
+  margin-top: 14px;
+  color: var(--dim);
+  font: 500 13px/1 var(--font);
+  text-decoration: none;
+}
+
+.deeper::after {
+  content: " ›";
+}
+
+.school-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  margin-top: 6px;
+  padding: 0 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  font: 500 15px/1.3 var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.chev-small {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-right: 1.5px solid var(--dim);
+  border-bottom: 1.5px solid var(--dim);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.2s ease;
+}
+
+.school-line[aria-expanded="true"] .chev-small {
+  transform: rotate(-135deg) translateY(-2px);
+}
+
+.school-deeper[hidden] {
+  display: none;
+}
+
+.focus-sub {
+  margin: 4px 0 0;
+  color: var(--dim);
+  font: 400 13px/1.35 var(--font);
+}
+
+.goal-list,
+.job-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.goal-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 10px;
+  padding: 8px 0;
+  font: 400 14px/1.3 var(--font);
+}
+
+.goal-count {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-bar {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.goal-fill {
+  display: block;
+  width: var(--fill);
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #9fc4ff, #d9ecff);
+}
+
+.job {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  font: 400 15px/1.3 var(--font);
+}
+
+.job:last-child {
+  border-bottom: 0;
+}
+
+.job.now .job-words::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #8ff0b4;
+  box-shadow: 0 0 8px rgba(143, 240, 180, 0.8);
+  vertical-align: 2px;
+}
+
+.job-meta {
+  flex: none;
+  color: var(--dim);
+  font-size: 13px;
+}
+
+.focus[data-kind="member"],
+.focus[data-kind="hall"] {
+  max-height: 46vh;
 }

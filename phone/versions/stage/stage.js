@@ -1,10 +1,18 @@
-// The 3D home (Stage 5): a dark glass stage with the project ring slowly turning.
-// The crew ring joins once the agents' real models exist (step 152).
+// The 3D home (Stage 5): a dark glass stage with the crew ring on top and the
+// project ring below, each slowly turning. Tap anyone or anything to bring it forward.
 import * as THREE from "./three.js";
 import { at, button, get, make, post, whenUnpaired } from "../home/api.js";
 import { CREW, nameOf } from "../home/people.js";
+import { animateMember, backToIdle, faceForward, hallDiscOf, membersOf, onBody, STANDEE_HEIGHT, swapInBody } from "./crew-ring.js";
+import { forget, readCrew, redraw, roleWordsOf, showHall, showMember } from "./crew-panel.js";
+import { crewListOf, hallRowsOf } from "./crew-words.js";
 
 const TURN_PER_SECOND = 0.12;
+const CREW_TURN_PER_SECOND = -0.07;
+/** The crew ring stands on its own floor this high above the projects; a tall phone screen has room to spread them apart. */
+const CREW_Y = 1.55;
+const CREW_Y_TALL = 2.5;
+const CREW_RADIUS = 1.9;
 const RING_POLL_MS = 30_000;
 const OBJECT_SIZE = 1.25;
 const PIECE_HEIGHT = 1.3;
@@ -54,7 +62,7 @@ function backdrop() {
 }
 
 /** A soft pool of light under the ring that fades to the dark, instead of a hard floor edge. */
-function lightPool() {
+function lightPool(y = -0.95) {
   const size = 256;
   const paint = document.createElement("canvas");
   paint.width = size;
@@ -71,7 +79,7 @@ function lightPool() {
     new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(paint), transparent: true, depthWrite: false }),
   );
   pool.rotation.x = -Math.PI / 2;
-  pool.position.y = -0.95;
+  pool.position.y = y;
   return pool;
 }
 const floor = lightPool();
@@ -79,6 +87,12 @@ scene.add(floor);
 
 const ring = new THREE.Group();
 scene.add(ring);
+const crewRing = new THREE.Group();
+crewRing.position.y = CREW_Y;
+scene.add(crewRing);
+const crewFloor = lightPool(CREW_Y);
+crewFloor.scale.setScalar((CREW_RADIUS + 1.1) * 2);
+scene.add(crewFloor);
 
 
 const glassMaterial = () =>
@@ -150,7 +164,7 @@ function labelFor(project) {
 }
 
 function layOut(entries) {
-  if (focused !== null) letGoOfFocus(true);
+  if (focused?.kind === "project") letGoOfFocus();
   for (const piece of pieces) {
     ring.remove(piece.group);
     piece.label.remove();
@@ -164,15 +178,62 @@ function layOut(entries) {
     const body = standIn();
     group.add(body);
     ring.add(group);
-    const piece = { project: entry.project, group, home: group.position.clone(), body, label: labelFor(entry.project), waiting: false, bob: index * 1.7 };
+    const piece = { kind: "project", project: entry.project, group, home: group.position.clone(), body, label: labelFor(entry.project), waiting: false, bob: index * 1.7 };
     if (entry.object !== null) swapInModel(piece, entry.object);
     return piece;
   });
   empty.hidden = entries.length > 0;
-  hint.hidden = entries.length < 2;
   frameCamera();
   ring.updateMatrixWorld(true);
   placeLabels();
+}
+
+// ---- the crew ring: everyone on the crew, standing in a slow circle above the projects.
+let members = [];
+const hallDisc = hallDiscOf(glassMaterial());
+crewRing.add(hallDisc);
+const hallLabel = button("tag hall-tag glass", "Hall", (event) => focusOn(HALL, { byKeyboard: event.detail === 0 }), "Hall, the whole crew");
+labels.append(hallLabel);
+const HALL = { kind: "hall", label: hallLabel };
+
+function layOutCrew(list) {
+  members = membersOf(list, (piece, byKeyboard) => focusOn(piece, { byKeyboard }));
+  members.forEach((piece, index) => {
+    const angle = (index / members.length) * Math.PI * 2;
+    piece.group.position.set(Math.sin(angle) * CREW_RADIUS, 0, Math.cos(angle) * CREW_RADIUS);
+    piece.home.copy(piece.group.position);
+    crewRing.add(piece.group);
+    labels.append(piece.label);
+    const body = list[index].body;
+    if (body !== null) swapInBody(piece, body, (each) => members.includes(each));
+  });
+  crewRing.updateMatrixWorld(true);
+  placeLabels();
+}
+
+async function startCrew() {
+  // A member with a made 3D body stands as that; everyone else as their sprite, also when the hub can't say.
+  const bodies = await get("crew-bodies").catch(() => null);
+  layOutCrew(crewListOf(bodies, CREW));
+  refreshCrew();
+}
+
+async function refreshCrew() {
+  try {
+    const people = await readCrew(CREW);
+    for (const piece of members) {
+      piece.waiting = people.get(piece.agent)?.presence === "needs";
+      piece.label.classList.toggle("waiting", piece.waiting);
+    }
+    if (focused !== null && focused.kind !== "project" && focusTarget === 1) redraw(focusBody, afterSend);
+  } catch {
+    // Offline: the crew keeps standing as last seen.
+  }
+}
+
+/** After a message goes out, read again a little later so the reply has a moment to land. */
+function afterSend() {
+  setTimeout(refreshCrew, 1500);
 }
 
 function showWaiting(entries) {
@@ -193,7 +254,7 @@ async function refresh() {
     }
     showWaiting(answer.ring);
     renderSheet(answer);
-    if (focused !== null && focusTarget === 1) loadDetail(focused.project);
+    if (focused?.kind === "project" && focusTarget === 1) loadDetail(focused.project);
   } catch {
     // Unpaired or offline: the gate or the last good ring stays up.
   }
@@ -204,36 +265,59 @@ function frameCamera() {
   const height = window.innerHeight;
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
-  const reach = radius + 0.75;
-  const fitWidth = reach / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.min(camera.aspect, 1.6);
-  const fitHeight = (reach + 0.4) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const distance = Math.max(fitWidth * 0.95, fitHeight * 0.95);
-  camera.position.set(0, distance * 0.24, distance);
-  camera.lookAt(0, -0.05, 0);
+  const slope = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  crewRing.position.y = camera.aspect < 0.8 ? CREW_Y_TALL : CREW_Y;
+  crewFloor.position.y = crewRing.position.y;
+  // The hall floats over the ring's middle, high enough to clear the heads at the back from this camera.
+  hallDisc.position.y = camera.aspect < 0.8 ? 1.95 : 1.5;
+  // Both rings and their names fit across; the crew's heads and the projects' names fit top to bottom.
+  const reach = Math.max(radius + 0.75, CREW_RADIUS + 0.55);
+  const bottom = -1.25;
+  const top = crewRing.position.y + Math.max(STANDEE_HEIGHT + 0.15, hallDisc.position.y + 0.35);
+  const fitWidth = reach / slope / Math.min(camera.aspect, 1.6);
+  const fitHeight = ((top - bottom) / 2 + 0.9) / slope;
+  const distance = Math.max(fitWidth * 0.95, fitHeight);
+  const middle = (top + bottom) / 2;
+  // A tall screen looks down a little more, so the back of each ring opens up instead of hiding behind the front.
+  camera.position.set(0, middle + distance * (camera.aspect < 0.8 ? 0.4 : 0.27), distance);
+  camera.lookAt(0, middle, 0);
   camera.updateProjectionMatrix();
 }
 
-let spin = 0;
-let spinSpeed = 0;
+/** Each ring turns on its own: a swipe turns the one it starts on, with inertia. */
+const projectTurn = { spin: 0, speed: 0, auto: TURN_PER_SECOND };
+const crewTurn = { spin: 0, speed: 0, auto: CREW_TURN_PER_SECOND };
 let dragging = null;
 
 let press = null;
+
+const between = new THREE.Vector3();
+/** A swipe above the line between the two rings turns the crew; below it, the projects. */
+function turnUnder(x, y) {
+  const hit = pieceAt(x, y);
+  if (hit?.kind === "member" || hit?.kind === "hall") return crewTurn;
+  if (hit?.kind === "project") return projectTurn;
+  between.set(0, (crewRing.position.y + 0.75) / 2, radius).project(camera);
+  return y < (-between.y * window.innerHeight) / 2 + window.innerHeight / 2 ? crewTurn : projectTurn;
+}
 
 canvas.addEventListener("pointerdown", (event) => {
   press = { x: event.clientX, y: event.clientY, at: performance.now() };
   canvas.setPointerCapture(event.pointerId);
   if (focused !== null) return;
-  dragging = { x: event.clientX, at: performance.now() };
-  spinSpeed = 0;
+  const turn = turnUnder(event.clientX, event.clientY);
+  dragging = { x: event.clientX, at: performance.now(), turn };
+  turn.speed = 0;
   hint.classList.add("gone");
 });
 canvas.addEventListener("pointermove", (event) => {
   if (dragging === null) return;
   const now = performance.now();
   const turned = ((event.clientX - dragging.x) / window.innerWidth) * Math.PI;
-  spin += turned;
-  spinSpeed = turned / Math.max((now - dragging.at) / 1000, 0.008);
-  dragging = { x: event.clientX, at: now };
+  dragging.turn.spin += turned;
+  dragging.turn.speed = turned / Math.max((now - dragging.at) / 1000, 0.008);
+  dragging.x = event.clientX;
+  dragging.at = now;
 });
 canvas.addEventListener("pointerup", (event) => {
   dragging = null;
@@ -242,7 +326,6 @@ canvas.addEventListener("pointerup", (event) => {
   if (pressed === null || performance.now() - pressed.at > TAP_MS || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > TAP_SLOP_PX) return;
   const hit = pieceAt(event.clientX, event.clientY);
   if (hit !== null && hit !== focused) {
-    spinSpeed = 0;
     focusOn(hit);
   } else if (hit === null && focused !== null) closeFocus();
 });
@@ -253,35 +336,67 @@ canvas.addEventListener("pointercancel", () => {
 
 const pointer = new THREE.Vector2();
 const raycaster = new THREE.Raycaster();
+const hits = [];
+let hitTargets = [];
 function pieceAt(x, y) {
   pointer.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  const [first] = raycaster.intersectObjects(pieces.map((piece) => piece.group), true);
-  if (first === undefined) return null;
-  return pieces.find((piece) => piece.group === first.object || piece.group.getObjectById(first.object.id) !== undefined) ?? null;
+  hitTargets = [...pieces.map((piece) => piece.group), ...members.map((piece) => piece.face), hallDisc];
+  hits.length = 0;
+  raycaster.intersectObjects(hitTargets, true, hits);
+  for (const hit of hits) {
+    if (hit.object.userData.standee === true && !onBody(hit)) continue;
+    if (hallDisc.getObjectById(hit.object.id) !== undefined || hit.object === hallDisc) return HALL;
+    const owner = [...pieces, ...members].find((piece) => piece.group.getObjectById(hit.object.id) !== undefined);
+    if (owner !== undefined) return owner;
+  }
+  return null;
 }
 
 const spot = new THREE.Vector3();
+function placeLabel(label, group, depth, below, opacity) {
+  group.getWorldPosition(spot);
+  spot.y -= below;
+  spot.project(camera);
+  const x = (spot.x + 1) * (window.innerWidth / 2);
+  const y = (1 - spot.y) * (window.innerHeight / 2);
+  label.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0) scale(${0.82 + depth * 0.18})`;
+  label.style.opacity = String(opacity);
+}
+
 function placeLabels() {
-  const halfWidth = window.innerWidth / 2;
-  const halfHeight = window.innerHeight / 2;
+  const fade = 1 - focusAmount;
   for (const piece of pieces) {
     piece.group.getWorldPosition(spot);
     const depth = radius === 0 ? 1 : (spot.z / radius + 1) / 2;
-    spot.y -= 0.88;
-    spot.project(camera);
-    const x = spot.x * halfWidth + halfWidth;
-    const y = -spot.y * halfHeight + halfHeight;
-    const fade = 1 - focusAmount;
-    piece.label.style.transform = `translate(${x}px, ${y}px) translate(-50%, 0) scale(${0.82 + depth * 0.18})`;
-    piece.label.style.opacity = String((0.35 + depth * 0.65) * fade);
+    placeLabel(piece.label, piece.group, depth, 0.88, (0.35 + depth * 0.65) * fade);
   }
+  const gathered = focused === HALL ? focusAmount : 0;
+  for (const piece of members) {
+    piece.group.getWorldPosition(spot);
+    const depth = THREE.MathUtils.clamp((spot.z / CREW_RADIUS + 1) / 2, 0, 1);
+    // The back of the ring stays quiet so the front names read; gathered in the hall, everyone's name shows.
+    const ringOpacity = depth < 0.5 ? 0 : (depth - 0.5) / 0.5;
+    const opacity = Math.max(ringOpacity * fade, gathered);
+    placeLabel(piece.label, piece.group, gathered > 0.5 ? 1 : depth, 0.02, opacity);
+    // A name too faint to see can't be tapped by accident; it still takes the keyboard.
+    piece.label.classList.toggle("quiet", opacity < 0.2);
+  }
+  placeLabel(hallLabel, hallDisc, 0.6, -0.2, fade);
 }
 
 // Automated test browsers draw WebGL in software, where glass at full rate starves the page.
 const FRAME_GAP_MS = navigator.webdriver ? 250 : 0;
 let lastDrawn = 0;
 const clock = new THREE.Clock();
+
+function turnRing(turn, seconds, moving) {
+  if (dragging?.turn === turn || focused !== null) return;
+  turn.spin += turn.speed * seconds;
+  turn.speed *= Math.pow(0.04, seconds);
+  if (moving && Math.abs(turn.speed) < Math.abs(turn.auto)) turn.spin += turn.auto * seconds;
+}
+
 function frame(now = 0) {
   if (now - lastDrawn < FRAME_GAP_MS) {
     requestAnimationFrame(frame);
@@ -291,27 +406,29 @@ function frame(now = 0) {
   const seconds = clock.getDelta();
   const time = clock.elapsedTime;
   const moving = !stillness.matches;
-  if (dragging === null && focused === null) {
-    spin += spinSpeed * seconds;
-    spinSpeed *= Math.pow(0.04, seconds);
-    if (moving && Math.abs(spinSpeed) < TURN_PER_SECOND) spin += TURN_PER_SECOND * seconds;
-  }
-  ring.rotation.y = spin;
-  ring.updateMatrixWorld();
+  turnRing(projectTurn, seconds, moving);
+  turnRing(crewTurn, seconds, moving);
+  ring.rotation.y = projectTurn.spin;
+  crewRing.rotation.y = crewTurn.spin;
+  scene.updateMatrixWorld();
   if (!stillness.matches) focusAmount += (focusTarget - focusAmount) * (1 - Math.pow(0.0025, seconds));
-  const front = focused === null ? null : frontSpot();
+  const eased = easeInOut(focusAmount);
+  if (focused?.kind === "project") frontSpot(ring, PIECE_HEIGHT);
+  if (focused?.kind === "member") frontSpot(crewRing, STANDEE_HEIGHT);
+  if (focused === HALL) hallSpots();
+  // With the crew up front, the projects sink out of the way; glass ignores opacity, so dimming alone leaves it showing.
+  const sink = focused !== null && focused.kind !== "project" ? 1.4 * focusAmount : 0;
   for (const piece of pieces) {
-    piece.body.rotation.y = -spin * 0.6 + (moving ? time * 0.25 : 0);
+    piece.body.rotation.y = -projectTurn.spin * 0.6 + (moving ? time * 0.25 : 0);
     const bob = moving ? Math.sin(time * 0.8 + piece.bob) * 0.06 : 0;
     if (piece === focused) {
-      const eased = easeInOut(focusAmount);
       piece.group.position.lerpVectors(piece.home, front.spot, eased);
       piece.group.position.y += bob;
       piece.group.scale.setScalar(1 + (front.scale - 1) * eased);
       fadeBody(piece, 1);
     } else {
       piece.group.position.copy(piece.home).multiplyScalar(1 + 0.3 * focusAmount);
-      piece.group.position.y = bob - 0.25 * focusAmount;
+      piece.group.position.y = bob - 0.25 * focusAmount - sink;
       piece.group.scale.setScalar(1 - 0.18 * focusAmount);
       fadeBody(piece, 1 - 0.75 * focusAmount);
     }
@@ -322,10 +439,33 @@ function frame(now = 0) {
       core.material.emissiveIntensity = piece.waiting ? 1.4 + pulse * 1.6 : 0.55;
     }
   }
+  for (let index = 0; index < members.length; index += 1) {
+    const piece = members[index];
+    let dim = 1 - 0.9 * focusAmount;
+    if (piece === focused) {
+      piece.group.position.lerpVectors(piece.home, front.spot, eased);
+      piece.group.scale.setScalar(1 + (front.scale - 1) * eased);
+      dim = 1;
+    } else if (focused === HALL) {
+      piece.group.position.lerpVectors(piece.home, gathering[index], eased);
+      piece.group.scale.setScalar(1 + (gatheringScale - 1) * eased);
+      dim = 1;
+    } else {
+      piece.group.position.copy(piece.home).multiplyScalar(1 + 0.25 * focusAmount);
+      piece.group.position.y = -0.35 * focusAmount;
+      piece.group.scale.setScalar(1 - 0.18 * focusAmount);
+    }
+    animateMember(piece, time, moving, crewRing.rotation.y, dim);
+  }
+  hallDisc.scale.setScalar(1 - 0.6 * focusAmount);
+  hallDisc.visible = focusAmount < 0.9;
+  hallDisc.userData.glow.material.opacity = 1 - focusAmount;
   placeLabels();
   renderer.render(scene, camera);
   if (focusTarget === 0 && focusAmount < 0.002) {
     focusAmount = 0;
+    if (focused?.kind === "member") backToIdle(focused);
+    if (focused === HALL) members.forEach(backToIdle);
     focused = null;
   }
   requestAnimationFrame(frame);
@@ -356,9 +496,10 @@ function fadeBody(piece, opacity) {
   });
 }
 
-// ---- one project up close: it comes forward, the rest step back, and its panel rises below it.
+// ---- one piece up close: it comes forward, the rest step back, and its panel rises below it.
 const focusPanel = document.getElementById("focus");
 const focusName = document.getElementById("focus-name");
+const focusRole = document.getElementById("focus-role");
 const focusBody = document.getElementById("focus-body");
 const HEADER_ROOM_PX = 64;
 let focused = null;
@@ -366,19 +507,55 @@ let focusTarget = 0;
 let focusAmount = 0;
 let panelTimer = 0;
 
-/** Where the chosen piece sits: centered in the room between the header and its panel, as big as that room allows. */
+/** The room between the header and the panel, in screen pixels. */
+const room = { top: HEADER_ROOM_PX, height: 0 };
+function roomAbove() {
+  const bottom = focusPanel.hidden ? window.innerHeight * 0.55 : focusPanel.offsetTop - 12;
+  room.height = Math.max(bottom - HEADER_ROOM_PX, 80);
+}
+
 const ahead = new THREE.Vector3();
-function frontSpot() {
-  const height = window.innerHeight;
-  const bottom = focusPanel.hidden ? height * 0.55 : focusPanel.offsetTop - 12;
-  const room = Math.max(bottom - HEADER_ROOM_PX, 80);
-  const middle = HEADER_ROOM_PX + room / 2;
-  ahead.set(0, 1 - (2 * middle) / height, 0.5).unproject(camera).sub(camera.position).normalize();
+const front = { spot: new THREE.Vector3(), scale: 1 };
+/** Where the chosen piece sits: in the room above its panel, as big as that room allows, in `holder`'s own space. */
+function frontSpot(holder, height) {
+  roomAbove();
+  const screenHeight = window.innerHeight;
   const reach = camera.position.length() * 0.55;
-  const fills = (room * 0.64) / height;
-  const scale = THREE.MathUtils.clamp((fills * 2 * reach * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / PIECE_HEIGHT, 0.8, 2.1);
-  const spot = ring.worldToLocal(camera.position.clone().addScaledVector(ahead, reach));
-  return { spot, scale };
+  const standing = holder === crewRing;
+  const fills = (room.height * (standing ? 0.78 : 0.64)) / screenHeight;
+  front.scale = THREE.MathUtils.clamp((fills * 2 * reach * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / height, 0.8, standing ? 4 : 2.1);
+  // Glass is centered on its middle; a standee stands on its feet, so its feet go at the bottom of the space it fills.
+  const middle = room.top + room.height / 2 + (standing ? (room.height * 0.78) / 2 : 0);
+  ahead.set(0, 1 - (2 * middle) / screenHeight, 0.5).unproject(camera).sub(camera.position).normalize();
+  front.spot.copy(camera.position).addScaledVector(ahead, reach);
+  holder.worldToLocal(front.spot);
+}
+
+/** Where everyone stands when the hall gathers: a row facing Keani (two on a narrow screen), in the crew ring's space. */
+const gathering = [];
+let gatheringScale = 1;
+function hallSpots() {
+  roomAbove();
+  const screenHeight = window.innerHeight;
+  const perRow = camera.aspect < 1 ? 5 : members.length;
+  const { spots, rows } = hallRowsOf(members.length, perRow);
+  const reach = camera.position.length() * 0.6;
+  const visibleHeight = 2 * reach * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const visibleWidth = visibleHeight * camera.aspect;
+  const rowShare = rows === 1 ? 0.72 : 0.42;
+  const byHeight = ((room.height * rowShare) / screenHeight) * visibleHeight;
+  const byWidth = ((visibleWidth * 0.94) / perRow) * 1.15;
+  gatheringScale = Math.min(byHeight, byWidth) / STANDEE_HEIGHT;
+  const standPixels = (gatheringScale * STANDEE_HEIGHT * screenHeight) / visibleHeight;
+  const span = 1 - 1 / perRow;
+  while (gathering.length < members.length) gathering.push(new THREE.Vector3());
+  spots.forEach((seat, index) => {
+    // Feet clear their names below; a back row stands a full head above the front one, like a team photo on risers.
+    const feet = room.top + room.height - 30 - seat.row * (standPixels * 0.8 + 40);
+    ahead.set(seat.x * span * 0.94, 1 - (2 * feet) / screenHeight, 0.5).unproject(camera).sub(camera.position).normalize();
+    gathering[index].copy(camera.position).addScaledVector(ahead, reach + seat.row * 0.25);
+    crewRing.worldToLocal(gathering[index]);
+  });
 }
 
 /** Reduced motion: the stage fades between its two looks instead of flying. */
@@ -388,27 +565,42 @@ function fadeStage() {
 }
 
 function focusOn(piece, { byKeyboard = false } = {}) {
+  if (focused?.kind === "member" && focused !== piece) backToIdle(focused);
+  if (focused === HALL && piece !== HALL) members.forEach((each) => each !== piece && backToIdle(each));
   focused = piece;
   focusTarget = 1;
-  spinSpeed = 0;
+  projectTurn.speed = 0;
+  crewTurn.speed = 0;
   dragging = null;
   if (stillness.matches) fadeStage();
   hint.classList.add("gone");
   document.body.classList.add("focusing");
-  focusName.textContent = piece.project.replace(/-/g, " ");
+  focusPanel.dataset.kind = piece.kind;
+  focusName.textContent = piece.kind === "project" ? piece.project.replace(/-/g, " ") : piece.kind === "hall" ? "Hall" : nameOf(piece.agent);
+  focusRole.textContent = piece.kind === "member" ? roleWordsOf(piece.agent) : piece.kind === "hall" ? "The whole crew" : "";
   focusBody.replaceChildren();
+  focusPanel.classList.remove("fits");
   clearTimeout(panelTimer);
   focusPanel.hidden = false;
   void focusPanel.offsetHeight;
   focusPanel.classList.add("shown");
   if (byKeyboard) document.getElementById("focus-close").focus({ preventScroll: true });
-  loadDetail(piece.project);
+  const time = clock.elapsedTime;
+  if (piece.kind === "project") loadDetail(piece.project);
+  else if (piece.kind === "member") {
+    faceForward(piece, time, stillness.matches);
+    showMember(focusBody, piece.agent, afterSend);
+  } else {
+    members.forEach((each) => faceForward(each, time, stillness.matches));
+    showHall(focusBody, afterSend);
+  }
 }
 
 function closeFocus() {
   if (focused === null || focusTarget === 0) return;
   const label = focused.label;
   focusTarget = 0;
+  forget();
   if (stillness.matches) fadeStage();
   document.body.classList.remove("focusing");
   focusPanel.classList.remove("shown");
@@ -588,5 +780,9 @@ document.addEventListener("visibilitychange", () => {
 });
 frameCamera();
 refresh();
-setInterval(refresh, RING_POLL_MS);
+startCrew();
+setInterval(() => {
+  refresh();
+  refreshCrew();
+}, RING_POLL_MS);
 requestAnimationFrame(frame);

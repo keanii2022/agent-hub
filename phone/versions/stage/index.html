@@ -21,7 +21,7 @@
       </div>
     </header>
     <p class="empty" id="empty" hidden>Nothing on the ring yet. Tap Projects to add one.</p>
-    <p class="hint" id="hint">Swipe to turn</p>
+    <p class="hint" id="hint">Swipe a ring to turn it · tap anyone</p>
     <section class="sheet glass" id="sheet" hidden aria-label="Projects on the ring">
       <div class="sheet-head">
         <h2>Projects</h2>
@@ -90,7 +90,10 @@
     <section class="focus glass" id="focus" hidden aria-labelledby="focus-name">
       <div class="focus-head">
         <span class="grip" aria-hidden="true"></span>
-        <h2 id="focus-name"></h2>
+        <div class="focus-title">
+          <h2 id="focus-name"></h2>
+          <p class="focus-role" id="focus-role"></p>
+        </div>
         <button class="shut" id="focus-close" type="button" aria-label="Close"></button>
       </div>
       <div class="focus-body" id="focus-body"></div>

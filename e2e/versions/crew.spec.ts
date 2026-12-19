@@ -1,0 +1,210 @@
+import { expect, test, type Page } from "@playwright/test";
+import { join } from "node:path";
+import { bootHub, iPhone15, type BootedHub } from "../break-phone/boot";
+
+// The crew ring on the 3D home (phone/versions/stage/): ten standees above the
+// projects, tap one for Talk / School / Jobs, tap the hall for the group chat.
+// Sends are answered here, so no real crew run ever starts. STAGE_SHOTS=<folder> saves screenshots.
+
+const PAGE = "/phone/versions/stage/index.html";
+const CREW = ["Benjamin", "Big Bro", "C", "Hexx", "Jig", "Mars", "Maya", "Mello", "Neo", "Sora"];
+let hub: BootedHub;
+
+test.beforeAll(async () => {
+  test.setTimeout(120_000);
+  hub = await bootHub(["boxcutter"]);
+});
+test.afterAll(async () => hub?.close());
+
+const CLASSROOM = {
+  crew: [
+    {
+      name: "sora",
+      level: 2,
+      provenUses: 3,
+      goals: [{ id: "g1", goal: "Design screens people get at a glance", steps: 4, done: 2 }],
+      exams: { verdict: "better", series: [{ checks: "role", model: "m", runs: [], verdict: "better" }] },
+      thenVsNow: [{ at: "2026-12-15T10:00:00Z", older: "creations/first-poster.svg", newer: "creations/glass-poster.svg", winner: "newer", why: "Cleaner hierarchy and calmer type.", model: "m", judge: "j", tooSoon: false }],
+      judgeTrusted: true,
+      checkpoint: { start: "2026-12-20", end: "2026-12-22", open: false },
+    },
+  ],
+};
+
+const WHITEBOARD = {
+  crew: [{ agent: "sora", payoffs: [{ lesson: "five-second-test", title: "Five second test", project: "boxcutter", result: "ok", at: "2026-12-17T10:00:00Z", newSinceSeen: false }] }],
+  schoolToday: [],
+  gallery: [],
+  payoffsThisWeek: 1,
+  seenAt: null,
+};
+
+async function openStage(page: Page): Promise<{ problems: string[]; sent: unknown[] }> {
+  const sent: unknown[] = [];
+  await page.route("**/api/classroom", (route) => route.fulfill({ json: CLASSROOM }));
+  await page.route("**/api/whiteboard", (route) => route.fulfill({ json: WHITEBOARD }));
+  await page.route("**/api/hall/send", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: { sent: true } });
+  });
+  await page.goto(hub.pairLink);
+  await expect(page.locator(".house").first()).toBeVisible();
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") problems.push(`${message.text()} ${message.location().url}`);
+  });
+  page.on("response", (response) => {
+    if (response.status() >= 400) problems.push(`${response.status()} ${response.url()}`);
+  });
+  await page.goto(`${hub.origin}${PAGE}`);
+  await expect(tags(page)).toHaveCount(10);
+  return { problems, sent };
+}
+
+async function shoot(page: Page, name: string): Promise<void> {
+  if (!process.env.STAGE_SHOTS) return;
+  await page.waitForTimeout(1800);
+  await page.screenshot({ path: join(process.env.STAGE_SHOTS, `${name}.png`) });
+}
+
+const tags = (page: Page) => page.locator(".tag[data-agent]");
+/** The ring keeps turning, so a name may be round the back: open it the keyboard way, which always works. */
+async function openMember(page: Page, name: string): Promise<void> {
+  const tag = tags(page).filter({ hasText: new RegExp(`^${name}$`) });
+  await tag.focus();
+  await page.keyboard.press("Enter");
+}
+const panel = (page: Page) => page.locator("#focus");
+
+test.describe("on a phone", () => {
+  test.use({ ...iPhone15 });
+
+  test("the whole crew stands on the ring with their names, above the projects", async ({ page }) => {
+    const { problems } = await openStage(page);
+    expect((await tags(page).allTextContents()).sort()).toEqual(CREW);
+    await expect(page.locator(".label")).toHaveCount(3);
+    await expect(page.getByRole("button", { name: "Hall, the whole crew" })).toBeVisible();
+    await expect(page.locator("#hint")).toHaveText("Swipe a ring to turn it · tap anyone");
+    await shoot(page, "phone-ring");
+    expect(problems).toEqual([]);
+  });
+
+  test("tapping a member brings them forward with Talk, School and Jobs", async ({ page }) => {
+    const { problems, sent } = await openStage(page);
+    await openMember(page, "Sora");
+    await expect(panel(page)).toBeVisible();
+    await expect(page.locator("#focus-name")).toHaveText("Sora");
+    await expect(page.locator("#focus-role")).toHaveText("Designer");
+    await expect(panel(page).getByRole("tab")).toHaveText(["Talk", "School", "Jobs"]);
+    await expect(panel(page).getByRole("tab", { name: "Talk" })).toHaveAttribute("aria-selected", "true");
+    await expect(panel(page).getByRole("link", { name: "Open full chat" })).toBeVisible();
+    await shoot(page, "phone-agent");
+
+    await panel(page).getByRole("textbox", { name: "Message Sora" }).fill("love the new poster");
+    await panel(page).getByRole("button", { name: "Send" }).click();
+    await expect(panel(page)).toContainText("Sent.");
+    expect(sent).toEqual([{ text: "@Sora love the new poster" }]);
+
+    await panel(page).getByRole("tab", { name: "School" }).click();
+    await expect(panel(page).getByRole("tab", { name: "School" })).toHaveAttribute("aria-selected", "true");
+    const line = panel(page).getByRole("button", { name: "Sora · level 2 · getting better ↑" });
+    await expect(line).toBeVisible();
+    await line.click();
+    await expect(panel(page)).toContainText("Design screens people get at a glance");
+    await expect(panel(page)).toContainText("Getting better");
+    await expect(panel(page)).toContainText("First poster → Glass poster");
+    await expect(panel(page)).toContainText("Next checkpoint Dec 20");
+    await shoot(page, "phone-agent-school");
+
+    await panel(page).getByRole("tab", { name: "Jobs" }).click();
+    await expect(panel(page)).toContainText("Not on a job right now.");
+    await expect(panel(page)).toContainText("Used Five second test on boxcutter");
+
+    await panel(page).getByRole("button", { name: "Close" }).click();
+    await expect(panel(page)).toBeHidden();
+    await expect(tags(page).first()).toHaveCSS("pointer-events", "auto");
+    expect(problems).toEqual([]);
+  });
+
+  test("the hall gathers the whole crew with the group chat, and Escape sends them back", async ({ page }) => {
+    const { problems, sent } = await openStage(page);
+    await page.getByRole("button", { name: "Hall, the whole crew" }).click();
+    await expect(page.locator("#focus-name")).toHaveText("Hall");
+    await expect(page.locator("#focus-role")).toHaveText("The whole crew");
+    await expect(panel(page).getByRole("tab")).toHaveCount(0);
+    await panel(page).getByRole("textbox", { name: "Message the crew" }).fill("standup in five");
+    await panel(page).getByRole("button", { name: "Send" }).click();
+    await expect(panel(page)).toContainText("Sent.");
+    expect(sent).toEqual([{ text: "standup in five" }]);
+    await shoot(page, "phone-hall");
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+    expect(problems).toEqual([]);
+  });
+
+  test("tapping a standee itself opens them too", async ({ page }) => {
+    await openStage(page);
+    // The frontmost name sits lowest; the body is just above it.
+    const front = await tags(page).evaluateAll((all) =>
+      all
+        .filter((tag) => Number(getComputedStyle(tag).opacity) > 0.9)
+        .map((tag) => ({ name: tag.textContent ?? "", box: tag.getBoundingClientRect() }))
+        .sort((one, other) => other.box.top - one.box.top)
+        .map(({ name, box }) => ({ name, x: box.left + box.width / 2, y: box.top - 30 }))[0],
+    );
+    await page.mouse.click(front.x, front.y);
+    await expect(panel(page)).toBeVisible();
+    await expect(page.locator("#focus-name")).toHaveText(front.name);
+  });
+});
+
+test.describe("on a phone, quieter cases", () => {
+  test.use({ ...iPhone15 });
+
+  test("someone waiting on Keani glows warm on the ring and says so in Talk", async ({ page }) => {
+    await page.route("**/api/asks", (route) =>
+      route.fulfill({ json: { asks: [{ project: "boxcutter", askId: "a1", from: "Sora", title: "Pick a cover", fullText: "Which cover?", waitedMs: 60_000, isUrgent: false, choices: [] }] } }),
+    );
+    const { problems } = await openStage(page);
+    await expect(tags(page).filter({ hasText: /^Sora$/ })).toHaveClass(/waiting/);
+    await expect(tags(page).filter({ hasText: /^Hexx$/ })).not.toHaveClass(/waiting/);
+    await shoot(page, "phone-waiting");
+    await openMember(page, "Sora");
+    await expect(panel(page).locator(".need")).toContainText("Pick a cover");
+    expect(problems).toEqual([]);
+  });
+
+  test("with reduced motion the rings hold still", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openStage(page);
+    const placed = () => tags(page).evaluateAll((all) => all.map((tag) => (tag as HTMLElement).style.transform).join("|"));
+    const before = await placed();
+    await page.waitForTimeout(1200);
+    expect(await placed()).toBe(before);
+  });
+});
+
+test.describe("on a Mac", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("both rings and every front name fit the wide screen", async ({ page }) => {
+    const { problems } = await openStage(page);
+    for (const tag of [...(await page.locator(".tag:not(.quiet)").all()), ...(await page.locator(".label").all())]) {
+      const box = await tag.boundingBox();
+      expect(box !== null && box.x > 0 && box.x + box.width < 1440 && box.y > 50 && box.y + box.height < 900).toBe(true);
+    }
+    await shoot(page, "mac-ring");
+    await openMember(page, "Hexx");
+    await expect(page.locator("#focus-name")).toHaveText("Hexx");
+    const box = await panel(page).boundingBox();
+    expect(box !== null && box.width <= 520 && box.y + box.height <= 900).toBe(true);
+    await shoot(page, "mac-agent");
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+    await page.getByRole("button", { name: "Hall, the whole crew" }).click();
+    await expect(page.locator("#focus-name")).toHaveText("Hall");
+    await shoot(page, "mac-hall");
+    expect(problems).toEqual([]);
+  });
+});
