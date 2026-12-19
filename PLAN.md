@@ -918,6 +918,12 @@ Decided so far:
 - **Scope:** phone/versions/stage/settings.js, phone/versions/stage/settings.css, lib/hub/settings.ts, config/houses.ts, scripts/hub/phone-api.ts (the settings routes only), tests/hub/settings*.test.ts, e2e/versions/settings.spec.ts.
 - **Dependencies:** 156.
 
+### 165. Polished objects
+- **Status:** current
+- **Goal:** The four Blender objects look finished, not blocky (Keani 2026-12-19: "I want those objects to be polished more"). Real surface detail baked into small textures (kraft cardboard with corrugated edges and printed handling marks, brushed gunmetal with worn edges, a slate with hinge hardware and chalk lines), softer bevels, proper proportions, and a look that belongs on the dark Liquid Glass stage. The Hall table follows its pitch: smoked glass top with a soft glowing rim, not walnut. Checked in the real stage lights, not just Blender.
+- **Scope:** scripts/blender/model-object.py, tests/hub/object-model*.test.ts, a new e2e/versions/objects.spec.ts (screenshots only).
+- **Dependencies:** 164.
+
 ## Calls to review
 
 - **Stage 5 shell, 154:** the crew ring uses the animated sprites as flat standees until the Meshy bodies land. The plan said "no stopgap ring of renders"; this is that stopgap, so the crew shows up now.
