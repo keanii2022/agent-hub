@@ -884,7 +884,7 @@ Decided so far:
 - **Dependencies:** 154.
 
 ### 158. Crew names never collide
-- **Status:** current
+- **Status:** done (names fade out when they'd land on someone; project names not checked yet)
 - **Goal:** On the crew ring, no two names ever sit on top of each other or on someone's head (Hexx's name was fading in over C). A name that would overlap waits until it has room. Calm on a phone and a Mac.
 - **Scope:** phone/versions/stage/crew-ring.js, phone/versions/stage/stage.css, e2e/versions/crew.spec.ts.
 - **Dependencies:** 154.
