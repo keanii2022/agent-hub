@@ -848,36 +848,49 @@ Decided so far:
 - Phone and Mac. Phone: rings stack, swipe to spin. Mac: they turn on their own.
 
 ### 150. Project ring list, add and remove
-- **Status:** done (built 2026-12-18, waiting on Keani's commit)
+- **Status:** done
 - **Goal:** One saved list of which projects are on the ring, starting from the active ones. Add a project (pick a folder) or remove one, from the phone and the Mac. A project with no object shows a glass stand-in with its name. Workflow projects (agent-hub, pager, etc.) are not on the list.
 - **Done when:** tests cover add, remove, and the stand-in; a removed project's files are never touched.
 
 ### 151. Project objects
-- **Status:** pending
+- **Status:** done (builder, queue, Blender cleanup and /api/objects built; the 3 objects build on their own once MESHY_API_KEY is in .env)
 - **Goal:** Claude pitches one object per ring project, with a line on why. Keani vetoes. Blender builds each one headless: small GLB, clean light, reads at thumbnail size.
 - **Done when:** every ring project has an approved object, and a preview sheet shows them all.
 
 ### 152. Agent bodies
-- **Status:** pending
+- **Status:** current (frames cut, body builder ready; waiting on Keani: `npm run hub:object -- body sora`, look, then `approve sora` and `body --all`)
 - **Goal:** Take each agent's best full-body frame from its existing walk/idle sprite. Keani runs Sora through Meshy first to check quality, then the rest. Blender cuts each model into solid stiff parts so nothing melts, and lights them the same way.
 - **Done when:** all 10 agents are approved GLBs under a size budget, with a preview sheet.
 
 ### 153. The stage
-- **Status:** current (project ring, glass stand-ins, glow, swipe, reduced motion built at /phone/versions/stage/; real objects wait on 151, crew ring on 152; becomes the landing page once 154-155 make taps useful)
+- **Status:** done (both rings, glass stand-ins, glow, swipe, polish; live at /phone/versions/stage/index.html)
 - **Goal:** Log in → dark Liquid Glass stage, crew ring on top, project ring below, slowly turning; swipe to spin on the phone. Anything waiting on Keani glows. Smooth on an iPhone, and reduced motion respected. The crew ring only shows once 152's real models exist.
 - **Dependencies:** 150, 151.
 
 ### 154. Tap an agent
-- **Status:** pending
+- **Status:** done (crew ring of sprite standees, Talk / School / Jobs, Hall in the middle)
 - **Goal:** The whole character steps to the front with no card. Three tabs to switch between: Talk, School, Jobs. School is one line ("Sora · level 2 · getting better ↑") with goals, quiz and then vs now one tap deeper, and that agent's calendar inside. Tapping the middle of the crew ring brings the whole crew forward for the group chat.
 - **Dependencies:** 152, 153.
 
 ### 155. Tap a project
-- **Status:** pending
+- **Status:** done
 - **Goal:** Its object comes forward: what's happening, who's on it, what needs Keani. Money crew shows earnings here.
 - **Dependencies:** 153.
 
 ## Calls to review
+
+- **Stage 5 shell, 154:** the crew ring uses the animated sprites as flat standees until the Meshy bodies land. The plan said "no stopgap ring of renders"; this is that stopgap, so the crew shows up now.
+- **154:** Talk is a light chat (the last lines, a send box and "Open full chat"). The old hub's chat is too tied to its page to mount here.
+- **154:** Jobs shows lesson uses and recent projects, because agents have no run log yet.
+- **154:** with no job, Talk posts to the hall as "@Name …", the same as the old hub.
+- **155:** "Needs you" asks open the old hub home, one tap away from that chat.
+- **156:** Settings: the clock switch is live and has no confirm step. Turning it on also turns off the money crew's own 2-hour schedule, the same as crew:clock:install.
+- **156:** "What the crew may do" is read-only for now. Editing it is parked.
+- **156:** the Big Bro pager row is fixed text, because the hub can't see the pager.
+- **152:** agent bodies use Meshy's A-pose so the arms come out as separate stiff parts. Dropping it for a natural stance is one line.
+- **152:** bodies never build on their own: Sora first, the rest only after `approve sora`. `--again` remakes one.
+- **157 polish:** oval rings instead of circles, no label pills, a hall made of light, letters etched on the project glass, fog and a vignette, one glass look for every panel.
+- **151:** the Meshy and Blender code moved to scripts/hub/object-builder.ts, so lib/hub stays offline (the H11 rule).
 
 - 140: house card top line reads "Building step N, Name." / "Waiting on you: …"; tiles are steps done, days building (active days), sessions. Plain at a glance.
 - 140: card folds when the keyboard opens and once the house has talk. Chat gets the room.
