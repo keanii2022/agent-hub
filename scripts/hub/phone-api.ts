@@ -11,7 +11,7 @@ import { phonePulseReadOf, pulsePushOf, pulsesFileOf, readPulses } from "./pulse
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { fixedPushOf, reportsOf } from "../../lib/hub/issue-status";
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { BlockList, isIP } from "node:net";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
@@ -49,7 +49,7 @@ import { FILE_BYTES_SERVED_AT_MOST, learningFileOf, phoneLearningCallOf, schoolF
 import { artPathOf, artPictureOf, phoneArtAnswerOf } from "./phone-art";
 import { phoneReadOf } from "./phone-reads";
 import { WHITEBOARD_SEEN_FILE, madeFileOf, markWhiteboardSeen, seenAtIn, whiteboardOf } from "./whiteboard";
-import { phoneMoneyReadOf } from "./phone-money";
+import { phoneMoneyOf, phoneMoneyReadOf } from "./phone-money";
 import { moneyFolderFrom } from "../../lib/money/lanes";
 import { unpinLink } from "./pinned-link";
 import { phoneMailCall } from "./phone-mail";
@@ -57,7 +57,8 @@ import { phoneLockOf, type PhoneLock } from "./phone-lock";
 import { restingNow } from "./window-budget";
 import { HEAR_BYTES_AT_MOST, VoiceNotReady, voiceOf, type HearRound, type Voice } from "./voice";
 import type { Previews } from "./phone-preview";
-import { addToRing, removeFromRing, ringCandidatesOf, ringProjectsOf } from "../../lib/hub/ring";
+import { addToRing, readRing, removeFromRing, ringCandidatesOf, ringProjectsOf } from "../../lib/hub/ring";
+import { ringDetailOf } from "../../lib/hub/ring-detail";
 import { approvalNudger, pushKeeperOf, subscriptionFrom, type PushKeeper, type PushPayload, type WaitingApproval } from "./push";
 
 export const PHONE_PORT = 4180;
@@ -644,7 +645,8 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
   const nudger = approvalNudger((payload) => void pushes.sendToAll(payload));
   const shown: ShownRequests = new Map();
   const pairCodes = pairCodeKeeper(pairCodeFileOf(tokenFile));
-  const phoneActionCalls = phoneActions(actions ?? hubActionDoors());
+  const actionDoors = actions ?? hubActionDoors();
+  const phoneActionCalls = phoneActions(actionDoors);
 
   function serveFile(path: string, response: ServerResponse): void {
     const file = staticFileOf(path, files);
@@ -692,6 +694,35 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (found === null) return send(response, 404, { reason: "Nothing here." });
     response.writeHead(200, { ...SECURITY_HEADERS, "content-security-policy": "sandbox; default-src 'none'", "content-type": found.type, "cache-control": "no-store" });
     response.end(readFileSync(found.file));
+  }
+
+  /** GET /api/ring/<project>: one ring project up close, in one call so the stage's panel opens at once. */
+  function ringDetailRead(named: string): [number, unknown] {
+    let project = "";
+    try {
+      project = decodeURIComponent(named);
+    } catch {
+      return [404, NOT_UNDERSTOOD];
+    }
+    const desk = deskNow();
+    if (!readRing(hubDataFolderOf(desk.chatsFolder)).includes(project)) return [404, { reason: `${project} isn't on the ring.` }];
+    const folder = desk.street.find((house) => house.project === project)?.folder;
+    const onStreet = folder !== undefined && isFolder(folder);
+    const chat = onStreet ? chatOfHouse(desk, project) : null;
+    const lastCrewTurn = chat?.turns.findLast((turn) => turn.who === "agent" && turn.text.trim() !== "");
+    const money = project === basename(moneyFolder) && existsSync(moneyFolder) ? phoneMoneyOf(moneyFolder) : null;
+    return [
+      200,
+      ringDetailOf({
+        project,
+        house: housesOf(desk).find((card) => card.project === project) ?? null,
+        lastCrewWords: lastCrewTurn?.who === "agent" ? lastCrewTurn : null,
+        lastDone: onStreet ? lastDoneStepOf(project, folder) : null,
+        asks: actionDoors.asksNow(desk).filter((ask) => ask.project === project),
+        approvals: chat?.approvals ?? [],
+        money,
+      }),
+    ];
   }
 
   // Starts at the newest pulse already there, so a hub restart doesn't send an old one again.
@@ -975,6 +1006,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       const ring = ringProjectsOf(dataFolder, files.phone).map((entry) => ({ ...entry, waiting: waiting.has(entry.project) }));
       return send(response, 200, { ring, candidates: ringCandidatesOf(dataFolder, liveStreet(desk.environment).projectsFolders) });
     }
+    if (method === "GET" && /^\/api\/ring\/[^/]+$/.test(path)) return send(response, ...ringDetailRead(path.slice("/api/ring/".length)));
     if (method === "POST" && (path === "/api/ring/add" || path === "/api/ring/remove")) {
       const body = await readBody(request);
       if (typeof body?.project !== "string") return send(response, 400, NOT_UNDERSTOOD);
