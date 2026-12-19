@@ -878,7 +878,7 @@ Decided so far:
 - **Dependencies:** 153.
 
 ### 158. Crew names never collide
-- **Status:** pending
+- **Status:** current
 - **Goal:** On the crew ring, no two names ever sit on top of each other or on someone's head (Hexx's name was fading in over C). A name that would overlap waits until it has room. Calm on a phone and a Mac.
 - **Scope:** phone/versions/stage/crew-ring.js, phone/versions/stage/stage.css, e2e/versions/crew.spec.ts.
 - **Dependencies:** 154.
@@ -890,7 +890,7 @@ Decided so far:
 - **Dependencies:** 153.
 
 ### 160. Change what the crew may do
-- **Status:** pending
+- **Status:** current
 - **Goal:** In Settings, each "Can" line under "What the crew may do" is a switch Keani can turn off and back on, and the crew's real rules follow it. The "Never" lines stay locked: no switch can ever allow force push, rm, curl/wget or the web.
 - **Scope:** phone/versions/stage/settings.js, phone/versions/stage/settings.css, lib/hub/settings.ts, config/houses.ts, scripts/hub/phone-api.ts (the settings routes only), tests/hub/settings*.test.ts, e2e/versions/settings.spec.ts.
 - **Dependencies:** 156.
