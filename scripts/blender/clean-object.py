@@ -1,6 +1,6 @@
-"""Cleans a Meshy GLB for the 3D home's ring (step 151).
+"""Cleans a Meshy GLB for the 3D home's ring (step 151) or an agent's body (step 152).
 
-blender --background --factory-startup --python-exit-code 1 --python scripts/blender/clean-object.py -- raw.glb clean.glb
+blender --background --factory-startup --python-exit-code 1 --python scripts/blender/clean-object.py -- raw.glb clean.glb [--body]
 """
 
 import os
@@ -13,6 +13,11 @@ TARGET_TRIANGLES = 25_000
 TEXTURE_EDGE = 1024
 MIN_ROUGHNESS = 0.55
 SIZE_LIMIT_BYTES = 3 * 1024 * 1024
+BODY_TRIANGLES = 30_000
+BODY_HEIGHT = 1.7
+# Small parts (a hand, a prop) keep at least this many triangles, so decimating can't crush them into a blob.
+MIN_PART_TRIANGLES = 300
+CRUMB_SHARE = 0.002
 
 
 def fail(message):
@@ -55,17 +60,46 @@ def triangles_of(solid):
     return sum(len(face.vertices) - 2 for face in solid.data.polygons)
 
 
-def decimate(solid):
-    triangles = triangles_of(solid)
-    if triangles <= TARGET_TRIANGLES:
+def decimate(solid, ratio):
+    if ratio >= 1:
         return
+    bpy.context.view_layer.objects.active = solid
     shrink = solid.modifiers.new("decimate", "DECIMATE")
-    shrink.ratio = TARGET_TRIANGLES / triangles
+    shrink.ratio = ratio
     shrink.use_collapse_triangulate = True
     bpy.ops.object.modifier_apply(modifier=shrink.name)
 
 
+def cut_into_parts(solid):
+    """Each loose shell (head, arm, leg, prop) becomes its own stiff object, so nothing melts into its neighbour."""
+    bpy.context.view_layer.objects.active = solid
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.separate(type="LOOSE")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    parts = sorted((each for each in bpy.context.scene.objects if each.type == "MESH"), key=triangles_of, reverse=True)
+    total = sum(triangles_of(part) for part in parts)
+    crumbs = [part for part in parts[1:] if triangles_of(part) < total * CRUMB_SHARE]
+    parts = [part for part in parts if part not in crumbs]
+    for crumb in crumbs:
+        bpy.data.objects.remove(crumb, do_unlink=True)
+    for number, part in enumerate(parts, start=1):
+        part.name = f"part-{number}"
+    return parts
+
+
+def decimate_parts(parts):
+    total = sum(triangles_of(part) for part in parts)
+    if total <= BODY_TRIANGLES:
+        return
+    share = BODY_TRIANGLES / total
+    for part in parts:
+        triangles = triangles_of(part)
+        decimate(part, max(share, MIN_PART_TRIANGLES / max(triangles, 1)))
+
+
 def recalc_normals(solid):
+    bpy.context.view_layer.objects.active = solid
     mesh = solid.data
     if mesh.has_custom_normals:
         bpy.ops.mesh.customdata_custom_splitnormals_clear()
@@ -75,6 +109,21 @@ def recalc_normals(solid):
     shape.to_mesh(mesh)
     shape.free()
     mesh.update()
+
+
+def stand_parts_on_floor(parts):
+    corners = [part.matrix_world @ vert.co for part in parts for vert in part.data.vertices]
+    low = [min(corner[axis] for corner in corners) for axis in range(3)]
+    high = [max(corner[axis] for corner in corners) for axis in range(3)]
+    fit = BODY_HEIGHT / ((high[2] - low[2]) or 1.0)
+    middle_x = (low[0] + high[0]) / 2
+    middle_y = (low[1] + high[1]) / 2
+    for part in parts:
+        for vert in part.data.vertices:
+            vert.co.x = (vert.co.x - middle_x) * fit
+            vert.co.y = (vert.co.y - middle_y) * fit
+            vert.co.z = (vert.co.z - low[2]) * fit
+        part.data.update()
 
 
 def stand_on_floor(solid):
@@ -119,9 +168,9 @@ def raise_pixels(image, channel, floor_value):
     image.update()
 
 
-def matte_premium(solid):
+def matte_premium(solids):
     raised = set()
-    for slot in solid.material_slots:
+    for slot in (slot for solid in solids for slot in solid.material_slots):
         material = slot.material
         if material is None or material.node_tree is None:
             continue
@@ -166,23 +215,33 @@ def export(out, image_format):
 
 def main():
     arguments = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
-    if len(arguments) != 2:
-        fail("usage: -- <raw.glb> <clean.glb>")
-    raw, out = arguments
+    body = "--body" in arguments
+    files = [each for each in arguments if each != "--body"]
+    if len(files) != 2:
+        fail("usage: -- <raw.glb> <clean.glb> [--body]")
+    raw, out = files
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=raw)
     solid = one_mesh()
     weld_and_tidy(solid)
-    decimate(solid)
-    recalc_normals(solid)
-    stand_on_floor(solid)
-    matte_premium(solid)
+    if body:
+        solids = cut_into_parts(solid)
+        decimate_parts(solids)
+        for part in solids:
+            recalc_normals(part)
+        stand_parts_on_floor(solids)
+    else:
+        solids = [solid]
+        decimate(solid, TARGET_TRIANGLES / max(triangles_of(solid), 1))
+        recalc_normals(solid)
+        stand_on_floor(solid)
+    matte_premium(solids)
     shrink_textures()
     export(out, "AUTO")
     if os.path.getsize(out) > SIZE_LIMIT_BYTES:
         export(out, "JPEG")
     size = os.path.getsize(out)
-    print(f"clean-object: {triangles_of(solid)} triangles, {size / 1024 / 1024:.2f} MB")
+    print(f"clean-object: {sum(triangles_of(each) for each in solids)} triangles in {len(solids)} parts, {size / 1024 / 1024:.2f} MB")
     if size > SIZE_LIMIT_BYTES:
         print("clean-object: still over 3 MB after JPEG textures", file=sys.stderr)
 

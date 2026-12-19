@@ -12,8 +12,11 @@ export const MESHY_KEY_VARIABLE = "MESHY_API_KEY";
 
 export const OBJECT_STATUSES = ["needs-pitch", "waiting-for-key", "queued", "making", "cleaning", "ready", "failed"] as const;
 export type ObjectStatus = (typeof OBJECT_STATUSES)[number];
-/** taskId is kept until the object is ready, so a restart picks the same Meshy task back up instead of paying for a new one. */
-export type ObjectJob = { pitch: string | null; status: ObjectStatus; error?: string; updatedAt: string; taskId?: string };
+/**
+ * taskId is kept until the object is ready, so a restart picks the same Meshy task back up instead of paying for a new one.
+ * A job with an agent is that agent's body, made from its frame instead of a pitch; approved marks the one Keani checked.
+ */
+export type ObjectJob = { pitch: string | null; status: ObjectStatus; error?: string; updatedAt: string; taskId?: string; agent?: CrewAgent; approved?: true };
 export type ObjectJobs = Record<string, ObjectJob>;
 
 /** Keani's approved pitches for the starting ring. */
@@ -23,6 +26,12 @@ export const APPROVED_PITCHES: Readonly<Record<string, string>> = {
   "content-pipeline": "a film clapperboard",
 };
 
+export const CREW_AGENTS = ["benjamin", "big-bro", "carmina", "hexx", "jig", "mars", "maya", "mello", "neo", "sora"] as const;
+export type CrewAgent = (typeof CREW_AGENTS)[number];
+/** Sora's body is made and checked before the rest are allowed to go (step 152). */
+export const FIRST_BODY: CrewAgent = "sora";
+export const AGENT_FRAMES_FOLDER = join(import.meta.dirname, "..", "..", "art", "agent-frames");
+
 const LOOK = "Matte, premium materials, realistic product render, no cartoon style, no glow.";
 const MAX_WAIT_MS = 60 * 60_000;
 const LONGEST_POLL_MS = 60_000;
@@ -31,6 +40,22 @@ const CLEAN_TIMEOUT_MS = 10 * 60_000;
 /** Project names become file names, so only plain ones pass: no dots, slashes or spaces. */
 export function isObjectName(project: string): boolean {
   return /^[A-Za-z0-9][\w-]{0,99}$/.test(project);
+}
+
+export function isCrewAgent(name: string): name is CrewAgent {
+  return (CREW_AGENTS as readonly string[]).includes(name);
+}
+
+export function bodyNameOf(agent: CrewAgent): string {
+  return `agent-${agent}`;
+}
+
+function isBodyName(name: string): boolean {
+  return name.startsWith("agent-") && isCrewAgent(name.slice("agent-".length));
+}
+
+export function frameFileOf(agent: CrewAgent): string {
+  return join(AGENT_FRAMES_FOLDER, `${agent}.png`);
 }
 
 export function objectFileOf(dataFolder: string, project: string): string {
@@ -43,7 +68,7 @@ function jobsFileOf(dataFolder: string): string {
 
 function jobFrom(saved: unknown): ObjectJob | null {
   if (typeof saved !== "object" || saved === null) return null;
-  const { pitch, status, error, updatedAt, taskId } = saved as Record<string, unknown>;
+  const { pitch, status, error, updatedAt, taskId, agent, approved } = saved as Record<string, unknown>;
   if (!(OBJECT_STATUSES as readonly unknown[]).includes(status) || typeof updatedAt !== "string") return null;
   return {
     pitch: typeof pitch === "string" && pitch.trim() !== "" ? pitch : null,
@@ -51,6 +76,8 @@ function jobFrom(saved: unknown): ObjectJob | null {
     ...(typeof error === "string" ? { error } : {}),
     updatedAt,
     ...(typeof taskId === "string" ? { taskId } : {}),
+    ...(typeof agent === "string" && isCrewAgent(agent) ? { agent } : {}),
+    ...(approved === true ? { approved } : {}),
   };
 }
 
@@ -96,15 +123,69 @@ export function objectBuildOf(dataFolder: string, project: string): ObjectStatus
 
 /** A new pitch means a new object: it goes back in the queue even if one was made before. */
 export function pitchObject(dataFolder: string, project: string, pitch: string, now: Date = new Date()): ObjectJob {
+  if (isBodyName(project)) throw new Error(`${project} is an agent body; it's made from its frame with: hub:object -- body ${project.slice("agent-".length)}`);
   return changeJob(dataFolder, project, { pitch: pitch.trim(), status: "queued", error: undefined, taskId: undefined }, now);
 }
 
-/** Puts a project's object in the queue; one already made or underway is left alone. */
+/** Puts a project's object in the queue; one already made or underway is left alone, and so is every agent body. */
 export function queueObjectBuild(dataFolder: string, project: string, now: Date = new Date()): ObjectJob {
   const job = readObjectJobs(dataFolder, now)[project];
+  if (isBodyName(project)) return job ?? { pitch: null, status: "needs-pitch", updatedAt: now.toISOString() };
   if (job?.pitch == null) return changeJob(dataFolder, project, { pitch: null, status: "needs-pitch" }, now);
   if (job.status === "failed") return changeJob(dataFolder, project, { status: "queued", error: undefined }, now);
   return job;
+}
+
+// ---- Agent bodies: only ever queued by hand, Sora first ----
+
+export type BodyAnswer = { queued: string[] } | { approved: string } | { refused: string };
+
+const IN_LINE: ReadonlySet<ObjectStatus> = new Set(["queued", "making", "cleaning", "waiting-for-key"]);
+
+/** Queues one agent's body. A made one is only remade when asked again, since each costs Meshy credits. */
+export function queueAgentBody(dataFolder: string, agent: CrewAgent, again: boolean = false, now: Date = new Date()): BodyAnswer {
+  const name = bodyNameOf(agent);
+  const job = readObjectJobs(dataFolder, now)[name];
+  if (job !== undefined && IN_LINE.has(job.status)) return { queued: [name] };
+  if (job?.status === "ready" && !again) return { refused: `${name} is already made. Remake it with: hub:object -- body ${agent} --again` };
+  changeJob(dataFolder, name, { agent, pitch: null, status: "queued", error: undefined, approved: undefined, ...(again ? { taskId: undefined } : {}) }, now);
+  return { queued: [name] };
+}
+
+/** Queues every body still to make, but only once Keani has checked Sora's and approved it. */
+export function queueAllAgentBodies(dataFolder: string, now: Date = new Date()): BodyAnswer {
+  const jobs = readObjectJobs(dataFolder, now);
+  if (jobs[bodyNameOf(FIRST_BODY)]?.approved !== true) {
+    return { refused: `${FIRST_BODY} goes first: hub:object -- body ${FIRST_BODY}, check it, then hub:object -- approve ${FIRST_BODY}.` };
+  }
+  const queued = CREW_AGENTS.filter((agent) => jobs[bodyNameOf(agent)]?.status !== "ready").flatMap((agent) => {
+    const answer = queueAgentBody(dataFolder, agent, false, now);
+    return "queued" in answer ? answer.queued : [];
+  });
+  return { queued };
+}
+
+export function approveAgentBody(dataFolder: string, agent: CrewAgent, now: Date = new Date()): BodyAnswer {
+  const name = bodyNameOf(agent);
+  if (readObjectJobs(dataFolder, now)[name]?.status !== "ready") return { refused: `${name} isn't made yet, so there's nothing to approve.` };
+  changeJob(dataFolder, name, { approved: true }, now);
+  return { approved: name };
+}
+
+export type CrewBody = { agent: CrewAgent; body: string | null; frame: string };
+
+/** Each agent's body address (null until made) and its frame picture, for the stage's crew ring. */
+export function crewBodiesOf(dataFolder: string): CrewBody[] {
+  return CREW_AGENTS.map((agent) => {
+    const name = bodyNameOf(agent);
+    return { agent, body: existsSync(objectFileOf(dataFolder, name)) ? `/api/objects/${name}.glb` : null, frame: `/api/crew-bodies/${agent}.png` };
+  });
+}
+
+function frameDataUriOf(agent: CrewAgent): string {
+  const file = frameFileOf(agent);
+  if (!existsSync(file)) throw new Error(`${agent} has no frame yet: npm run hub:agent-frames`);
+  return `data:image/png;base64,${readFileSync(file).toString("base64")}`;
 }
 
 // ---- Meshy ----
@@ -156,6 +237,31 @@ export async function startImageTo3d(meshy: Meshy, imageUrl: string): Promise<st
   return taskIdOf(task);
 }
 
+const BODY_LOOK = "A matte premium clay figure standing upright: soft even clay finish, no cartoon shine, no gloss, no glow.";
+
+/**
+ * An agent's body from its frame. Smart Topology makes about 30k triangles straight away, and the A-pose
+ * holds the arms off the body so the cleanup keeps them as their own stiff parts.
+ */
+export async function startAgentBody(meshy: Meshy, imageUrl: string): Promise<string> {
+  const { task } = await meshyCall(meshy, "POST", "/image-to-3d", {
+    image_url: imageUrl,
+    ai_model: "meshy-t2.5",
+    target_polycount: 30000,
+    pose_mode: "a-pose",
+    texture_model: "meshy-7",
+    texture_prompt: BODY_LOOK,
+    enable_pbr: true,
+  });
+  return taskIdOf(task);
+}
+
+function startMeshyTask(meshy: Meshy, job: ObjectJob): Promise<string> {
+  if (job.agent !== undefined) return startAgentBody(meshy, frameDataUriOf(job.agent));
+  if (job.pitch === null) throw new Error("There's no pitch to make.");
+  return startTextTo3d(meshy, job.pitch);
+}
+
 /** Polls the task until it ends, honoring Retry-After and backing off; answers the GLB's download link. */
 export async function waitForModel(meshy: Meshy, taskId: string, maxWaitMs: number = MAX_WAIT_MS): Promise<string> {
   let waited = 0;
@@ -188,11 +294,13 @@ export async function downloadModel(meshy: Pick<Meshy, "fetch">, url: string, fi
 
 // ---- The queue ----
 
+export type CleanShape = "object" | "body";
+
 export type BuildDoors = {
   fetch: typeof fetch;
   environment: Record<string, string | undefined>;
-  /** Turns Meshy's raw GLB into the cleaned one (scripts/blender/clean-object.py). */
-  clean: (rawFile: string, cleanFile: string) => Promise<void>;
+  /** Turns Meshy's raw GLB into the cleaned one (scripts/blender/clean-object.py); a body keeps its parts and stands 1.7 tall. */
+  clean: (rawFile: string, cleanFile: string, shape: CleanShape) => Promise<void>;
   sleep: (ms: number) => Promise<void>;
   now: () => Date;
   isAlive: (pid: number) => boolean;
@@ -215,9 +323,10 @@ function blenderProgram(environment: Record<string, string | undefined>): string
 export const CLEAN_SCRIPT = join(import.meta.dirname, "..", "..", "scripts", "blender", "clean-object.py");
 
 export function blenderClean(environment: Record<string, string | undefined> = process.env): BuildDoors["clean"] {
-  return (rawFile, cleanFile) =>
+  return (rawFile, cleanFile, shape) =>
     new Promise((done, fail) => {
-      const blender = spawn(blenderProgram(environment), ["--background", "--factory-startup", "--python-exit-code", "1", "--python", CLEAN_SCRIPT, "--", rawFile, cleanFile], {
+      const files = [rawFile, cleanFile, ...(shape === "body" ? ["--body"] : [])];
+      const blender = spawn(blenderProgram(environment), ["--background", "--factory-startup", "--python-exit-code", "1", "--python", CLEAN_SCRIPT, "--", ...files], {
         stdio: ["ignore", "ignore", "pipe"],
         timeout: CLEAN_TIMEOUT_MS,
       });
@@ -281,19 +390,19 @@ async function buildOne(dataFolder: string, project: string, job: ObjectJob, doo
   const rawFile = join(dataFolder, OBJECTS_FOLDER, `${project}.raw.glb`);
   try {
     if (job.status !== "cleaning" || !existsSync(rawFile)) {
-      if (job.pitch === null) return void change({ status: "needs-pitch" });
+      if (job.pitch === null && job.agent === undefined) return void change({ status: "needs-pitch" });
       const key = meshyKeyOf(doors.environment);
       if (key === null) return void change({ status: "waiting-for-key" });
       const meshy: Meshy = { key, fetch: doors.fetch, sleep: doors.sleep };
       change({ status: "making", error: undefined });
-      const taskId = job.taskId ?? (await startTextTo3d(meshy, job.pitch));
+      const taskId = job.taskId ?? (await startMeshyTask(meshy, job));
       change({ taskId });
       await downloadModel(meshy, await waitForModel(meshy, taskId), rawFile);
     }
     change({ status: "cleaning" });
     const cleanFile = objectFileOf(dataFolder, project);
     const fresh = `${cleanFile}.${process.pid}.tmp.glb`;
-    await doors.clean(rawFile, fresh);
+    await doors.clean(rawFile, fresh, job.agent === undefined ? "object" : "body");
     renameSync(fresh, cleanFile);
     rmSync(rawFile, { force: true });
     change({ status: "ready", taskId: undefined, error: undefined });

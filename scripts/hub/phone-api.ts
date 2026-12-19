@@ -40,7 +40,7 @@ import {
 import { answerHallHandoff } from "./hall-handoff";
 import { hallNotesOf } from "./hall-notes";
 import { startWorkshopFix, withWorkshopHouse, workshopOf } from "./workshop";
-import { addHallIdea, addHallPicture, hallNowOf, hallPictureOf, keepHallTopic, newHallTopic, openHallFullView, openHallTopic, sendToHall, stopHall, type HallOptions, type HallSwitchOutcome } from "./hall";
+import { addHallIdea, addHallPicture, hallNameOf, hallNowOf, hallPictureOf, keepHallTopic, newHallTopic, openHallFullView, openHallTopic, sendToHall, stopHall, type HallOptions, type HallSwitchOutcome } from "./hall";
 import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
 import { hubActionDoors, phoneActions, type PhoneActionDoors } from "./phone-actions";
 import { APPROVAL_TIMEOUT_MS, approvalsOf } from "./chat-approvals";
@@ -59,7 +59,7 @@ import { HEAR_BYTES_AT_MOST, VoiceNotReady, voiceOf, type HearRound, type Voice 
 import type { Previews } from "./phone-preview";
 import { addToRing, readRing, removeFromRing, ringCandidatesOf, ringProjectsOf } from "../../lib/hub/ring";
 import { ringDetailOf } from "../../lib/hub/ring-detail";
-import { isObjectName, objectFileOf, queueObjectBuild, startObjectBuilds } from "../../lib/hub/object-build";
+import { crewBodiesOf, frameFileOf, isCrewAgent, isObjectName, objectFileOf, queueObjectBuild, startObjectBuilds } from "../../lib/hub/object-build";
 import { settingsOf, switchCrewClock, type CrewClockDoors } from "../../lib/hub/settings";
 import { defaultChatRule } from "../../config/houses";
 import { commandRun, launchAgentsFolderOf } from "./hub-agent";
@@ -1036,6 +1036,17 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       if (!path.endsWith(".glb") || !isObjectName(project) || !existsSync(file)) return send(response, 404, { reason: "Nothing here." });
       response.writeHead(200, { ...SECURITY_HEADERS, "content-type": STATIC_TYPES[".glb"], "cache-control": "no-cache" });
       return void response.end(readFileSync(file));
+    }
+    // Agent bodies for the stage's crew ring (step 152); a frame is only ever one of the ten crew names.
+    if (method === "GET" && path === "/api/crew-bodies") {
+      const crew = crewBodiesOf(hubDataFolderOf(deskNow().chatsFolder));
+      return send(response, 200, crew.map(({ agent, body, frame }) => ({ agent, name: hallNameOf(agent), body, frame })));
+    }
+    if (method === "GET" && path.startsWith("/api/crew-bodies/")) {
+      const agent = path.slice("/api/crew-bodies/".length).replace(/\.png$/, "");
+      if (!path.endsWith(".png") || !isCrewAgent(agent) || !existsSync(frameFileOf(agent))) return send(response, 404, { reason: "Nothing here." });
+      response.writeHead(200, { ...SECURITY_HEADERS, "content-type": STATIC_TYPES[".png"], "cache-control": "no-cache" });
+      return void response.end(readFileSync(frameFileOf(agent)));
     }
     if (method === "GET" && path === "/api/workshop") return send(response, 200, workshopOf(hubDataFolderOf(deskNow().chatsFolder), new Date()));
     if (method === "POST" && path === "/api/workshop/fix") {
