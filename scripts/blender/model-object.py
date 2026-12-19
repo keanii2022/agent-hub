@@ -207,7 +207,7 @@ def tape(p):
     return {"colour": colour, "roughness": p.math("ADD", 0.16, p.math("MULTIPLY", wrinkle, 0.12)), "metal": 0.0, "height": (wrinkle, 0.0012)}
 
 
-def brushed(base, bright, wear=1.0, gloss=0.3, spill=None):
+def brushed(base, bright, wear=1.0, gloss=0.3, spill=None, metal=1.0):
     """Brushed metal: fine horizontal grain, and edges worn back to bright bare metal in patches.
     spill: (lamp, reach, colour) bakes a lamp's light onto the faces turned toward it."""
 
@@ -217,7 +217,7 @@ def brushed(base, bright, wear=1.0, gloss=0.3, spill=None):
         worn = p.math("MULTIPLY", p.edges(0.014), p.span(p.noise(16, detail=4), 0.32, 0.6, 0.0, wear))
         colour = p.mix(worn, colour, bright)
         roughness = p.math("SUBTRACT", p.math("ADD", gloss, p.math("MULTIPLY", grain, 0.16)), p.math("MULTIPLY", worn, 0.14))
-        painted = {"colour": colour, "roughness": roughness, "metal": 1.0, "height": (grain, 0.0006)}
+        painted = {"colour": colour, "roughness": roughness, "metal": metal, "height": (grain, 0.0006)}
         if spill is not None:
             painted["glow"] = (p.lit_by(*spill), 1.0)
         return painted
@@ -624,10 +624,11 @@ def money_crew():
 
     width, depth, height, wall, lift = 0.78, 0.7, 0.84, 0.085, 0.045
     front_y = -depth / 2
-    # Lighter than true gunmetal and glossier, so it catches the stage lights at ring size; the lamp inside
+    # Lighter than true gunmetal and only half metal: the stage's environment is dim, so full metal goes black
+    # at ring size, while a painted-steel finish takes the key light; the lamp inside
     # spills warm onto whatever faces the opening: the door's inner face, the sill, the frame's inner lip.
     lamp_spot = (0.0, front_y + 0.12, lift + height * 0.62)
-    gunmetal = Surface("gunmetal", brushed((0.072, 0.078, 0.09), (0.36, 0.37, 0.4), wear=0.7, gloss=0.2, spill=(lamp_spot, 0.8, (1.0, 0.45, 0.13))))
+    gunmetal = Surface("gunmetal", brushed((0.3, 0.31, 0.34), (0.58, 0.59, 0.62), wear=0.7, gloss=0.3, spill=(lamp_spot, 0.8, (1.0, 0.45, 0.13)), metal=0.4))
     felt = Surface("felt lining", lining(lift + height - wall, lift + wall))
     strip = Surface("lamp strip", lamp((1.0, 0.7, 0.4), 9.0))
 
