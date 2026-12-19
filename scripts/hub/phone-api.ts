@@ -61,8 +61,7 @@ import { addToRing, readRing, removeFromRing, ringCandidatesOf, ringProjectsOf }
 import { ringDetailOf } from "../../lib/hub/ring-detail";
 import { crewBodiesOf, frameFileOf, isCrewAgent, isObjectName, objectFileOf, queueObjectBuild } from "../../lib/hub/object-build";
 import { startObjectBuilds } from "./object-builder";
-import { settingsOf, switchCrewClock, type CrewClockDoors } from "../../lib/hub/settings";
-import { defaultChatRule } from "../../config/houses";
+import { settingsOf, switchCrewClock, switchCrewRule, type CrewClockDoors } from "../../lib/hub/settings";
 import { commandRun, launchAgentsFolderOf } from "./hub-agent";
 import { FROZEN_PROJECTS_VARIABLE } from "./improve-round";
 import { approvalNudger, pushKeeperOf, subscriptionFrom, type PushKeeper, type PushPayload, type WaitingApproval } from "./push";
@@ -1057,7 +1056,12 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       return send(response, 200, startWorkshopFix(desk, hubDataFolderOf(desk.chatsFolder), workshopFolder, body));
     }
     // Settings (step 156): the crew clock's switch, what the crew may do, the pager.
-    if (method === "GET" && path === "/api/settings") return send(response, 200, settingsOf(clockDoors, defaultChatRule));
+    if (method === "GET" && path === "/api/settings") return send(response, 200, settingsOf(clockDoors, hubDataFolderOf(deskNow().chatsFolder)));
+    if (method === "POST" && path === "/api/settings/crew") {
+      const body = await readBody(request);
+      const crew = switchCrewRule(hubDataFolderOf(deskNow().chatsFolder), body?.switch, body?.on);
+      return crew === null ? send(response, 400, NOT_UNDERSTOOD) : send(response, 200, crew);
+    }
     if (method === "POST" && path === "/api/settings/clock") {
       const body = await readBody(request);
       if (typeof body?.on !== "boolean") return send(response, 400, NOT_UNDERSTOOD);

@@ -7,7 +7,8 @@ import { setTimeout as wait } from "node:timers/promises";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { defaultChatRule } from "../../config/houses";
-import { hubLogOf } from "../../lib/hub/hub-log";
+import { hubDataFolderOf, hubLogOf } from "../../lib/hub/hub-log";
+import { switchCrewRule } from "../../lib/hub/settings";
 import { ownerLogOf } from "../../lib/hub/owner-log";
 import {
   CHAT_TIMEOUT_MS,
@@ -687,6 +688,14 @@ describe("the Parallel button (step 60d)", () => {
     expect(isParallelRunning(desk.chatsFolder, PROJECT)).toBe(false);
     const { desk: other } = deskThatRecords();
     expect(sendToHouse(other, PROJECT, "/parallel and also this", { parallel: true })).toMatchObject({ sent: false });
+  });
+
+  it("leaves a Can item switched off in Settings out of the run's rule, so it asks first", () => {
+    const { desk, launched } = deskThatRecords();
+    expect(switchCrewRule(hubDataFolderOf(desk.chatsFolder), "change", false)).not.toBeNull();
+    expect(sendToHouse(desk, PROJECT, "build the next step")).toMatchObject({ sent: true });
+    expect(allowedOf(launched[0].command)).toEqual(defaultChatRule.allowedTools.filter((tool) => tool !== "Edit(./**)" && tool !== "Write(./**)"));
+    expect(disallowedOf(launched[0].command)).toEqual([...defaultChatRule.disallowedTools]);
   });
 
   // Step 63b: typing /parallel is pressing the button, never a crew agent's reply.

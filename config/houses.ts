@@ -34,31 +34,59 @@ export type HouseChatRule = {
 };
 
 // "./**" is the project's folder (where the chat runs) and everything under it.
-export const defaultChatRule: HouseChatRule = {
-  allowedTools: [
-    "Read(./**)",
-    "Grep",
-    "Glob",
-    "Edit(./**)",
-    "Write(./**)",
-    "Bash(git status:*)",
-    "Bash(git diff:*)",
-    "Bash(git log:*)",
-    "Bash(npm test:*)",
-    "Bash(npm run test:*)",
-  ],
-  disallowedTools: [
-    // A push asks the owner (step 60); one that rewrites the remote's history never runs.
-    "Bash(git push --force:*)",
-    "Bash(git push -f:*)",
-    "Bash(git push --force-with-lease:*)",
-    "Bash(rm:*)",
-    "Bash(curl:*)",
-    "Bash(wget:*)",
-    "WebFetch",
-    "WebSearch",
-  ],
-};
+// Each Can item Keani can switch off in Settings (step 160), as the tools it covers.
+export const CREW_CAN_SWITCHES = {
+  read: ["Read(./**)", "Grep", "Glob"],
+  change: ["Edit(./**)", "Write(./**)"],
+  git: ["Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)"],
+  tests: ["Bash(npm test:*)", "Bash(npm run test:*)"],
+} as const satisfies Record<string, readonly string[]>;
+
+export type CrewCanSwitch = keyof typeof CREW_CAN_SWITCHES;
+
+const CREW_SWITCH_NAMES = Object.keys(CREW_CAN_SWITCHES) as CrewCanSwitch[];
+
+const CREW_NEVER_TOOLS: readonly string[] = [
+  // A push asks the owner (step 60); one that rewrites the remote's history never runs.
+  "Bash(git push --force:*)",
+  "Bash(git push -f:*)",
+  "Bash(git push --force-with-lease:*)",
+  "Bash(rm:*)",
+  "Bash(curl:*)",
+  "Bash(wget:*)",
+  "WebFetch",
+  "WebSearch",
+];
+
+/** Keani's Can switches, kept in the hub's data folder as {"off": [switch names]}. */
+export const CREW_RULES_FILE = "crew-rules.json";
+
+export function isCrewCanSwitch(name: unknown): name is CrewCanSwitch {
+  return typeof name === "string" && (CREW_SWITCH_NAMES as string[]).includes(name);
+}
+
+/** The switches a crew-rules file turns off. Anything else in it, however it's written, counts for nothing. */
+export function switchesOffOf(file: unknown): CrewCanSwitch[] {
+  const off = typeof file === "object" && file !== null ? (file as { off?: unknown }).off : undefined;
+  return Array.isArray(off) ? CREW_SWITCH_NAMES.filter((name) => off.includes(name)) : [];
+}
+
+/**
+ * The crew's rule with some Can items off. It's built only from the lists
+ * above, so a switch can take an allowance away (it then waits for Allow or
+ * Deny) but never add one, and the Never list can't change.
+ */
+export function crewRuleWithout(off: readonly CrewCanSwitch[]): HouseChatRule {
+  const dropped = new Set<string>(off.flatMap((name) => CREW_CAN_SWITCHES[name]));
+  return {
+    allowedTools: CREW_SWITCH_NAMES.flatMap((name) => CREW_CAN_SWITCHES[name]).filter((tool) => !dropped.has(tool)),
+    disallowedTools: CREW_NEVER_TOOLS,
+  };
+}
+
+// Everything on. The widget bundles this file and can't read the switches, so
+// a chat run asks lib/hub/settings.ts's crewChatRuleIn for the live rule.
+export const defaultChatRule: HouseChatRule = crewRuleWithout([]);
 
 export type LookedHouseEntry = WakeableHouseEntry & { readonly chat?: HouseChatRule };
 
@@ -106,7 +134,8 @@ export type LookedHouseEntry = WakeableHouseEntry & { readonly chat?: HouseChatR
 //   chat     optional: what the house's Claude may do when the owner talks to
 //            it from the widget (clicking the house). Without it, the house
 //            gets defaultChatRule above: read and edit inside its own folder,
-//            read-only git, the project's tests; a push asks the owner, a
+//            read-only git, the project's tests (each can be switched off in
+//            Settings); a push asks the owner, a
 //            force push, deleting and the web never run.
 //
 // A crew agent working in a project shows as a resident at work in that

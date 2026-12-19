@@ -28,22 +28,55 @@ function showClock(clock) {
   clockSub.textContent = !clock.canSwitch ? "Only runs on a Mac" : clock.on ? `On · ticks every ${clock.everyMinutes} min` : "Off · the crew waits for you";
 }
 
-function listOf(heading, lines, className) {
+function listOf(heading, rows, className) {
   const block = make("div", `crew-block ${className}`);
   const list = make("ul");
-  for (const line of lines) list.append(make("li", "", line));
+  list.append(...rows);
   block.append(make("p", "crew-head", heading), list);
   return block;
 }
 
+function canRowOf(line) {
+  const row = make("li", line.on ? "" : "off");
+  const flip = button("switch small", "", () => switchCan(line, flip), line.words);
+  flip.setAttribute("role", "switch");
+  flip.setAttribute("aria-checked", String(line.on));
+  row.append(make("span", "crew-words", line.words), flip);
+  return row;
+}
+
+// A Never line has no switch: nothing on this screen can ever allow it.
+function neverRowOf(words) {
+  const row = make("li");
+  const lock = make("span", "crew-lock");
+  lock.setAttribute("role", "img");
+  lock.setAttribute("aria-label", "Locked");
+  row.append(make("span", "crew-words", words), lock);
+  return row;
+}
+
 function showCrew(crew) {
   crewLines.replaceChildren(
-    listOf("Can", crew.may, "may"),
-    listOf("Never", crew.never, "never"),
+    listOf("Can", crew.may.map(canRowOf), "may"),
+    make("p", "crew-off", crew.off),
+    listOf("Never", crew.never.map(neverRowOf), "never"),
     make("p", "crew-line", crew.parallel),
     make("p", "crew-line", crew.asks),
-    make("p", "crew-parked", crew.parked),
   );
+}
+
+async function switchCan(line, flip) {
+  flip.disabled = true;
+  note.textContent = "";
+  try {
+    const crew = await post("settings/crew", { switch: line.switch, on: !line.on });
+    if (!Array.isArray(crew?.may)) throw new Error("no crew");
+    showCrew(crew);
+    crewLines.querySelector(`[aria-label="${CSS.escape(line.words)}"]`)?.focus();
+  } catch {
+    flip.disabled = false;
+    note.textContent = CANT_REACH;
+  }
 }
 
 async function load() {

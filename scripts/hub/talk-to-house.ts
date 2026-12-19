@@ -8,7 +8,8 @@ import { folderGateSettingsOf } from "./folder-gate-settings";
 import { logHubEvent } from "./hub-events";
 import { hubDataFolderOf, hubLogPlaceOf, type HubLogPlace } from "../../lib/hub/hub-log";
 import { logOwnerSaid } from "../../lib/hub/owner-log";
-import { defaultChatRule, type HouseChatRule, type LookedHouseEntry } from "../../config/houses";
+import type { HouseChatRule, LookedHouseEntry } from "../../config/houses";
+import { crewChatRuleIn } from "../../lib/hub/crew-rules";
 import { isForSale } from "../../lib/village/houses/list";
 import { PARALLEL_MESSAGE } from "../../lib/village/chat";
 import type { StreetHouse } from "../../lib/village/houses/street";
@@ -619,7 +620,7 @@ function chatHouseOf(desk: ChatDesk, project: string): ChatHouse | string {
   }
   const entry = desk.houses.find((house) => !isForSale(house) && house.project === project);
   // Claude Code names a session's folder after the real path it runs in, links followed.
-  return { project, folder: realpathSync(folder), rule: entry?.chat ?? defaultChatRule };
+  return { project, folder: realpathSync(folder), rule: entry?.chat ?? crewChatRuleIn(hubDataFolderOf(desk.chatsFolder)) };
 }
 
 type SessionsByHouse = Record<string, unknown>;

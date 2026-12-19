@@ -1,10 +1,13 @@
 // The stage's Settings (step 156): four small rows. The crew clock's switch
 // loads and unloads the same launchd agent `npm run crew:clock:install` does;
-// what the crew may do without asking is read from the house rule as plain
-// lines (no live setting exists, so it's parked as read-only); the Big Bro
-// pager lives in Google Apps Script, so the hub only says that.
+// what the crew may do without asking is the house rule as plain lines, each
+// Can line a switch (step 160); the Big Bro pager lives in Google Apps Script,
+// so the hub only says that.
 
-import type { HouseChatRule } from "../../config/houses";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { CREW_CAN_SWITCHES, CREW_RULES_FILE, crewRuleWithout, isCrewCanSwitch, type CrewCanSwitch } from "../../config/houses";
+import { crewRulesOffIn } from "./crew-rules";
 import {
   CLOCK_AGENT_LABEL,
   CLOCK_TICK_SECONDS,
@@ -61,18 +64,30 @@ export function plainToolLinesOf(tools: readonly string[]): string[] {
 
 export const PARALLEL_WORDS = "In a /parallel run it may also use helpers, commit, merge and push its own parallel branch.";
 export const ASKS_WORDS = "Anything else waits for your Allow or Deny.";
-export const CREW_PARKED_WORDS = "Read-only for now. Changing it from here is parked.";
+export const OFF_WORDS = "Off means they ask you first.";
 
-export type CrewAllowed = { may: string[]; never: string[]; parallel: string; asks: string; parked: string };
+export type CrewCanLine = { switch: CrewCanSwitch; words: string; on: boolean };
+export type CrewAllowed = { may: CrewCanLine[]; never: string[]; parallel: string; asks: string; off: string };
 
-export function crewAllowedOf(rule: HouseChatRule): CrewAllowed {
-  return { may: plainToolLinesOf(rule.allowedTools), never: plainToolLinesOf(rule.disallowedTools), parallel: PARALLEL_WORDS, asks: ASKS_WORDS, parked: CREW_PARKED_WORDS };
+export function crewAllowedOf(off: readonly CrewCanSwitch[]): CrewAllowed {
+  const may = (Object.keys(CREW_CAN_SWITCHES) as CrewCanSwitch[]).map((name) => ({ switch: name, words: plainToolLinesOf(CREW_CAN_SWITCHES[name])[0], on: !off.includes(name) }));
+  return { may, never: plainToolLinesOf(crewRuleWithout(off).disallowedTools), parallel: PARALLEL_WORDS, asks: ASKS_WORDS, off: OFF_WORDS };
+}
+
+/** Turns one Can item on or off in the data folder's crew-rules file; null for anything that isn't one. */
+export function switchCrewRule(dataFolder: string, name: unknown, on: unknown): CrewAllowed | null {
+  if (!isCrewCanSwitch(name) || typeof on !== "boolean") return null;
+  const off = crewRulesOffIn(dataFolder).filter((other) => other !== name);
+  if (!on) off.push(name);
+  mkdirSync(dataFolder, { recursive: true });
+  writeFileSync(join(dataFolder, CREW_RULES_FILE), `${JSON.stringify({ off }, null, 2)}\n`);
+  return crewAllowedOf(crewRulesOffIn(dataFolder));
 }
 
 export const PAGER_WORDS = "It runs in Google Apps Script, outside the hub, and its triggers are turned off there. The hub hears nothing from it.";
 
 export type SettingsNow = { clock: CrewClockNow; crew: CrewAllowed; pager: { words: string } };
 
-export function settingsOf(doors: CrewClockDoors, rule: HouseChatRule): SettingsNow {
-  return { clock: crewClockOf(doors), crew: crewAllowedOf(rule), pager: { words: PAGER_WORDS } };
+export function settingsOf(doors: CrewClockDoors, dataFolder: string): SettingsNow {
+  return { clock: crewClockOf(doors), crew: crewAllowedOf(crewRulesOffIn(dataFolder)), pager: { words: PAGER_WORDS } };
 }

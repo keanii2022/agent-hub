@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CREW_MISSION } from "../../config/crew-mission";
-import { defaultChatRule } from "../../config/houses";
+import { crewChatRuleIn } from "../../lib/hub/crew-rules";
 import { hubDataFolderOf, hubLogPlaceOf } from "../../lib/hub/hub-log";
 import { fullReportOf, markReport, reportsOf } from "../../lib/hub/issue-status";
 import { isForSale } from "../../lib/village/houses/list";
@@ -130,7 +130,7 @@ export function startFix(desk: ChatDesk, repo: string, id: string, { git = realG
     return { started: false, reason: made.reason };
   }
   const entry = desk.houses.find((looked) => !isForSale(looked) && looked.project === FIX_PROJECT);
-  const rule = roundRuleOf(entry?.chat ?? defaultChatRule);
+  const rule = roundRuleOf(entry?.chat ?? crewChatRuleIn(hubDataFolderOf(desk.chatsFolder)));
   const runId = makeId();
   const folders = { write: [made.worktree], read: [] };
   mkdirSync(desk.chatsFolder, { recursive: true });

@@ -108,9 +108,25 @@ it("reads the settings and switches the crew clock through the runner it was giv
   expect((await call("POST", "/api/settings/clock", { on: "yes" })).status).toBe(400);
 });
 
+it("switches a Can line off and on, and nothing else", async () => {
+  const { call, pair } = await settingsHub();
+  await pair();
+  const off = await call("POST", "/api/settings/crew", { switch: "git", on: false });
+  expect(off.status).toBe(200);
+  expect(off.body.may.find((line: { switch: string }) => line.switch === "git").on).toBe(false);
+  expect((await call("GET", "/api/settings")).body.crew.may.find((line: { switch: string }) => line.switch === "git").on).toBe(false);
+  const on = await call("POST", "/api/settings/crew", { switch: "git", on: true });
+  expect(on.body.may.every((line: { on: boolean }) => line.on)).toBe(true);
+
+  for (const body of [{ switch: "rm", on: true }, { switch: "WebFetch", on: true }, { switch: "never", on: false }, { switch: "git", on: "yes" }, {}]) {
+    expect((await call("POST", "/api/settings/crew", body)).status).toBe(400);
+  }
+});
+
 it("keeps the settings behind pairing", async () => {
   const { call, ran } = await settingsHub();
   expect((await call("GET", "/api/settings")).status).toBe(401);
   expect((await call("POST", "/api/settings/clock", { on: true })).status).toBe(401);
+  expect((await call("POST", "/api/settings/crew", { switch: "read", on: false })).status).toBe(401);
   expect(ran).toEqual([]);
 });

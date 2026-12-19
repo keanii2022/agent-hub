@@ -78,11 +78,38 @@ for (const [name, look] of [
       await sheet.getByRole("button", { name: /What the crew may do/ }).click();
       await expect(sheet.locator("#crew-lines")).toContainText("Change files in its own project");
       await expect(sheet.locator("#crew-lines")).toContainText("Force push");
-      await expect(sheet.locator("#crew-lines")).toContainText("parked");
+      await expect(sheet.locator("#crew-lines")).toContainText("Off means they ask you first.");
       await shoot(page, `${name}-crew`);
 
       await sheet.getByRole("button", { name: "Close settings" }).click();
       await expect(sheet).toBeHidden();
+      expect(problems).toEqual([]);
+    });
+
+    test("a Can line switches off and back on; a Never line has only a lock", async ({ page }) => {
+      const { problems } = await openSettings(page);
+      const sheet = page.locator("#settings");
+      await sheet.getByRole("button", { name: /What the crew may do/ }).click();
+      const lines = sheet.locator("#crew-lines");
+      await expect(lines.getByRole("switch")).toHaveCount(4);
+      const tests = lines.getByRole("switch", { name: "Run the project's tests" });
+      await expect(tests).toHaveAttribute("aria-checked", "true");
+
+      await tests.click();
+      await expect(tests).toHaveAttribute("aria-checked", "false");
+      await page.reload();
+      await page.getByRole("button", { name: "Settings", exact: true }).click();
+      await sheet.getByRole("button", { name: /What the crew may do/ }).click();
+      await expect(tests).toHaveAttribute("aria-checked", "false");
+      await shoot(page, `${name}-crew-off`);
+
+      await tests.click();
+      await expect(tests).toHaveAttribute("aria-checked", "true");
+
+      const forcePush = lines.locator(".never li", { hasText: "Force push" });
+      await expect(forcePush.getByRole("img", { name: "Locked" })).toBeVisible();
+      await expect(lines.locator(".never").getByRole("switch")).toHaveCount(0);
+      await expect(lines.locator(".never button")).toHaveCount(0);
       expect(problems).toEqual([]);
     });
 
