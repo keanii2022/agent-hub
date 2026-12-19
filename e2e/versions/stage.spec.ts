@@ -60,7 +60,7 @@ async function frontPiece(page: Page): Promise<{ name: string; x: number; y: num
     all
       .map((label) => ({ name: label.textContent ?? "", box: label.getBoundingClientRect() }))
       .sort((one, other) => other.box.top - one.box.top)
-      .map(({ name, box }) => ({ name, x: box.left + box.width / 2, y: box.top - 45 }))[0],
+      .map(({ name, box }) => ({ name, x: box.left + box.width / 2, y: box.top - 36 }))[0],
   );
   return found;
 }

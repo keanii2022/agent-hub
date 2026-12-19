@@ -259,7 +259,15 @@ function darken(model, shade) {
 /** The body inside a sprite frame, roughly: below the frame's clear top, across its middle. */
 const BODY_TALL = STANDEE_HEIGHT * (FRAME.feetY / FRAME.h - 0.12);
 const BODY_WIDE = STANDEE_WIDTH * 0.4;
-const NAME_FADE_MS = 160;
+const NAME_FADE_MS = 250;
+/** A name's box starts this far above its spot (the negative margin on .label, .tag in stage.css). */
+const NAME_LIFT_PX = 8;
+/** Front-row names (and the hall's) always show: only another name can push them out, never a body. */
+const FRONT_ROW = 0.84;
+/** How far a name may slide sideways to make room. */
+const NAME_SLIDE_PX = 10;
+/** Names keep at least this much clear space between their tap boxes. */
+const NAME_GAP_PX = 8;
 /** A hidden name waits for this much clear space before it comes back, so it can't flicker on an edge. */
 const NAME_CLEARANCE_PX = 6;
 
@@ -281,7 +289,7 @@ export function measureName(piece, x, y, scale, depth, want) {
   const name = piece.nameBox;
   name.left = x - (size.w * scale) / 2;
   name.right = x + (size.w * scale) / 2;
-  name.top = y + (size.h * (1 - scale)) / 2;
+  name.top = y - NAME_LIFT_PX + (size.h * (1 - scale)) / 2;
   name.bottom = name.top + size.h * scale;
   piece.nameDepth = depth;
   piece.nameWant = want;
@@ -314,7 +322,7 @@ let lastSettled = 0;
 
 /**
  * Names never sit on each other or on a body: front-most first, a name that would land on a
- * nearer name or a nearer standee fades out and waits until it has room. Run after measureMember.
+ * nearer name or well onto a nearer standee fades out over 250ms and waits until it has room. Run after measureMember.
  */
 export function settleNames(members, still) {
   const now = performance.now();
@@ -325,15 +333,34 @@ export function settleNames(members, still) {
   order.sort(frontFirst);
   for (let index = 0; index < order.length; index += 1) {
     const piece = order[index];
-    const pad = piece.nameShown ? 0 : NAME_CLEARANCE_PX;
+    const pad = NAME_GAP_PX + (piece.nameShown ? 0 : NAME_CLEARANCE_PX);
+    // A name that just grazes a nearer one slides sideways to clear it instead of vanishing.
+    let slide = 0;
+    for (let ahead = 0; ahead < index; ahead += 1) {
+      const nearer = order[ahead];
+      // Slides go by where names want to be, not which are showing, so a slide can't flip a name and loop.
+      if (nearer.nameWant <= 0.01 || !overlaps(piece.nameBox, nearer.nameBox, pad)) continue;
+      const right = piece.nameBox.left + piece.nameBox.right > nearer.nameBox.left + nearer.nameBox.right;
+      // The wider not-yet-shown gap, fixed, so the name can appear and the slide doesn't jump once it has.
+      const gap = NAME_GAP_PX + NAME_CLEARANCE_PX + 1;
+      const shift = right ? nearer.nameBox.right + gap - piece.nameBox.left : nearer.nameBox.left - gap - piece.nameBox.right;
+      if (Math.abs(shift) > NAME_SLIDE_PX) continue;
+      piece.nameBox.left += shift;
+      piece.nameBox.right += shift;
+      slide += shift;
+    }
+    // The stage doesn't re-place a still name every frame, so replace the last slide rather than stacking another.
+    const placed = piece.label.style.transform.replace(/ translateX\([^)]*\)$/, "");
+    piece.label.style.transform = slide === 0 ? placed : `${placed} translateX(${slide}px)`;
     let room = piece.nameWant > 0.01;
     for (let ahead = 0; ahead < index && room; ahead += 1) {
       const nearer = order[ahead];
       if (nearer.nameShown && overlaps(piece.nameBox, nearer.nameBox, pad)) room = false;
-      else if (overlaps(piece.nameBox, nearer.bodyBox, pad)) room = false;
+      // Only the words landing on a nearer body hide a name, not the clear tap padding round them.
+      else if (piece.nameDepth < FRONT_ROW && overlaps(piece.nameBox, nearer.bodyBox, pad - NAME_GAP_PX - piece.nameSize.h * 0.3)) room = false;
     }
     piece.nameShown = room;
-    piece.nameRoom = room ? Math.min(1, piece.nameRoom + step) : Math.max(0, piece.nameRoom - step * 2);
+    piece.nameRoom = room ? Math.min(1, piece.nameRoom + step) : Math.max(0, piece.nameRoom - step);
     const opacity = piece.nameWant * piece.nameRoom;
     piece.label.style.opacity = String(opacity);
     // A name too faint to see can't be tapped by accident; it still takes the keyboard.
@@ -353,8 +380,8 @@ export const HALL_TABLE = { radius: 0.85, height: 0.6 };
 
 /**
  * The hall: a round meeting table in the middle of the ring, a stand-in until its real model is made.
- * A smoked-glass top with one thin bright rim, a single pedestal on a low base, and a soft cool pool
- * of light under it. A clear cylinder round it takes the tap; the light only glows.
+ * A smoked-glass top with one thin quiet rim, a single pedestal on a low base, and a soft contact
+ * shadow under it. A clear cylinder round it takes the tap; the light only glows.
  */
 export function hallTableOf() {
   const { radius, height } = HALL_TABLE;
@@ -374,9 +401,9 @@ export function hallTableOf() {
   });
   const top = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.06, 72), smoked);
   top.position.y = height - 0.03;
-  const sheen = new THREE.Mesh(new THREE.CircleGeometry(radius, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, map: softDisc("rgba(170,205,230,0)", "rgba(170,205,230,0.12)") }));
+  const sheen = new THREE.Mesh(new THREE.CircleGeometry(radius, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, map: softDisc("rgba(170,205,230,0)", "rgba(170,205,230,0.06)") }));
   sheen.position.y = height + 0.002;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.012, 8, 128).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, color: 0xe2f0f8, opacity: 0.7 }));
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.012, 8, 128).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, color: 0xc9d8e2, opacity: 0.21 }));
   rim.position.y = height;
   const metal = new THREE.MeshStandardMaterial({ color: 0x3a464e, metalness: 0.85, roughness: 0.3 });
   const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, height - 0.08, 24), metal);
@@ -384,7 +411,8 @@ export function hallTableOf() {
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, 0.04, 48), metal);
   base.position.y = 0.018;
   stand.add(base, leg, top, sheen, rim);
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, map: softDisc("rgba(160,200,225,0.38)", "rgba(160,200,225,0)") }));
+  // Under the table: a soft contact shadow, not a pool of light, so it stands on the floor like furniture.
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2.4, radius * 2.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: softDisc("rgba(0,0,0,0.35)", "rgba(0,0,0,0)") }));
   glow.position.y = 0.01;
   for (const light of [sheen, rim, glow]) light.raycast = () => {};
   const reach = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.1, radius + 0.1, height + 0.1, 24), new THREE.MeshBasicMaterial({ visible: false }));

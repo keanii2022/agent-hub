@@ -76,7 +76,8 @@ async function openMember(page: Page, name: string): Promise<void> {
   await page.keyboard.press("Enter");
 }
 const panel = (page: Page) => page.locator("#focus");
-const TABLE_ABOVE_NAME_PX = 40;
+/** The hall's name sits under the table base, so a tap just above it lands on the table. */
+const TABLE_ABOVE_NAME_PX = 30;
 
 /** Turns the crew ring by hand a few times; at every stop no two shown names touch. */
 async function namesNeverTouch(page: Page, size: string): Promise<void> {
@@ -184,7 +185,6 @@ test.describe("on a phone", () => {
     const name = await page.getByRole("button", { name: "Hall, the whole crew" }).boundingBox();
     expect(name).not.toBeNull();
     await shoot(page, "phone-table");
-    // The table top sits just above its name.
     await page.mouse.click(name!.x + name!.width / 2, name!.y - TABLE_ABOVE_NAME_PX);
     await expect(page.locator("#focus-name")).toHaveText("Hall");
     await expect(page.locator("#focus-role")).toHaveText("The whole crew");
@@ -199,7 +199,7 @@ test.describe("on a phone", () => {
         .filter((tag) => Number(getComputedStyle(tag).opacity) > 0.9)
         .map((tag) => ({ name: tag.textContent ?? "", box: tag.getBoundingClientRect() }))
         .sort((one, other) => other.box.top - one.box.top)
-        .map(({ name, box }) => ({ name, x: box.left + box.width / 2, y: box.top - 30 }))[0],
+        .map(({ name, box }) => ({ name, x: box.left + box.width / 2, y: box.top + box.height / 2 - 40 }))[0],
     );
     await page.mouse.click(front.x, front.y);
     await expect(panel(page)).toBeVisible();
@@ -233,6 +233,9 @@ test.describe("on a phone, quieter cases", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openStage(page);
     const placed = () => tags(page).evaluateAll((all) => all.map((tag) => (tag as HTMLElement).style.transform).join("|"));
+    // Names are measured again once the web font lands, and a name nudged clear of a neighbour moves with that.
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(300);
     const before = await placed();
     await page.waitForTimeout(1200);
     expect(await placed()).toBe(before);
