@@ -906,11 +906,11 @@ Decided so far:
 - **Scope:** phone/versions/stage/crew-ring.js, phone/versions/stage/stage.css, e2e/versions/crew.spec.ts.
 - **Dependencies:** 154.
 
-### 159. The 3D home opens first
-- **Status:** pending
-- **Goal:** Opening the hub (the Home Screen app, or the bare address) lands on the 3D home. Pairing still works the same and lands there after. "Old hub" still opens the old home, and every old page keeps working.
-- **Scope:** scripts/hub/phone-api.ts (the page routing only), phone/manifest.webmanifest, phone/versions/stage/index.html, e2e/versions/*.spec.ts, tests/hub/phone*.test.ts.
-- **Dependencies:** 153.
+### 159. The stage is the only hub
+- **Status:** current
+- **Goal:** Keani 2026-12-20: "i dont want the old hub at all. this is replacing the old hub and the other prototypes." Opening the hub (the Home Screen app, the bare address, or after pairing) lands on the stage. No "Old hub" button and no link anywhere on the stage leads off it. Typing an old page's address (old phone app, versions gallery, home, party, wild, world) lands on the stage too. The old pages' logic and APIs stay where the stage still uses them. Deleting the old screens' files comes after, once nothing on the stage needs them (backup zip first).
+- **Scope:** scripts/hub/phone-api.ts (page routing and pairing landing), phone/manifest.webmanifest, phone/versions/stage/*, lib/hub/ring-detail.ts (where asks open), e2e/versions/*.spec.ts, tests/hub/phone*.test.ts.
+- **Dependencies:** 167, 169.
 
 ### 160. Change what the crew may do
 - **Status:** done (switch per Can line; real chat runs follow it; Never lines locked)
@@ -948,6 +948,13 @@ Decided so far:
 - **Scope:** phone/versions/stage/stage.js, stage.css, a new phone/versions/stage/project-room.js, the phone API route for house chat if the stage can't reach it yet, e2e/versions/room.spec.ts (new).
 - **Dependencies:** 167.
 - **Done when:** on the iPhone simulator (one sim at a time), Keani can open each of the three projects, tap a quick ask, see the crew answer in that project's voice, scroll back, and close it without anything breaking.
+
+### 170. The crew chooses its own moves
+- **Status:** planned (Keani 2026-12-20: "why dont we just add it as a step to the plan"; when to build it is Keani's call. The crew clock is paused until the Stage 4 merge.)
+- **Goal:** The other half of the crew clock (Keani 2026-12-20: "I want this to be both the scheduler, and I want it to be its own character choosing its own moves, all the agents"). The reference is Pino (pinos.world/facts). "Alive" here means how the crew acts, not how it looks. The clock stays the world: ticks, budget, approval gates, push rules and frozen projects stay in code and never depend on mood. On each tick the clock builds each agent's menu of moves it's allowed right now. Each agent gets a short character sheet (who it is, not what to do), a few needs worked out in plain code (for example Maya's curiosity rises when nobody has given her research, Hexx gets restless over a half-done build, Big Bro over a piling inbox), and its open wants and worries. A model is asked only when something changed since the last tick. If nothing changed, the agent carries on and no model is called. When asked, the model picks 1 to 3 moves from the menu with a reason in the agent's own voice. The clock runs them as normal jobs or turns down any it can't do. "Sleep" is not downtime: no breaks, every 5-hour window gets used. At the end of each 5-hour window, on usage that would reset anyway, each agent gets one review run. It reads its day and rewrites its own sheet and notes so its memory stays small. Some lines stay locked so it stays itself. The name for that review (sleep, debrief, end of shift) is Keani's call.
+- **Scope:** to be set when it's picked up (scripts/hub/crew-clock.ts is the starting point).
+- **Dependencies:** the crew clock back on after the Stage 4 merge.
+- **Done when:** for one day, Keani can read each agent's chosen moves with its reasons, see the skipped ticks cost nothing, and read the end-of-window review that changed its sheet.
 
 ## Calls to review
 
