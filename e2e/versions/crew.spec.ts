@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { join } from "node:path";
 import { bootHub, iPhone15, type BootedHub } from "../break-phone/boot";
 
-// The crew ring on the 3D home (phone/versions/stage/): ten standees above the
-// projects, tap one for Talk / School / Jobs, tap the hall for the group chat.
+// The crew on the 3D home (phone/versions/stage/), step 167: ten standees gathered round the Hall
+// building above the projects, tap one for Talk / School / Jobs, tap the Hall for the group chat.
 // Sends are answered here, so no real crew run ever starts. STAGE_SHOTS=<folder> saves screenshots.
 
 const PAGE = "/phone/versions/stage/index.html";
@@ -69,17 +69,17 @@ async function shoot(page: Page, name: string): Promise<void> {
 }
 
 const tags = (page: Page) => page.locator(".tag[data-agent]");
-/** The ring keeps turning, so a name may be round the back: open it the keyboard way, which always works. */
+/** The crew keeps moving a little, so open a member the keyboard way, which always works. */
 async function openMember(page: Page, name: string): Promise<void> {
   const tag = tags(page).filter({ hasText: new RegExp(`^${name}$`) });
   await tag.focus();
   await page.keyboard.press("Enter");
 }
 const panel = (page: Page) => page.locator("#focus");
-/** The hall's name sits under the table base, so a tap just above it lands on the table. */
-const TABLE_ABOVE_NAME_PX = 30;
+/** The Hall's name sits on the ground just in front of its steps, so a tap just above it lands on the building. */
+const HALL_ABOVE_NAME_PX = 30;
 
-/** Turns the crew ring by hand a few times; at every stop no two shown names touch. */
+/** Turns the Hall and its crew by hand a few times; at every stop no two shown names touch. */
 async function namesNeverTouch(page: Page, size: string): Promise<void> {
   const hall = await page.getByRole("button", { name: "Hall, the whole crew" }).boundingBox();
   expect(hall).not.toBeNull();
@@ -120,9 +120,11 @@ async function namesNeverTouch(page: Page, size: string): Promise<void> {
 test.describe("on a phone", () => {
   test.use({ ...iPhone15 });
 
-  test("the whole crew stands on the ring with their names, above the projects", async ({ page }) => {
+  test("the whole crew stands round the Hall with their names, above the projects", async ({ page }) => {
     const { problems } = await openStage(page);
     expect((await tags(page).allTextContents()).sort()).toEqual(CREW);
+    // Gathered, not a ring: nobody stands round the back with their name faded out.
+    await expect(page.locator(".tag[data-agent].quiet")).toHaveCount(0);
     await expect(page.locator(".label")).toHaveCount(3);
     await expect(page.getByRole("button", { name: "Hall, the whole crew" })).toBeVisible();
     await expect(page.locator("#hint")).toHaveText("Swipe to turn · tap anyone");
@@ -183,14 +185,14 @@ test.describe("on a phone", () => {
     expect(problems).toEqual([]);
   });
 
-  test("tapping the round table in the middle opens the Hall", async ({ page }) => {
-    // Held still, so nobody walks in front of the table while it's tapped.
+  test("tapping the Hall building opens the Hall", async ({ page }) => {
+    // Held still, so nobody wanders in front of the door while it's tapped.
     await page.emulateMedia({ reducedMotion: "reduce" });
     const { problems } = await openStage(page);
     const name = await page.getByRole("button", { name: "Hall, the whole crew" }).boundingBox();
     expect(name).not.toBeNull();
-    await shoot(page, "phone-table");
-    await page.mouse.click(name!.x + name!.width / 2, name!.y - TABLE_ABOVE_NAME_PX);
+    await shoot(page, "phone-hall-building");
+    await page.mouse.click(name!.x + name!.width / 2, name!.y - HALL_ABOVE_NAME_PX);
     await expect(page.locator("#focus-name")).toHaveText("Hall");
     await expect(page.locator("#focus-role")).toHaveText("The whole crew");
     expect(problems).toEqual([]);
@@ -215,7 +217,7 @@ test.describe("on a phone", () => {
 test.describe("on a phone, quieter cases", () => {
   test.use({ ...iPhone15 });
 
-  test("someone waiting on Keani glows warm on the ring and says so in Talk", async ({ page }) => {
+  test("someone waiting on Keani glows warm by the Hall and says so in Talk", async ({ page }) => {
     await page.route("**/api/asks", (route) =>
       route.fulfill({ json: { asks: [{ project: "boxcutter", askId: "a1", from: "Sora", title: "Pick a cover", fullText: "Which cover?", waitedMs: 60_000, isUrgent: false, choices: [] }] } }),
     );
@@ -234,10 +236,10 @@ test.describe("on a phone, quieter cases", () => {
     expect(problems).toEqual([]);
   });
 
-  test("with reduced motion the rings hold still", async ({ page }) => {
+  test("with reduced motion the crew and the projects hold still", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openStage(page);
-    const placed = () => tags(page).evaluateAll((all) => all.map((tag) => (tag as HTMLElement).style.transform).join("|"));
+    const placed = () => page.locator(".tag, .label").evaluateAll((all) => all.map((tag) => (tag as HTMLElement).style.transform).join("|"));
     // Names are measured again once the web font lands, and a name nudged clear of a neighbour moves with that.
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(300);
@@ -250,9 +252,10 @@ test.describe("on a phone, quieter cases", () => {
 test.describe("on a Mac", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("both rings and every front name fit the wide screen", async ({ page }) => {
+  test("the Hall, the whole crew and every project name fit the wide screen", async ({ page }) => {
     const { problems } = await openStage(page);
-    for (const tag of [...(await page.locator(".tag:not(.quiet)").all()), ...(await page.locator(".label").all())]) {
+    await expect(page.locator(".tag.quiet")).toHaveCount(0);
+    for (const tag of [...(await page.locator(".tag").all()), ...(await page.locator(".label").all())]) {
       const box = await tag.boundingBox();
       expect(box !== null && box.x > 0 && box.x + box.width < 1440 && box.y > 50 && box.y + box.height < 900).toBe(true);
     }

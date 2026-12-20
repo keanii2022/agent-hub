@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bootHub, iPhone15, type BootedHub } from "../break-phone/boot";
 
-// The 3D home (phone/versions/stage/): the project ring on a dark glass stage,
-// with add and remove from the Projects sheet. STAGE_SHOTS=<folder> saves screenshots there.
+// The 3D home (phone/versions/stage/): the projects on their own bases on a dark glass stage, each with
+// what it's for under its name (step 167), with add and remove from the Projects sheet. STAGE_SHOTS=<folder> saves screenshots there.
 
 const PAGE = "/phone/versions/stage/index.html";
 let hub: BootedHub;
@@ -68,9 +68,11 @@ async function frontPiece(page: Page): Promise<{ name: string; x: number; y: num
 test.describe("on a phone", () => {
   test.use({ ...iPhone15 });
 
-  test("shows the starting ring as glass stand-ins with names, and nothing broke", async ({ page }) => {
+  test("shows the starting projects with names and what each is for, and nothing broke", async ({ page }) => {
     const problems = await openStage(page);
     await expect(labels(page)).toHaveText(["boxcutter", "money crew", "content pipeline"]);
+    expect(await labels(page).evaluateAll((all) => all.map((label) => (label as HTMLElement).dataset.sub ?? ""))).toEqual(["business", "money", "portfolio"]);
+    await expect(labels(page).filter({ hasText: "money crew" })).toHaveAccessibleName("money crew, money");
     await expect(page.locator("#empty")).toBeHidden();
     await shoot(page, "phone-ring");
     expect(problems).toEqual([]);
@@ -84,9 +86,15 @@ test.describe("on a phone", () => {
     await expect(sheet.locator("#off")).not.toContainText("big bro pager");
     await sheet.getByRole("button", { name: "Add demo-day" }).click();
     await expect(labels(page)).toHaveCount(4);
+    // A new project has no purpose yet: just its name, no empty second line.
+    const demo = labels(page).filter({ hasText: "demo day" });
+    await expect(demo).toHaveText("demo day");
+    await expect(demo).not.toHaveAttribute("data-sub", /./);
     await shoot(page, "phone-sheet");
     await sheet.getByRole("button", { name: "Remove boxcutter" }).click();
     await expect(labels(page)).toHaveText(["money crew", "content pipeline", "demo day"]);
+    // Removing one keeps the others' purposes.
+    expect(await labels(page).evaluateAll((all) => all.map((label) => (label as HTMLElement).dataset.sub ?? ""))).toEqual(["money", "portfolio", ""]);
     expect(existsSync(join(hub.root, "Projects", "boxcutter"))).toBe(true);
     await page.getByRole("button", { name: "Close" }).click();
     await expect(sheet).toBeHidden();

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { bootHub, iPhone15, REPO, type BootedHub } from "../break-phone/boot";
 
-// The four modelled objects (step 165) in the real stage lights: the ring's three projects and the hall's table.
+// The four modelled objects (step 165, Hall rebuilt in 167) in the real stage lights: the three projects and the Hall building.
 // Serves fresh GLBs from OBJECT_GLBS=<folder>, or models them with Blender first when that's unset.
 // OBJECT_SHOTS=<folder> saves screenshots there; this spec is for looking, so it only checks they load cleanly.
 
@@ -74,6 +74,11 @@ async function shoot(page: Page, name: string): Promise<void> {
 }
 
 async function eachForward(page: Page, device: string): Promise<void> {
+  await page.locator(".hall-tag").click();
+  await expect(page.locator("#focus-name")).toHaveText("Hall");
+  await shoot(page, `${device}-hall`);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#focus")).toBeHidden();
   for (const project of RING) {
     await page.locator(".label").filter({ hasText: project.replace(/-/g, " ") }).click();
     await expect(page.locator("#focus-name")).toHaveText(project.replace(/-/g, " "));
@@ -91,7 +96,7 @@ for (const [device, use] of [
     // Held still, so every object faces the camera the way it was modelled to.
     test.use({ ...use, reducedMotion: "reduce" });
 
-    test("all four objects load into the stage, and each comes forward", async ({ page }) => {
+    test("all four objects load into the stage, and the Hall and each project come forward", async ({ page }) => {
       test.skip(models === "", "no GLBs to show: set OBJECT_GLBS or install Blender");
       test.setTimeout(180_000);
       const { problems, served } = await openStage(page);
