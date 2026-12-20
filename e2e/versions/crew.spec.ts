@@ -200,6 +200,8 @@ test.describe("on a phone", () => {
 
   test("tapping a standee itself opens them too", async ({ page }) => {
     await openStage(page);
+    // Read where everyone stands once the stage is shown: while it's still opening, the bodies are still arriving.
+    await expect(page.locator("body")).not.toHaveClass(/loading/, { timeout: 15_000 });
     // The frontmost name sits lowest; the body is just above it.
     const front = await tags(page).evaluateAll((all) =>
       all

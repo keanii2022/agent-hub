@@ -102,6 +102,8 @@ test.describe("on a phone", () => {
 
   test("tapping a piece brings it forward with its panel, and Close puts it back", async ({ page }) => {
     const problems = await openStage(page);
+    // Read where the front piece stands once the stage is shown: while it's still opening, things are still arriving.
+    await expect(page.locator("body")).not.toHaveClass(/loading/, { timeout: 15_000 });
     const front = await frontPiece(page);
     await page.mouse.click(front.x, front.y);
     await expect(panel(page)).toBeVisible();

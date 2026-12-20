@@ -435,7 +435,25 @@ const SPOTS_WIDE = [
   [0.94, 0.9], // sora
 ];
 
-export function gatherSpotsOf(count, shape, wide = false) {
+/**
+ * A phone held upright: two even rows of five in front of the Hall, like a team lined up for its photo. Across is
+ * a share of the shape's x; how far forward each row stands comes from `shape.rows`, set by the stage from where
+ * the names really land on screen, so a row's heads always clear the names in front of them.
+ */
+const ROW_SEATS = 5;
+
+export function gatherSpotsOf(count, shape, wide = shape.wide) {
+  if (shape.tall && !wide && count <= ROW_SEATS * 2) {
+    const rows = shape.rows ?? [1.15 * shape.z, 1.95 * shape.z];
+    const back = Math.ceil(count / 2);
+    return Array.from({ length: count }, (_, index) => {
+      const row = index < back ? 0 : 1;
+      const inRow = row === 0 ? back : count - back;
+      const seat = row === 0 ? index : index - back;
+      const across = inRow === 1 ? 0 : (seat / (inRow - 1)) * 2 - 1;
+      return { x: across * shape.x, z: rows[row] };
+    });
+  }
   const spots = (wide ? SPOTS_WIDE : SPOTS).slice(0, count).map(([across, forward]) => ({ x: across * shape.x, z: forward * shape.z }));
   for (let index = SPOTS.length; index < count; index += 1) {
     const share = (index - SPOTS.length + 0.5) / (count - SPOTS.length);
