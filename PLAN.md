@@ -942,6 +942,13 @@ Decided so far:
 - **Scope:** to be set when it's picked up.
 - **Dependencies:** 167.
 
+### 169. Project rooms: talk to a project's crew from the stage
+- **Status:** next (after 167 is approved)
+- **Goal:** Keani (2026-12-19): "it just says nothing needs me. There's no way for me to talk about it." Tapping a project on the stage opens its room, not just a status card. On top: who's on it, what needs Keani, earnings for money crew. Underneath: one ongoing chat with that project's crew, the same chat the old hub's house chat already runs (scripts/hub/house-chat.ts: it reads the plan, the conversation and the status, and it can build). A row of quick asks fills in the box per project: boxcutter "Work on the site", "Ask about the portal", "Ask about a client"; money crew "What paths can we take?", "How are we earning?"; content pipeline "Pick up where we left off", "What steps are left?". No separate New topic button: a long chat rolls over quietly and carries a short summary forward. Past chats sit in a small menu. Building and approval requests show in the room, same as the old hub. Nothing breaks if a reply is slow: the box shows who's typing and a Stop button.
+- **Scope:** phone/versions/stage/stage.js, stage.css, a new phone/versions/stage/project-room.js, the phone API route for house chat if the stage can't reach it yet, e2e/versions/room.spec.ts (new).
+- **Dependencies:** 167.
+- **Done when:** on the iPhone simulator (one sim at a time), Keani can open each of the three projects, tap a quick ask, see the crew answer in that project's voice, scroll back, and close it without anything breaking.
+
 ## Calls to review
 
 - **Stage 5 shell, 154:** the crew ring uses the animated sprites as flat standees until the Meshy bodies land. The plan said "no stopgap ring of renders"; this is that stopgap, so the crew shows up now.
