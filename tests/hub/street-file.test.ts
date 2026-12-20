@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { startingStreet } from "../../config/houses";
 import {
   CLASSROOM_HOUSE,
-  STREET_IS_FULL_WORDS,
   foldersToMoveIn,
   foldersToSwapIn,
   houseListOf,
@@ -166,14 +165,14 @@ describe("moving houses in and out", () => {
     expect(names(readStreet(file, [projects]))).toEqual(startingStreet);
   });
 
-  it("a full street offers nothing and takes nobody in until a house moves out", () => {
+  it("the street has no cap: past the village's lots a house still moves in and stays on the list", () => {
     moveIn(file, project("kite-shop"), [projects]);
     moveIn(file, project("lamp-post"), [projects]);
     const pixelBakery = project("pixel-bakery");
-    expect(foldersToMoveIn(readStreet(file, [projects]), [projects])).toEqual([]);
-    expect(moveIn(file, pixelBakery, [projects])).toEqual({ moved: false, reason: STREET_IS_FULL_WORDS });
-    moveOut(file, "demo-day", [projects]);
+    expect(names(foldersToMoveIn(readStreet(file, [projects]), [projects]))).toContain("pixel-bakery");
     expect(moveIn(file, pixelBakery, [projects])).toMatchObject({ moved: true });
+    expect(names(readStreet(file, [projects]))).toContain("pixel-bakery");
+    expect(moveOut(file, "pixel-bakery", [projects])).toMatchObject({ moved: true });
   });
 
   it("a full street still swaps a house for one off the street, on the same lot", () => {
