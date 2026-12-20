@@ -909,3 +909,40 @@ body:has(.sheet:not([hidden])) .hint,
 body:has(.focus:not([hidden])) .hint {
   opacity: 0;
 }
+
+/* Until the Hall and the crew are in, the stage stays dark and quiet: no names over nothing. */
+.scene,
+.labels {
+  transition: opacity 600ms ease-out;
+}
+
+body.loading .scene,
+body.loading .labels,
+body.loading .hint {
+  opacity: 0;
+}
+
+body.loading::after {
+  content: "Opening the Hall…";
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(214, 226, 234, 0.55);
+  font: 500 14px/1 var(--font);
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  animation: breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.loading::after {
+    animation: none;
+  }
+}

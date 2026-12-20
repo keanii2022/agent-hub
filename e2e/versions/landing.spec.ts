@@ -183,6 +183,20 @@ for (const size of SIZES) {
       const kinds = (await drawnBoxes(page)).map((thing) => thing.kind);
       expect.soft(kinds.filter((kind) => kind === "hall"), "one Hall building drawn").toHaveLength(1);
       expect.soft(kinds.filter((kind) => kind === "member"), "every crew member drawn").toHaveLength(CREW.length);
+      // Nobody hides behind the building: at most a shoulder of anyone may sit inside the Hall's box.
+      const drawn = await drawnBoxes(page);
+      const hall = drawn.find((thing) => thing.kind === "hall")!;
+      const behindHall = drawn
+        .filter((thing) => thing.kind === "member")
+        .filter((thing) => {
+          const wide = Math.max(0, Math.min(thing.right, hall.right) - Math.max(thing.left, hall.left));
+          const tall = Math.max(0, Math.min(thing.bottom, hall.bottom) - Math.max(thing.top, hall.top));
+          return (wide * tall) / ((thing.right - thing.left) * (thing.bottom - thing.top)) > 0.25;
+        })
+        .map((thing) => thing.name);
+      expect.soft(behindHall, "crew standing behind the Hall").toEqual([]);
+      const crewShown = (await shownNames(page)).filter((name) => name.kind === "crew").map((name) => name.text).sort();
+      expect.soft(crewShown, "every crew name shows at rest").toEqual(CREW);
       expect(problems).toEqual([]);
     });
 

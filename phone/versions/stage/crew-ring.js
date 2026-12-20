@@ -365,8 +365,10 @@ export function settleNames(members, still) {
     // The stage doesn't re-place a still name every frame, so replace the last slide rather than stacking another.
     const placed = piece.label.style.transform.replace(/ translateX\([^)]*\)$/, "");
     piece.label.style.transform = slide === 0 ? placed : `${placed} translateX(${slide}px)`;
+    // Every crew name and the Hall's always show: the layout keeps them apart, and a name that vanished would
+    // hide who's there (or where to go). Only project names still give way.
     let room = piece.nameWant > 0.01;
-    for (let ahead = 0; ahead < index && room; ahead += 1) {
+    for (let ahead = 0; ahead < index && room && piece.kind !== "member" && piece.kind !== "hall"; ahead += 1) {
       const nearer = order[ahead];
       if (nearer.nameShown && overlaps(piece.nameBox, nearer.nameBox, pad)) room = false;
       // Only the words landing on a nearer body hide a name, not the clear tap padding round them.
@@ -389,30 +391,31 @@ export function onBody(hit) {
 }
 
 /** The Hall building, in stage units: this wide across its roof, with the stand-in's other sizes in proportion to the made model. */
-export const HALL_BUILDING = { width: 2.1, depth: 1.45, height: 1.5, eave: 0.77 };
+export const HALL_BUILDING = { width: 2.8, depth: 1.93, height: 2.0, eave: 1.03 };
 
 /** What someone on a job is doing, in one word under their name. */
 const DOING = { hexx: "building", carmina: "testing", mello: "reviewing", sora: "designing", maya: "researching", mars: "writing", jig: "checking", neo: "teaching", "big-bro": "planning", benjamin: "counting" };
 export const doingOf = (agent) => DOING[agent] ?? "working";
 
 /**
- * Where everyone stands round the Hall, in the village's own space: little knots of people at different
- * depths, one by the steps, a few beside the building, nobody behind it. Fixed spots, so names never shuffle.
- * Each is `[across, forward]`: across as a share of `shape.x` (how far out the outermost stands), forward as a
- * share of `shape.z`. Nobody stands in a column just in front of someone close behind, so a nearer head
- * never lands on a name. Listed in the crew's (alphabetical) order; past ten the rest fill a line in front.
+ * Where everyone stands round the Hall, in the village's own space: one knot each side of the building,
+ * C by the steps, and two loose groups out front at different depths. Nobody stands inside the Hall's
+ * outline, and nobody stands in a column just in front of someone close behind, so a nearer head never
+ * lands on a name. Each is `[across, forward]`: across as a share of `shape.x` (how far out the outermost
+ * stands), forward as a share of `shape.z`. Listed in the crew's (alphabetical) order; past ten the rest
+ * fill a line further out.
  */
 const SPOTS = [
-  [1.0, 0.24], // benjamin, beside the Hall, right
-  [0.48, -0.04], // big bro, beside the Hall, right
-  [-0.42, 0.76], // c, by the steps
-  [-1.02, 0.22], // hexx, beside the Hall, left
-  [-0.74, 1.2], // jig, front left
-  [-1.0, 0.95], // mars, front left
-  [-0.7, 0.0], // maya, beside the Hall, left
-  [0.26, 1.12], // mello, front right
-  [0.62, 0.92], // neo, front right
-  [1.0, 1.18], // sora, front right
+  [1.04, 0.14], // benjamin, beside the Hall, right
+  [-0.16, 1.66], // big bro, out front, facing the door
+  [-0.56, 1.14], // c, by the steps
+  [-1.1, -0.22], // hexx, beside the Hall, left
+  [-0.84, 1.8], // jig, front left
+  [-1.04, 1.04], // mars, front left
+  [-0.74, 0.32], // maya, beside the Hall, left
+  [0.34, 1.34], // mello, front right
+  [0.66, 0.9], // neo, front right
+  [1.04, 1.28], // sora, front right
 ];
 
 /**
@@ -422,11 +425,11 @@ const SPOTS = [
 const SPOTS_WIDE = [
   [-0.62, 0.42], // benjamin
   [0.62, 0.24], // big bro
-  [-0.3, 0.3], // c
+  [-0.26, 0.32], // c
   [0.78, 0.5], // hexx
   [-0.78, 0.62], // jig
   [-0.94, 0.95], // mars
-  [-0.46, 0.08], // maya
+  [-0.42, 0.0], // maya
   [0.3, 0.32], // mello
   [0.45, 0.08], // neo
   [0.94, 0.9], // sora
@@ -436,7 +439,7 @@ export function gatherSpotsOf(count, shape, wide = false) {
   const spots = (wide ? SPOTS_WIDE : SPOTS).slice(0, count).map(([across, forward]) => ({ x: across * shape.x, z: forward * shape.z }));
   for (let index = SPOTS.length; index < count; index += 1) {
     const share = (index - SPOTS.length + 0.5) / (count - SPOTS.length);
-    spots.push({ x: (share * 2 - 1) * shape.x, z: 1.3 * shape.z });
+    spots.push({ x: (share * 2 - 1) * shape.x, z: 1.7 * shape.z });
   }
   return spots;
 }

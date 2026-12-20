@@ -16,7 +16,9 @@ const CREW_Y_WIDE = 2.2;
  * How far the crew reaches out round the Hall: across (x) and forward (z). Wide on a wide screen, so the
  * sides stand clear of the building; on a tall one they stand closer in and further forward.
  */
-const GATHER = { x: 3.2, z: 3.3, wide: false };
+const GATHER = { x: 4.2, z: 3.3, wide: false };
+/** The crew stands a size up on the stage, so they read next to a Hall that's the main thing up top. */
+const CREW_SIZE = 1;
 const GATHER_TALL = { x: 2.35, z: 2.8, wide: false };
 // A phone on its side has width to burn and almost no height: the crew spreads out and stands shallower.
 const GATHER_WIDE = { x: 8.4, z: 2.3, wide: true };
@@ -116,6 +118,9 @@ scene.add(village);
 const crewFloor = lightPool(CREW_Y, 0.75);
 const crewShape = { ...GATHER };
 const projectShape = { x: 2.2, z: 2.2 };
+/** With the Hall open, the crew lines up above its sheet; on a phone every other name drops this far so all ten fit. */
+const hallStrip = { stagger: false };
+const STAGGER_PX = 22;
 
 /**
  * A seat's spot on its oval, `spin` of the way round. Seats drift apart near the oval's ends,
@@ -124,8 +129,10 @@ const projectShape = { x: 2.2, z: 2.2 };
 const SPREAD_AT_ENDS = 0.1;
 /** Projects sit the other way: drawn toward the sides, because names at the front and back of a ring sit side by side on screen. */
 const PROJECT_SPREAD = -0.3;
+/** Three on a phone: the side two sit further back, so the front one's top stays clear of their names. */
+const PROJECT_SPREAD_FEW_TALL = 0.1;
 /** A wide screen has room at the sides already; drawing a big ring's seats there would pile them up. */
-const projectSpread = () => (camera.aspect < 0.8 || pieces.length <= 4 ? PROJECT_SPREAD : 0.12);
+const projectSpread = () => (camera.aspect < 0.8 || pieces.length <= 4 ? (pieces.length <= 3 && camera.aspect < 0.8 ? PROJECT_SPREAD_FEW_TALL : PROJECT_SPREAD) : 0.12);
 function onOval(home, seat, count, spin, shape, spread = SPREAD_AT_ENDS) {
   const even = (seat / count) * Math.PI * 2 + spin;
   const angle = even - spread * Math.sin(2 * even);
@@ -243,11 +250,11 @@ const tinted = new THREE.Color();
 function plinthOf(purpose) {
   const tint = tintOf(purpose);
   const holder = new THREE.Group();
-  const stone = new THREE.MeshStandardMaterial({ color: tinted.set(0x15181b).lerp(new THREE.Color(tint), 0.12).clone(), roughness: 0.6, metalness: 0.15, transparent: true });
+  const stone = new THREE.MeshStandardMaterial({ color: tinted.set(0x15181b).lerp(new THREE.Color(tint), 0.3).clone(), roughness: 0.6, metalness: 0.15, transparent: true });
   const top = new THREE.Mesh(plinthShape, stone);
   top.position.y = PLINTH.height / 2;
   // One fine line of the tint set into the top: the only colour on the base.
-  const edge = new THREE.Mesh(plinthEdgeShape, new THREE.MeshBasicMaterial({ color: tint, transparent: true, opacity: 0.25, fog: false }));
+  const edge = new THREE.Mesh(plinthEdgeShape, new THREE.MeshBasicMaterial({ color: tint, transparent: true, opacity: 0.42, fog: false }));
   edge.position.y = PLINTH.height + 0.002;
   holder.add(top, edge);
   holder.userData.stone = stone;
@@ -279,6 +286,21 @@ function fitted(model) {
   const box = new THREE.Box3().setFromObject(model);
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
+  // Centred on its biggest part, not its whole outline: the safe's open door swings out in front, and centring
+  // the outline pushed the safe itself to the back of its base.
+  model.updateMatrixWorld(true);
+  let biggest = 0;
+  model.traverse((part) => {
+    if (!part.isMesh) return;
+    const own = new THREE.Box3().setFromObject(part);
+    const ownSize = own.getSize(new THREE.Vector3());
+    const volume = ownSize.x * ownSize.y * ownSize.z;
+    if (volume <= biggest) return;
+    biggest = volume;
+    const middle = own.getCenter(new THREE.Vector3());
+    center.x = middle.x;
+    center.z = middle.z;
+  });
   model.position.sub(center);
   const holder = new THREE.Group();
   holder.add(model);
@@ -393,7 +415,7 @@ function homeOf(piece, index, time, moving) {
 }
 /** The hall's name settles with the crew's; it counts as front-most, so it always shows and theirs make room. */
 const OFF_SCREEN = { left: -1e6, right: -1e6, top: -1e6, bottom: -1e6 };
-const hallName = { label: hallLabel, nameBox: { left: 0, right: 0, top: 0, bottom: 0 }, nameSize: { w: 0, h: 0, box: 0 }, bodyBox: OFF_SCREEN, nameDepth: 1, nameWant: 0, nameRoom: 1, nameShown: false };
+const hallName = { kind: "hall", label: hallLabel, nameBox: { left: 0, right: 0, top: 0, bottom: 0 }, nameSize: { w: 0, h: 0, box: 0 }, bodyBox: OFF_SCREEN, nameDepth: 1, nameWant: 0, nameRoom: 1, nameShown: false };
 let names = [hallName];
 
 function layOutCrew(list) {
@@ -408,8 +430,145 @@ function layOutCrew(list) {
     const body = list[index].body;
     if (body !== null) swapInBody(piece, body, (each) => members.includes(each));
   });
+  spreadNames();
   village.updateMatrixWorld(true);
   placeLabels();
+}
+
+/** Two crew names closer than this (px) read as one clump. A bit over the 8 the eye needs, so a slow wander can't close it. */
+const NAME_AIR_PX = 18;
+/**
+ * The spot table only says roughly where everyone stands. This settles it on the real screen: each name is
+ * measured where it will hang under its feet, and anyone whose name would crowd another's (or the Hall's) steps
+ * sideways, in world space, until there's air. Names that can't go further out (the screen's edge) hold, and
+ * nobody steps into the Hall's outline.
+ */
+/**
+ * A name's drawn words, not its 44px tap box: how wide (the name or its small second line, whichever is wider;
+ * that line hangs outside the box, so offsetWidth misses it), how tall, and how far down the tap box they start.
+ */
+const SUB_LINE_PX = 14;
+const namePen = document.createElement("canvas").getContext("2d");
+function wordsOf(label) {
+  const look = getComputedStyle(label);
+  namePen.font = `${look.fontWeight} ${look.fontSize} ${look.fontFamily}`;
+  let wide = namePen.measureText(label.textContent).width;
+  const line = parseFloat(look.fontSize) * 1.2;
+  const sub = label.dataset.sub;
+  if (sub) {
+    const after = getComputedStyle(label, "::after");
+    namePen.font = `${after.fontWeight} ${after.fontSize} ${after.fontFamily}`;
+    wide = Math.max(wide, namePen.measureText(sub).width);
+  }
+  return { w: wide + 4, h: line + (sub ? SUB_LINE_PX : 0), down: Math.max(0, (label.offsetHeight - line) / 2) };
+}
+function spreadNames() {
+  if (members.length === 0) return;
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const edge = 14;
+  const onScreen = (x, z, up = 0) => {
+    const at = ndcOf(x, aim.crewY + up, z);
+    return { x: ((at.x + 1) / 2) * width, y: ((1 - at.y) / 2) * height };
+  };
+  const hallZ = hallBuilding.userData.front + 0.08;
+  const hallAt = onScreen(0, hallZ);
+  const hallWords = wordsOf(hallLabel);
+  const hall = { x: hallAt.x, y: hallAt.y + hallWords.down, w: hallWords.w, h: hallWords.h };
+  const besideHall = HALL_BUILDING.width / 2 + 0.4;
+  // A crowded screen has no more width to give, so a name can also step a little forward, out of the row it's in.
+  const startZ = gatherSpots.map((spot) => spot.z);
+  const FORWARD_MAX = 0.8;
+  for (let pass = 0; pass < 80; pass += 1) {
+    const boxes = members.map((piece, index) => {
+      const spot = gatherSpots[index];
+      const at = onScreen(spot.x, spot.z);
+      // How many px one world unit sideways is at this depth.
+      const perUnit = Math.max(1, onScreen(spot.x + 1, spot.z).x - at.x);
+      const head = onScreen(spot.x, spot.z, STANDEE_HEIGHT).y;
+      const words = wordsOf(piece.label);
+      // `y` is where the words start, `foot` where the body stands.
+      const perDepth = Math.max(1, onScreen(spot.x, spot.z + 1).y - at.y);
+      return { spot, index, x: at.x, y: at.y + words.down, foot: at.y, w: words.w, h: words.h, perUnit, perDepth, head, body: perUnit * 0.6 };
+    });
+    let crowded = false;
+    const push = (box, px) => {
+      box.spot.x += px / box.perUnit;
+      const half = box.w / 2 + edge;
+      const leftmost = onScreen(0, box.spot.z);
+      const minX = (half - leftmost.x) / box.perUnit;
+      const maxX = (width - half - leftmost.x) / box.perUnit;
+      box.spot.x = THREE.MathUtils.clamp(box.spot.x, minX, maxX);
+      if (box.spot.z < HALL_BUILDING.depth / 2 + 0.3 && Math.abs(box.spot.x) < besideHall) box.spot.x = Math.sign(box.spot.x || 1) * besideHall;
+    };
+    // The Hall's own name keeps clear of bodies: whoever stands in it steps aside.
+    for (const b of boxes) {
+      if (hall.y + hall.h + NAME_AIR_PX / 2 <= b.head || hall.y >= b.foot + NAME_AIR_PX / 2) continue;
+      const short = (hall.w + b.body) / 2 + NAME_AIR_PX / 2 - Math.abs(hall.x - b.x);
+      if (short <= 1) continue;
+      crowded = true;
+      push(b, (b.x === hall.x ? -1 : Math.sign(b.x - hall.x)) * short * 0.6);
+    }
+    // A name hanging into someone else's body, too: step the two apart sideways.
+    for (const a of boxes) {
+      for (const b of boxes) {
+        if (a === b) continue;
+        const apartY = a.y + a.h + NAME_AIR_PX / 2 <= b.head || a.y >= b.foot + NAME_AIR_PX / 2;
+        if (apartY) continue;
+        const short = (a.w + b.body) / 2 + NAME_AIR_PX / 2 - Math.abs(a.x - b.x);
+        if (short <= 1) continue;
+        crowded = true;
+        const away = a.x === b.x ? (a.x < width / 2 ? -1 : 1) : Math.sign(a.x - b.x);
+        push(a, away * short * 0.3);
+        push(b, -away * short * 0.3);
+      }
+    }
+    for (let one = 0; one < boxes.length; one += 1) {
+      const a = boxes[one];
+      for (const b of [hall, ...boxes.slice(one + 1)]) {
+        const apartY = a.y < b.y ? b.y - (a.y + a.h) : a.y - (b.y + b.h);
+        if (apartY >= NAME_AIR_PX) continue;
+        const need = (a.w + b.w) / 2 + NAME_AIR_PX;
+        const dx = a.x - b.x;
+        const short = need - Math.abs(dx);
+        if (short <= 1) continue;
+        crowded = true;
+        const away = dx === 0 ? (a.x < width / 2 ? -1 : 1) : Math.sign(dx);
+        if (b === hall) push(a, away * short * 0.6);
+        else {
+          push(a, away * short * 0.3);
+          push(b, -away * short * 0.3);
+          const lower = a.y > b.y ? a : b;
+          const step = Math.min((NAME_AIR_PX - apartY) * 0.3, short * 0.3) / lower.perDepth;
+          lower.spot.z = Math.min(startZ[lower.index] + FORWARD_MAX, lower.spot.z + step);
+        }
+      }
+    }
+    if (!crowded) break;
+  }
+}
+
+// Nothing shows until the Hall and the crew are in: a cold load on a phone takes a while, and names floating
+// over an empty stage looks broken. A calm line holds the space meanwhile.
+document.body.classList.add("loading");
+let loadingItems = 0;
+let hallSettled = false;
+const startedAt = performance.now();
+THREE.DefaultLoadingManager.onStart = (url, loaded, total) => {
+  loadingItems = total - loaded;
+};
+THREE.DefaultLoadingManager.onProgress = (url, loaded, total) => {
+  loadingItems = total - loaded;
+};
+THREE.DefaultLoadingManager.onLoad = () => {
+  loadingItems = 0;
+};
+/** Past this the stage shows whatever has come in, rather than wait forever on a slow file. */
+const LOADING_LIMIT_MS = 90_000;
+function revealWhenIn() {
+  if (!document.body.classList.contains("loading")) return;
+  const allIn = hallSettled && members.length > 0 && loadingItems === 0;
+  if (allIn || performance.now() - startedAt > LOADING_LIMIT_MS) document.body.classList.remove("loading");
 }
 
 async function startCrew() {
@@ -423,11 +582,14 @@ async function startCrew() {
       (gltf) => {
         swapInHall(hallBuilding, gltf.scene);
         placeHallName();
+        hallSettled = true;
       },
       undefined,
-      () => {},
+      () => {
+        hallSettled = true;
+      },
     );
-  }
+  } else hallSettled = true;
   refreshCrew();
 }
 
@@ -494,25 +656,31 @@ const drift = { x: 0, y: 0 };
 
 function placeCamera() {
   // A crowded ring on a tall screen is seen from higher up, so its back rows don't pile onto each other.
-  const rise = camera.aspect < 0.8 ? LOOK_DOWN_TALL + 0.015 * Math.max(0, pieces.length - 4) : camera.aspect > 1.9 ? LOOK_DOWN_WIDE : LOOK_DOWN;
+  // A stubbier phone screen (split view, a small iPhone with its bars up) is seen from higher still, so the
+  // crew's two lines don't squash into each other's names.
+  const stubby = THREE.MathUtils.clamp((camera.aspect - 0.56) * 2.5, 0, 0.3);
+  const rise = camera.aspect < 0.8 ? LOOK_DOWN_TALL + stubby + 0.015 * Math.max(0, pieces.length - 4) : camera.aspect > 1.9 ? LOOK_DOWN_WIDE : LOOK_DOWN;
   camera.position.set(drift.x, aim.middle + aim.distance * rise + drift.y, aim.distance);
   camera.lookAt(0, aim.middle, 0);
   camera.updateMatrixWorld();
   camera.updateProjectionMatrix();
 }
 
+const sideSeat = new THREE.Vector3();
 function frameCamera() {
   const width = window.innerWidth;
   const height = window.innerHeight;
-  renderer.setSize(width, height, false);
+  // Sized in px, not by CSS: iOS Safari stretches a fixed 100%-tall canvas under its floating toolbar, past
+  // window.innerHeight, which every name is placed by, so the 3D slid down out from under its names.
+  renderer.setSize(width, height, true);
   camera.aspect = width / height;
   const tall = camera.aspect < 0.8;
   const wide = camera.aspect > 1.9;
   Object.assign(crewShape, tall ? GATHER_TALL : wide ? GATHER_WIDE : GATHER);
   // A crowded project ring on a phone borrows some of the crew's depth.
-  if (tall) crewShape.z -= 0.1 * Math.min(4, Math.max(0, pieces.length - 4));
+  if (tall) crewShape.z -= 0.04 * Math.min(4, Math.max(0, pieces.length - 4));
   // A narrow screen has no width to spare, so a bigger ring grows deeper instead of wider.
-  projectShape.x = tall ? Math.min(radius * 1.25, 2.3) : radius * (wide ? 3.4 : 1.9);
+  projectShape.x = tall ? (pieces.length <= 3 ? Math.min(radius * 1.55, 2.6) : Math.min(radius * 1.25, 2.3)) : radius * (wide ? 3.8 : 1.9);
   projectShape.z = tall ? radius * 1.1 + Math.max(0, radius - 2) * 3.4 : radius * (wide ? 0.9 : 1.15);
   aim.crewY = tall ? CREW_Y_TALL : wide ? CREW_Y_WIDE : CREW_Y;
   crewFloor.scale.set((crewShape.x + 1.1) * 2, (crewShape.z + 1.1) * 2, 1);
@@ -539,7 +707,7 @@ function frameCamera() {
     const crewFront = ndcOf(0, aim.crewY, frontZ).y;
     const projectsBack = ndcOf(0, 0.62, -projectShape.z).y;
     const short = between - (crewFront - projectsBack);
-    const head = Math.max(ndcOf(0, aim.crewY + HALL_BUILDING.height + 0.05, -HALL_BUILDING.depth / 4).y, ndcOf(0, aim.crewY + STANDEE_HEIGHT + 0.1, backZ).y);
+    const head = Math.max(ndcOf(0, aim.crewY + HALL_BUILDING.height + 0.05, -HALL_BUILDING.depth / 4).y, ndcOf(0, aim.crewY + STANDEE_HEIGHT * CREW_SIZE + 0.1, backZ).y);
     // The front project's name hangs under its base; leave it about a line of text and its purpose.
     const feet = ndcOf(0, PROJECT_FLOOR_Y, Math.max(projectShape.z, 0.6) + PLINTH.radius).y - (2 * PROJECT_NAME_GAP_PX) / height;
     // The side projects' names are wider than the things themselves; half of the widest must fit too.
@@ -560,15 +728,31 @@ function frameCamera() {
     aim.middle += (((head + feet) / 2 - (roof + ground) / 2) * slope) / 1.1;
     if (short > 0) aim.crewY += short * slope * 0.8;
   }
+  // The front project stands lower than the two beside it, so its top must clear their names, not tuck under
+  // them. Settled with the camera held, so it only slides the front one down into the room under it.
+  // Measured by the names' real words here, not the fit's roomy allowance, so it can use the slack that leaves.
+  const projectWords = pieces.length === 3 ? Math.max(...pieces.map((piece) => wordsOf(piece.label).h)) : 0;
+  const realGround = -1 + (2 * (cramped ? 44 : BOTTOM_CLEAR_PX)) / height;
+  for (let nudge = 0; nudge < 30 && pieces.length === 3; nudge += 1) {
+    onOval(sideSeat, 1, pieces.length, 0, projectShape, projectSpread());
+    const sideNamesFoot = ndcOf(sideSeat.x, PROJECT_FLOOR_Y, sideSeat.z + PLINTH.radius).y - (2 * (PROJECT_NAME_GAP_PX + projectWords)) / height;
+    const frontTop = ndcOf(0, OBJECT_SIZE / 2, projectShape.z).y;
+    const frontNameFoot = ndcOf(0, PROJECT_FLOOR_Y, projectShape.z + PLINTH.radius).y - (2 * (PROJECT_NAME_GAP_PX + projectWords)) / height;
+    if (frontTop <= sideNamesFoot - (2 * 10) / height || frontNameFoot <= realGround) break;
+    projectShape.z += 0.05;
+  }
   crewFloor.position.y = aim.crewY;
   crewFloor.scale.set((crewShape.x + 1.1) * 2, (crewShape.z + 1.1) * 2, 1);
   floor.scale.set((Math.max(projectShape.x, 0.9) + 1.6) * 2, (Math.max(projectShape.z, 0.9) + 1.6) * 2, 1);
   placeCamera();
   village.position.y = aim.crewY;
   gatherSpots = gatherSpotsOf(members.length, crewShape, crewShape.wide);
+  spreadNames();
   // Fog only past the back of the projects, so the safe and the clapperboard keep their colour.
-  scene.fog.near = aim.distance * 1.05;
-  scene.fog.far = aim.distance + crewShape.z * 2 + 7;
+  // Measured from where the camera really is: a steeper look puts it further from the projects than aim.distance.
+  const reach = camera.position.length();
+  scene.fog.near = reach * 1.05;
+  scene.fog.far = reach + crewShape.z * 2 + 7;
 }
 
 /** A swipe turns what it starts on, with inertia: the project ring, or the Hall building up top. */
@@ -706,7 +890,8 @@ function placeLabels() {
     piece.group.getWorldPosition(spot);
     // Nobody stands behind the Hall, so every name shows at full size; the nearer ones still settle first.
     const depth = THREE.MathUtils.clamp(0.5 + (spot.z - village.position.z) / (crewShape.z * 2.4), 0, 1);
-    placeLabel(piece.label, piece.group, depth, 0.02, undefined, 0, 0, 1);
+    const dropped = hallStrip.stagger && members.indexOf(piece) % 2 === 1 ? STAGGER_PX * gathered : 0;
+    placeLabel(piece.label, piece.group, depth, 0.02, undefined, 0, dropped, 1 - (hallStrip.stagger ? 0.12 * gathered : 0));
     measureMember(piece, camera, placed.x, placed.y, placed.scale, depth, Math.max(fade, gathered));
   }
   placeLabel(hallLabel, hallNameSpot, 1, 0, undefined, 0, 0, 1);
@@ -772,6 +957,7 @@ function frame(now = 0) {
     return;
   }
   lastDrawn = now;
+  revealWhenIn();
   const seconds = clock.getDelta();
   const time = clock.elapsedTime;
   const moving = !stillness.matches;
@@ -832,7 +1018,7 @@ function frame(now = 0) {
     // The base stays on the floor where the project rests, and fades with everything else when one comes forward.
     piece.plinth.position.set(piece.home.x * (1 + 0.3 * focusAmount), piece.footY - 0.25 * focusAmount - sink, piece.home.z * (1 + 0.3 * focusAmount));
     piece.plinth.userData.stone.opacity = 1 - focusAmount;
-    piece.plinth.userData.edge.opacity = 0.25 * (1 - focusAmount);
+    piece.plinth.userData.edge.opacity = 0.42 * (1 - focusAmount);
     const glow = piece.body.userData.glow;
     if (glow !== undefined) {
       // Waiting on Keani: the glass warms from inside and breathes; otherwise a cool, still light.
@@ -850,16 +1036,16 @@ function frame(now = 0) {
     if (piece === focused) {
       sharp = THREE.MathUtils.clamp((eased - 0.5) / 0.4, 0, 1);
       piece.group.position.lerpVectors(piece.home, front.spot, eased);
-      piece.group.scale.setScalar(1 + (front.scale - 1) * eased);
+      piece.group.scale.setScalar(CREW_SIZE + (front.scale - CREW_SIZE) * eased);
       dim = 1;
     } else if (focused === HALL) {
       piece.group.position.lerpVectors(piece.home, gathering[index], eased);
-      piece.group.scale.setScalar(1 + (gatheringScale - 1) * eased);
+      piece.group.scale.setScalar(CREW_SIZE + (gatheringScale - CREW_SIZE) * eased);
       dim = 1;
     } else {
       piece.group.position.copy(piece.home).multiplyScalar(1 + 0.25 * focusAmount);
       piece.group.position.y = -0.35 * focusAmount;
-      piece.group.scale.setScalar(1 - 0.18 * focusAmount);
+      piece.group.scale.setScalar(CREW_SIZE * (1 - 0.18 * focusAmount));
     }
     animateMember(piece, time, moving, 0, dim, sharp);
   }
@@ -948,6 +1134,8 @@ function hallSpots() {
   const screenHeight = window.innerHeight;
   // A tall sheet leaves a phone only a thin strip above it: two rows of names would climb into the top buttons there.
   const perRow = camera.aspect < 1 && room.height >= 180 ? 5 : members.length;
+  // Ten names in one row across a phone don't fit side by side: every other one drops a line.
+  hallStrip.stagger = perRow > 5 && (window.innerWidth / perRow) < 70;
   const { spots, rows } = hallRowsOf(members.length, perRow);
   const reach = camera.position.length() * 0.6;
   const visibleHeight = 2 * reach * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -961,7 +1149,7 @@ function hallSpots() {
   while (gathering.length < members.length) gathering.push(new THREE.Vector3());
   spots.forEach((seat, index) => {
     // Feet clear their names below; a back row stands a full head above the front one, like a team photo on risers.
-    const feet = room.top + room.height - (perRow > 5 && camera.aspect < 1 ? 44 : 30) - seat.row * (standPixels * 0.8 + 40);
+    const feet = room.top + room.height - (hallStrip.stagger ? 60 : perRow > 5 && camera.aspect < 1 ? 44 : 30) - seat.row * (standPixels * 0.8 + 40);
     ahead.set(seat.x * span * 0.94, 1 - (2 * feet) / screenHeight, 0.5).unproject(camera).sub(camera.position).normalize();
     gathering[index].copy(camera.position).addScaledVector(ahead, reach + seat.row * 0.25);
     village.worldToLocal(gathering[index]);
