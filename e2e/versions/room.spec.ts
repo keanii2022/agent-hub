@@ -43,7 +43,6 @@ async function shoot(page: Page, name: string): Promise<void> {
 
 const panel = (page: Page) => page.locator("#focus");
 const box = (page: Page) => panel(page).locator(".room .say-field");
-const chips = (page: Page) => panel(page).locator(".room-ask");
 
 async function openProject(page: Page, name: string): Promise<void> {
   await page.locator(".label").filter({ hasText: new RegExp(`^${name}$`) }).click();
@@ -51,23 +50,19 @@ async function openProject(page: Page, name: string): Promise<void> {
   await expect(panel(page).locator(".room-lines")).toBeVisible();
 }
 
-const ASKS: Record<string, string[]> = {
-  boxcutter: ["Work on the site", "Ask about the portal", "Ask about a client"],
-  "money crew": ["What paths can we take?", "How are we earning?"],
-  "content pipeline": ["Pick up where we left off", "What steps are left?"],
-};
+const PROJECTS = ["boxcutter", "money crew", "content pipeline"];
 
-test("each project's room has its own quick asks, and a chip fills the box without sending", async ({ page }) => {
+test("each project's room is an open chat: an empty box, no suggestion pills, nothing sent on its own", async ({ page }) => {
   const problems = await openStage(page);
   const sends: string[] = [];
   page.on("request", (request) => {
     if (request.method() === "POST" && request.url().includes("/send")) sends.push(request.url());
   });
-  for (const [name, asks] of Object.entries(ASKS)) {
+  for (const name of PROJECTS) {
     await openProject(page, name);
-    await expect(chips(page)).toHaveText(asks);
-    await chips(page).last().click();
-    await expect(box(page)).toHaveValue(asks.at(-1)!);
+    await expect(panel(page).locator(".room-ask, .room-asks")).toHaveCount(0);
+    await expect(box(page)).toHaveValue("");
+    await expect(box(page)).toBeEditable();
     // Its status stays on top, compact.
     await expect(panel(page).locator(".room-status .focus-part, .room-status .focus-calm").first()).toBeVisible();
     await expect(panel(page).getByRole("button", { name: "New topic" })).toHaveCount(0);
@@ -79,23 +74,10 @@ test("each project's room has its own quick asks, and a chip fills the box witho
   expect(problems).toEqual([]);
 });
 
-test("a project with no quick asks of its own gets the general pair", async ({ page }) => {
-  await openStage(page);
-  await page.getByRole("button", { name: "Projects" }).click();
-  await page.locator("#sheet").getByRole("button", { name: "Add demo-day" }).click();
-  await page.getByRole("button", { name: "Close" }).click();
-  await openProject(page, "demo day");
-  await expect(chips(page)).toHaveText(["What's next?", "Where are we?"]);
-  await page.keyboard.press("Escape");
-  await expect(panel(page)).toBeHidden();
-  await page.getByRole("button", { name: "Projects" }).click();
-  await page.locator("#sheet").getByRole("button", { name: "Remove demo-day" }).click();
-});
-
 test("send shows the crew's reply as a bubble in the room", async ({ page }) => {
   const problems = await openStage(page);
   await openProject(page, "content pipeline");
-  await chips(page).filter({ hasText: "What steps are left?" }).click();
+  await box(page).fill("What steps are left?");
   await panel(page).getByRole("button", { name: "Send" }).click();
   await expect(box(page)).toHaveValue("");
   const lines = panel(page).locator(".room-lines");
@@ -177,7 +159,7 @@ test("a request the crew waits on is answered in the room", async ({ page }) => 
 test("?open= goes straight to a project's room, and it closes by swiping down", async ({ page }) => {
   const problems = await openStage(page, "?open=money-crew");
   await expect(page.locator("#focus-name")).toHaveText("money crew");
-  await expect(chips(page)).toHaveText(ASKS["money crew"]);
+  await expect(box(page)).toBeVisible();
   const head = (await panel(page).locator(".focus-head").boundingBox())!;
   await page.mouse.move(head.x + head.width / 2, head.y + 6);
   await page.mouse.down();

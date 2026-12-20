@@ -5,16 +5,6 @@
 import { at, button, get, make, post } from "../home/api.js";
 import { nameOf } from "../home/people.js";
 
-/** Quick asks per project id. They fill the box and never send on their own. */
-export const QUICK_ASKS = {
-  boxcutter: ["Work on the site", "Ask about the portal", "Ask about a client"],
-  "money-crew": ["What paths can we take?", "How are we earning?"],
-  "content-pipeline": ["Pick up where we left off", "What steps are left?"],
-};
-const GENERAL_ASKS = ["What's next?", "Where are we?"];
-
-export const quickAsksOf = (project) => QUICK_ASKS[project] ?? GENERAL_ASKS;
-
 const READ_MS = 5000;
 const READ_WHILE_REPLYING_MS = 1500;
 /** Closer to the bottom than this counts as reading the newest, so a new reply scrolls into view. */
@@ -28,7 +18,6 @@ export function openRoom(holder, project, canTalk) {
   const lines = make("ul", "lines room-lines");
   lines.setAttribute("role", "log");
   lines.setAttribute("aria-label", `Chat with the ${project.replace(/-/g, " ")} crew`);
-  const asks = make("div", "room-asks");
   const waiting = make("div", "room-waiting");
   const form = make("form", "say room-say");
   const field = make("input", "say-field");
@@ -45,15 +34,7 @@ export function openRoom(holder, project, canTalk) {
   const note = make("p", "say-note");
   note.setAttribute("role", "status");
   form.append(field, go, stop, note);
-  for (const words of quickAsksOf(project)) {
-    asks.append(
-      button("room-ask", words, () => {
-        field.value = words;
-        field.focus({ preventScroll: true });
-      }),
-    );
-  }
-  holder.replaceChildren(lines, waiting, asks, form);
+  holder.replaceChildren(lines, waiting, form);
   room = { project, holder, lines, waiting, field, go, stop, note, timer: 0, drawn: "", running: false };
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -106,7 +87,7 @@ function draw(answer) {
   now.drawn = key;
   const stuck = now.lines.scrollHeight - now.lines.scrollTop - now.lines.clientHeight < NEAR_BOTTOM_PX || now.lines.childElementCount === 0;
   const items = turns.map(lineOf);
-  if (items.length === 0) items.push(make("li", "room-quiet", "No messages yet. Say what you want to work on."));
+  if (items.length === 0) items.push(make("li", "room-quiet", "Talk about anything in this project."));
   if (now.running) {
     const who = answer.answering?.display ?? "The crew";
     const typing = make("li", "line them typing");
