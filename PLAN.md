@@ -936,6 +936,12 @@ Decided so far:
 - **Scope:** scripts/blender/model-object.py, phone/versions/stage/stage.js, phone/versions/stage/crew-ring.js, phone/versions/stage/stage.css, lib/hub/ring.ts, e2e/versions/stage.spec.ts, e2e/versions/crew.spec.ts, e2e/versions/hall.spec.ts, e2e/versions/landing.spec.ts, e2e/versions/objects.spec.ts.
 - **Dependencies:** 166.
 
+### 168. The classroom: blind tests Keani judges in the app
+- **Status:** parked (after 167 and the project rooms; Keani 2026-12-19: "not right now... im waiting for this app to be done so i can do these things in the app")
+- **Goal:** Proof the crew training works, judged by Keani, not claimed. A classroom building on the stage. Inside: the same real task done by the agent with its lessons and by a blank copy, shown as A and B with no labels; Keani picks one, and the running score lives there. If lessons don't win, the training gets cut. Tests are replays of Keani's own past notes. Start with two: Sora one-shots a 3D object from a one-line ask ("would you use it as-is?"), and Hexx gets a real messy note ("did it get what I meant, not what I literally said?"). Later: Sora/C usability top-3, money crew weekly opportunities, and self-grading checks (planted bugs for C and Mello, known answers for Benjamin, real sources for Maya).
+- **Scope:** to be set when it's picked up.
+- **Dependencies:** 167.
+
 ## Calls to review
 
 - **Stage 5 shell, 154:** the crew ring uses the animated sprites as flat standees until the Meshy bodies land. The plan said "no stopgap ring of renders"; this is that stopgap, so the crew shows up now.
