@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { openHubStore } from "../../lib/store";
 import { bootHub, iPhone15, PHONE_PROJECT, REPO, type BootedHub } from "../break-phone/boot";
 
+test.skip(true, "Step 159: this old prototype page now lands on the stage; its files go in the delete step.");
+
 // The "home" trial phone page (phone/versions/home/): Buddy List's bones,
 // Lobby's level-ups and Afterglow's one line, in an empty mall at night. On
 // the real hub:phone server with the fake claude and an invented hub. The

@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { openHubStore } from "../../lib/store";
 import { bootHub, iPhone15, PHONE_PROJECT, REPO, type BootedHub } from "../break-phone/boot";
 
+test.skip(true, "Step 159: this old prototype page now lands on the stage; its files go in the delete step.");
+
 // The "wild" trial phone page (phone/versions/wild/): the crew's buddy list. On the
 // real hub:phone server with the fake claude and an invented hub: one project
 // ask, one crew member wanting a yes, a money lane, a reported problem, two

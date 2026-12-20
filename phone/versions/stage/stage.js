@@ -1586,7 +1586,8 @@ document.getElementById("close").addEventListener("click", () => {
 });
 
 whenUnpaired((locked, reason) => {
-  document.getElementById("gate-words").textContent = locked ? "The hub is locked. Open it to unlock with Face ID." : (reason ?? "This phone isn't paired.");
+  document.getElementById("gate-words").textContent = locked ? "The hub is locked. Unlock it with Face ID." : (reason ?? "This phone isn't paired.");
+  document.getElementById("gate-go").textContent = locked ? "Unlock" : "Pair this phone";
   document.getElementById("gate").hidden = false;
 });
 

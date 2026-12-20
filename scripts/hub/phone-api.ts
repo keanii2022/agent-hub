@@ -568,9 +568,23 @@ export function pageVersionOf(files: PhoneFiles): string {
   return print.digest("hex").slice(0, 16);
 }
 
+/** The stage (step 159): the only hub. "/" and every older page's address land here. */
+export const STAGE_PAGE = "/phone/versions/stage/index.html";
+/** The old hub and its prototypes. Only their pages move; the stage still loads some of their scripts and pictures. */
+export const PAGES_MOVED_TO_STAGE: ReadonlySet<string> = new Set([
+  "/",
+  "/phone/index.html",
+  "/phone/versions/index.html",
+  "/phone/versions/home/index.html",
+  "/phone/versions/party/index.html",
+  "/phone/versions/wild/index.html",
+  "/phone/versions/world/index.html",
+]);
+
 function staticFileOf(path: string, files: PhoneFiles): string | null {
   const roots: [string, string][] = [["/phone/", files.phone], ["/widget/", files.widget], ["/village/", files.village]];
-  if (path === "/" || path === "/pair") return join(files.phone, "index.html");
+  // Pairing and the Face ID lock, then on to the stage.
+  if (path === "/pair") return join(files.phone, "door.html");
   // The service worker sits at the root so its scope covers the whole page.
   if (path === "/sw.js") return join(files.phone, "sw.js");
   if (path === "/manifest.webmanifest") return join(files.phone, "manifest.webmanifest");
@@ -970,7 +984,10 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (!path.startsWith("/api/")) {
       if (method !== "GET" && method !== "HEAD") send(response, 405, { reason: "Pages are only read." });
       else if (path === "/page-version") send(response, 200, { version: pageVersionOf(files) });
-      else serveFile(path, response);
+      else if (PAGES_MOVED_TO_STAGE.has(path)) {
+        response.writeHead(302, { ...SECURITY_HEADERS, location: `${STAGE_PAGE}${new URL(request.url ?? "/", "http://phone.invalid").search}`, "cache-control": "no-store" });
+        response.end();
+      } else serveFile(path, response);
       return;
     }
     if (path === "/api/pair" && method === "POST") return pair(request, response);

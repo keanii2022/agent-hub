@@ -31,7 +31,8 @@ test.afterAll(async () => hub?.close());
 
 async function openStage(page: Page): Promise<string[]> {
   await page.goto(hub.pairLink);
-  await expect(page.locator(".house").first()).toBeVisible();
+  // The pair link pairs on the door page, then lands on the stage.
+  await page.waitForURL(`**${PAGE}`);
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("console", (message) => {

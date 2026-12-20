@@ -48,7 +48,8 @@ async function openStage(page: Page): Promise<{ problems: string[]; sent: unknow
     return route.fulfill({ json: { sent: true } });
   });
   await page.goto(hub.pairLink);
-  await expect(page.locator(".house").first()).toBeVisible();
+  // The pair link pairs on the door page, then lands on the stage.
+  await page.waitForURL(`**${PAGE}`);
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("console", (message) => {
@@ -157,6 +158,8 @@ test.describe("on a phone", () => {
     await expect(panel(page)).toContainText("Getting better");
     await expect(panel(page)).toContainText("First poster → Glass poster");
     await expect(panel(page)).toContainText("Next checkpoint Dec 20");
+    // Step 159: the stage is the only hub, so no link out to the old classroom.
+    await expect(panel(page).getByRole("link", { name: "Open the classroom" })).toHaveCount(0);
     await shoot(page, "phone-agent-school");
 
     await panel(page).getByRole("tab", { name: "Jobs" }).click();
@@ -229,6 +232,7 @@ test.describe("on a phone, quieter cases", () => {
     await shoot(page, "phone-waiting");
     await openMember(page, "Sora");
     await expect(panel(page).locator(".need")).toContainText("Pick a cover");
+    await expect(panel(page).locator(".need")).toHaveAttribute("href", "?open=boxcutter");
     expect(problems).toEqual([]);
   });
 

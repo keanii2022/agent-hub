@@ -99,7 +99,7 @@ describe("what the phone sends", () => {
 describe("page files", () => {
   it("serves the page with the CSP and nosniff, and the cookie isn't needed for it", async () => {
     const hub = await phoneHub();
-    for (const path of ["/", "/pair", "/phone/phone.js", "/village/village.js"]) {
+    for (const path of ["/pair", "/phone/versions/stage/index.html", "/phone/phone.js", "/village/village.js"]) {
       const reply = await hub.call("GET", path);
       expect(reply.status, path).toBe(200);
       expect(reply.headers["content-security-policy"]).toMatch(/default-src 'self'.*script-src 'self'.*frame-ancestors 'none'/);
@@ -136,7 +136,18 @@ describe("page files", () => {
   it("pages are only read", async () => {
     const hub = await phoneHub();
     expect((await hub.call("POST", "/phone/phone.js", {})).status).toBe(405);
-    expect((await hub.call("HEAD", "/")).status).toBe(200);
+    expect((await hub.call("HEAD", "/pair")).status).toBe(200);
+  });
+
+  it("sends / and every old hub page to the stage, the only hub, and keeps their files for the stage", async () => {
+    const hub = await phoneHub();
+    for (const path of ["/", "/phone/index.html", "/phone/versions/index.html", "/phone/versions/home/index.html", "/phone/versions/party/index.html", "/phone/versions/wild/index.html", "/phone/versions/world/index.html"]) {
+      const reply = await hub.call("GET", path);
+      expect(reply.status, path).toBe(302);
+      expect(reply.headers.location, path).toBe("/phone/versions/stage/index.html");
+    }
+    expect((await hub.call("GET", "/?open=kite%20shop")).headers.location).toBe("/phone/versions/stage/index.html?open=kite%20shop");
+    expect((await hub.call("GET", "/phone/versions/home/api.js")).status).toBe(200);
   });
 });
 

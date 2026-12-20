@@ -51,7 +51,8 @@ async function openStage(page: Page): Promise<{ problems: string[]; served: Set<
     return route.fulfill({ json: { ...answer, hall: "/api/objects/hall.glb" } });
   });
   await page.goto(hub.pairLink);
-  await expect(page.locator(".house").first()).toBeVisible();
+  // The pair link pairs on the door page, then lands on the stage.
+  await page.waitForURL(`**${PAGE}`);
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error") problems.push(`${message.text()} ${message.location().url}`);

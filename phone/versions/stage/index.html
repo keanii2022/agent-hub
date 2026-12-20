@@ -8,6 +8,14 @@
          inline style: the hub's content policy blocks inline styles. -->
     <meta name="color-scheme" content="dark" />
     <title>Hub</title>
+    <!-- The Home Screen app opens here: the stage is the only hub. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/phone/icons/apple-touch-icon.png?v=77" />
+    <link rel="icon" href="/phone/icons/icon-192.png?v=77" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Hub" />
     <link rel="stylesheet" href="./stage.css" />
     <script type="module" src="./stage.js"></script>
     <link rel="stylesheet" href="./settings.css" />
@@ -19,7 +27,6 @@
     <div class="veil" aria-hidden="true"></div>
     <div class="labels" id="labels"></div>
     <header class="top">
-      <a class="glass pill" href="/phone/versions/home/index.html">Old hub</a>
       <div class="top-end">
         <button class="glass pill" id="edit" type="button">Projects</button>
         <button class="glass pill" id="settings-open" type="button">Settings</button>
@@ -105,7 +112,7 @@
     </section>
     <section class="gate glass" id="gate" hidden>
       <p id="gate-words">This phone isn't paired.</p>
-      <a class="pill glass" href="/">Open the hub</a>
+      <a class="pill glass" id="gate-go" href="/pair">Pair this phone</a>
     </section>
   </body>
 </html>

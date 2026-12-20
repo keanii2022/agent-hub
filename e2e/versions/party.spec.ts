@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { bootHub, PHONE_PROJECT, type BootedHub } from "../break-phone/boot";
 import { RULE_CODE, wordsOnScreen } from "../plain-words";
 
+test.skip(true, "Step 159: this old prototype page now lands on the stage; its files go in the delete step.");
+
 // The Lobby version of the phone page (phone/versions/party/), on the real
 // phone server over an invented hub: a quest with a plan and commits, crew
 // school records, a money lane and a failed run for the workshop. The one thing

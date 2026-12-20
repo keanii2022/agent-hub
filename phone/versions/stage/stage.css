@@ -115,6 +115,7 @@ body {
 }
 
 .top-end {
+  margin-left: auto;
   gap: 8px;
 }
 

@@ -107,7 +107,8 @@ async function openLanding(page: Page, { extra = [], waiting, purposes = {}, ask
     });
   }
   await page.goto(hub.pairLink);
-  await expect(page.locator(".house").first()).toBeVisible();
+  // The pair link pairs on the door page, then lands on the stage.
+  await page.waitForURL(`**${PAGE}`);
   const problems = watchProblems(page);
   await page.goto(`${hub.origin}${PAGE}`);
   await expect(page.locator(".label")).toHaveCount(RING.length + extra.length);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentIdOf, ASKS_OPEN_AT, CREW_SHOWN_AT_MOST, firstLineOf, permissionOpensAt, ringDetailOf, type RingDetailInput } from "../../lib/hub/ring-detail";
+import { agentIdOf, CREW_SHOWN_AT_MOST, firstLineOf, needOpensAt, ringDetailOf, type RingDetailInput } from "../../lib/hub/ring-detail";
 
 const quiet: RingDetailInput = { project: "boxcutter", house: null, lastCrewWords: null, lastDone: null, asks: [], approvals: [], money: null };
 const hexx = { agent: "hexx", display: "Hexx" };
@@ -37,7 +37,7 @@ describe("a ring project up close", () => {
     expect(detail.crew).toHaveLength(CREW_SHOWN_AT_MOST);
   });
 
-  it("points each need at the screen that answers it", () => {
+  it("points each need at its project's room on the stage", () => {
     const detail = ringDetailOf({
       ...quiet,
       project: "content pipeline",
@@ -46,10 +46,10 @@ describe("a ring project up close", () => {
       asks: [{ lineId: "k1", from: "Mars", title: null, preview: "Post this?\nfull draft" }],
     });
     expect(detail.needs).toEqual([
-      { kind: "permission", words: "Hexx wants to run the tests", from: "hexx", open: permissionOpensAt("content pipeline") },
-      { kind: "ask", words: "Post this?", from: "mars", open: ASKS_OPEN_AT },
+      { kind: "permission", words: "Hexx wants to run the tests", from: "hexx", open: needOpensAt("content pipeline") },
+      { kind: "ask", words: "Post this?", from: "mars", open: needOpensAt("content pipeline") },
     ]);
-    expect(permissionOpensAt("content pipeline")).toBe("/phone/index.html#content%20pipeline");
+    expect(needOpensAt("content pipeline")).toBe("/phone/versions/stage/index.html?open=content%20pipeline");
   });
 
   it("adds up the money crew's real numbers and says its newest move", () => {

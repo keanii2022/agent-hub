@@ -26,9 +26,8 @@ export type RingDetail = {
   earnings: { sales: number; profit: number | null } | null;
 };
 
-/** Where each kind of need is answered today: a yes/no in the house's own chat, an ask in the old hub's caller line. */
-export const ASKS_OPEN_AT = "/phone/versions/home/index.html";
-export const permissionOpensAt = (project: string) => `/phone/index.html#${encodeURIComponent(project)}`;
+/** Where a need is answered: the project's own room on the stage, the only hub there is. */
+export const needOpensAt = (project: string) => `/phone/versions/stage/index.html?open=${encodeURIComponent(project)}`;
 
 const SPOKEN_NAMES: Record<string, string> = { c: "carmina", "big bro": "big-bro", bigbro: "big-bro" };
 
@@ -93,8 +92,8 @@ function earningsOf(money: RingDetailInput["money"]): RingDetail["earnings"] {
 
 export function ringDetailOf(input: RingDetailInput): RingDetail {
   const needs: RingNeed[] = [
-    ...input.approvals.map((approval) => ({ kind: "permission" as const, words: approval.plain, from: input.house?.answering ? agentIdOf(input.house.answering.agent) : null, open: permissionOpensAt(input.project) })),
-    ...input.asks.map((ask) => ({ kind: "ask" as const, words: firstLineOf(ask.title ?? ask.preview), from: agentIdOf(ask.from), open: ASKS_OPEN_AT })),
+    ...input.approvals.map((approval) => ({ kind: "permission" as const, words: approval.plain, from: input.house?.answering ? agentIdOf(input.house.answering.agent) : null, open: needOpensAt(input.project) })),
+    ...input.asks.map((ask) => ({ kind: "ask" as const, words: firstLineOf(ask.title ?? ask.preview), from: agentIdOf(ask.from), open: needOpensAt(input.project) })),
   ];
   return { project: input.project, happening: happeningOf(input), crew: crewOf(input), needs: needs.slice(0, NEEDS_SHOWN_AT_MOST), earnings: earningsOf(input.money) };
 }

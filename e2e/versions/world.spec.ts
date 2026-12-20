@@ -6,6 +6,8 @@ import { openHubStore } from "../../lib/store";
 import { bootHub, PHONE_PROJECT, type BootedHub } from "../break-phone/boot";
 import { RULE_CODE, wordsOnScreen } from "../plain-words";
 
+test.skip(true, "Step 159: this old prototype page now lands on the stage; its files go in the delete step.");
+
 // The Afterglow version of the phone page (phone/versions/world/): the real
 // phone server on an invented hub, with an invented ask in its record, an
 // invented crew school, money crew and hub log, and the fake claude.
