@@ -542,28 +542,191 @@ def slate_chalk(width, height, rows):
 
 # ---- The four objects ----
 
-def hall():
-    """A round meeting table: smoked glass top in a thin dark rim with one soft line of light, single pedestal."""
-    model = Model("hall")
-    glass = Surface("smoked glass", smoked_glass(1.0))
-    frame = Surface("gunmetal", brushed((0.035, 0.038, 0.045), (0.25, 0.26, 0.28), wear=0.4))
-    light = Surface("rim light", lamp((0.62, 0.8, 1.0), 4.0))
+def plaster(p):
+    """Matte lime plaster, a warm putty colour: soft blotches, fine grit, and a little grime rising off the plinth."""
+    blotch = p.noise(4.5, detail=6)
+    grit = p.noise(180, detail=2)
+    colour = p.mix(blotch, (0.43, 0.37, 0.3), (0.53, 0.47, 0.39))
+    grime = p.math("POWER", p.span(p.axis(p.at, "Z"), 0.2, 0.05), 1.5)
+    colour = p.mix(p.math("MULTIPLY", grime, 0.55), colour, (0.2, 0.17, 0.13))
+    colour = p.mix(p.math("MULTIPLY", grit, 0.12), colour, (0.62, 0.56, 0.47))
+    return {"colour": colour, "roughness": p.math("ADD", 0.86, p.math("MULTIPLY", grit, 0.1)), "metal": 0.0, "height": (grit, 0.0009)}
 
-    radius, top = 1.0, 0.72
-    model.add(cylinder(radius - 0.025, 0.035, (0, 0, top - 0.035), segments=96), glass)
-    # The rim: a slim band round the glass, a hair proud of it, with the light set into its outer face.
-    model.add(lathe(((radius - 0.03, top - 0.045), (radius, top - 0.045), (radius, top + 0.004), (radius - 0.03, top + 0.004)), segments=96, closed=True), frame, bevel=0.006, segments=2)
-    model.add(lathe(((radius + 0.001, top - 0.027), (radius + 0.004, top - 0.025), (radius + 0.004, top - 0.015), (radius + 0.001, top - 0.013)), segments=96, closed=True), light)
-    # The same light seen from above: a fine line where the glass meets the rim.
-    model.add(lathe(((radius - 0.042, top + 0.0005), (radius - 0.031, top + 0.0005), (radius - 0.031, top + 0.002), (radius - 0.042, top + 0.002)), segments=96, closed=True), light)
-    # Spider plate and pedestal: one turned piece, a slim column flaring into a low rounded foot.
-    model.add(lathe((
-        (0.0, top - 0.06), (0.26, top - 0.06), (0.26, top - 0.045), (0.0, top - 0.045),
-    )), frame, bevel=0.004, segments=2)
-    model.add(lathe((
-        (0.0, 0.0), (0.4, 0.0), (0.42, 0.012), (0.42, 0.03), (0.38, 0.05), (0.16, 0.07), (0.075, 0.1),
-        (0.065, 0.2), (0.065, top - 0.2), (0.09, top - 0.1), (0.15, top - 0.06), (0.0, top - 0.06),
-    )), frame)
+
+def standing_seam(p):
+    """A dark standing-seam metal roof: raised seams running down the slope, faintly mottled panels between."""
+    seams = p.span(p.bands(p.axis(p.at, "X"), 0.05), 0.9, 1.0)
+    mottle = p.noise(7, detail=5)
+    colour = p.mix(mottle, (0.045, 0.048, 0.052), (0.075, 0.078, 0.082))
+    colour = p.mix(p.math("MULTIPLY", seams, 0.7), colour, (0.15, 0.155, 0.16))
+    return {"colour": colour, "roughness": p.math("ADD", 0.48, p.math("MULTIPLY", mottle, 0.12)), "metal": 0.35, "height": (seams, 0.0018)}
+
+
+def timber(p):
+    """Dark oiled wood for the frames, doors and posts."""
+    grain = p.noise(40, detail=4, stretch=(0.3, 0.3, 6))
+    colour = p.mix(grain, (0.06, 0.036, 0.022), (0.12, 0.074, 0.042))
+    return {"colour": colour, "roughness": p.math("ADD", 0.5, p.math("MULTIPLY", grain, 0.15)), "metal": 0.0, "height": (grain, 0.0005)}
+
+
+def stone(spill=None):
+    """Warm cast stone for the plinth, porch and steps, about 0.7 of the wall's tone so the hall sits on something
+    heavier than itself. spill: (lamp, reach, colour) from the open door."""
+
+    def paint(p):
+        speck = p.noise(90, detail=2)
+        colour = p.mix(p.noise(9, detail=5), (0.28, 0.245, 0.2), (0.36, 0.32, 0.26))
+        colour = p.mix(p.math("MULTIPLY", speck, 0.25), colour, (0.42, 0.38, 0.32))
+        painted = {"colour": colour, "roughness": 0.85, "metal": 0.0, "height": (speck, 0.0006)}
+        if spill is not None:
+            painted["glow"] = (p.lit_by(*spill), 1.0)
+        return painted
+
+    return paint
+
+
+def room_light(p):
+    """Warm light seen through glass: a room lit by lamps, uneven, deeper at the edges."""
+    warmth = p.noise(6, detail=3)
+    # Deep amber and not too strong: the stage's tone mapping turns a bright warm light pale cream.
+    return {"colour": (0.3, 0.16, 0.06), "roughness": 0.15, "metal": 0.0, "glow": (p.mix(warmth, (0.62, 0.22, 0.04), (0.85, 0.4, 0.1)), 1.1)}
+
+
+def signboard(lettering):
+    """A painted board, deep green with cream letters, the kind a village hall hangs over its door."""
+
+    def paint(p):
+        image, centre, size = lettering
+        grain = p.noise(50, detail=3, stretch=(0.2, 1, 1))
+        colour = p.mix(grain, (0.03, 0.07, 0.055), (0.05, 0.1, 0.08))
+        letters = p.decal(image, centre, size)
+        colour = p.mix(letters, colour, (0.78, 0.7, 0.55))
+        return {"colour": colour, "roughness": p.blend(letters, 0.55, 0.7), "metal": 0.0}
+
+    return paint
+
+
+def window(model, frame, light, place, width=0.075, height=0.17, sill=0.0):
+    """A tall lit window set into a wall that faces -Y at y = 0, base at z = sill: frame, cross bars, a sill."""
+    middle = sill + height / 2
+    model.add(box((width, 0.004, height), (0, 0.0015, middle)), light, place=place)
+    edge = 0.012
+    # The frame stands well proud of the wall, so it throws a little shadow onto the glow and the window has depth.
+    for z in (sill - edge / 2, sill + height + edge / 2):
+        model.add(box((width + 2 * edge, 0.03, edge), (0, -0.012, z)), frame, bevel=0.003, segments=1, place=place)
+    for x in (-1, 1):
+        model.add(box((edge, 0.03, height), (x * (width / 2 + edge / 2), -0.012, middle)), frame, bevel=0.003, segments=1, place=place)
+    model.add(box((0.007, 0.012, height), (0, -0.004, middle)), frame, place=place)
+    model.add(box((width, 0.012, 0.007), (0, -0.004, sill + height * 0.68)), frame, place=place)
+    model.add(box((width + 0.045, 0.045, 0.014), (0, -0.018, sill - edge - 0.007)), frame, bevel=0.003, segments=1, place=place)
+
+
+def gable(half, rise, front_y, back_y):
+    """A triangle across x, peak at x = 0, pushed from front_y to back_y."""
+    return prism(((-half, 0.0), (half, 0.0), (0.0, rise)), front_y, back_y)
+
+
+def hall():
+    """The community hall: a low plaster hall under a dark metal roof, a gabled porch with its door open on warm
+    light, lit windows either side and a small lantern on the ridge, so it reads as a place that's on."""
+    model = Model("hall")
+    walls = Surface("plaster", plaster)
+    roof = Surface("roof", standing_seam)
+    wood = Surface("timber", timber)
+    plinth = Surface("stone", stone())
+    # Low warm light out of the open door, about 2700K, so the porch and steps catch it.
+    door_spot = (0.0, -0.25, 0.1)
+    porch_stone = Surface("porch stone", stone(spill=(door_spot, 0.45, (1.0, 0.6, 0.3))))
+    light = Surface("room light", room_light)
+
+    width, depth, wall = 1.0, 0.52, 0.36
+    floor = 0.045
+    eave = floor + wall
+    pitch = math.radians(30)
+    ridge = eave + depth / 2 * math.tan(pitch)
+    front = -depth / 2
+
+    model.add(box((width + 0.08, depth + 0.08, floor), (0, 0, floor / 2)), plinth, bevel=0.006, segments=2)
+    model.add(box((width, depth, wall), (0, 0, floor + wall / 2)), walls, bevel=0.006, segments=2)
+    # The attic: one triangular block over the walls, its ends the side gables.
+    attic = gable(depth / 2, ridge - eave, -width / 2, width / 2)
+    model.add(attic, walls, place=Matrix.Translation((0, 0, eave)) @ Matrix.Rotation(math.radians(90), 4, "Z") @ Matrix.Rotation(math.radians(180), 4, "Z"))
+
+    # Two roof slopes overhanging the walls, and a cap along the ridge.
+    run = depth / 2 + 0.055
+    slope = run / math.cos(pitch)
+    thick = 0.026
+    for side in (-1, 1):
+        middle_y = side * run / 2
+        middle_z = ridge - (run / 2) * math.tan(pitch)
+        place = Matrix.Translation((0, middle_y + side * math.sin(pitch) * thick / 2, middle_z + math.cos(pitch) * thick / 2)) @ Matrix.Rotation(-side * pitch, 4, "X")
+        model.add(box((width + 0.1, slope, thick), (0, 0, 0)), roof, bevel=0.004, segments=2, place=place)
+    model.add(box((width + 0.1, 0.05, 0.024), (0, 0, ridge + thick + 0.002)), roof, bevel=0.006, segments=2)
+
+    # The lantern on the ridge: a plaster base, four posts round warm glass, a pyramid cap.
+    base_top = ridge + 0.085
+    model.add(box((0.13, 0.13, base_top - ridge + 0.03), (0, 0, (base_top + ridge - 0.03) / 2)), walls, bevel=0.004, segments=2)
+    glass_top = base_top + 0.075
+    model.add(box((0.085, 0.085, glass_top - base_top), (0, 0, (glass_top + base_top) / 2)), light)
+    for x in (-1, 1):
+        for y in (-1, 1):
+            model.add(box((0.018, 0.018, glass_top - base_top), (x * 0.047, y * 0.047, (glass_top + base_top) / 2)), wood)
+    model.add(box((0.12, 0.12, 0.014), (0, 0, glass_top + 0.007)), wood, bevel=0.003, segments=1)
+    cap = cylinder(0.1, 0.075, (0, 0, glass_top + 0.014), segments=4, top_radius=0.0)
+    model.add(cap, roof, place=Matrix.Rotation(math.radians(45), 4, "Z"))
+
+    # The porch: a stone deck and steps, two posts, a beam and its own small gable facing out.
+    porch_front = front - 0.15
+    model.add(box((0.42, 0.17, floor), (0, front - 0.075, floor / 2)), porch_stone, bevel=0.005, segments=2)
+    model.add(box((0.32, 0.05, floor / 2), (0, porch_front - 0.03, floor / 4)), porch_stone, bevel=0.004, segments=2)
+    beam = eave - 0.02
+    for x in (-1, 1):
+        model.add(cylinder(0.016, beam - floor, (x * 0.165, porch_front + 0.03, floor), segments=16), wood)
+    model.add(box((0.4, 0.03, 0.03), (0, porch_front + 0.03, beam + 0.015)), wood, bevel=0.003, segments=1)
+    porch_pitch = math.radians(36)
+    porch_half = 0.2
+    porch_rise = porch_half * math.tan(porch_pitch)
+    model.add(gable(porch_half, porch_rise, porch_front + 0.015, front + 0.05), walls, place=Matrix.Translation((0, 0, beam + 0.03)))
+    porch_ridge = beam + 0.03 + porch_rise
+    porch_run = porch_half + 0.035
+    porch_slope = porch_run / math.cos(porch_pitch)
+    porch_long = front + 0.12 - (porch_front - 0.01)
+    for side in (-1, 1):
+        middle_x = side * porch_run / 2
+        middle_z = porch_ridge - (porch_run / 2) * math.tan(porch_pitch)
+        place = Matrix.Translation((middle_x + side * math.sin(porch_pitch) * thick / 2, (porch_front - 0.01 + front + 0.12) / 2, middle_z + math.cos(porch_pitch) * thick / 2)) @ Matrix.Rotation(side * porch_pitch, 4, "Y")
+        model.add(box((porch_slope, porch_long, thick), (0, 0, 0)), roof, bevel=0.004, segments=2, place=place)
+    # The sign in the porch gable: what makes it the community hall and not a schoolhouse.
+    sign_wide, sign_tall = 0.21, 0.056
+    sign_z = beam + 0.03 + 0.012 + sign_tall / 2
+    lettering = mask("hall sign", 1.0, 0.27, [], [("COMMUNITY HALL", (0, 0), 0.088)], pixels=768)
+    board = Surface("sign", signboard((lettering, (0.0, sign_z), (sign_wide * 0.92, sign_wide * 0.92 * 0.27))))
+    model.add(box((sign_wide, 0.012, sign_tall), (0, porch_front + 0.009, sign_z)), board, bevel=0.003, segments=1)
+    model.add(box((sign_wide + 0.016, 0.008, sign_tall + 0.016), (0, porch_front + 0.017, sign_z)), wood, bevel=0.002, segments=1)
+
+    # The door: warm light behind a frame, one leaf shut, the other swung out toward whoever's coming.
+    door_wide, door_tall = 0.17, 0.22
+    model.add(box((door_wide, 0.004, door_tall), (0, front + 0.0015, floor + door_tall / 2)), light)
+    for x in (-1, 1):
+        model.add(box((0.018, 0.02, door_tall + 0.018), (x * (door_wide / 2 + 0.009), front - 0.006, floor + (door_tall + 0.018) / 2)), wood, bevel=0.002, segments=1)
+    model.add(box((door_wide + 0.036, 0.02, 0.018), (0, front - 0.006, floor + door_tall + 0.009)), wood, bevel=0.002, segments=1)
+    leaf = door_wide / 2 - 0.002
+    model.add(box((leaf, 0.014, door_tall - 0.004), (-leaf / 2 - 0.001, front - 0.008, floor + door_tall / 2)), wood, bevel=0.002, segments=1)
+    hinge = (door_wide / 2, front - 0.008, 0)
+    model.add(box((leaf, 0.014, door_tall - 0.004), (door_wide / 2 - leaf / 2, front - 0.008, floor + door_tall / 2)), wood, bevel=0.002, segments=1, place=turn_about(hinge, math.radians(62), "Z"))
+
+    # A small lamp on the wall by the door.
+    lamp_x, lamp_z = -0.135, floor + 0.2
+    model.add(box((0.012, 0.03, 0.012), (lamp_x, front - 0.015, lamp_z + 0.035)), wood)
+    model.add(box((0.034, 0.034, 0.012), (lamp_x, front - 0.035, lamp_z + 0.032)), wood, bevel=0.002, segments=1)
+    model.add(box((0.026, 0.026, 0.045), (lamp_x, front - 0.035, lamp_z)), light)
+    model.add(box((0.034, 0.034, 0.008), (lamp_x, front - 0.035, lamp_z - 0.026)), wood)
+
+    # Lit windows: two either side of the porch, one on each end wall.
+    for x in (-0.4, -0.28, 0.28, 0.4):
+        window(model, wood, light, Matrix.Translation((x, front, 0)), sill=floor + 0.1)
+    for side in (-1, 1):
+        window(model, wood, light, Matrix.Translation((side * width / 2, 0, 0)) @ Matrix.Rotation(math.radians(-90 * side), 4, "Z"), sill=floor + 0.1)
     return model
 
 

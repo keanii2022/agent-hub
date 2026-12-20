@@ -64,9 +64,22 @@ describe("the project ring", () => {
     writeFileSync(join(data, "objects", "boxcutter.glb"), "glb");
     writeFileSync(join(data, "objects.json"), JSON.stringify({ boxcutter: { pitch: "a box", status: "ready", updatedAt: "2026-12-18T00:00:00Z" }, "money-crew": { pitch: "a safe", status: "making", updatedAt: "2026-12-18T00:00:00Z" } }));
     expect(ringProjectsOf(data)).toEqual([
-      { project: "boxcutter", object: "/api/objects/boxcutter.glb", build: "ready" },
-      { project: "money-crew", object: null, build: "making" },
-      { project: "content-pipeline", object: null, build: null },
+      { project: "boxcutter", object: "/api/objects/boxcutter.glb", build: "ready", purpose: "business" },
+      { project: "money-crew", object: null, build: "making", purpose: "money" },
+      { project: "content-pipeline", object: null, build: null, purpose: "portfolio" },
+    ]);
+  });
+
+  it("says what each project is for: its own saved word, the starting ones by default, and keeps it through changes", () => {
+    project("demo-day");
+    mkdirSync(data, { recursive: true });
+    writeFileSync(join(data, RING_FILE), JSON.stringify(["boxcutter", { project: "money-crew", purpose: "side income" }, "content-pipeline"]));
+    addToRing(data, "demo-day", [projects]);
+    removeFromRing(data, "boxcutter");
+    expect(ringProjectsOf(data).map((entry) => [entry.project, entry.purpose])).toEqual([
+      ["money-crew", "side income"],
+      ["content-pipeline", "portfolio"],
+      ["demo-day", null],
     ]);
   });
 

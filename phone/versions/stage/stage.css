@@ -121,6 +121,8 @@ body {
 /* Names on the stage are words, not buttons: no fill, no rim, a soft dark halo so they read over anything. */
 .label,
 .tag {
+  /* A swipe can start on a name and still turn the stage. */
+  touch-action: none;
   position: absolute;
   left: 0;
   top: 0;
@@ -143,13 +145,50 @@ body {
   will-change: transform, opacity;
 }
 
-/* Crew names sit tighter than project names; at the back of the ring they drop to 11px, still on a 44px target. */
+/* Crew names sit tighter than project names, still on a 44px target. */
 .tag {
   padding: 0 6px;
 }
 
-.tag.far {
-  font-size: 11px;
+/*
+ * A second, quieter line under some names: what a project is for, or what someone is doing right now.
+ * Drawn here so the name stays the button's own words; it hangs just under the name, inside the tap box.
+ */
+.label[data-sub]::after,
+.tag[data-sub]::after {
+  content: attr(data-sub);
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 9px);
+  transform: translateX(-50%);
+  font: 500 10px/1 var(--font);
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.label[data-sub]::after {
+  color: color-mix(in srgb, var(--tint, #8e9aa4) 50%, #f2f6f8);
+  opacity: 0.8;
+}
+
+.hall-tag[data-sub]::after {
+  color: rgba(214, 232, 244, 0.62);
+}
+
+/* On a wide screen the second line can be a size up; there's room for it. */
+@media (min-width: 900px) {
+  .label[data-sub]::after,
+  .tag[data-sub]::after {
+    top: calc(50% + 10px);
+    font-size: 12px;
+  }
+}
+
+/* Someone working: a cool, small word, never amber (amber means waiting on Keani). */
+.tag[data-sub]::after {
+  color: rgba(178, 222, 214, 0.9);
 }
 
 .label.glass,

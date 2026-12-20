@@ -20,30 +20,55 @@ export const OFF_RING: ReadonlySet<string> = new Set([
   "data-ops-ampd",
 ]);
 
-export type RingProject = { project: string; object: string | null; build: ObjectStatus | null };
+/** What each starting project is for, in a word; it shows under the project's name so the three never read as one kind of thing. */
+export const STARTING_PURPOSES: Readonly<Record<string, string>> = { boxcutter: "business", "money-crew": "money", "content-pipeline": "portfolio" };
+
+/** A ring entry is a project name, or `{ "project": name, "purpose": word }` when it says what it's for. */
+type SavedEntry = { project: string; purpose: string | null };
+
+export type RingProject = { project: string; object: string | null; build: ObjectStatus | null; purpose: string | null };
 export type RingChange = { changed: true; ring: string[] } | { changed: false; reason: string };
 
 function ringFileOf(dataFolder: string): string {
   return join(dataFolder, RING_FILE);
 }
 
-export function readRing(dataFolder: string): string[] {
+function entryOf(saved: unknown): SavedEntry | null {
+  if (typeof saved === "string") return { project: saved, purpose: null };
+  if (typeof saved !== "object" || saved === null) return null;
+  const { project, purpose } = saved as Record<string, unknown>;
+  if (typeof project !== "string") return null;
+  return { project, purpose: typeof purpose === "string" && purpose.trim() !== "" ? purpose.trim() : null };
+}
+
+function readEntries(dataFolder: string): SavedEntry[] {
   const file = ringFileOf(dataFolder);
-  if (!existsSync(file)) return [...STARTING_RING];
+  const starting = () => STARTING_RING.map((project) => ({ project, purpose: null }));
+  if (!existsSync(file)) return starting();
   try {
     const saved: unknown = JSON.parse(readFileSync(file, "utf8"));
-    if (Array.isArray(saved)) return saved.filter((name): name is string => typeof name === "string");
+    if (Array.isArray(saved)) return saved.map(entryOf).filter((entry): entry is SavedEntry => entry !== null);
   } catch {
     // A torn or hand-broken file falls back to the starting ring rather than an empty stage.
   }
-  return [...STARTING_RING];
+  return starting();
 }
 
+export function readRing(dataFolder: string): string[] {
+  return readEntries(dataFolder).map((entry) => entry.project);
+}
+
+/** Writes the new order, keeping any purpose a project already had. */
 function writeRing(dataFolder: string, ring: readonly string[]): void {
+  const purposes = new Map(readEntries(dataFolder).map((entry) => [entry.project, entry.purpose]));
+  const entries = ring.map((project) => {
+    const purpose = purposes.get(project) ?? null;
+    return purpose === null ? project : { project, purpose };
+  });
   mkdirSync(dataFolder, { recursive: true });
   const file = ringFileOf(dataFolder);
   const fresh = `${file}.${process.pid}.tmp`;
-  writeFileSync(fresh, `${JSON.stringify(ring, null, 2)}\n`);
+  writeFileSync(fresh, `${JSON.stringify(entries, null, 2)}\n`);
   renameSync(fresh, file);
 }
 
@@ -73,12 +98,13 @@ export function removeFromRing(dataFolder: string, project: string): RingChange 
   return { changed: true, ring: left };
 }
 
-/** Each ring project with its 3D object's address (null for the glass stand-in until one is built) and how its build is going. */
+/** Each ring project with its 3D object's address (null for the glass stand-in until one is built), how its build is going, and what it's for. */
 export function ringProjectsOf(dataFolder: string): RingProject[] {
   const jobs = readObjectJobs(dataFolder);
-  return readRing(dataFolder).map((project) => ({
+  return readEntries(dataFolder).map(({ project, purpose }) => ({
     project,
     object: existsSync(objectFileOf(dataFolder, project)) ? `/api/objects/${project}.glb` : null,
     build: jobs[project]?.status ?? null,
+    purpose: purpose ?? STARTING_PURPOSES[project] ?? null,
   }));
 }

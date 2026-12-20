@@ -1,6 +1,6 @@
-// The crew ring's bodies: each member as a standee cut from their clay sprite sheet
-// (or their 3D body, once one is made), with a contact shadow, a warm glow when they
-// wait on Keani, and the hall's round table in the middle.
+// The crew and their Hall: each member as a standee cut from their clay sprite sheet
+// (or their 3D body, once one is made), with a contact shadow and a warm glow when they
+// wait on Keani, gathered loosely round the community hall building.
 import * as THREE from "./three.js";
 import { button } from "../home/api.js";
 import { nameOf } from "../home/people.js";
@@ -87,7 +87,7 @@ function standeeOf(agent, index, onTap) {
     sharp: null,
     fading: false,
     nameBox: { left: 0, right: 0, top: 0, bottom: 0 },
-    nameSize: { w: 0, h: 0, box: 0 },
+    nameSize: { w: 0, h: 0, words: 0, box: 0 },
     bodyBox: { left: 0, right: 0, top: 0, bottom: 0 },
     nameDepth: 0,
     nameWant: 0,
@@ -273,6 +273,8 @@ const NAME_SLIDE_PX = 10;
 const NAME_GAP_PX = 8;
 /** A hidden name waits for this much clear space before it comes back, so it can't flicker on an edge. */
 const NAME_CLEARANCE_PX = 6;
+/** The small second line under some names (a project's purpose, what someone's doing): its height and the gap above it, matching stage.css. */
+const subLinePx = () => (window.innerWidth >= 900 ? 16 : 13);
 
 let fontsReady = false;
 document.fonts?.ready.then(() => {
@@ -289,14 +291,17 @@ export function measureName(piece, x, y, scale, depth, want) {
     // Names clear each other by the words you see, not the bigger invisible tap box around them.
     textRange.selectNodeContents(piece.label);
     const text = textRange.getBoundingClientRect();
-    size.w = text.width / scale + NAME_SIDE_PX * 2;
-    size.h = text.height / scale;
+    const sub = piece.label.dataset.sub ?? "";
+    // The second line is drawn by CSS, so its width is guessed from its letters (it's set smaller than the name).
+    size.w = Math.max(text.width / scale, sub.length * (window.innerWidth >= 900 ? 7 : 6)) + NAME_SIDE_PX * 2;
+    size.words = text.height / scale;
+    size.h = size.words + (sub === "" ? 0 : subLinePx());
     size.box = piece.label.offsetHeight;
   }
   const name = piece.nameBox;
   name.left = x - (size.w * scale) / 2;
   name.right = x + (size.w * scale) / 2;
-  name.top = y - NAME_LIFT_PX + (size.box * (1 - scale)) / 2 + ((size.box - size.h) * scale) / 2;
+  name.top = y - NAME_LIFT_PX + (size.box * (1 - scale)) / 2 + ((size.box - size.words) * scale) / 2;
   name.bottom = name.top + size.h * scale;
   piece.nameDepth = depth;
   piece.nameWant = want;
@@ -383,66 +388,119 @@ export function onBody(hit) {
   return hit.uv.x > BODY_SPAN[0] && hit.uv.x < BODY_SPAN[1] && hit.uv.y < 0.95;
 }
 
-/** The hall's table: round, about half a member tall, wide enough to read on a phone but clear of everyone round it. */
-export const HALL_TABLE = { radius: 0.85, height: 0.6 };
+/** The Hall building, in stage units: this wide across its roof, with the stand-in's other sizes in proportion to the made model. */
+export const HALL_BUILDING = { width: 2.1, depth: 1.45, height: 1.5, eave: 0.77 };
+
+/** What someone on a job is doing, in one word under their name. */
+const DOING = { hexx: "building", carmina: "testing", mello: "reviewing", sora: "designing", maya: "researching", mars: "writing", jig: "checking", neo: "teaching", "big-bro": "planning", benjamin: "counting" };
+export const doingOf = (agent) => DOING[agent] ?? "working";
 
 /**
- * The hall: a round meeting table in the middle of the ring, a stand-in until its real model is made.
- * A smoked-glass top with one thin quiet rim, a single pedestal on a low base, and a soft contact
- * shadow under it. A clear cylinder round it takes the tap; the light only glows.
+ * Where everyone stands round the Hall, in the village's own space: little knots of people at different
+ * depths, one by the steps, a few beside the building, nobody behind it. Fixed spots, so names never shuffle.
+ * Each is `[across, forward]`: across as a share of `shape.x` (how far out the outermost stands), forward as a
+ * share of `shape.z`. Nobody stands in a column just in front of someone close behind, so a nearer head
+ * never lands on a name. Listed in the crew's (alphabetical) order; past ten the rest fill a line in front.
  */
-export function hallTableOf() {
-  const { radius, height } = HALL_TABLE;
+const SPOTS = [
+  [1.0, 0.24], // benjamin, beside the Hall, right
+  [0.48, -0.04], // big bro, beside the Hall, right
+  [-0.42, 0.76], // c, by the steps
+  [-1.02, 0.22], // hexx, beside the Hall, left
+  [-0.74, 1.2], // jig, front left
+  [-1.0, 0.95], // mars, front left
+  [-0.7, 0.0], // maya, beside the Hall, left
+  [0.26, 1.12], // mello, front right
+  [0.62, 0.92], // neo, front right
+  [1.0, 1.18], // sora, front right
+];
+
+/**
+ * A phone on its side has width and no height: one loose arc out from the Hall's sides, bending forward,
+ * everyone in their own column so no head ever lands on a name.
+ */
+const SPOTS_WIDE = [
+  [-0.62, 0.42], // benjamin
+  [0.62, 0.24], // big bro
+  [-0.3, 0.3], // c
+  [0.78, 0.5], // hexx
+  [-0.78, 0.62], // jig
+  [-0.94, 0.95], // mars
+  [-0.46, 0.08], // maya
+  [0.3, 0.32], // mello
+  [0.45, 0.08], // neo
+  [0.94, 0.9], // sora
+];
+
+export function gatherSpotsOf(count, shape, wide = false) {
+  const spots = (wide ? SPOTS_WIDE : SPOTS).slice(0, count).map(([across, forward]) => ({ x: across * shape.x, z: forward * shape.z }));
+  for (let index = SPOTS.length; index < count; index += 1) {
+    const share = (index - SPOTS.length + 0.5) / (count - SPOTS.length);
+    spots.push({ x: (share * 2 - 1) * shape.x, z: 1.3 * shape.z });
+  }
+  return spots;
+}
+
+function clay(color, roughness = 0.9) {
+  return new THREE.MeshStandardMaterial({ color, roughness, metalness: 0 });
+}
+
+/**
+ * The Hall until its made model loads: the same building in plain clay, walls, a pitched roof, a porch and
+ * warm windows, so the layout never jumps when the real one arrives. A clear box round it takes the tap.
+ */
+export function hallBuildingOf() {
+  const { width, depth, height, eave } = HALL_BUILDING;
   const group = new THREE.Group();
   const stand = new THREE.Group();
-  const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false };
-  const smoked = new THREE.MeshPhysicalMaterial({
-    color: 0x1c272e,
-    metalness: 0.2,
-    roughness: 0.08,
-    clearcoat: 0.5,
-    clearcoatRoughness: 0.04,
-    specularIntensity: 0.4,
-    emissive: 0x0b1318,
-    // The room light is bright overhead; seen from above, full reflections wash the smoke out to grey.
-    envMapIntensity: 0.15,
-  });
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.06, 72), smoked);
-  top.position.y = height - 0.03;
-  const sheen = new THREE.Mesh(new THREE.CircleGeometry(radius, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, map: softDisc("rgba(170,205,230,0)", "rgba(170,205,230,0.06)") }));
-  sheen.position.y = height + 0.002;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.012, 8, 128).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, color: 0xc9d8e2, opacity: 0.21 }));
-  rim.position.y = height;
-  const metal = new THREE.MeshStandardMaterial({ color: 0x3a464e, metalness: 0.85, roughness: 0.3 });
-  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, height - 0.08, 24), metal);
-  leg.position.y = (height - 0.08) / 2 + 0.02;
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, 0.04, 48), metal);
-  base.position.y = 0.018;
-  stand.add(base, leg, top, sheen, rim);
-  // Under the table: a soft contact shadow, not a pool of light, so it stands on the floor like furniture.
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2.4, radius * 2.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: softDisc("rgba(0,0,0,0.35)", "rgba(0,0,0,0)") }));
-  glow.position.y = 0.01;
-  for (const light of [sheen, rim, glow]) light.raycast = () => {};
-  const reach = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.1, radius + 0.1, height + 0.1, 24), new THREE.MeshBasicMaterial({ visible: false }));
-  reach.position.y = (height + 0.1) / 2;
-  group.add(glow, stand, reach);
-  group.userData.glow = glow;
-  group.userData.rim = rim;
+  const walls = clay(0x8a7c69);
+  const roofing = clay(0x16181b, 0.6);
+  const lit = new THREE.MeshBasicMaterial({ color: 0xe8954a });
+  const wide = width * 0.91;
+  const deep = depth * 0.62;
+  const front = deep / 2;
+  const body = new THREE.Mesh(new THREE.RoundedBoxGeometry(wide, eave, deep, 2, 0.02), walls);
+  body.position.y = eave / 2;
+  const ridge = eave + (deep / 2) * Math.tan(Math.PI / 6);
+  // A three-sided cylinder laid along x is a triangular prism: apex up at y = 1, base at y = -0.5 spanning z = ±0.866.
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 3).rotateZ(-Math.PI / 2).rotateX(-Math.PI / 2), roofing);
+  roof.scale.set(width, (ridge - eave + 0.1) / 1.5, (deep + 0.2) / 1.732);
+  roof.position.y = eave - 0.05 + 0.5 * roof.scale.y;
+  const lantern = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.16, 0.16, 0.16, 2, 0.01), lit);
+  lantern.position.y = ridge + 0.14;
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.42), lit);
+  door.position.set(0, 0.29, front + 0.004);
+  stand.add(body, roof, lantern, door);
+  for (const x of [-0.76, -0.53, 0.53, 0.76]) {
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.32), lit);
+    pane.position.set(x, 0.43, front + 0.004);
+    stand.add(pane);
+  }
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(width * 1.3, depth * 1.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: softDisc("rgba(0,0,0,0.45)", "rgba(0,0,0,0)") }));
+  shadow.position.y = 0.006;
+  shadow.raycast = () => {};
+  const reach = new THREE.Mesh(new THREE.RoundedBoxGeometry(width, height, depth, 1, 0.01), new THREE.MeshBasicMaterial({ visible: false }));
+  reach.position.y = height / 2;
+  group.add(shadow, stand, reach);
   group.userData.stand = stand;
+  group.userData.shadow = shadow;
+  group.userData.front = depth / 2;
   return group;
 }
 
-/** The real table, once it's made, takes the stand-in's place at the same width, standing on the floor. */
-export function swapInTable(table, model) {
+/** The made Hall takes the stand-in's place at the same width, standing on the floor, its door facing Keani. */
+export function swapInHall(building, model) {
   const box = new THREE.Box3().setFromObject(model);
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
   model.position.set(-center.x, -box.min.y, -center.z);
   const made = new THREE.Group();
   made.add(model);
-  made.scale.setScalar((HALL_TABLE.radius * 2) / Math.max(size.x, size.z, 0.001));
-  const old = table.userData.stand;
-  table.remove(old);
-  table.add(made);
-  table.userData.stand = made;
+  const scale = HALL_BUILDING.width / Math.max(size.x, 0.001);
+  made.scale.setScalar(scale);
+  const old = building.userData.stand;
+  building.remove(old);
+  building.add(made);
+  building.userData.stand = made;
+  building.userData.front = (size.z / 2) * scale;
 }
