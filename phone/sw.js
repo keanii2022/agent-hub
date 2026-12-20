@@ -4,15 +4,17 @@
 // Mac asleep (the page then shows the grey street). It never touches /api: the
 // page alone decides what an answer from a quiet Mac looks like.
 
-const SHELL_CACHE = "hub-shell-v1";
+// v2 (step 159): drops the v1 copy of the old hub that "/" used to serve.
+const SHELL_CACHE = "hub-shell-v2";
 const SHELL_FILES = /^\/(phone|widget|village)\//;
-const PAGE_PATHS = new Set(["/", "/pair"]);
+const STAGE = "/phone/versions/stage/index.html";
+const PAGE_PATHS = new Set([STAGE, "/pair"]);
 // A Mac asleep over Tailscale can leave a fetch hanging for a minute; the kept file answers sooner.
 const NETWORK_WAIT_MS = 6000;
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
-  event.waitUntil(caches.open(SHELL_CACHE).then((cache) => cache.add("/")).catch(() => {}));
+  event.waitUntil(caches.open(SHELL_CACHE).then((cache) => cache.add(STAGE)).catch(() => {}));
 });
 
 self.addEventListener("activate", (event) => {
@@ -38,7 +40,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (request.mode === "navigate" && PAGE_PATHS.has(url.pathname)) event.respondWith(freshElseKept(request, "/"));
+  if (request.mode === "navigate" && PAGE_PATHS.has(url.pathname)) event.respondWith(freshElseKept(request, url.pathname));
   else if (SHELL_FILES.test(url.pathname) || url.pathname === "/manifest.webmanifest") event.respondWith(freshElseKept(request, request));
 });
 
@@ -62,13 +64,12 @@ self.addEventListener("push", (event) => {
 });
 
 const CLASSROOM_HOUSE = "classroom";
-const HOME_CLASSROOM_ADDRESS = "/phone/versions/home/index.html#classroom";
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const house = event.notification.data?.house ?? "";
-  // The classroom lives on Home, not on the street page "/" serves.
-  const address = house === "" ? "/" : house === CLASSROOM_HOUSE ? HOME_CLASSROOM_ADDRESS : `/#${encodeURIComponent(house)}`;
+  // The stage opens a house's room from ?open=; it has no classroom room, so the report card opens the stage itself.
+  const address = house === "" || house === CLASSROOM_HOUSE ? STAGE : `${STAGE}?open=${encodeURIComponent(house)}`;
   event.waitUntil(
     (async () => {
       const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
@@ -78,11 +79,7 @@ self.addEventListener("notificationclick", (event) => {
         return;
       }
       await app.focus();
-      if (house === "") return;
-      // Only the street page and Home listen for { open }; any other page (the hub picker, a trial) would drop it.
-      const path = new URL(app.url).pathname;
-      if (path === "/" || path.startsWith("/phone/versions/home/")) app.postMessage({ open: house });
-      else await app.navigate(address);
+      if (house !== "") await app.navigate(address);
     })(),
   );
 });

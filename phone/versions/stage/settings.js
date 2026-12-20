@@ -5,7 +5,6 @@
 import { agoOf, button, get, make, post } from "../home/api.js";
 
 const CANT_REACH = "Couldn't reach the hub.";
-const OLD_HUB = "/phone/versions/home/index.html";
 
 const sheet = document.getElementById("settings");
 const main = document.getElementById("settings-main");
@@ -147,7 +146,7 @@ async function startFix(what, pressed) {
     return;
   }
   wsText.value = "";
-  wsNote.replaceChildren(`Sent to ${outcome.house ?? "agent-hub"}'s crew. The reply shows in the `, Object.assign(make("a", "", "Old hub"), { href: OLD_HUB }), ".");
+  wsNote.textContent = `Sent to ${outcome.house ?? "agent-hub"}'s crew.`;
 }
 
 function itemOf(item, now) {

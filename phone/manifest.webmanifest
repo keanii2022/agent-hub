@@ -1,7 +1,7 @@
 {
   "name": "Agent hub",
   "short_name": "Hub",
-  "start_url": "/",
+  "start_url": "/phone/versions/stage/index.html",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

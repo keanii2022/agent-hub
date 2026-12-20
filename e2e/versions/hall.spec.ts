@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { join } from "node:path";
 import { bootHub, iPhone15, type BootedHub } from "../break-phone/boot";
 
-// The Hall on the 3D home (phone/versions/stage/): a tall sheet with the whole
+// The Hall on the 3D home (phone/versions/stage/), its own building since step 167: a tall sheet with the whole
 // topic, who said each line, the topic's name and New topic, and a full chat
 // that grows in place instead of leaving for the old hub. The hall is answered
 // here, so no real reply ever starts. HALL_SHOTS=<folder> saves screenshots.
@@ -41,7 +41,8 @@ async function openStage(page: Page): Promise<{ problems: string[]; newTopics: n
     return route.fulfill({ json: hall });
   });
   await page.goto(hub.pairLink);
-  await expect(page.locator(".house").first()).toBeVisible();
+  // The pair link pairs on the door page, then lands on the stage.
+  await page.waitForURL(`**${PAGE}`);
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("console", (message) => {
@@ -88,6 +89,20 @@ test.describe("on a phone", () => {
     expect(box !== null && box.height >= height * 0.7).toBe(true);
     await expect(panel(page).locator(".line").last()).toBeInViewport();
     await shoot(page, "phone-hall");
+    expect(problems).toEqual([]);
+  });
+
+  test("tapping the Hall building itself opens the same tall Hall", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const { problems } = await openStage(page);
+    const name = await page.getByRole("button", { name: "Hall, the whole crew" }).boundingBox();
+    expect(name).not.toBeNull();
+    await page.waitForTimeout(800);
+    // The name sits on the ground in front of the steps; just above it is the building.
+    await page.mouse.click(name!.x + name!.width / 2, name!.y - 30);
+    await expect(page.locator("#focus-name")).toHaveText("Hall");
+    await expect(panel(page).locator(".hall-topic")).toHaveText("Shirt ideas");
+    await expect(panel(page).getByRole("textbox", { name: "Message the crew" })).toBeVisible();
     expect(problems).toEqual([]);
   });
 

@@ -1,6 +1,6 @@
-// The crew ring's bodies: each member as a standee cut from their clay sprite sheet
-// (or their 3D body, once one is made), with a contact shadow, a warm glow when they
-// wait on Keani, and the hall's round table in the middle.
+// The crew and their Hall: each member as a standee cut from their clay sprite sheet
+// (or their 3D body, once one is made), with a contact shadow and a warm glow when they
+// wait on Keani, gathered loosely round the community hall building.
 import * as THREE from "./three.js";
 import { button } from "../home/api.js";
 import { nameOf } from "../home/people.js";
@@ -87,7 +87,7 @@ function standeeOf(agent, index, onTap) {
     sharp: null,
     fading: false,
     nameBox: { left: 0, right: 0, top: 0, bottom: 0 },
-    nameSize: { w: 0, h: 0 },
+    nameSize: { w: 0, h: 0, words: 0, box: 0 },
     bodyBox: { left: 0, right: 0, top: 0, bottom: 0 },
     nameDepth: 0,
     nameWant: 0,
@@ -259,9 +259,22 @@ function darken(model, shade) {
 /** The body inside a sprite frame, roughly: below the frame's clear top, across its middle. */
 const BODY_TALL = STANDEE_HEIGHT * (FRAME.feetY / FRAME.h - 0.12);
 const BODY_WIDE = STANDEE_WIDTH * 0.4;
-const NAME_FADE_MS = 160;
+const NAME_FADE_MS = 250;
+/** A name's box starts this far above its spot (the negative margin on .label, .tag in stage.css). */
+const NAME_LIFT_PX = 8;
+/** A little air either side of a name's words when checking it against its neighbours. */
+const NAME_SIDE_PX = 3;
+const textRange = document.createRange();
+/** Front-row names (and the hall's) always show: only another name can push them out, never a body. */
+const FRONT_ROW = 0.84;
+/** How far a name may slide sideways to make room. */
+const NAME_SLIDE_PX = 10;
+/** Names keep at least this much clear space between their tap boxes. */
+const NAME_GAP_PX = 8;
 /** A hidden name waits for this much clear space before it comes back, so it can't flicker on an edge. */
 const NAME_CLEARANCE_PX = 6;
+/** The small second line under some names (a project's purpose, what someone's doing): its height and the gap above it, matching stage.css. */
+const subLinePx = () => (window.innerWidth >= 900 ? 16 : 13);
 
 let fontsReady = false;
 document.fonts?.ready.then(() => {
@@ -275,13 +288,20 @@ const head = new THREE.Vector3();
 export function measureName(piece, x, y, scale, depth, want) {
   const size = piece.nameSize;
   if (size.w === 0 || !fontsReady) {
-    size.w = piece.label.offsetWidth;
-    size.h = piece.label.offsetHeight;
+    // Names clear each other by the words you see, not the bigger invisible tap box around them.
+    textRange.selectNodeContents(piece.label);
+    const text = textRange.getBoundingClientRect();
+    const sub = piece.label.dataset.sub ?? "";
+    // The second line is drawn by CSS, so its width is guessed from its letters (it's set smaller than the name).
+    size.w = Math.max(text.width / scale, sub.length * (window.innerWidth >= 900 ? 7 : 6)) + NAME_SIDE_PX * 2;
+    size.words = text.height / scale;
+    size.h = size.words + (sub === "" ? 0 : subLinePx());
+    size.box = piece.label.offsetHeight;
   }
   const name = piece.nameBox;
   name.left = x - (size.w * scale) / 2;
   name.right = x + (size.w * scale) / 2;
-  name.top = y + (size.h * (1 - scale)) / 2;
+  name.top = y - NAME_LIFT_PX + (size.box * (1 - scale)) / 2 + ((size.box - size.words) * scale) / 2;
   name.bottom = name.top + size.h * scale;
   piece.nameDepth = depth;
   piece.nameWant = want;
@@ -314,7 +334,7 @@ let lastSettled = 0;
 
 /**
  * Names never sit on each other or on a body: front-most first, a name that would land on a
- * nearer name or a nearer standee fades out and waits until it has room. Run after measureMember.
+ * nearer name or well onto a nearer standee fades out over 250ms and waits until it has room. Run after measureMember.
  */
 export function settleNames(members, still) {
   const now = performance.now();
@@ -325,15 +345,37 @@ export function settleNames(members, still) {
   order.sort(frontFirst);
   for (let index = 0; index < order.length; index += 1) {
     const piece = order[index];
-    const pad = piece.nameShown ? 0 : NAME_CLEARANCE_PX;
+    // The extra room before a name comes back only stops flicker while things move; held still, room is room.
+    const pad = NAME_GAP_PX + (piece.nameShown || still ? 0 : NAME_CLEARANCE_PX);
+    // A name that just grazes a nearer one slides sideways to clear it instead of vanishing.
+    let slide = 0;
+    for (let ahead = 0; ahead < index; ahead += 1) {
+      const nearer = order[ahead];
+      // Slides go by where names want to be, not which are showing, so a slide can't flip a name and loop.
+      if (nearer.nameWant <= 0.01 || !overlaps(piece.nameBox, nearer.nameBox, pad)) continue;
+      const right = piece.nameBox.left + piece.nameBox.right > nearer.nameBox.left + nearer.nameBox.right;
+      // The wider not-yet-shown gap, fixed, so the name can appear and the slide doesn't jump once it has.
+      const gap = NAME_GAP_PX + NAME_CLEARANCE_PX + 1;
+      const shift = right ? nearer.nameBox.right + gap - piece.nameBox.left : nearer.nameBox.left - gap - piece.nameBox.right;
+      if (Math.abs(shift) > NAME_SLIDE_PX) continue;
+      piece.nameBox.left += shift;
+      piece.nameBox.right += shift;
+      slide += shift;
+    }
+    // The stage doesn't re-place a still name every frame, so replace the last slide rather than stacking another.
+    const placed = piece.label.style.transform.replace(/ translateX\([^)]*\)$/, "");
+    piece.label.style.transform = slide === 0 ? placed : `${placed} translateX(${slide}px)`;
+    // Every crew name and the Hall's always show: the layout keeps them apart, and a name that vanished would
+    // hide who's there (or where to go). Only project names still give way.
     let room = piece.nameWant > 0.01;
-    for (let ahead = 0; ahead < index && room; ahead += 1) {
+    for (let ahead = 0; ahead < index && room && piece.kind !== "member" && piece.kind !== "hall"; ahead += 1) {
       const nearer = order[ahead];
       if (nearer.nameShown && overlaps(piece.nameBox, nearer.nameBox, pad)) room = false;
-      else if (overlaps(piece.nameBox, nearer.bodyBox, pad)) room = false;
+      // Only the words landing on a nearer body hide a name, not the clear tap padding round them.
+      else if (piece.nameDepth < FRONT_ROW && overlaps(piece.nameBox, nearer.bodyBox, pad - NAME_GAP_PX - piece.nameSize.h * 0.3)) room = false;
     }
     piece.nameShown = room;
-    piece.nameRoom = room ? Math.min(1, piece.nameRoom + step) : Math.max(0, piece.nameRoom - step * 2);
+    piece.nameRoom = room ? Math.min(1, piece.nameRoom + step) : Math.max(0, piece.nameRoom - step);
     const opacity = piece.nameWant * piece.nameRoom;
     piece.label.style.opacity = String(opacity);
     // A name too faint to see can't be tapped by accident; it still takes the keyboard.
@@ -348,65 +390,138 @@ export function onBody(hit) {
   return hit.uv.x > BODY_SPAN[0] && hit.uv.x < BODY_SPAN[1] && hit.uv.y < 0.95;
 }
 
-/** The hall's table: round, about half a member tall, wide enough to read on a phone but clear of everyone round it. */
-export const HALL_TABLE = { radius: 0.85, height: 0.6 };
+/** The Hall building, in stage units: this wide across its roof, with the stand-in's other sizes in proportion to the made model. */
+export const HALL_BUILDING = { width: 2.8, depth: 1.93, height: 2.0, eave: 1.03 };
+
+/** What someone on a job is doing, in one word under their name. */
+const DOING = { hexx: "building", carmina: "testing", mello: "reviewing", sora: "designing", maya: "researching", mars: "writing", jig: "checking", neo: "teaching", "big-bro": "planning", benjamin: "counting" };
+export const doingOf = (agent) => DOING[agent] ?? "working";
 
 /**
- * The hall: a round meeting table in the middle of the ring, a stand-in until its real model is made.
- * A smoked-glass top with one thin bright rim, a single pedestal on a low base, and a soft cool pool
- * of light under it. A clear cylinder round it takes the tap; the light only glows.
+ * Where everyone stands round the Hall, in the village's own space: one knot each side of the building,
+ * C by the steps, and two loose groups out front at different depths. Nobody stands inside the Hall's
+ * outline, and nobody stands in a column just in front of someone close behind, so a nearer head never
+ * lands on a name. Each is `[across, forward]`: across as a share of `shape.x` (how far out the outermost
+ * stands), forward as a share of `shape.z`. Listed in the crew's (alphabetical) order; past ten the rest
+ * fill a line further out.
  */
-export function hallTableOf() {
-  const { radius, height } = HALL_TABLE;
+const SPOTS = [
+  [1.04, 0.14], // benjamin, beside the Hall, right
+  [-0.16, 1.66], // big bro, out front, facing the door
+  [-0.56, 1.14], // c, by the steps
+  [-1.1, -0.22], // hexx, beside the Hall, left
+  [-0.84, 1.8], // jig, front left
+  [-1.04, 1.04], // mars, front left
+  [-0.74, 0.32], // maya, beside the Hall, left
+  [0.34, 1.34], // mello, front right
+  [0.66, 0.9], // neo, front right
+  [1.04, 1.28], // sora, front right
+];
+
+/**
+ * A phone on its side has width and no height: one loose arc out from the Hall's sides, bending forward,
+ * everyone in their own column so no head ever lands on a name.
+ */
+const SPOTS_WIDE = [
+  [-0.62, 0.42], // benjamin
+  [0.62, 0.24], // big bro
+  [-0.26, 0.32], // c
+  [0.78, 0.5], // hexx
+  [-0.78, 0.62], // jig
+  [-0.94, 0.95], // mars
+  [-0.42, 0.0], // maya
+  [0.3, 0.32], // mello
+  [0.45, 0.08], // neo
+  [0.94, 0.9], // sora
+];
+
+/**
+ * A phone held upright: two even rows of five in front of the Hall, like a team lined up for its photo. Across is
+ * a share of the shape's x; how far forward each row stands comes from `shape.rows`, set by the stage from where
+ * the names really land on screen, so a row's heads always clear the names in front of them.
+ */
+const ROW_SEATS = 5;
+
+export function gatherSpotsOf(count, shape, wide = shape.wide) {
+  if (shape.tall && !wide && count <= ROW_SEATS * 2) {
+    const rows = shape.rows ?? [1.15 * shape.z, 1.95 * shape.z];
+    const back = Math.ceil(count / 2);
+    return Array.from({ length: count }, (_, index) => {
+      const row = index < back ? 0 : 1;
+      const inRow = row === 0 ? back : count - back;
+      const seat = row === 0 ? index : index - back;
+      const across = inRow === 1 ? 0 : (seat / (inRow - 1)) * 2 - 1;
+      return { x: across * shape.x, z: rows[row] };
+    });
+  }
+  const spots = (wide ? SPOTS_WIDE : SPOTS).slice(0, count).map(([across, forward]) => ({ x: across * shape.x, z: forward * shape.z }));
+  for (let index = SPOTS.length; index < count; index += 1) {
+    const share = (index - SPOTS.length + 0.5) / (count - SPOTS.length);
+    spots.push({ x: (share * 2 - 1) * shape.x, z: 1.7 * shape.z });
+  }
+  return spots;
+}
+
+function clay(color, roughness = 0.9) {
+  return new THREE.MeshStandardMaterial({ color, roughness, metalness: 0 });
+}
+
+/**
+ * The Hall until its made model loads: the same building in plain clay, walls, a pitched roof, a porch and
+ * warm windows, so the layout never jumps when the real one arrives. A clear box round it takes the tap.
+ */
+export function hallBuildingOf() {
+  const { width, depth, height, eave } = HALL_BUILDING;
   const group = new THREE.Group();
   const stand = new THREE.Group();
-  const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false };
-  const smoked = new THREE.MeshPhysicalMaterial({
-    color: 0x1c272e,
-    metalness: 0.2,
-    roughness: 0.08,
-    clearcoat: 0.5,
-    clearcoatRoughness: 0.04,
-    specularIntensity: 0.4,
-    emissive: 0x0b1318,
-    // The room light is bright overhead; seen from above, full reflections wash the smoke out to grey.
-    envMapIntensity: 0.15,
-  });
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.06, 72), smoked);
-  top.position.y = height - 0.03;
-  const sheen = new THREE.Mesh(new THREE.CircleGeometry(radius, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, map: softDisc("rgba(170,205,230,0)", "rgba(170,205,230,0.12)") }));
-  sheen.position.y = height + 0.002;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.012, 8, 128).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, color: 0xe2f0f8, opacity: 0.7 }));
-  rim.position.y = height;
-  const metal = new THREE.MeshStandardMaterial({ color: 0x3a464e, metalness: 0.85, roughness: 0.3 });
-  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, height - 0.08, 24), metal);
-  leg.position.y = (height - 0.08) / 2 + 0.02;
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, 0.04, 48), metal);
-  base.position.y = 0.018;
-  stand.add(base, leg, top, sheen, rim);
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ ...additive, map: softDisc("rgba(160,200,225,0.38)", "rgba(160,200,225,0)") }));
-  glow.position.y = 0.01;
-  for (const light of [sheen, rim, glow]) light.raycast = () => {};
-  const reach = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.1, radius + 0.1, height + 0.1, 24), new THREE.MeshBasicMaterial({ visible: false }));
-  reach.position.y = (height + 0.1) / 2;
-  group.add(glow, stand, reach);
-  group.userData.glow = glow;
-  group.userData.rim = rim;
+  const walls = clay(0x8a7c69);
+  const roofing = clay(0x16181b, 0.6);
+  const lit = new THREE.MeshBasicMaterial({ color: 0xe8954a });
+  const wide = width * 0.91;
+  const deep = depth * 0.62;
+  const front = deep / 2;
+  const body = new THREE.Mesh(new THREE.RoundedBoxGeometry(wide, eave, deep, 2, 0.02), walls);
+  body.position.y = eave / 2;
+  const ridge = eave + (deep / 2) * Math.tan(Math.PI / 6);
+  // A three-sided cylinder laid along x is a triangular prism: apex up at y = 1, base at y = -0.5 spanning z = ±0.866.
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 3).rotateZ(-Math.PI / 2).rotateX(-Math.PI / 2), roofing);
+  roof.scale.set(width, (ridge - eave + 0.1) / 1.5, (deep + 0.2) / 1.732);
+  roof.position.y = eave - 0.05 + 0.5 * roof.scale.y;
+  const lantern = new THREE.Mesh(new THREE.RoundedBoxGeometry(0.16, 0.16, 0.16, 2, 0.01), lit);
+  lantern.position.y = ridge + 0.14;
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.42), lit);
+  door.position.set(0, 0.29, front + 0.004);
+  stand.add(body, roof, lantern, door);
+  for (const x of [-0.76, -0.53, 0.53, 0.76]) {
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.32), lit);
+    pane.position.set(x, 0.43, front + 0.004);
+    stand.add(pane);
+  }
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(width * 1.3, depth * 1.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: softDisc("rgba(0,0,0,0.45)", "rgba(0,0,0,0)") }));
+  shadow.position.y = 0.006;
+  shadow.raycast = () => {};
+  const reach = new THREE.Mesh(new THREE.RoundedBoxGeometry(width, height, depth, 1, 0.01), new THREE.MeshBasicMaterial({ visible: false }));
+  reach.position.y = height / 2;
+  group.add(shadow, stand, reach);
   group.userData.stand = stand;
+  group.userData.shadow = shadow;
+  group.userData.front = depth / 2;
   return group;
 }
 
-/** The real table, once it's made, takes the stand-in's place at the same width, standing on the floor. */
-export function swapInTable(table, model) {
+/** The made Hall takes the stand-in's place at the same width, standing on the floor, its door facing Keani. */
+export function swapInHall(building, model) {
   const box = new THREE.Box3().setFromObject(model);
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
   model.position.set(-center.x, -box.min.y, -center.z);
   const made = new THREE.Group();
   made.add(model);
-  made.scale.setScalar((HALL_TABLE.radius * 2) / Math.max(size.x, size.z, 0.001));
-  const old = table.userData.stand;
-  table.remove(old);
-  table.add(made);
-  table.userData.stand = made;
+  const scale = HALL_BUILDING.width / Math.max(size.x, 0.001);
+  made.scale.setScalar(scale);
+  const old = building.userData.stand;
+  building.remove(old);
+  building.add(made);
+  building.userData.stand = made;
+  building.userData.front = (size.z / 2) * scale;
 }

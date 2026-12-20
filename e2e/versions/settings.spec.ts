@@ -33,7 +33,8 @@ async function openSettings(page: Page): Promise<{ problems: string[]; switched:
     await route.fulfill({ json: { on, canSwitch: true, everyMinutes: 15, done: true, said: "" } });
   });
   await page.goto(hub.pairLink);
-  await expect(page.locator(".house").first()).toBeVisible();
+  // The pair link pairs on the door page, then lands on the stage.
+  await page.waitForURL(`**${PAGE}`);
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("console", (message) => {

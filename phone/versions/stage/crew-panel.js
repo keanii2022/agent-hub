@@ -9,7 +9,6 @@ import { hallTurnsOf, isOnTheJob, onWordsOf, presenceOf } from "../home/presence
 import { dayOf } from "../home/training.js";
 import { checkpointWordsOf, recentJobsOf, schoolLineOf } from "./crew-words.js";
 
-const OLD_HUB = "/phone/versions/home/index.html";
 const TALK_LINES = 4;
 const TREND_WORDS = { better: "Getting better", same: "Holding steady", worse: "Slipped", "not enough yet": "Not enough quizzes yet" };
 const TABS = ["Talk", "School", "Jobs"];
@@ -84,6 +83,9 @@ function composerOf(placeholder, label, send, after) {
   return form;
 }
 
+/** The project's room on this same stage, so a need never leaves it. */
+const roomOf = (project) => `?open=${encodeURIComponent(project)}`;
+
 const linkOf = (className, words, href) => {
   const link = make("a", className, words);
   link.href = href;
@@ -125,7 +127,7 @@ function talkOf(body, agent, after) {
   const person = people.get(agent);
   const parts = [];
   for (const caller of person?.waiting ?? []) {
-    const need = linkOf("need", "", OLD_HUB);
+    const need = linkOf("need", "", roomOf(caller.project));
     need.append(make("span", "need-dot"), make("span", "need-words", caller.title), make("span", "need-go", "›"));
     parts.push(need);
   }
@@ -166,7 +168,6 @@ function schoolOf(agent) {
   deeper.hidden = true;
   if (member === undefined) deeper.append(make("p", "focus-calm", state.classroom === null ? "Can't reach the classroom right now." : "No classes on record yet."));
   else deeper.append(...schoolPartsOf(member));
-  deeper.append(linkOf("deeper", "Open the classroom", `${OLD_HUB}#classroom`));
   return [line, deeper];
 }
 

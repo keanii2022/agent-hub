@@ -83,7 +83,7 @@ body {
 .pill {
   display: inline-flex;
   align-items: center;
-  min-height: 38px;
+  min-height: 44px;
   padding: 0 16px;
   border-radius: 999px;
   color: rgba(238, 242, 243, 0.88);
@@ -115,16 +115,27 @@ body {
 }
 
 .top-end {
+  margin-left: auto;
   gap: 8px;
 }
 
 /* Names on the stage are words, not buttons: no fill, no rim, a soft dark halo so they read over anything. */
 .label,
 .tag {
+  /* A swipe can start on a name and still turn the stage. */
+  touch-action: none;
   position: absolute;
   left: 0;
   top: 0;
-  padding: 8px 12px;
+  /* At least 44px each way, so every name is a full tap target; the extra is clear padding, pulled up so the words sit just under their spot. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+  margin-top: -8px;
+  padding: 0 12px;
   border-radius: 999px;
   font: 500 13px/1 var(--font);
   letter-spacing: 0.01em;
@@ -133,6 +144,52 @@ body {
     0 1px 2px rgba(0, 0, 0, 0.9),
     0 0 14px rgba(0, 0, 0, 0.8);
   will-change: transform, opacity;
+}
+
+/* Crew names sit tighter than project names, still on a 44px target. */
+.tag {
+  padding: 0 6px;
+}
+
+/*
+ * A second, quieter line under some names: what a project is for, or what someone is doing right now.
+ * Drawn here so the name stays the button's own words; it hangs just under the name, inside the tap box.
+ */
+.label[data-sub]::after,
+.tag[data-sub]::after {
+  content: attr(data-sub);
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 9px);
+  transform: translateX(-50%);
+  font: 500 10px/1 var(--font);
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.label[data-sub]::after {
+  color: color-mix(in srgb, var(--tint, #8e9aa4) 50%, #f2f6f8);
+  opacity: 0.8;
+}
+
+.hall-tag[data-sub]::after {
+  color: rgba(214, 232, 244, 0.62);
+}
+
+/* On a wide screen the second line can be a size up; there's room for it. */
+@media (min-width: 900px) {
+  .label[data-sub]::after,
+  .tag[data-sub]::after {
+    top: calc(50% + 10px);
+    font-size: 12px;
+  }
+}
+
+/* Someone working: a cool, small word, never amber (amber means waiting on Keani). */
+.tag[data-sub]::after {
+  color: rgba(178, 222, 214, 0.9);
 }
 
 .label.glass,
@@ -184,9 +241,9 @@ body {
 
 .hint {
   bottom: max(22px, env(safe-area-inset-bottom));
-  font-size: 12px;
+  font-size: 13px;
   letter-spacing: 0.06em;
-  color: rgba(238, 242, 243, 0.42);
+  color: rgba(238, 242, 243, 0.7);
   transition: opacity 1.2s ease;
 }
 
@@ -354,7 +411,6 @@ body {
   transition: none;
 }
 
-.focus.fits,
 .focus-head {
   touch-action: none;
 }
@@ -852,4 +908,259 @@ body {
 body:has(.sheet:not([hidden])) .hint,
 body:has(.focus:not([hidden])) .hint {
   opacity: 0;
+}
+
+/* Until the Hall and the crew are in, the stage stays dark and quiet: no names over nothing. */
+.scene,
+.labels {
+  transition: opacity 600ms ease-out;
+}
+
+body.loading .scene,
+body.loading .labels,
+body.loading .hint {
+  opacity: 0;
+}
+
+body.loading::after {
+  content: "Opening the Hall…";
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(214, 226, 234, 0.55);
+  font: 500 14px/1 var(--font);
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  animation: breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.loading::after {
+    animation: none;
+  }
+}
+
+/* A project's room (step 169): its status, compact, over one ongoing chat with its crew that takes the rest. */
+.focus[data-kind="project"]:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.focus[data-kind="project"] {
+  /* --keyboard and --visible come from project-room.js while iOS's keyboard is up. */
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--keyboard, 0px));
+  height: min(78dvh, 760px, calc(var(--visible, 100dvh) - 28px));
+  max-height: none;
+}
+
+.focus[data-kind="project"] .focus-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.room-status {
+  flex: none;
+  max-height: 30%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.room-status .focus-part h3 {
+  margin: 12px 0 6px;
+}
+
+.room-status .focus-line {
+  font-size: 14px;
+}
+
+.room-status .focus-calm {
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+
+.room-status .who {
+  padding: 3px 10px 3px 3px;
+  font-size: 13px;
+}
+
+.room-status .who-face {
+  width: 22px;
+  height: 22px;
+}
+
+.room-status .need {
+  min-height: 44px;
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+
+.room-status .earned-big {
+  font-size: 18px;
+}
+
+.room {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-top: 12px;
+  border-top: 1px solid var(--edge);
+}
+
+.room-lines {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  gap: 10px;
+  padding: 10px 2px 8px;
+}
+
+.room .line {
+  max-width: 84%;
+  padding: 10px 14px;
+  font-size: 16px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.line.typing .line-words {
+  color: var(--dim);
+  animation: breathe 1.6s ease-in-out infinite;
+}
+
+.room-quiet {
+  align-self: center;
+  max-width: 90%;
+  padding: 2px 12px;
+  color: var(--dim);
+  font: 400 13px/1.35 var(--font);
+  text-align: center;
+}
+
+.room-empty {
+  flex: 1;
+}
+
+.room-more {
+  align-self: flex-start;
+  padding: 6px 0 0;
+  border: 0;
+  background: none;
+  color: var(--glow);
+  font: 600 13px/1 var(--font);
+  cursor: pointer;
+}
+
+.room-waiting {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 40%;
+  overflow: auto;
+  padding-top: 6px;
+}
+
+.room-waiting:empty {
+  display: none;
+}
+
+.room-request {
+  padding: 12px 14px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 170, 80, 0.45);
+  background: rgba(255, 170, 80, 0.08);
+}
+
+.room-request.risky {
+  border-color: rgba(255, 110, 90, 0.6);
+}
+
+.room-request-words {
+  margin: 0;
+  font: 400 15px/1.4 var(--font);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.room-request-why {
+  margin: 4px 0 0;
+  color: var(--dim);
+  font: 400 13px/1.3 var(--font);
+}
+
+.room-request-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.room-request-row .room-more {
+  margin-right: auto;
+  padding: 0;
+}
+
+.room-allow,
+.room-deny {
+  min-width: 76px;
+  min-height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+  font: 600 15px/1 var(--font);
+  cursor: pointer;
+}
+
+.room-allow {
+  background: rgba(238, 242, 243, 0.92);
+  color: #101214;
+}
+
+.room-allow:disabled {
+  opacity: 0.4;
+}
+
+.room-say {
+  flex: none;
+  margin-top: 8px;
+}
+
+.room-stop {
+  background: rgba(255, 120, 100, 0.2);
+}
+
+.room-more:focus-visible,
+.room-allow:focus-visible,
+.room-deny:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 2px;
+}
+
+@media (min-width: 900px) {
+  .focus[data-kind="project"] {
+    bottom: calc(32px + var(--keyboard, 0px));
+    height: min(72dvh, 680px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line.typing .line-words {
+    animation: none;
+  }
 }

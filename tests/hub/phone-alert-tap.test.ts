@@ -8,12 +8,12 @@ import { CLASSROOM_HOUSE } from "../../lib/hub/street-file";
 // and only its notificationclick handler is driven.
 const WORKER = readFileSync(join(__dirname, "..", "..", "phone", "sw.js"), "utf8");
 
-type Tapped = { opened: string[]; messages: unknown[] };
+type Tapped = { opened: string[]; navigated: string[] };
 
 async function tap(house: string, appOpen: boolean): Promise<Tapped> {
-  const tapped: Tapped = { opened: [], messages: [] };
+  const tapped: Tapped = { opened: [], navigated: [] };
   const handlers = new Map<string, (event: unknown) => void>();
-  const app = { url: "http://hub.test/", focus: async () => {}, postMessage: (message: unknown) => tapped.messages.push(message) };
+  const app = { url: "http://hub.test/", focus: async () => {}, navigate: async (address: string) => tapped.navigated.push(address) };
   const self = {
     addEventListener: (name: string, handler: (event: unknown) => void) => handlers.set(name, handler),
     clients: { matchAll: async () => (appOpen ? [app] : []), openWindow: async (address: string) => tapped.opened.push(address) },
@@ -26,13 +26,13 @@ async function tap(house: string, appOpen: boolean): Promise<Tapped> {
 }
 
 describe("tapping a phone alert", () => {
-  it("opens a house's chat on the street page", async () => {
-    expect(await tap("kite-shop", false)).toEqual({ opened: ["/#kite-shop"], messages: [] });
-    expect(await tap("kite-shop", true)).toEqual({ opened: [], messages: [{ open: "kite-shop" }] });
+  it("opens a house's room on the stage", async () => {
+    expect(await tap("kite shop", false)).toEqual({ opened: ["/phone/versions/stage/index.html?open=kite%20shop"], navigated: [] });
+    expect(await tap("kite shop", true)).toEqual({ opened: [], navigated: ["/phone/versions/stage/index.html?open=kite%20shop"] });
   });
 
-  it("opens Home's classroom for the report card, never the street's chat of that name", async () => {
-    expect(await tap(CLASSROOM_HOUSE, false)).toEqual({ opened: ["/phone/versions/home/index.html#classroom"], messages: [] });
-    expect(await tap(CLASSROOM_HOUSE, true)).toEqual({ opened: [], messages: [{ open: CLASSROOM_HOUSE }] });
+  it("opens the stage itself for the report card, never a room of that name", async () => {
+    expect(await tap(CLASSROOM_HOUSE, false)).toEqual({ opened: ["/phone/versions/stage/index.html"], navigated: [] });
+    expect(await tap(CLASSROOM_HOUSE, true)).toEqual({ opened: [], navigated: ["/phone/versions/stage/index.html"] });
   });
 });
