@@ -6,6 +6,7 @@ import { CREW, nameOf } from "../home/people.js";
 import { animateMember, backToIdle, doingOf, faceForward, gatherSpotsOf, HALL_BUILDING, hallBuildingOf, measureMember, measureName, membersOf, onBody, settleNames, STANDEE_HEIGHT, swapInBody, swapInHall } from "./crew-ring.js";
 import { forget, readCrew, redraw, roleWordsOf, showHall, showMember } from "./crew-panel.js";
 import { crewListOf, hallRowsOf } from "./crew-words.js";
+import { closeRoom, openRoom, roomOpenFor } from "./project-room.js";
 
 /** The Hall and its crew stand on their own floor this high above the projects; a tall phone screen has room to spread them apart. */
 const CREW_Y = 3.7;
@@ -626,6 +627,15 @@ function showWaiting(entries) {
   }
 }
 
+// ?open=<project> opens that project's room once the ring is in, so a link (or the simulator) can go straight there.
+let askedOpen = new URLSearchParams(location.search).get("open");
+function openAsked() {
+  const piece = pieces.find((each) => each.project === askedOpen);
+  if (piece === undefined) return;
+  askedOpen = null;
+  focusOn(piece);
+}
+
 let lastOrder = "";
 async function refresh() {
   try {
@@ -637,6 +647,7 @@ async function refresh() {
     }
     showWaiting(answer.ring);
     renderSheet(answer);
+    openAsked();
     if (focused?.kind === "project" && focusTarget === 1) loadDetail(focused.project);
   } catch {
     // Unpaired or offline: the gate or the last good ring stays up.
@@ -1177,15 +1188,17 @@ function focusOn(piece, { byKeyboard = false } = {}) {
   focusName.textContent = piece.kind === "project" ? piece.project.replace(/-/g, " ") : piece.kind === "hall" ? "Hall" : nameOf(piece.agent);
   focusRole.textContent = piece.kind === "member" ? roleWordsOf(piece.agent) : piece.kind === "hall" ? "The whole crew" : "";
   focusBody.replaceChildren();
-  focusPanel.classList.remove("fits");
+  closeRoom();
   clearTimeout(panelTimer);
   focusPanel.hidden = false;
   void focusPanel.offsetHeight;
   focusPanel.classList.add("shown");
   if (byKeyboard) document.getElementById("focus-close").focus({ preventScroll: true });
   const time = clock.elapsedTime;
-  if (piece.kind === "project") loadDetail(piece.project);
-  else if (piece.kind === "member") {
+  if (piece.kind === "project") {
+    focusBody.append(make("div", "room-status"), make("div", "room"));
+    loadDetail(piece.project);
+  } else if (piece.kind === "member") {
     faceForward(piece, time, stillness.matches);
     showMember(focusBody, piece.agent, afterSend);
   } else {
@@ -1199,6 +1212,7 @@ function closeFocus() {
   const label = focused.label;
   focusTarget = 0;
   forget();
+  closeRoom();
   if (stillness.matches) fadeStage();
   document.body.classList.remove("focusing");
   focusPanel.classList.remove("shown");
@@ -1211,6 +1225,7 @@ function closeFocus() {
 /** The ring was laid out again under the panel: drop the focus at once, nothing to ease back to. */
 function letGoOfFocus() {
   for (const piece of pieces) fadeBody(piece, 1);
+  closeRoom();
   focused = null;
   focusTarget = 0;
   focusAmount = 0;
@@ -1224,7 +1239,8 @@ async function loadDetail(project) {
     const detail = await get(`ring/${at(project)}`);
     if (focused?.project === project && focusTarget === 1) renderDetail(detail);
   } catch {
-    if (focused?.project === project && focusBody.childElementCount === 0) focusBody.replaceChildren(make("p", "focus-calm", "Couldn't reach the hub."));
+    const status = focusBody.querySelector(".room-status");
+    if (focused?.project === project && status?.childElementCount === 0) status.replaceChildren(make("p", "focus-calm", "Couldn't reach the hub."));
   }
 }
 
@@ -1246,7 +1262,13 @@ function faceOf(agent) {
   return face;
 }
 
+/** The project's status, compact over its room: the room below keeps its chat across the ring's polls. */
 function renderDetail(detail) {
+  const status = focusBody.querySelector(".room-status");
+  const room = focusBody.querySelector(".room");
+  if (status === null || room === null) return;
+  // With a chat here, its requests are answered in the room, not sent off to the old hub.
+  const needs = detail.talk === false ? detail.needs : detail.needs.filter((need) => need.kind !== "permission");
   const parts = [];
   if (detail.happening) parts.push(part("What's happening", make("p", "focus-line", detail.happening)));
   if (detail.crew.length > 0) {
@@ -1258,17 +1280,17 @@ function renderDetail(detail) {
     }
     parts.push(part("Who's on it", crew));
   }
-  if (detail.needs.length > 0) {
-    const needs = make("ul", "need-list");
-    for (const need of detail.needs) {
+  if (needs.length > 0) {
+    const list = make("ul", "need-list");
+    for (const need of needs) {
       const link = make("a", "need");
       link.href = need.open;
       link.append(make("span", "need-dot"), make("span", "need-words", need.words), make("span", "need-go", "›"));
       const item = make("li");
       item.append(link);
-      needs.append(item);
+      list.append(item);
     }
-    parts.push(part("Needs you", needs));
+    parts.push(part("Needs you", list));
   } else {
     parts.push(make("p", "focus-calm", "Nothing needs you."));
   }
@@ -1278,8 +1300,8 @@ function renderDetail(detail) {
     if (detail.earnings.profit !== null) earned.append(make("span", "earned-what", ` · ${dollars.format(detail.earnings.profit)} profit`));
     parts.push(part("Earnings", earned));
   }
-  focusBody.replaceChildren(...parts);
-  focusPanel.classList.toggle("fits", focusPanel.scrollHeight <= focusPanel.clientHeight);
+  status.replaceChildren(...parts);
+  if (!roomOpenFor(detail.project)) openRoom(room, detail.project, detail.talk !== false);
 }
 
 document.getElementById("focus-close").addEventListener("click", closeFocus);
@@ -1291,8 +1313,7 @@ document.addEventListener("keydown", (event) => {
 let pull = null;
 let pulled = false;
 focusPanel.addEventListener("pointerdown", (event) => {
-  const onHead = event.target.closest(".focus-head") !== null;
-  if (!onHead && !focusPanel.classList.contains("fits")) return;
+  if (event.target.closest(".focus-head") === null) return;
   pull = { y: event.clientY, id: event.pointerId };
   pulled = false;
 });

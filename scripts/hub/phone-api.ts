@@ -721,17 +721,21 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     const chat = onStreet ? chatOfHouse(desk, project) : null;
     const lastCrewTurn = chat?.turns.findLast((turn) => turn.who === "agent" && turn.text.trim() !== "");
     const money = project === basename(moneyFolder) && existsSync(moneyFolder) ? phoneMoneyOf(moneyFolder) : null;
+    // `talk`: whether its house chat exists, so the stage's room (step 169) only reads a chat that's there.
     return [
       200,
-      ringDetailOf({
-        project,
-        house: housesOf(desk).find((card) => card.project === project) ?? null,
-        lastCrewWords: lastCrewTurn?.who === "agent" ? lastCrewTurn : null,
-        lastDone: onStreet ? lastDoneStepOf(project, folder) : null,
-        asks: actionDoors.asksNow(desk).filter((ask) => ask.project === project),
-        approvals: chat?.approvals ?? [],
-        money,
-      }),
+      {
+        talk: onStreet,
+        ...ringDetailOf({
+          project,
+          house: housesOf(desk).find((card) => card.project === project) ?? null,
+          lastCrewWords: lastCrewTurn?.who === "agent" ? lastCrewTurn : null,
+          lastDone: onStreet ? lastDoneStepOf(project, folder) : null,
+          asks: actionDoors.asksNow(desk).filter((ask) => ask.project === project),
+          approvals: chat?.approvals ?? [],
+          money,
+        }),
+      },
     ];
   }
 
