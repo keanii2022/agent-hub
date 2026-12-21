@@ -57,6 +57,7 @@ import { phoneMailCall } from "./phone-mail";
 import { phoneLockOf, type PhoneLock } from "./phone-lock";
 import { classImageOf, classroomOf, pickClassTest, startClassTest } from "./classroom";
 import { restingNow } from "./window-budget";
+import { crewMovesTodayOf, movesFolderOf } from "./crew-moves";
 import { HEAR_BYTES_AT_MOST, VoiceNotReady, voiceOf, type HearRound, type Voice } from "./voice";
 import type { Previews } from "./phone-preview";
 import { addToRing, readRing, removeFromRing, ringCandidatesOf, ringProjectsOf } from "../../lib/hub/ring";
@@ -1129,6 +1130,11 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       const desk = deskNow();
       send(response, 200, { houses: housesOf(desk), crewOut: crewOutWordsOf(clockJobNow(desk.chatsFolder)), resting: restingNow(hubDataFolderOf(desk.chatsFolder)) });
       return;
+    }
+    // Each crew member's picked moves today, with why and what came of them (step 170).
+    if (path === "/api/crew/moves" && method === "GET") {
+      const desk = deskNow();
+      return send(response, 200, crewMovesTodayOf(movesFolderOf(hubDataFolderOf(desk.chatsFolder)), desk.now));
     }
     // The chat and hall screens don't read the houses, so they ask this alone.
     if (path === "/api/resting" && method === "GET") return send(response, 200, { resting: restingNow(hubDataFolderOf(deskNow().chatsFolder)) });

@@ -39,10 +39,27 @@ const WHITEBOARD = {
   seenAt: null,
 };
 
+// Made-up picks for the Jobs tab (step 170); the real ones come from the crew clock.
+const MOVES = {
+  day: "2026-12-21",
+  claudeRuns: 2,
+  members: {
+    sora: {
+      quiet: 5,
+      asked: 2,
+      moves: [
+        { at: "2026-12-21T10:15:00Z", move: "round:boxcutter", words: "Improvement round in boxcutter", why: "The empty state still looks unfinished to me.", status: "waiting" },
+        { at: "2026-12-21T09:00:00Z", move: "study", words: "Study", why: "I want a sharper eye for spacing.", status: "ran" },
+      ],
+    },
+  },
+};
+
 async function openStage(page: Page): Promise<{ problems: string[]; sent: unknown[] }> {
   const sent: unknown[] = [];
   await page.route("**/api/classroom", (route) => route.fulfill({ json: CLASSROOM }));
   await page.route("**/api/whiteboard", (route) => route.fulfill({ json: WHITEBOARD }));
+  await page.route("**/api/crew/moves", (route) => route.fulfill({ json: MOVES }));
   await page.route("**/api/hall/send", (route) => {
     sent.push(route.request().postDataJSON());
     return route.fulfill({ json: { sent: true } });
@@ -163,8 +180,22 @@ test.describe("on a phone", () => {
     await shoot(page, "phone-agent-school");
 
     await panel(page).getByRole("tab", { name: "Jobs" }).click();
+    await expect(panel(page)).toContainText("Moves today");
+    await expect(panel(page)).toContainText("Improvement round in boxcutter");
+    await expect(panel(page)).toContainText('"The empty state still looks unfinished to me."');
+    await expect(panel(page)).toContainText("Waiting its turn");
+    await expect(panel(page)).toContainText("5 quiet ticks, no Claude used · picked with Claude 2 times");
+    await shoot(page, "phone-agent-jobs");
     await expect(panel(page)).toContainText("Not on a job right now.");
     await expect(panel(page)).toContainText("Used Five second test on boxcutter");
+
+    // Tapping a move asks them why, in the hall, with the question ready to send.
+    await panel(page).getByRole("button", { name: "Ask why" }).first().click();
+    await expect(panel(page).getByRole("tab", { name: "Talk" })).toHaveAttribute("aria-selected", "true");
+    await expect(panel(page).getByRole("textbox", { name: "Message Sora" })).toHaveValue('why\'d you pick "Improvement round in boxcutter"?');
+    await panel(page).getByRole("button", { name: "Send" }).click();
+    await expect.poll(() => sent.at(-1)).toEqual({ text: '@Sora why\'d you pick "Improvement round in boxcutter"?' });
+    await panel(page).getByRole("tab", { name: "Jobs" }).click();
 
     await panel(page).getByRole("button", { name: "Close" }).click();
     await expect(panel(page)).toBeHidden();

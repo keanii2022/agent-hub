@@ -80,3 +80,22 @@ export function hallRowsOf(count, perRow) {
   }
   return { spots, rows };
 }
+
+const MOVE_STATUS_WORDS = { waiting: "Waiting its turn", ran: "Done", "turned down": "Turned down", "carried on": "Carried on" };
+
+/** A picked move's state in plain words (step 170). */
+/** The question a tapped move puts in their chat box, ready to send or change. */
+export function askWhyOf(words) {
+  return `why'd you pick "${words}"?`;
+}
+
+export function moveStatusWordsOf(status) {
+  return MOVE_STATUS_WORDS[status] ?? "";
+}
+
+/** How many ticks today cost nothing because nothing changed, and how often Claude was asked to choose. */
+export function quietWordsOf(quiet, asked) {
+  const ticks = `${quiet} quiet tick${quiet === 1 ? "" : "s"}, no Claude used`;
+  if (!(asked > 0)) return ticks;
+  return `${ticks} · picked with Claude ${asked === 1 ? "once" : `${asked} times`}`;
+}

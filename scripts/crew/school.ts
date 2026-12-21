@@ -597,12 +597,18 @@ export function officeRound(schoolFolder: string, members: readonly string[], cr
   return lines;
 }
 
+/** `--member <name>`: the crew member who picked studying as their move (step 170); an unknown name falls back to whoever's next. */
+export function memberNamedIn(args: readonly string[], members: readonly CrewMember[]): CrewMember | undefined {
+  const at = args.indexOf("--member");
+  return at === -1 ? undefined : members.find((member) => member.name === args[at + 1]);
+}
+
 function main(): void {
   const members = crewMembersIn();
   mkdirSync(SCHOOL_FOLDER, { recursive: true });
   const state = stateOf(SCHOOL_FOLDER);
   const now = new Date();
-  const member = nextMemberOf(members, state, now);
+  const member = memberNamedIn(process.argv.slice(2), members) ?? nextMemberOf(members, state, now);
   if (member === undefined) {
     console.log("crew school: no crew members found.");
     return;

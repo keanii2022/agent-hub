@@ -847,3 +847,26 @@ Template:
 
 **Left for later:**
 - No step is marked current; 170 is Keani's call on timing.
+
+## Step 170: the crew chooses its own moves (2026-12-21)
+
+**Built:**
+- Step 170 was split (Keani: "i like this split"). 170 is choosing moves. The end-of-window review that rewrites each sheet is now step 173, and its name is Keani's call when it starts.
+- On every clock tick, each crew member gets a menu: only the moves the clock could start right then. Hexx builds a project with a step ready; C, Jig, Mello and Sora run an improvement round; Benjamin runs the money crew; Big Bro does email; Mars does outreach; everyone can study or carry on. Their needs are worked out in code from how long it's been since their own last move of that kind. Their wants are their open goals, with the card's growth goal first, and their worries are Keani's newest notes to them. Their card is the sheet.
+- Only members whose sheet changed get asked, all together in one Claude run on Keani's plan (haiku, no tools, no saved session). It picks 1 to 3 moves each, with a reason in their own voice. Everyone else has a quiet tick and costs nothing.
+- Picks queue in `data/crew-moves/`. The clock runs the oldest one still on the menu as a normal job, after its fixed duties. A pick that isn't on the member's menu, that left the menu, that couldn't start, or that waited over 6 hours is turned down and logged.
+- Crew school can now study one named member (`--member`), so "study" is that member's own turn.
+- The Jobs tab opens with "Moves today": each pick, its reason, whether it ran, is waiting or was turned down, and a line like "5 quiet ticks, no Claude used · picked with Claude 2 times".
+
+**Decided:**
+- The clock stays the world. Its fixed duties (pulse, problem reports, the daily school slot, outreach slots, role check, report day, retention) still come first, and the menu only ever holds jobs the clock could already start, so no pick can get around budget, approvals, push rules or frozen projects. If choosing breaks, the clock carries on in its old order.
+- Needs are bucketed (low under 3 hours, some under 9, high after), so a member's sheet only "changes" a few times a day. That keeps most ticks quiet. A need with nothing on the menu to scratch it stays low, so it can't keep waking that member.
+- Everyone's first pick queues before anyone's second, so one member's extras never hold up another's top choice.
+- On screen it's "Claude", never "model" or "API", because these are Claude runs on Keani's plan (Keani asked).
+- A dry run on the real crew: one Claude run in about 7 seconds picked moves for all 10, each in character. Some reasons still echo the need wording; the prompt now asks it not to.
+
+**Asking why (added 2026-12-21, Keani: "i can ask like..why u learning dat?"):** each move in Jobs has an "Ask why" button that opens Talk with the question typed in, sent to the Hall. The Hall's prompt now carries each member's picks and reasons for today, so they answer from what really happened (H10) and never invent a move.
+
+**Left for later:**
+- 170's "done when" needs one real day of moves, which needs the crew clock on.
+- Big Bro's only move today is study, because the hub has no `crew:email` script right now.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkpointWordsOf, crewListOf, frameAt, hallRowsOf, onceFrameAt, recentJobsOf, schoolLineOf } from "../../phone/versions/stage/crew-words.js";
+import { askWhyOf, checkpointWordsOf, crewListOf, frameAt, hallRowsOf, moveStatusWordsOf, onceFrameAt, quietWordsOf, recentJobsOf, schoolLineOf } from "../../phone/versions/stage/crew-words.js";
 
 const CREW = ["hexx", "sora"];
 
@@ -70,5 +70,19 @@ describe("the crew ring's plain logic", () => {
     expect(phone.rows).toBe(2);
     expect(phone.spots.filter((spot: { row: number }) => spot.row === 0)).toHaveLength(5);
     expect(phone.spots[0]).toEqual({ x: -1, row: 1 });
+  });
+});
+
+describe("picked moves in plain words (step 170)", () => {
+  it("says quiet ticks cost no Claude, and how often Claude was asked", () => {
+    expect(quietWordsOf(0, 0)).toBe("0 quiet ticks, no Claude used");
+    expect(quietWordsOf(1, 1)).toBe("1 quiet tick, no Claude used · picked with Claude once");
+    expect(quietWordsOf(12, 3)).toBe("12 quiet ticks, no Claude used · picked with Claude 3 times");
+    expect(moveStatusWordsOf("waiting")).toBe("Waiting its turn");
+    expect(moveStatusWordsOf("turned down")).toBe("Turned down");
+  });
+
+  it("turns a tapped move into a question for its owner", () => {
+    expect(askWhyOf("Study")).toBe('why\'d you pick "Study"?');
   });
 });

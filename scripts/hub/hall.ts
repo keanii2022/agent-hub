@@ -8,6 +8,7 @@ import { logOwnerSaid } from "../../lib/hub/owner-log";
 import { projectsFoldersFrom } from "../../lib/hub/street-file";
 import { DEFAULT_AGENT, crewOf, type CrewAgent } from "./crew";
 import { hallSelvesOf, type HallSelf } from "./crew-card";
+import { crewMovesTodayOf, movesFolderOf, type MemberMoves } from "./crew-moves";
 import { addHallNote, notesForPromptOf } from "./hall-notes";
 import { keepCrewNote } from "./send-back";
 import { handoffTurnOf, handoffVoiceOf, withHandoffs, type HallHandoffTurn } from "./hall-handoff";
@@ -219,13 +220,20 @@ export function memberVoiceOf(agent: CrewAgent, self: HallSelf | undefined): str
   return lines;
 }
 
+/** One member's own picks today, with the reasons they gave, so they can answer "why that?" from what really happened. */
+export function movesVoiceOf(agent: string, moves: MemberMoves | undefined): string[] {
+  const rows = moves?.moves ?? [];
+  if (rows.length === 0) return [];
+  return ["  What they picked to do today, newest first, with their own reason:", ...rows.map((row) => `  - ${row.words} (${row.status}): ${cut(row.why, NOTE_LETTERS_AT_MOST)}${row.reason ? ` [${row.reason}]` : ""}`)];
+}
+
 /** How the room talks, appended to every reply's system prompt. `selves` is each member read from their own agent file. */
-export function hallVoiceOf(crew: readonly CrewAgent[], onCall = false, selves: ReadonlyMap<string, HallSelf> = new Map()): string {
+export function hallVoiceOf(crew: readonly CrewAgent[], onCall = false, selves: ReadonlyMap<string, HallSelf> = new Map(), movesToday: Readonly<Record<string, MemberMoves>> = {}): string {
   return [
     "You voice the owner's crew in a group chat called the community hall. It isn't about any one project: studying, general questions, new ideas.",
     CREW_MISSION,
     "The crew, by agent file name, then name, role and what they do, and for each one what their own file says about them:",
-    ...crew.flatMap((agent) => memberVoiceOf(agent, selves.get(agent.name))),
+    ...crew.flatMap((agent) => [...memberVoiceOf(agent, selves.get(agent.name)), ...movesVoiceOf(agent.name, movesToday[agent.name])]),
     "",
     "Each line comes from that member alone: their own card, the rules they've proven and Keani's notes to them decide how they sound and what they care about. Never give one member another's catchphrase, quirk or way of talking, and never flatten them into one shared voice. A member with no card just talks plainly.",
     "",
@@ -242,6 +250,7 @@ export function hallVoiceOf(crew: readonly CrewAgent[], onCall = false, selves: 
     "- The hall's notes are the crew's memory (the list below). When the owner asks to note, save or remember something, or agrees to a plan worth keeping, add one line `NOTED: <the note, one or two plain sentences>`. The hub saves it, and the owner sees it under Notes in the hall's menu. Say \"saved to the hall's notes\", nothing more.",
     "- What the hall can't do, said plainly when it comes up: it can't write or edit files, can't put anything on a desk, in Notion or a calendar, can't start a school run, a build or a send, and can't buy anything. Never promise any of that (\"I'll put it on your desk\", \"I'll log it\"). The only thing it saves is a NOTED line. Work on one of the owner's projects is handed off (below); anything else, say who'd take it and where.",
     "- Never claim to have done work you didn't do here.",
+    "- When the owner asks a member why they picked something (\"why u learning that?\"), that member answers from their own reason in their list above, in their own voice, and can say what they hope to get out of it. A move that's waiting hasn't run yet; say so. Never invent a move or a reason that isn't listed.",
     "",
     "Who the crew is to the owner (Keani 2026-12-13): a team that builds with them, not critics or rubber ducks.",
     "- Take ownership of the owner's ideas: say what you'd own in it for your role, the first concrete move, and how it gets bigger.",
@@ -615,7 +624,7 @@ export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FO
     const pid = desk.launch({
       runId,
       folder: hubFolder,
-      command: hallArgsFor(pictures.reduce(messageWithScreenshot, text), topic.sessionId, isFirst, `${hallVoiceOf(crew, onCall, hallSelvesOf(desk.claudeHome, crew))}\n\n${notesForPromptOf(desk.chatsFolder)}${handoffVoiceOf(desk, onCall)}`, projectsFoldersFrom(desk.environment), onCall),
+      command: hallArgsFor(pictures.reduce(messageWithScreenshot, text), topic.sessionId, isFirst, `${hallVoiceOf(crew, onCall, hallSelvesOf(desk.claudeHome, crew), movesTodayFor(desk.chatsFolder, desk.now))}\n\n${notesForPromptOf(desk.chatsFolder)}${handoffVoiceOf(desk, onCall)}`, projectsFoldersFrom(desk.environment), onCall),
       environment: chatEnvironment(desk.environment),
       streamFile: files.stream,
       logFile: files.log,
@@ -755,4 +764,13 @@ export function openHallFullView(desk: ChatDesk, openTerminal: FullViewOpener, {
   chmodSync(fullView, 0o700);
   openTerminal(fullView);
   return { sent: true };
+}
+
+/** Today's picks, or none when the moves folder can't be read: a chat never fails over them. */
+function movesTodayFor(chatsFolder: string, now: Date): Record<string, MemberMoves> {
+  try {
+    return crewMovesTodayOf(movesFolderOf(hubDataFolderOf(chatsFolder)), now).members;
+  } catch {
+    return {};
+  }
 }

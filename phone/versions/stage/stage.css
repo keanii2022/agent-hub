@@ -905,6 +905,37 @@ body {
   font-size: 13px;
 }
 
+.job.move {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.move-why {
+  flex-basis: 100%;
+  color: var(--dim);
+  font: italic 400 13px/1.35 var(--font);
+}
+
+.move-reason {
+  font-style: normal;
+}
+
+.move-ask {
+  margin-top: 2px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+.move-quiet {
+  color: var(--dim);
+  font-size: 13px;
+}
+
 .focus[data-kind="member"],
 .focus[data-kind="hall"] {
   max-height: 46vh;

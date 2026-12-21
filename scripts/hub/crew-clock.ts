@@ -26,6 +26,11 @@ import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { nextNewReportOf } from "../../lib/hub/issue-status";
 import { finishFix, isFixRunning, startFix } from "./fix-report";
 import { trimInPlace } from "../../lib/hub/capped-log";
+import { goalsIn } from "../crew/goals";
+import { crewOf } from "./crew";
+import { hallSelvesOf } from "./crew-card";
+import { afterTick, askClaudeToChoose, chooseMoves, movesFolderOf, nextPickOf, readMovesState, saveMoves, sheetOf, type MoveEntry, type MovesState, type PickedJob } from "./crew-moves";
+import { claudeHomeFrom } from "./talk-to-house";
 
 /** Logs launchd appends to forever (the clock's own and the phone hub's); each tick keeps them under the cap. */
 export const LAUNCHD_LOG_NAMES = ["crew-clock.log", "phone-hub.log"] as const;
@@ -61,7 +66,7 @@ export const OUTREACH_SLOTS: readonly { script: string; hour: number }[] = [
   { script: "crew:email", hour: 15 },
 ];
 
-export type ClockJob = { kind: "build"; project: string } | { kind: "round"; project: string } | { kind: "script"; script: string } | { kind: "fix"; report: string };
+export type ClockJob = { kind: "build"; project: string } | { kind: "round"; project: string } | { kind: "script"; script: string; member?: string } | { kind: "fix"; report: string };
 
 /** `headAtStart`: a build's house commit when it started, so its end can tell whether it built anything. */
 export type ClockRunning = { job: ClockJob; startedAt: string; pid: number | null; headAtStart?: string };
@@ -103,7 +108,19 @@ export const BUILD_AGAIN_AFTER_MS = 6 * 60 * 60 * 1000;
  * What the clock can see right now: the houses /parallel could build, the houses done enough for a round, package.json's script names, how many crew members go to school, and the oldest problem report nobody picked up.
  * With the school calendar: `checksDue`, how many members the role check would test now, `closedWindow`, the newest check window past its finalize-by day, and `reportedWindow`, the newest one whose report day finished. All are left out when there's no calendar.
  */
-export type ClockWorld = { buildable: readonly string[]; roundable: readonly string[]; scripts: ReadonlySet<string>; crewCount?: number; schoolOwed?: number; newReport?: string; checksDue?: number; closedWindow?: string; reportedWindow?: string };
+export type ClockWorld = {
+  buildable: readonly string[];
+  roundable: readonly string[];
+  scripts: ReadonlySet<string>;
+  crewCount?: number;
+  schoolOwed?: number;
+  newReport?: string;
+  checksDue?: number;
+  closedWindow?: string;
+  reportedWindow?: string;
+  /** The oldest move a crew member picked that's still on their menu (step 170): it runs after the clock's fixed duties. */
+  chosen?: ClockJob;
+};
 
 /** A report day that started but never marked its window done waits this long before it's tried again. */
 export const REPORT_DAY_RETRY_MS = 60 * 60 * 1000;
@@ -191,7 +208,7 @@ function restJobOf(state: ClockState, world: ClockWorld): ClockJob | null {
 /**
  * The one job the clock starts now: pulse when due, then the owner's oldest
  * new problem report, then a crew member's daily school slot, then an outreach slot that's due, then the role check, then a window's
- * report day and its retention, then build, then an
+ * report day and its retention, then the move a crew member picked, then build, then an
  * improvement round, school or the money crew, taking turns. With nothing to build and no round, the crew studies
  * past its daily slots (never twice in a row; the window share still caps it all).
  */
@@ -206,6 +223,7 @@ export function nextJob(state: ClockState, now: Date, world: ClockWorld): ClockJ
   if (checkDue(state, now, world)) return { kind: "script", script: CHECK_SCRIPT };
   if (reportDayDue(state, now, world)) return { kind: "script", script: REPORT_DAY_SCRIPT };
   if (retentionDue(state, world)) return { kind: "script", script: RETENTION_SCRIPT };
+  if (world.chosen !== undefined) return world.chosen;
   const build = buildProjectOf(state, now, world.buildable);
   if (nothingToWorkOn(world, build) && world.scripts.has(SCHOOL_SCRIPT) && state.lastWasSchool !== true) return { kind: "script", script: SCHOOL_SCRIPT };
   const rest = restJobOf(state, world);
@@ -259,7 +277,7 @@ export type ClockDoors = {
   told?: (project: string, words: string) => void;
   startBuild: (project: string) => { started: true } | { started: false; reason: string };
   startRound: (project: string) => { started: true } | { started: false; reason: string };
-  startScript: (script: string) => number;
+  startScript: (script: string, member?: string) => number;
   /** Starts Hexx on a problem report; none when the clock can't fix reports. */
   startFix?: (report: string) => { started: true } | { started: false; reason: string };
   /** The house's current commit, or null when it can't be read. */
@@ -275,12 +293,14 @@ export type ClockDoors = {
 
 export type ClockOutcome =
   | { outcome: "started"; job: ClockJob; words: string }
-  | { outcome: "busy" | "resting" | "idle" | "not_started"; words: string };
+  | { outcome: "not_started"; job: ClockJob; words: string }
+  | { outcome: "busy" | "resting" | "idle"; words: string };
 
 function jobWords(job: ClockJob): string {
   if (job.kind === "build") return `/parallel in ${job.project}`;
   if (job.kind === "fix") return `Hexx on your problem report`;
-  return job.kind === "round" ? `an improvement round in ${job.project}` : job.script;
+  if (job.kind === "round") return `an improvement round in ${job.project}`;
+  return job.member === undefined ? job.script : `${job.script} for ${job.member}`;
 }
 
 /** After a clock build ends: no new commit means what's left needs the owner, so the plan as it stands is remembered and skipped. */
@@ -325,14 +345,14 @@ export function tickClock(doors: ClockDoors): ClockOutcome {
   }
   const extraStudy = job.kind === "script" && job.script === SCHOOL_SCRIPT && !schoolSlotDue(state, now, world) && nothingToWorkOn(world, buildProjectOf(state, now, world.buildable));
   // Asked before the run starts: school takes its turn first thing.
-  const student = extraStudy ? (doors.nextStudent?.() ?? null) : null;
+  const student = extraStudy ? ((job.kind === "script" ? job.member : undefined) ?? doors.nextStudent?.() ?? null) : null;
   let pid: number | null = null;
   if (job.kind === "build") {
     const sent = doors.startBuild(job.project);
     const stamped = { ...state, lastBuildAt: { ...state.lastBuildAt, [job.project]: now.toISOString() } };
     if (!sent.started) {
       doors.save(stamped);
-      return { outcome: "not_started", words: sent.reason };
+      return { outcome: "not_started", job, words: sent.reason };
     }
     const started = startedState(stamped, job, now, pid, world);
     const headAtStart = doors.headOf?.(job.project) ?? null;
@@ -342,17 +362,17 @@ export function tickClock(doors: ClockDoors): ClockOutcome {
     const sent = doors.startFix?.(job.report) ?? { started: false, reason: "The clock can't start report fixes here." };
     if (!sent.started) {
       doors.save(state);
-      return { outcome: "not_started", words: sent.reason };
+      return { outcome: "not_started", job, words: sent.reason };
     }
   } else if (job.kind === "round") {
     const sent = doors.startRound(job.project);
     if (!sent.started) {
       // Stamped anyway, so one project that can't take a round doesn't block the others.
       doors.save(roundStamped(state, job.project, now));
-      return { outcome: "not_started", words: sent.reason };
+      return { outcome: "not_started", job, words: sent.reason };
     }
   } else {
-    pid = doors.startScript(job.script);
+    pid = doors.startScript(job.script, job.member);
   }
   doors.save(startedState(state, job, now, pid, world));
   return { outcome: "started", job, words: extraStudy ? `Nothing to build, so ${student ?? "the crew"}'s studying.` : `Started ${jobWords(job)}.` };
@@ -484,11 +504,41 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   trimLaunchdLogs(dirname(stateFile));
   // The crew builds agent-hub in its own worktree, whose PLAN.md lags the owner's: a step is only buildable if the owner's copy agrees.
   const buildable = () => buildableHouses(desk, told, state.nothingToBuild).filter((project) => project !== "agent-hub" || hasStepToBuild(project, repo));
+  let world: ClockWorld | null = null;
+  const worldNow = (): ClockWorld =>
+    (world ??= { buildable: buildable(), roundable: roundableHouses(desk), scripts: scriptNamesOf(repo), crewCount: crewMembersIn().length, schoolOwed: owedTodayOf(crewMembersIn(), schoolStateOf(SCHOOL_FOLDER), now).length, newReport: nextNewReportOf(hubDataFolderOf(chatsFolder))?.id, ...calendarWorldOf(SCHOOL_FOLDER, now) });
+  const movesFolder = movesFolderOf(hubDataFolderOf(chatsFolder));
+  const crewNames: string[] = [];
+  let moves: MovesState | null = null;
+  let picked: PickedJob | null = null;
+  const moveEntries: MoveEntry[] = [];
+  // The crew's own picks never stop the clock: if choosing breaks, the clock runs its usual order.
+  try {
+    const claudeHome = claudeHomeFrom();
+    const crew = crewOf(claudeHome);
+    crewNames.push(...crew.map((agent) => agent.name));
+    const selves = hallSelvesOf(claudeHome, crew);
+    let current = readMovesState(movesFolder);
+    const sheets = crew.map((agent) => sheetOf(agent.name, agent.display, selves.get(agent.name)?.card ?? [], goalsIn(join(SCHOOL_FOLDER, agent.name)), selves.get(agent.name)?.notes ?? [], worldNow(), current, now));
+    // Choosing is a Claude run on the owner's plan, so it waits whenever the crew is resting.
+    if (crewPausedWords(chatsFolder, now) === null) {
+      const chosen = chooseMoves(sheets, current, now, askClaudeToChoose);
+      current = chosen.state;
+      moveEntries.push(...chosen.entries);
+      if (chosen.failed) console.error(`${now.toISOString()} The crew's Claude run to choose moves didn't answer; asked again next tick.`);
+    }
+    const next = nextPickOf(current, new Map(sheets.map((sheet) => [sheet.agent, sheet.menu])), now);
+    moveEntries.push(...next.entries);
+    moves = next.state;
+    picked = next.next;
+  } catch (problem) {
+    console.error(`${now.toISOString()} Crew moves skipped: ${problem instanceof Error ? problem.message : String(problem)}`);
+  }
   try {
     const outcome = tickClock({
       now,
       state,
-      world: () => ({ buildable: buildable(), roundable: roundableHouses(desk), scripts: scriptNamesOf(repo), crewCount: crewMembersIn().length, schoolOwed: owedTodayOf(crewMembersIn(), schoolStateOf(SCHOOL_FOLDER), now).length, newReport: nextNewReportOf(hubDataFolderOf(chatsFolder))?.id, ...calendarWorldOf(SCHOOL_FOLDER, now) }),
+      world: () => ({ ...worldNow(), ...(picked === null ? {} : { chosen: picked.job }) }),
       resting: () => {
         // An account limit is told once per reset, so the owner hears why the crew went quiet.
         const limit = restingNow(hubDataFolderOf(chatsFolder), now);
@@ -538,10 +588,10 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
         // The pulse and the Notion log both read this line.
         if (ended !== null) console.log(`${now.toISOString()} ${JSON.stringify({ outcome: ended.fixed ? "fixed" : "needs_you", words: ended.words })}`);
       },
-      startScript: (script) => {
+      startScript: (script, member) => {
         mkdirSync(dirname(stateFile), { recursive: true });
         const log = openSync(join(dirname(stateFile), "crew-clock.log"), "a");
-        const child = spawnChild("npm", ["run", "--silent", script], { cwd: repo, detached: true, stdio: ["ignore", log, log] });
+        const child = spawnChild("npm", ["run", "--silent", script, ...(member === undefined ? [] : ["--", "--member", member])], { cwd: repo, detached: true, stdio: ["ignore", log, log] });
         child.unref();
         if (child.pid === undefined) throw new Error(`${script} couldn't be started.`);
         return child.pid;
@@ -552,6 +602,10 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
       },
     });
     console.log(`${now.toISOString()} ${JSON.stringify(outcome)}`);
+    if (moves !== null) {
+      const after = afterTick(moves, outcome, picked, crewNames, now);
+      saveMoves(movesFolder, after.state, [...moveEntries, ...after.entries]);
+    }
   } catch (problem) {
     console.error(problem instanceof Error ? problem.message : String(problem));
     process.exitCode = 1;

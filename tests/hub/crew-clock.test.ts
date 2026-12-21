@@ -174,7 +174,7 @@ describe("tickClock", () => {
 
   it("reports a build the house refused and keeps nothing running", () => {
     const fake = fakeDoors(at(8), pulsedAt(at(8)), { startBuild: () => ({ started: false, reason: "A reply is still coming." }) });
-    expect(tickClock(fake.doors)).toEqual({ outcome: "not_started", words: "A reply is still coming." });
+    expect(tickClock(fake.doors)).toMatchObject({ outcome: "not_started", job: { kind: "build" }, words: "A reply is still coming." });
     expect(fake.saved).toHaveLength(1);
     expect(fake.saved[0].running).toBeNull();
     expect(Object.values(fake.saved[0].lastBuildAt ?? {})).toEqual([at(8).toISOString()]);
@@ -192,7 +192,7 @@ describe("tickClock", () => {
       world: () => world([], new Set(), ["approval-desk", "agent-hub"]),
       startRound: () => ({ started: false, reason: "approval-desk has no main branch." }),
     });
-    expect(tickClock(fake.doors)).toEqual({ outcome: "not_started", words: "approval-desk has no main branch." });
+    expect(tickClock(fake.doors)).toEqual({ outcome: "not_started", job: { kind: "round", project: "approval-desk" }, words: "approval-desk has no main branch." });
     const saved = fake.saved.at(-1)!;
     expect(saved.running).toBeNull();
     expect(nextJob(saved, at(8, 5), world([], new Set(), ["approval-desk", "agent-hub"]))).toEqual({ kind: "round", project: "agent-hub" });
