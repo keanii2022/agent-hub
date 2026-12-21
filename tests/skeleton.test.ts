@@ -8,7 +8,8 @@ const installed = Object.keys({
 });
 
 const aiPackages = /^(openai|ai|langchain|ollama|cohere-ai|replicate)$|^@(anthropic-ai|openai|langchain|google\/generative-ai|ai-sdk|mistralai)\b/;
-const gamePackages = /^(phaser|pixi\.js|kaboom|kaplay|excalibur|three|melonjs|matter-js|babylonjs)$|^@(pixi|babylonjs)\//;
+// three is allowed: the 3D stage (step 153) is built on it.
+const gamePackages = /^(phaser|pixi\.js|kaboom|kaplay|excalibur|melonjs|matter-js|babylonjs)$|^@(pixi|babylonjs)\//;
 
 describe("skeleton", () => {
   it("has one command that puts the hub on the desktop, and no web server", () => {

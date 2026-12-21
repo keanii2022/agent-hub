@@ -59,7 +59,9 @@ export function startLock({ api, enter, leave, house, showTitle, lockIsOn }) {
   let setupOptions = null;
 
   function paint(mode, title, said, button) {
-    if (screen.querySelector(".pair-house").childElementCount === 0) screen.querySelector(".pair-house").append(house());
+    // The door page (step 159) has no house spot; the lock still has to paint there.
+    const houseSpot = screen.querySelector(".pair-house");
+    if (houseSpot !== null && houseSpot.childElementCount === 0) houseSpot.append(house());
     screen.dataset.mode = mode;
     showTitle(heading, title);
     words.textContent = said;
