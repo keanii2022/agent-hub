@@ -88,6 +88,8 @@ export type ClockState = {
   lastWasBuild?: boolean;
   /** School runs started on `day`: every crew member gets one a day ahead of the queue. */
   schoolToday?: { day: string; runs: number };
+  /** Keani's Study now taps today (step 174), capped so boredom can't eat the plan. */
+  studyNow?: { day: string; taps: number };
   /** When the role check last started. */
   lastCheckAt?: string | null;
   /** The check window whose report day last started, and when: a run that didn't finish is retried after REPORT_DAY_RETRY_MS. */
@@ -127,7 +129,7 @@ export const REPORT_DAY_RETRY_MS = 60 * 60 * 1000;
 
 export const EMPTY_CLOCK_STATE: ClockState = { lastPulseAt: null, slotsRan: {}, running: null, lastRoundAt: {}, lastMoneyAt: null };
 
-function dayOf(now: Date): string {
+export function dayOf(now: Date): string {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
@@ -296,7 +298,7 @@ export type ClockOutcome =
   | { outcome: "not_started"; job: ClockJob; words: string }
   | { outcome: "busy" | "resting" | "idle"; words: string };
 
-function jobWords(job: ClockJob): string {
+export function jobWords(job: ClockJob): string {
   if (job.kind === "build") return `/parallel in ${job.project}`;
   if (job.kind === "fix") return `Hexx on your problem report`;
   if (job.kind === "round") return `an improvement round in ${job.project}`;
@@ -478,6 +480,14 @@ function scriptNamesOf(repo: string): Set<string> {
   return new Set(Object.keys((JSON.parse(readFileSync(join(repo, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts));
 }
 
+/** Whether a job the clock (or a Study now tap) started is still going. */
+export function clockJobStillRunning(chatsFolder: string, running: ClockRunning, at: Date): boolean {
+  if (running.job.kind === "build") return isParallelRunning(chatsFolder, running.job.project);
+  if (running.job.kind === "round") return isRoundRunning(chatsFolder, running.job.project);
+  if (running.job.kind === "fix") return isFixRunning(chatsFolder);
+  return running.pid !== null && pidAlive(running.pid) && at.getTime() - Date.parse(running.startedAt) < SCRIPT_RUNS_AT_MOST_MS;
+}
+
 function pidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -545,12 +555,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
         if (limit !== null) told("agent-hub", limit.reason);
         return crewPausedWords(chatsFolder, now);
       },
-      stillRunning: (running, at) => {
-        if (running.job.kind === "build") return isParallelRunning(chatsFolder, running.job.project);
-        if (running.job.kind === "round") return isRoundRunning(chatsFolder, running.job.project);
-        if (running.job.kind === "fix") return isFixRunning(chatsFolder);
-        return running.pid !== null && pidAlive(running.pid) && at.getTime() - Date.parse(running.startedAt) < SCRIPT_RUNS_AT_MOST_MS;
-      },
+      stillRunning: (running, at) => clockJobStillRunning(chatsFolder, running, at),
       stuckWords: (running, at) => stuckWordsOf(running, at, (project) => chatOfHouse(desk, project).approvals.map((ask) => ask.plain)),
       told,
       nextStudent: () => {

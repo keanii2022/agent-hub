@@ -870,3 +870,16 @@ Template:
 **Left for later:**
 - 170's "done when" needs one real day of moves, which needs the crew clock on.
 - Big Bro's only move today is study, because the hub has no `crew:email` script right now.
+
+## Step 174: Study now (2026-12-21)
+
+**Built:** a "Send <name> to class" button at the top of each member's School tab. A tap starts `crew:school --member <name>` from the phone hub.
+
+**Decided:**
+- The tap writes the run into the clock's own state, the same way the clock records its jobs. So the next tick sees the crew busy and waits: one run at a time, no clash with the crew's own picks.
+- It counts as that member's study: a Study pick of theirs that was waiting is marked done, and their "rusty" need resets. A tap with nothing waiting shows in Moves today as "You sent them to class."
+- Capped at 3 taps a day. Each one is a Claude run on Keani's plan, and the line under the button says so.
+- Greyed out, with the reason, when they're on a job, anything else is running, the crew is resting, or the taps are used up.
+
+**Left for later:** the clock reads the moves file at the start of a tick and saves it at the end (about 10 seconds when it asks Claude). A tap that lands inside that window loses its move line, though the run itself still happens.
+

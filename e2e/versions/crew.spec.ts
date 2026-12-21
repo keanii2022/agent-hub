@@ -60,6 +60,11 @@ async function openStage(page: Page): Promise<{ problems: string[]; sent: unknow
   await page.route("**/api/classroom", (route) => route.fulfill({ json: CLASSROOM }));
   await page.route("**/api/whiteboard", (route) => route.fulfill({ json: WHITEBOARD }));
   await page.route("**/api/crew/moves", (route) => route.fulfill({ json: MOVES }));
+  await page.route("**/api/crew/study-now", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { left: 2, busy: null } });
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: { started: true, left: 1, words: "Sora is off to class." } });
+  });
   await page.route("**/api/hall/send", (route) => {
     sent.push(route.request().postDataJSON());
     return route.fulfill({ json: { sent: true } });
@@ -177,7 +182,13 @@ test.describe("on a phone", () => {
     await expect(panel(page)).toContainText("Next checkpoint Dec 20");
     // Step 159: the stage is the only hub, so no link out to the old classroom.
     await expect(panel(page).getByRole("link", { name: "Open the classroom" })).toHaveCount(0);
+    await expect(panel(page)).toContainText("2 left today · uses your Claude plan");
     await shoot(page, "phone-agent-school");
+    // Step 174: Study now sends just this member to class, then greys out.
+    await panel(page).getByRole("button", { name: "Send Sora to class" }).click();
+    await expect(panel(page)).toContainText("Sora is in class right now.");
+    await expect(panel(page).getByRole("button", { name: "Send Sora to class" })).toBeDisabled();
+    expect(sent).toContainEqual({ member: "sora" });
 
     await panel(page).getByRole("tab", { name: "Jobs" }).click();
     await expect(panel(page)).toContainText("Moves today");

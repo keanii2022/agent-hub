@@ -4,14 +4,17 @@
 // address, every /api call needs the pairing cookie, and the Host and Origin
 // headers must name the server itself (DNS rebinding and cross-site posts).
 
-import { clockStateFileOf, readClockState, type ClockJob } from "./crew-clock";
+import { clockJobStillRunning, clockStateFileOf, readClockState, type ClockJob } from "./crew-clock";
+import { startStudyNow, studyNowOf, type StudyNowDoors } from "./study-now";
+import { crewOf } from "./crew";
+import { spawn as spawnChild } from "node:child_process";
 import { runShowOf } from "./run-show";
 import { projectCardOf } from "./project-card";
 import { phonePulseReadOf, pulsePushOf, pulsesFileOf, readPulses } from "./pulse";
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { fixedPushOf, reportsOf } from "../../lib/hub/issue-status";
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { BlockList, isIP } from "node:net";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
@@ -56,7 +59,7 @@ import { unpinLink } from "./pinned-link";
 import { phoneMailCall } from "./phone-mail";
 import { phoneLockOf, type PhoneLock } from "./phone-lock";
 import { classImageOf, classroomOf, pickClassTest, startClassTest } from "./classroom";
-import { restingNow } from "./window-budget";
+import { crewPausedWords, restingNow } from "./window-budget";
 import { crewMovesTodayOf, movesFolderOf } from "./crew-moves";
 import { HEAR_BYTES_AT_MOST, VoiceNotReady, voiceOf, type HearRound, type Voice } from "./voice";
 import type { Previews } from "./phone-preview";
@@ -1080,6 +1083,25 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       return void response.end(readFileSync(frameFileOf(agent)));
     }
     // The classroom (step 168): blind A/B tests. A run starts only on Keani's tap; which side was trained stays here until a pick.
+    function studyNowDoorsOf(desk: ReturnType<typeof deskNow>): StudyNowDoors {
+      const now = new Date();
+      const clockFile = clockStateFileOf(desk.chatsFolder);
+      return {
+        now,
+        clockFile,
+        movesFolder: movesFolderOf(hubDataFolderOf(desk.chatsFolder)),
+        crew: crewOf(desk.claudeHome).map((agent) => agent.name),
+        paused: () => crewPausedWords(desk.chatsFolder, now),
+        stillRunning: (running) => clockJobStillRunning(desk.chatsFolder, running, now),
+        start: (member) => {
+          const log = openSync(join(dirname(clockFile), "crew-clock.log"), "a");
+          const child = spawnChild("npm", ["run", "--silent", "crew:school", "--", "--member", member], { cwd: workshopFolder, detached: true, stdio: ["ignore", log, log] });
+          child.unref();
+          if (child.pid === undefined) throw new Error("School couldn't be started.");
+          return child.pid;
+        },
+      };
+    }
     if (method === "GET" && path === "/api/class-tests") return send(response, 200, classroomOf(deskNow().chatsFolder));
     if (method === "POST" && path === "/api/class-tests/run") {
       const body = await readBody(request);
@@ -1104,6 +1126,14 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       if (body === null) return send(response, 400, NOT_UNDERSTOOD);
       const desk = deskNow();
       return send(response, 200, startWorkshopFix(desk, hubDataFolderOf(desk.chatsFolder), workshopFolder, body));
+    }
+    // Study now (step 174): Keani sends one member to class, through the clock's own state.
+    if (method === "GET" && path === "/api/crew/study-now") return send(response, 200, studyNowOf(studyNowDoorsOf(deskNow())));
+    if (method === "POST" && path === "/api/crew/study-now") {
+      const body = await readBody(request);
+      if (body === null) return send(response, 400, NOT_UNDERSTOOD);
+      const started = startStudyNow(studyNowDoorsOf(deskNow()), body.member);
+      return send(response, started.started ? 200 : 409, started);
     }
     // Settings (step 156): the crew clock's switch, what the crew may do, the pager.
     if (method === "GET" && path === "/api/settings") return send(response, 200, settingsOf(clockDoors, hubDataFolderOf(deskNow().chatsFolder)));

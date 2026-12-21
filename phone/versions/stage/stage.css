@@ -920,6 +920,27 @@ body {
   font-style: normal;
 }
 
+.study-now {
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+
+.study-now-line {
+  margin-top: 8px;
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+.study-now:disabled {
+  opacity: 0.45;
+}
+
 .move-ask {
   margin-top: 2px;
   padding: 4px 10px;

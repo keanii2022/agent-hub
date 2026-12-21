@@ -84,6 +84,16 @@ export function hallRowsOf(count, perRow) {
 const MOVE_STATUS_WORDS = { waiting: "Waiting its turn", ran: "Done", "turned down": "Turned down", "carried on": "Carried on" };
 
 /** A picked move's state in plain words (step 170). */
+/** The Study now button's label and the line under it: taps left, or why it can't go yet. */
+export function studyNowWordsOf(name, view, onJob) {
+  const label = `Send ${name} to class`;
+  if (view === null || view === undefined) return { label, enabled: false, line: "Can't reach the clock right now." };
+  if (onJob !== null) return { label, enabled: false, line: `${name} is on ${onJob} right now.` };
+  if (view.busy) return { label, enabled: false, line: view.busy };
+  if (view.left <= 0) return { label, enabled: false, line: "That's all for today. More tomorrow." };
+  return { label, enabled: true, line: `${view.left} left today · uses your Claude plan` };
+}
+
 /** The question a tapped move puts in their chat box, ready to send or change. */
 export function askWhyOf(words) {
   return `why'd you pick "${words}"?`;

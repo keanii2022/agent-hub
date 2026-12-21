@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askWhyOf, checkpointWordsOf, crewListOf, frameAt, hallRowsOf, moveStatusWordsOf, onceFrameAt, quietWordsOf, recentJobsOf, schoolLineOf } from "../../phone/versions/stage/crew-words.js";
+import { askWhyOf, checkpointWordsOf, studyNowWordsOf, crewListOf, frameAt, hallRowsOf, moveStatusWordsOf, onceFrameAt, quietWordsOf, recentJobsOf, schoolLineOf } from "../../phone/versions/stage/crew-words.js";
 
 const CREW = ["hexx", "sora"];
 
@@ -84,5 +84,15 @@ describe("picked moves in plain words (step 170)", () => {
 
   it("turns a tapped move into a question for its owner", () => {
     expect(askWhyOf("Study")).toBe('why\'d you pick "Study"?');
+  });
+});
+
+describe("the Study now button in plain words (step 174)", () => {
+  it("says how many taps are left, or why it can't go yet", () => {
+    expect(studyNowWordsOf("Sora", { left: 2, busy: null }, null)).toEqual({ label: "Send Sora to class", enabled: true, line: "2 left today · uses your Claude plan" });
+    expect(studyNowWordsOf("Sora", { left: 2, busy: null }, "boxcutter")).toMatchObject({ enabled: false, line: "Sora is on boxcutter right now." });
+    expect(studyNowWordsOf("Sora", { left: 2, busy: "Hexx is in class right now." }, null)).toMatchObject({ enabled: false, line: "Hexx is in class right now." });
+    expect(studyNowWordsOf("Sora", { left: 0, busy: null }, null)).toMatchObject({ enabled: false, line: "That's all for today. More tomorrow." });
+    expect(studyNowWordsOf("Sora", null, null)).toMatchObject({ enabled: false });
   });
 });

@@ -368,7 +368,11 @@ export function crewMovesTodayOf(folder: string, now: Date): CrewMovesToday {
   const memberOf = (agent: string) => (members[agent] ??= { moves: [], quiet: state.today.quiet[agent] ?? 0, asked: state.today.asked[agent] ?? 0 });
   for (const agent of new Set([...Object.keys(state.today.quiet), ...Object.keys(state.today.asked)])) memberOf(agent);
   entries.forEach((entry, index) => {
-    if (entry.kind === "ran") return;
+    // A ran line with a reason and no pick before it is Keani's own tap (step 174): its own row.
+    if (entry.kind === "ran") {
+      if (entry.reason !== undefined) memberOf(entry.agent).moves.unshift({ at: entry.at, move: entry.move, words: entry.words, why: "", status: "ran", reason: entry.reason });
+      return;
+    }
     if (entry.kind === "turned-down" && entries.slice(0, index).some((earlier) => earlier.kind === "chose" && earlier.agent === entry.agent && earlier.move === entry.move)) return;
     const later = entries.slice(index + 1).find((each) => each.agent === entry.agent && each.move === entry.move && each.kind !== "chose");
     const replaced = entries.slice(index + 1).some((each) => each.agent === entry.agent && each.kind === "chose" && Date.parse(each.at) > Date.parse(entry.at));

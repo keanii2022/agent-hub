@@ -975,6 +975,15 @@ Decided so far:
 - **Dependencies:** 170.
 - **Done when:** Keani can read each member's end-of-window review and the change it made to that member's sheet.
 
+### 174. Study now
+
+- **Status:** done (2026-12-21)
+- **Goal:** Keani: "id like to be able to run the classroom with a button if im bored and they arent on a run". A "Send <name> to class" button on each member's School tab starts a school run for that member right away.
+- **Done when:** the button starts school for that one member; it's greyed out with the reason when they're on a job, the crew is busy or resting, or today's taps are used; the clock waits while it runs; a waiting Study pick counts as done.
+- **Scope:** `scripts/hub/study-now.ts`, GET/POST `/api/crew/study-now`, the School tab, the clock's shared still-running check, tests.
+- **Dependencies:** 170.
+- **Out of scope:** picking what they study (school still picks).
+
 ## Calls to review
 
 ### Whole-app review, 2026-12-20 (on the iPhone sim, most important first; nothing built)
