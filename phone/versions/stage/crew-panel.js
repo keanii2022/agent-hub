@@ -12,18 +12,20 @@ import { checkpointWordsOf, recentJobsOf, schoolLineOf } from "./crew-words.js";
 const TALK_LINES = 4;
 const TREND_WORDS = { better: "Getting better", same: "Holding steady", worse: "Slipped", "not enough yet": "Not enough quizzes yet" };
 const TABS = ["Talk", "School", "Jobs"];
+const HALL_SIDES = ["Crew", "Desk"];
 
-const state = { houses: [], asks: [], hall: null, reads: new Map(), cards: new Map(), whiteboard: null, classroom: null, workshop: null, money: null };
+const state = { houses: [], asks: [], hall: null, desk: null, reads: new Map(), cards: new Map(), whiteboard: null, classroom: null, workshop: null, money: null };
 let crew = [];
 let people = new Map();
 
 /** Everything the crew panel and the ring's glow read, in the old hub's own shape. */
 export async function readCrew(members) {
   crew = members;
-  const [houses, asks, hall, whiteboard, classroom] = await Promise.all(["houses", "asks", "hall", "whiteboard", "classroom"].map((path) => get(path).catch(() => null)));
+  const [houses, asks, hall, whiteboard, classroom, desk] = await Promise.all(["houses", "asks", "hall", "whiteboard", "classroom", "hall/desk"].map((path) => get(path).catch(() => null)));
   state.houses = Array.isArray(houses?.houses) ? houses.houses : [];
   state.asks = Array.isArray(asks?.asks) ? asks.asks : [];
   state.hall = hall;
+  state.desk = desk;
   state.whiteboard = whiteboard;
   state.classroom = classroom;
   const wanted = state.houses.filter((house) => house.light === "needs-you" || isOnTheJob(house)).map((house) => house.project);
@@ -279,21 +281,51 @@ function fillTab(body, page, agent, tab, after) {
   page.replaceChildren(...(tab === "Talk" ? talkOf(body, agent, after) : tab === "School" ? schoolOf(agent) : jobsOf(agent)));
 }
 
-/** The gathered crew: the hall's group chat, the whole topic, with its name on top. */
+/** The gathered crew: the hall's group chat, the whole topic, with its name on top; or the front desk beside it. */
 export function showHall(body, after) {
   setFull(body, false);
-  drawHall(body, after);
+  drawHall(body, after, "Crew");
 }
 
-function drawHall(body, after) {
-  shown = { agent: null, tab: "Hall" };
+function drawHall(body, after, side) {
+  shown = { agent: null, tab: "Hall", side };
+  if (side === "Desk") drawDesk(body, after);
+  else drawCrewHall(body, after);
+  body.prepend(sidesOf(body, after, side));
+}
+
+/** The two-way switch on top of the Hall: the crew's chat, or the orchestrator's front desk. */
+function sidesOf(body, after, side) {
+  const sides = make("div", "tabs hall-sides");
+  sides.setAttribute("role", "tablist");
+  sides.setAttribute("aria-label", "Hall");
+  for (const name of HALL_SIDES) {
+    const sideButton = button("tab", name, () => drawHall(body, after, name));
+    sideButton.setAttribute("role", "tab");
+    sideButton.setAttribute("aria-selected", String(name === side));
+    sides.append(sideButton);
+  }
+  return sides;
+}
+
+function drawDesk(body, after) {
+  const lines = (state.desk?.turns ?? []).map((turn) => lineOf(turn.who, turn.who === "you" ? "You" : "Desk", turn.text, agoOf(turn.at)));
+  const page = make("div", "tab-page hall-page desk-page");
+  const said = linesOf(lines, "Plan it here. The desk hands each job to the right crew member.");
+  const composer = composerOf("Message the desk", "Message the desk", (text) => post("hall/desk-send", { text }), after);
+  page.append(said, composer, sizeToggleOf(body, () => drawHall(body, after, "Desk")));
+  body.replaceChildren(page);
+  toNewest(said);
+}
+
+function drawCrewHall(body, after) {
   const lines = hallTurnsOf(state.hall)
     .filter((turn) => turn.who === "you" || turn.who === "agent")
     .map((turn) => lineOf(turn.who, turn.who === "you" ? "You" : nameOf(turn.agent), turn.text, agoOf(turn.at)));
   const page = make("div", "tab-page hall-page");
   const said = linesOf(lines, "Say hi. The whole crew hears it.");
   const composer = composerOf("Message the crew", "Message the crew", (text) => post("hall/send", { text }), after);
-  page.append(topicOf(body, composer, after), said, composer, sizeToggleOf(body, () => drawHall(body, after)));
+  page.append(topicOf(body, composer, after), said, composer, sizeToggleOf(body, () => drawHall(body, after, "Crew")));
   body.replaceChildren(page);
   toNewest(said);
 }
@@ -311,7 +343,7 @@ function topicOf(body, composer, after) {
       if (answer?.topic === undefined) note.textContent = answer?.reason ?? "Couldn't start a new topic.";
       else {
         state.hall = answer;
-        drawHall(body, after);
+        drawHall(body, after, "Crew");
         after();
       }
     } catch {
@@ -330,7 +362,7 @@ export function redraw(body, after) {
   const typing = [...body.querySelectorAll(".say-field")].some((field) => field.value !== "" || field === document.activeElement);
   const opened = body.querySelector('.school-line[aria-expanded="true"]') !== null;
   if (typing || opened) return;
-  if (shown.agent === null) drawHall(body, after);
+  if (shown.agent === null) drawHall(body, after, shown.side);
   else drawMember(body, shown.agent, after, shown.tab);
 }
 

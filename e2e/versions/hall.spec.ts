@@ -31,8 +31,17 @@ const hallNow = (title: string, turns: unknown[]) => ({
   topics: [],
 });
 
-async function openStage(page: Page): Promise<{ problems: string[]; newTopics: number[] }> {
+async function openStage(page: Page): Promise<{ problems: string[]; newTopics: number[]; deskSent: string[] }> {
   const newTopics: number[] = [];
+  const deskSent: string[] = [];
+  let desk: { turns: unknown[]; answering: boolean } = { turns: [], answering: false };
+  await page.route("**/api/hall/desk", (route) => route.fulfill({ json: desk }));
+  await page.route("**/api/hall/desk-send", (route) => {
+    const { text } = route.request().postDataJSON() as { text: string };
+    deskSent.push(text);
+    desk = { turns: [...desk.turns, { who: "you", text, at: "2026-12-20T10:00:00Z" }, { who: "desk", text: "On it. Handed: the shirt mockups to Sora", at: "2026-12-20T10:00:05Z" }], answering: false };
+    return route.fulfill({ json: { sent: true } });
+  });
   let hall = hallNow("Shirt ideas", turnsOf(16));
   await page.route("**/api/hall", (route) => route.fulfill({ json: hall }));
   await page.route("**/api/hall/new", (route) => {
@@ -50,7 +59,7 @@ async function openStage(page: Page): Promise<{ problems: string[]; newTopics: n
   });
   await page.goto(`${hub.origin}${PAGE}`);
   await expect(page.locator(".tag[data-agent]")).toHaveCount(10);
-  return { problems, newTopics };
+  return { problems, newTopics, deskSent };
 }
 
 async function shoot(page: Page, name: string): Promise<void> {
@@ -103,6 +112,25 @@ test.describe("on a phone", () => {
     await expect(page.locator("#focus-name")).toHaveText("Hall");
     await expect(panel(page).locator(".hall-topic")).toHaveText("Shirt ideas");
     await expect(panel(page).getByRole("textbox", { name: "Message the crew" })).toBeVisible();
+    expect(problems).toEqual([]);
+  });
+
+  test("the Desk side is a chat with the orchestrator, and a sent line lands there", async ({ page }) => {
+    const { problems, deskSent } = await openStage(page);
+    await openHall(page);
+    await expect(panel(page).getByRole("tab", { name: "Crew" })).toHaveAttribute("aria-selected", "true");
+    await panel(page).getByRole("tab", { name: "Desk" }).click();
+    await expect(panel(page).getByRole("tab", { name: "Desk" })).toHaveAttribute("aria-selected", "true");
+    await expect(panel(page).locator(".hall-topic")).toHaveCount(0);
+    const field = panel(page).getByRole("textbox", { name: "Message the desk" });
+    await field.fill("plan the shirt line");
+    await panel(page).getByRole("button", { name: "Send" }).click();
+    await expect(panel(page).locator(".line.you .line-words")).toHaveText("plan the shirt line");
+    await expect(panel(page).locator(".line.them .line-who")).toHaveText("Desk");
+    expect(deskSent).toEqual(["plan the shirt line"]);
+    await shoot(page, "phone-desk");
+    await panel(page).getByRole("tab", { name: "Crew" }).click();
+    await expect(panel(page).locator(".hall-topic")).toHaveText("Shirt ideas");
     expect(problems).toEqual([]);
   });
 

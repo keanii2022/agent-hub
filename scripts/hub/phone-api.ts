@@ -40,6 +40,7 @@ import {
 import { answerHallHandoff } from "./hall-handoff";
 import { hallNotesOf } from "./hall-notes";
 import { startWorkshopFix, withWorkshopHouse, workshopOf } from "./workshop";
+import { deskNowOf, sendToDesk, stopDesk } from "./desk";
 import { addHallIdea, addHallPicture, hallNameOf, hallNowOf, hallPictureOf, keepHallTopic, newHallTopic, openHallFullView, openHallTopic, sendToHall, stopHall, type HallOptions, type HallSwitchOutcome } from "./hall";
 import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
 import { hubActionDoors, phoneActions, type PhoneActionDoors } from "./phone-actions";
@@ -890,6 +891,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     const desk = deskNow();
     if (method === "GET" && what === undefined) return [200, hallNowOf(desk, hall)];
     if (method === "GET" && what === "notes") return [200, { notes: hallNotesOf(desk.chatsFolder) }];
+    if (method === "GET" && what === "desk") return [200, deskNowOf(desk, hall)];
     if (method !== "POST" || what === undefined) return [404, NOT_UNDERSTOOD];
     const body = await readBody(request, what === "attach" ? HALL_ATTACH_BODY_BYTES_AT_MOST : BODY_BYTES_AT_MOST);
     if (body === null) return [400, NOT_UNDERSTOOD];
@@ -909,6 +911,8 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     }
     if (what === "picture") return typeof body.file === "string" ? [200, hallPictureOf(desk, body.file)] : [400, NOT_UNDERSTOOD];
     if (what === "stop") return [200, stopHall(desk)];
+    if (what === "desk-send") return typeof body.text === "string" ? [200, sendToDesk(desk, body.text, hall)] : [400, NOT_UNDERSTOOD];
+    if (what === "desk-stop") return [200, stopDesk(desk)];
     if (what === "new") return switched(newHallTopic(desk, hall));
     if (what === "open") return typeof body.id === "string" ? switched(openHallTopic(desk, body.id, hall)) : [400, NOT_UNDERSTOOD];
     if (what === "keep") return [200, keepHallTopic(desk, hall)];

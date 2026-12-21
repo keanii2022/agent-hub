@@ -75,6 +75,10 @@ const HUB_FOLDER = process.cwd();
 export const HALL_TIMEOUT_MS = 5 * 60 * 1000;
 export const HALL_ALLOWED_TOOLS = ["Read", "Grep", "Glob", "WebSearch", "WebFetch"] as const;
 export const HALL_DISALLOWED_TOOLS = ["Bash", "Edit", "Write", "NotebookEdit"] as const;
+
+/** What a run may reach beyond the gate: its allowed tools and its MCP config (null: no MCP at all). */
+export type HallReach = { allowedTools: readonly string[]; mcpConfig: string | null };
+const ROOM_REACH: HallReach = { allowedTools: HALL_ALLOWED_TOOLS, mcpConfig: null };
 export const TITLE_LETTERS_AT_MOST = 40;
 export const NEW_TOPIC_TITLE = "New topic";
 const IDEA_LETTERS_AT_MOST = 500;
@@ -269,8 +273,8 @@ const CALL_LINES = [
   "- No LANDED line on a call unless the owner asks to lock something in.",
 ];
 
-/** The words that start one room reply: headless and streamed, as the main thread (never --agent), read-only, with no MCP at all. */
-export function hallArgsFor(message: string, sessionId: string, isFirst: boolean, voice: string, projectsFolders: readonly string[], onCall = false): string[] {
+/** The words that start one room reply: headless and streamed, as the main thread (never --agent), read-only, with no MCP unless the reach brings one. */
+export function hallArgsFor(message: string, sessionId: string, isFirst: boolean, voice: string, projectsFolders: readonly string[], onCall = false, reach: HallReach = ROOM_REACH): string[] {
   return [
     "claude",
     "-p",
@@ -284,6 +288,7 @@ export function hallArgsFor(message: string, sessionId: string, isFirst: boolean
     "--permission-mode",
     "manual",
     "--strict-mcp-config",
+    ...(reach.mcpConfig === null ? [] : ["--mcp-config", reach.mcpConfig]),
     ...(projectsFolders.length === 0 ? [] : ["--settings", folderGateSettingsOf(HUB_FOLDER, [], projectsFolders)]),
     // The roster can change between messages; a recorded system prompt would keep the first one forever.
     "--system-prompt-snapshot",
@@ -294,7 +299,7 @@ export function hallArgsFor(message: string, sessionId: string, isFirst: boolean
     isFirst ? "--session-id" : "--resume",
     sessionId,
     "--allowedTools",
-    ...HALL_ALLOWED_TOOLS,
+    ...reach.allowedTools,
     "--disallowedTools",
     ...HALL_DISALLOWED_TOOLS,
     // After "--" the message is only a message, even one that starts with "-".
@@ -423,7 +428,7 @@ export function hallPictureOf(desk: Pick<ChatDesk, "chatsFolder">, file: string)
  * after them), shows the message once. On 12-15 a tap on Stop right after Send
  * left "Daily 5 minutes…" in the hall three times.
  */
-function withoutResends<Turn extends { who: string; text: string }>(turns: readonly Turn[]): Turn[] {
+export function withoutResends<Turn extends { who: string; text: string }>(turns: readonly Turn[]): Turn[] {
   const isStopped = (turn: Turn | undefined) => turn !== undefined && turn.who !== "you" && turn.text.trim() === STOPPED_REPLY;
   return turns.filter((turn, at) => {
     if (turn.who !== "you") return !isStopped(turn);
@@ -613,8 +618,13 @@ export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FO
 
 /** Stop: the reply still coming ends; the carrier stops everything it started. */
 export function stopHall(desk: Pick<ChatDesk, "chatsFolder">): { stopped: boolean } {
-  const files = hallFiles(desk.chatsFolder);
-  const started = startedOf(desk.chatsFolder);
+  return stopReplyIn(hallFiles(desk.chatsFolder));
+}
+
+/** Stops the reply whose started, done and lock files these are. */
+export function stopReplyIn(files: { started: string; done: string; starting: string }): { stopped: boolean } {
+  const read = readJson<Pick<HallStarted, "runId" | "pid" | "carrier">>(files.started);
+  const started = read !== null && typeof read === "object" && typeof read.runId === "string" ? read : null;
   const ended = readJson<EndedChat>(files.done);
   if (started === null || !isRunning(started, ended)) {
     // Nothing the hub can vouch for runs: a crashed send's lock goes, and a reply whose carrier is gone is marked ended.

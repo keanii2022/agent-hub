@@ -151,3 +151,9 @@
 button.size-toggle::after {
   content: none;
 }
+
+/* The Crew | Desk switch stays its own height while the chat under it scrolls. */
+.hall-sides {
+  flex: none;
+  margin-top: 4px;
+}
