@@ -908,5 +908,6 @@ Template:
 - A note Keani liked edges ahead of an equal match. A note Keani called off still shows with that mark, since the why is part of the lesson.
 - School leaves out the member's own notes (they're already on its shelf) and searches by its role.
 - The same words from the same member are kept once.
+- Every search a run makes is logged in `data/crew-shared/searches.jsonl`: who searched, the words, and which notes came back. Keani wants the notebook to grow and to search by meaning once word search gets messy. The log shows when that happens, and its real searches become the test set for step 177. Past 4 MB the older half is dropped.
 - Crew moves don't read the notebook. They only pick from a menu, so lessons wouldn't change the pick.
 - On Keani's OK, each `~/.claude/agents/<name>.md` got one line, just under its header, telling the member to check the notebook before a job: with `crew_notes` where the hub's server is on, or else by reading the notebook's files.

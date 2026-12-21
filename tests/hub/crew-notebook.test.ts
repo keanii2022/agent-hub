@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { crewNotesTool } from "../../mcp/notebook-tool";
 import type { HubTools } from "../../mcp/tools";
-import { addCrewNote, notebookBlockOf, notebookFolderOf, noteOfFileText, searchCrewNotes, searchWordsOf } from "../../scripts/hub/crew-notebook";
+import { addCrewNote, notebookBlockOf, notebookFolderOf, noteOfFileText, searchCrewNotes, searchLogOf, searchWordsOf } from "../../scripts/hub/crew-notebook";
 
 const folders: string[] = [];
 function dataFolder(): string {
@@ -102,8 +102,37 @@ describe("the crew notebook", () => {
   });
 });
 
+describe("the search log", () => {
+  it("keeps who searched, the words and which notes came back, so word search can be judged later", () => {
+    const data = dataFolder();
+    const name = addCrewNote(data, sora) as string;
+    searchCrewNotes(data, { words: "phone   screen", notBy: "hexx", asker: "school: hexx" }, new Date("2026-12-21T12:00:00Z"));
+    searchCrewNotes(data, { words: "kayak", asker: "hall" }, new Date("2026-12-21T13:00:00Z"));
+    expect(searchLogOf(data)).toEqual([
+      { at: "2026-12-21T12:00:00.000Z", asker: "school: hexx", words: "phone screen", notBy: "hexx", found: [name] },
+      { at: "2026-12-21T13:00:00.000Z", asker: "hall", words: "kayak", found: [] },
+    ]);
+  });
+
+  it("logs nothing for a search that doesn't say who asked, and the log is never read as a note", () => {
+    const data = dataFolder();
+    addCrewNote(data, sora);
+    searchCrewNotes(data, { words: "phone" });
+    expect(searchLogOf(data)).toEqual([]);
+    searchCrewNotes(data, { words: "phone", asker: "hall" });
+    expect(searchCrewNotes(data, { words: "hall phone" })).toHaveLength(1);
+  });
+
+  it("a run's prompt block logs its search", () => {
+    const data = dataFolder();
+    addCrewNote(data, sora);
+    notebookBlockOf(data, { words: "phone", asker: "house chat: agent-hub, sora" });
+    expect(searchLogOf(data).map((entry) => entry.asker)).toEqual(["house chat: agent-hub, sora"]);
+  });
+});
+
 describe("crew_notes, the hub server's tool", () => {
-  const hubFor = (data: string) => ({ dataFolder: () => data }) as unknown as HubTools;
+  const hubFor = (data: string) => ({ dataFolder: () => data, now: () => new Date("2026-12-21T12:00:00Z") }) as unknown as HubTools;
 
   it("lets any chat search the notebook", () => {
     const data = dataFolder();
@@ -111,6 +140,7 @@ describe("crew_notes, the hub server's tool", () => {
     addCrewNote(data, benjamin);
     const answer = crewNotesTool.call(hubFor(data), { words: "double billing subscription" });
     expect(answer.refused).toBe(false);
+    expect(searchLogOf(data)).toEqual([{ at: "2026-12-21T12:00:00.000Z", asker: "crew_notes", words: "double billing subscription", found: [expect.stringContaining("-benjamin-")] }]);
     expect(answer.text).toContain("[benjamin, 2026-12-20, bills]");
     expect(answer.text).not.toContain("sora");
   });

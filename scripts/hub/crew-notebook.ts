@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -14,6 +14,10 @@ const INDEX_SHAPE = 2;
 const WAIT_FOR_ANOTHER_WRITER_MS = 5000;
 export const NOTES_FOUND_AT_MOST = 5;
 const NOTE_LETTERS_AT_MOST = 1200;
+/** Every search a run made and what it got back: shows when word search starts pulling junk, and is the test set for search by meaning (step 177). */
+export const SEARCH_LOG_FILE = "searches.jsonl";
+const SEARCH_LOG_BYTES_AT_MOST = 4 * 1024 * 1024;
+const LOGGED_WORDS_AT_MOST = 400;
 
 export type KeaniSaid = "up" | "off";
 
@@ -37,7 +41,40 @@ export type NotebookSearch = {
   /** Leave this member's own notes out (they already read their own shelf). */
   notBy?: string;
   limit?: number;
+  /** Who searched, for the search log: "school: sora", "hall", "crew_notes". Unset, nothing is logged. */
+  asker?: string;
 };
+
+export type LoggedSearch = { at: string; asker: string; words: string; by?: string; notBy?: string; found: string[] };
+
+function logSearch(folder: string, search: NotebookSearch, found: readonly FoundCrewNote[], now: Date): void {
+  if (search.asker === undefined) return;
+  const file = join(folder, SEARCH_LOG_FILE);
+  const entry: LoggedSearch = { at: now.toISOString(), asker: search.asker, words: oneLine(search.words ?? "").slice(0, LOGGED_WORDS_AT_MOST), ...(search.by === undefined ? {} : { by: search.by }), ...(search.notBy === undefined ? {} : { notBy: search.notBy }), found: found.map((note) => note.file) };
+  try {
+    // Past the cap the older half goes, so the log keeps months of searches without growing forever.
+    if (existsSync(file) && statSync(file).size > SEARCH_LOG_BYTES_AT_MOST) {
+      const lines = readFileSync(file, "utf8").trimEnd().split("\n");
+      writeFileSync(file, `${lines.slice(Math.floor(lines.length / 2)).join("\n")}\n`);
+    }
+    appendFileSync(file, `${JSON.stringify(entry)}\n`);
+  } catch {
+    // The log only helps later; a run never stops because it couldn't be written.
+  }
+}
+
+/** The searches runs made, oldest first. */
+export function searchLogOf(dataFolder: string): LoggedSearch[] {
+  const file = join(notebookFolderOf(dataFolder), SEARCH_LOG_FILE);
+  if (!existsSync(file)) return [];
+  return readFileSync(file, "utf8").split("\n").flatMap((line) => {
+    try {
+      return line.trim() === "" ? [] : [JSON.parse(line) as LoggedSearch];
+    } catch {
+      return [];
+    }
+  });
+}
 
 export const notebookFolderOf = (dataFolder: string): string => join(dataFolder, NOTEBOOK_FOLDER);
 
@@ -154,7 +191,7 @@ type NoteRow = { file: string; by: string; at: string; topic: string; from_where
 const foundOf = (row: NoteRow): FoundCrewNote => ({ file: row.file, by: row.by, at: row.at, topic: row.topic, from: row.from_where, ...(row.keani === "up" || row.keani === "off" ? { keani: row.keani } : {}), text: row.text });
 
 /** The notes that fit best, best first; with no words, the newest. */
-export function searchCrewNotes(dataFolder: string, search: NotebookSearch = {}): FoundCrewNote[] {
+export function searchCrewNotes(dataFolder: string, search: NotebookSearch = {}, now: Date = new Date()): FoundCrewNote[] {
   const folder = notebookFolderOf(dataFolder);
   if (!existsSync(folder)) return [];
   const limit = Math.max(1, Math.min(20, search.limit ?? NOTES_FOUND_AT_MOST));
@@ -178,7 +215,9 @@ export function searchCrewNotes(dataFolder: string, search: NotebookSearch = {})
       : database
           .prepare(`SELECT n.* FROM notes_words w JOIN notes n ON n.file = w.file WHERE notes_words MATCH ? AND ${filters.join(" AND ")} ORDER BY bm25(notes_words) - (CASE n.keani WHEN 'up' THEN 0.5 ELSE 0 END), n.at DESC LIMIT ${limit}`)
           .all(match, ...values)) as NoteRow[];
-    return rows.map(foundOf);
+    const found = rows.map(foundOf);
+    logSearch(folder, search, found, now);
+    return found;
   } finally {
     database.close();
   }

@@ -179,7 +179,7 @@ export function schoolPromptOf(member: CrewMember, folder: string, now: Date): s
     ...(jobLessons.length === 0
       ? []
       : ["What your last real jobs taught you (jobs.jsonl, your own LESSON lines):", jobLessons.map((line) => `- ${line}`).join("\n"), ""]),
-    ...notebookBlockOf(dirname(dirname(folder)), { words: `${member.role} ${member.job}`, notBy: member.name }),
+    ...notebookBlockOf(dirname(dirname(folder)), { words: `${member.role} ${member.job}`, notBy: member.name, asker: `school: ${member.name}` }),
     "Rules waiting to be proven (candidates.md):",
     candidates.length === 0 ? "(none yet)" : candidates.map((candidate) => `- ${candidate.rule} (lesson: ${candidate.lesson})`).join("\n"),
     "",

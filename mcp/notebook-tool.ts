@@ -31,7 +31,7 @@ export const crewNotesTool: Tool = {
     const dataFolder = hub.dataFolder?.() ?? dirname(hubDatabasePath());
     let notes;
     try {
-      notes = searchCrewNotes(dataFolder, { words, by, limit });
+      notes = searchCrewNotes(dataFolder, { words, by, limit, asker: "crew_notes" }, hub.now());
     } catch {
       return { text: "The crew notebook couldn't be read.", refused: true };
     }

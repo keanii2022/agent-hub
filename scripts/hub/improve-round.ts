@@ -287,7 +287,7 @@ export function startRound(desk: ChatDesk, project: string, { git = realGit, mak
     runId,
     folder: realpathSync(made.worktree),
     command: roundArgsOf(
-      roundPromptOf(project, roundBranchOf(project), dayOf(desk.now), project === "agent-hub" ? hubNotesOf(desk) : "", notebookBlockOf(hubDataFolderOf(desk.chatsFolder), { words: `${project} build break fix polish test review design` })),
+      roundPromptOf(project, roundBranchOf(project), dayOf(desk.now), project === "agent-hub" ? hubNotesOf(desk) : "", notebookBlockOf(hubDataFolderOf(desk.chatsFolder), { words: `${project} build break fix polish test review design`, asker: `improvement round: ${project}` })),
       makeId(),
       rule,
       folderGateSettingsOf(process.cwd(), folders.write, folders.read),

@@ -1022,7 +1022,7 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
     // Its own session, never the builder's: resuming a crew agent's session without --agent would mix the two.
     const agent = parallel ? PARALLEL_SESSION : route.agent.name;
     const answering = answeringOf(crew, agent);
-    const houseThread = houseContextOf(planBriefOf(project, house.folder), houseThreadOf(houseTurnsOf(crew, historiesOf(desk, house)), answering.display), notebookBlockOf(hubDataFolderOf(desk.chatsFolder), { words: text }).join("\n").trim());
+    const houseThread = houseContextOf(planBriefOf(project, house.folder), houseThreadOf(houseTurnsOf(crew, historiesOf(desk, house)), answering.display), notebookBlockOf(hubDataFolderOf(desk.chatsFolder), { words: text, asker: `house chat: ${project}, ${agent}` }).join("\n").trim());
     const sessionId = sessionIdOf(desk.chatsFolder, project, agent, makeId);
     const sessionFile = sessionFileOf(desk.claudeHome, house.folder, sessionId);
     const isFirst = !existsSync(sessionFile);

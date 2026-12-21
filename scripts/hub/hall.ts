@@ -552,7 +552,7 @@ function saveNotes(desk: ChatDesk, turns: readonly HallTurn[], crew: readonly Cr
 
 /** The shared notes that fit what Keani just said, so the room answers with what the crew already learned. */
 function hallNotebookOf(chatsFolder: string, said: string): string {
-  const block = notebookBlockOf(hubDataFolderOf(chatsFolder), { words: said });
+  const block = notebookBlockOf(hubDataFolderOf(chatsFolder), { words: said, asker: "hall" });
   return block.length === 0 ? "" : `\n\n${block.join("\n")}`;
 }
 
