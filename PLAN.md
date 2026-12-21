@@ -963,7 +963,7 @@ Decided so far:
 - **Dependencies:** 168.
 
 ### 172. The front desk: talk to the orchestrator in the Hall
-- **Status:** planned (Keani 2026-12-20: "yes plan it after the classroom")
+- **Status:** done (live 2026-12-20, not pushed)
 - **Goal:** The Hall gets a front desk where Keani talks to the orchestrator (main Claude), not a crew member. It's what Keani and Claude do in the desktop app today, moved into the hub so the phone doesn't need Remote Control. The desk holds the plan, hands each job to the crew member whose job it is, sees the hub's state directly (no screenshots), and reports back when things are done. It is not a crew slot and has no figure on the stage. It runs on Keani's Mac through the hub, under the same push, approval and frozen-project rules. Training never stops: every note Keani gives at the desk goes back to the agent it's about (171) and into the classroom's replays.
 - **Scope:** The Hall panel gets a two-way switch at the top, "Crew | Desk". Crew is today's Hall, unchanged. Desk is a chat with the orchestrator. It runs the same headless run `sendToHall` uses (`hallArgsFor`: same gate settings, same projects folders, same carrier and stop), but with its own topic and session (data under the Hall's chats folder, `desk/`). Its voice is the orchestrator's: it is not crew and has no figure on the stage. It plans and hands each job to the crew member whose job it is (the Agent tool with that crew agent), reads the hub's state directly through the agent-hub MCP tools rather than screenshots, never pushes, never touches frozen projects, and says what it handed to whom. Replies show as "Desk". Every message Keani sends at the desk is also appended to `data/training/notes.jsonl` (same shape as 171's notes, entrypoint "desk"), so `hub:chat-lessons` sorts it like any other note. Files: `scripts/hub/hall.ts` (or a new `scripts/hub/desk.ts` beside it, reusing its helpers), the phone API route next to the Hall's send/now/stop routes, `phone/versions/stage/hall.css` and the Hall panel's JS, unit tests, and one e2e check that the switch shows Desk and a sent line lands there (stub the run like the existing Hall e2e does).
 - **Dependencies:** 168, 171.
@@ -983,6 +983,9 @@ Decided so far:
 10. **Settings has a dead row.** "Big Bro pager" is a paragraph about Google Apps Script triggers, with nothing to tap. Either a real on/off or cut it.
 11. **"Something's off" is buried.** Reporting a bug is the fourth row inside Settings. It could be a small button on the stage, or a long-press anywhere.
 12. **Small words.** "On the ring" in Projects means nothing to a new person ("On the stage"). The hint "Swipe to turn · tap anyone" is almost invisible. "Remove" on a project has no undo or confirm.
+
+- **172:** Desk crew hand-offs are read-only (they can plan and research, not build). Tools: Agent plus the hub's read-only MCP tools. A Desk reply can run up to 15 min. Plain go-aheads and skip-word messages aren't saved as training notes. The Desk has one long session with no "New topic" yet.
+- **171:** Skip words drop the whole chat. Lessons land in each agent's candidates.md under "From Keani's chats". Orchestrator rules land in data/training/orchestration.md. The first real sort waits on Keani's skip-words list.
 
 - **Stage 5 shell, 154:** the crew ring uses the animated sprites as flat standees until the Meshy bodies land. The plan said "no stopgap ring of renders"; this is that stopgap, so the crew shows up now.
 - **154:** Talk is a light chat (the last lines, a send box and "Open full chat"). The old hub's chat is too tied to its page to mount here.
