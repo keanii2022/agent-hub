@@ -970,6 +970,20 @@ Decided so far:
 
 ## Calls to review
 
+### Whole-app review, 2026-12-20 (on the iPhone sim, most important first; nothing built)
+1. **A tap right after closing a panel does nothing.** Closed the Hall, tapped the Classroom: nothing happened, and it took a second tap. The classroom e2e test fails 2–3 times out of 4 for the same reason (before and after the swipe fix). It feels broken. Fix: let taps through as soon as the close starts.
+2. **School vs Classroom.** Each person has a "School" tab ("Hexx · not at school yet"), and there's also a Classroom building. Two names for training. Pick one: the building is the Classroom, and the tab becomes "Lessons", or it goes away and links to the Classroom.
+3. **Hall crowds the top buttons.** With the Hall open, the crew row slides under Projects and Settings: Hexx, Jig, Mars, Maya and Mello's heads are hidden behind the pills.
+4. **Classroom words are inside-baseball.** "Blind tests", "trained 0 · blank 0 · both bad 0". Plainer: "Which answer is better?", with a score like "trained won 0 · plain won 0 · both bad 0". And there's no way to add a test from the app; only Hexx and Sora have one.
+5. **Opening the Classroom hides the Classroom.** The camera moves to an empty spot, so the building isn't on screen above the panel. The Hall and the people stay in view when opened; this should too.
+6. **Panels jump between tabs.** Talk, School and Jobs are all different heights, so the person on stage bounces up and down on every tab switch. Use one fixed height.
+7. **Hall "Topic: New topic" next to a "New topic" button.** Reads like a typo. With no topic yet, show "No topic yet".
+8. **Project rooms are just a chat.** Boxcutter shows "Nothing needs you" and an empty chat. There's no sign of what the crew is doing there (steps, what's next). The box also sits half under the top buttons.
+9. **Person Talk says "Ask Hexx in the hall".** You're talking to Hexx, not in the Hall. Make it "Message Hexx".
+10. **Settings has a dead row.** "Big Bro pager" is a paragraph about Google Apps Script triggers, with nothing to tap. Either a real on/off or cut it.
+11. **"Something's off" is buried.** Reporting a bug is the fourth row inside Settings. It could be a small button on the stage, or a long-press anywhere.
+12. **Small words.** "On the ring" in Projects means nothing to a new person ("On the stage"). The hint "Swipe to turn · tap anyone" is almost invisible. "Remove" on a project has no undo or confirm.
+
 - **Stage 5 shell, 154:** the crew ring uses the animated sprites as flat standees until the Meshy bodies land. The plan said "no stopgap ring of renders"; this is that stopgap, so the crew shows up now.
 - **154:** Talk is a light chat (the last lines, a send box and "Open full chat"). The old hub's chat is too tied to its page to mount here.
 - **154:** Jobs shows lesson uses and recent projects, because agents have no run log yet.
