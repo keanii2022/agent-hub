@@ -177,7 +177,9 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Hall, the whole crew" }).click();
     await expect(page.locator("#focus-name")).toHaveText("Hall");
     await expect(page.locator("#focus-role")).toHaveText("The whole crew");
-    await expect(panel(page).getByRole("tab")).toHaveCount(0);
+    // The Hall has no member tabs (Talk, School, Jobs), just its own Crew and Desk switch, opening on the crew's chat.
+    await expect(panel(page).getByRole("tab")).toHaveText(["Crew", "Desk"]);
+    await expect(panel(page).getByRole("tab", { name: "Crew" })).toHaveAttribute("aria-selected", "true");
     await panel(page).getByRole("textbox", { name: "Message the crew" }).fill("standup in five");
     await panel(page).getByRole("button", { name: "Send" }).click();
     await expect(panel(page)).toContainText("Sent.");
