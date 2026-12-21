@@ -146,6 +146,12 @@ body {
   will-change: transform, opacity;
 }
 
+/* A name is hidden until the stage first places it (its inline transform), so none piles up in the corner while the stage loads or is locked. */
+.label:not([style]),
+.tag:not([style]) {
+  visibility: hidden;
+}
+
 /* Crew names sit tighter than project names, still on a 44px target. */
 .tag {
   padding: 0 6px;

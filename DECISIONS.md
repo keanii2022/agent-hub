@@ -809,3 +809,17 @@ Template:
 - The crew-clock test: the Hexx copy could not read files in its side copy of the repo (the trailing-dot home folder again), so the main thread built the step itself.
 **Left for later:**
 - Two empty scratch files from the render (`tests/scratch-render.test.ts`, `scripts/hub/scratch-render-run.ts`) could not be deleted in an unwatched run; they are not committed and are safe to delete.
+
+## Step 152: the crew's bodies (2026-12-20)
+
+**Built:** all ten crew bodies, made on meshy.ai in Keani's Chrome and cleaned by Blender into `data/objects/agent-<name>.glb`. The stage already swapped a made body in for its sprite, so all ten now stand as 3D bodies on the phone and the Mac. A new e2e test (`e2e/versions/bodies.spec.ts`) checks every made body stands in its sprite's place.
+**Decided:**
+- Same settings as Sora's approved body for all nine: Image to 3D, Smart Topology, Triangle, 30000 polys, Meshy 7 texture at 2K, A-pose, Private. Meshy resets the poly count whenever a new picture is loaded, so it was set again for each one.
+- Chrome's file upload refuses files inside the repo; copying the frame into the session's scratch folder first works, so Keani didn't have to drag anything in.
+- The jobs were written straight in as "cleaning" with the raw file in place, so the builder only ran Blender and never called Meshy's paid API.
+- The live hub reads `data/` from the repo, so the bodies showed live without a redeploy. The live page is behind the Face ID lock, so the simulator check ran on a throwaway local hub with the same bodies.
+**Then fixed (same day):**
+- The bodies were frozen in A-pose, since the sprites' idle and turn-to-face moves skipped them. A body has no rig, so it now moves as one piece: it breathes, sways and looks round when idle, and turns to the front with a small hop when tapped. Reduced motion holds it still, facing front.
+- Name tags piled up in the top-left corner while the hub was locked or not paired. The phone's row fit took the bottom of an empty project list, which made every position broken, so the tags fell back to the corner. With no projects the crew's own names are now the bottom; a tag is also hidden until the stage first places it.
+**Left for later:**
+- `crew.spec`'s Hall test still expects no tabs in the Hall, but Step 172 added the front desk's two tabs; that test needs updating.

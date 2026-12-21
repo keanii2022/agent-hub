@@ -77,6 +77,9 @@ function standeeOf(agent, index, onTap) {
     idle,
     arrive: null,
     model: null,
+    pose: null,
+    yaw: 0,
+    lastTime: -1,
     label,
     waiting: false,
     home: new THREE.Vector3(),
@@ -112,9 +115,13 @@ export function swapInBody(piece, address, isCurrent) {
       model.traverse((part) => {
         if (part.isMesh) part.userData.standee = true;
       });
+      // The body has no rig, so it moves as one piece: `pose` turns and breathes round its feet.
+      const pose = new THREE.Group();
+      pose.add(model);
       piece.face.remove(piece.body);
-      piece.face.add(model);
+      piece.face.add(pose);
       piece.model = model;
+      piece.pose = pose;
       piece.dim = -1;
     },
     undefined,
@@ -128,7 +135,10 @@ export function membersOf(list, onTap) {
 
 /** Turns to face Keani: plays their arrive sheet once, then holds its last frame. */
 export function faceForward(piece, time, still) {
-  if (piece.model !== null) return;
+  if (piece.model !== null) {
+    piece.arrivedAt = still ? -Infinity : time;
+    return;
+  }
   if (piece.sharp === null) piece.sharp = sharpOf(piece);
   if (piece.arrive === null) piece.arrive = sheetTexture(sheetOf("arrive", piece.agent), SHEETS.arrive.frames);
   piece.look.map = piece.arrive;
@@ -136,9 +146,9 @@ export function faceForward(piece, time, still) {
 }
 
 export function backToIdle(piece) {
+  piece.arrivedAt = -1;
   if (piece.model !== null) return;
   piece.look.map = piece.idle;
-  piece.arrivedAt = -1;
 }
 
 const measuring = document.createElement("canvas");
@@ -224,7 +234,7 @@ export function animateMember(piece, time, moving, ringTurn, dim, sharp = 0) {
     } else {
       piece.idle.offset.x = (moving ? frameAt(time, SHEETS.idle.fps, SHEETS.idle.frames, piece.phase) : 0) / SHEETS.idle.frames;
     }
-  }
+  } else animateBody(piece, time, moving);
   const lift = moving ? 0.03 + Math.sin(time * 1.1 + piece.bob) * 0.025 : 0.03;
   piece.face.position.y = lift;
   piece.shadow.scale.setScalar(0.62 - lift * 1.4);
@@ -243,6 +253,30 @@ export function animateMember(piece, time, moving, ringTurn, dim, sharp = 0) {
     if (piece.model === null) piece.look.color.setScalar(shade);
     else darken(piece.model, shade);
   }
+}
+
+/** How far (radians) an idle body looks round to either side, and how long its turn-to-face hop lasts (s). */
+const LOOK_ROUND = 0.4;
+const HOP_SECONDS = 0.45;
+
+/**
+ * The 3D body's stand-in for the sprite sheets: idle, it breathes, sways and looks round; facing Keani,
+ * it turns to the front with a small hop. Holding still (reduced motion), it just faces the front.
+ */
+function animateBody(piece, time, moving) {
+  const pose = piece.pose;
+  const step = piece.lastTime < 0 ? 0 : Math.min(time - piece.lastTime, 0.1);
+  piece.lastTime = time;
+  const facing = piece.arrivedAt !== -1;
+  const want = moving && !facing ? Math.sin(time * 0.3 + piece.bob) * LOOK_ROUND : 0;
+  if (!moving || piece.arrivedAt === -Infinity) piece.yaw = want;
+  else piece.yaw += (want - piece.yaw) * (1 - Math.exp(-step * (facing ? 10 : 2)));
+  pose.rotation.y = piece.yaw;
+  const breath = moving ? Math.sin(time * 1.7 + piece.bob) : 0;
+  pose.scale.set(1 - breath * 0.008, 1 + breath * 0.015, 1 - breath * 0.008);
+  pose.rotation.z = moving ? Math.sin(time * 0.8 + piece.bob) * 0.03 : 0;
+  const hop = facing && moving && Number.isFinite(piece.arrivedAt) ? (time - piece.arrivedAt) / HOP_SECONDS : 1;
+  pose.position.y = hop < 1 ? Math.sin(hop * Math.PI) * 0.07 : 0;
 }
 
 function darken(model, shade) {

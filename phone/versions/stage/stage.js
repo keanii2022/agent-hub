@@ -1048,7 +1048,8 @@ function fitRows(topPx, bottomPx) {
       }
       const classroomBox = classroomReachOf();
       const top = Math.min(pxOf(0, aim.crewY + HALL_BUILDING.height * look.hall + 0.05, (-HALL_BUILDING.depth / 4) * look.hall).y, pxOf(0, aim.crewY + STANDEE_HEIGHT * look.crew + 0.1, back).y, ((1 - classroomBox.y) / 2) * height);
-      const bottom = Math.max(...at.map((seat, index) => pxOf(seat.x, PROJECT_FLOOR_Y, seat.z + PLINTH.radius).y + PROJECT_NAME_GAP_PX + (projectWords[index]?.down ?? 0) + (projectWords[index]?.h ?? 30)));
+      // No projects yet (locked, or not paired): the crew's names are the bottom, not Math.max() of nothing (-Infinity).
+      const bottom = at.length === 0 ? pxOf(0, aim.crewY, front).y + nameDown + nameTall : Math.max(...at.map((seat, index) => pxOf(seat.x, PROJECT_FLOOR_Y, seat.z + PLINTH.radius).y + PROJECT_NAME_GAP_PX + (projectWords[index]?.down ?? 0) + (projectWords[index]?.h ?? 30)));
       const crewEdge = Math.max(...[back, front].map((z) => pxOf(crewShape.x, aim.crewY, z).x - width / 2)) + endName / 2;
       const projectEdge = Math.max(...at.map((seat) => Math.abs(pxOf(seat.x, PROJECT_FLOOR_Y, seat.z).x - width / 2))) + widestProject / 2;
       const classroomEdge = Math.max((classroomBox.x * width) / 2, Math.abs(pxOf(classroomSpot.x, aim.crewY, classroomNameSpot.position.z).x - width / 2) + wordsOf(classroomLabel).w / 2);
@@ -1282,6 +1283,8 @@ window.__stage = {
     { kind: "hall", name: hallLabel.textContent, ...screenBoxOf(hallBuilding), glowing: false },
     ...(classroomSpot.pill ? [] : [{ kind: "classroom", name: classroomLabel.textContent, ...screenBoxOf(classroomBuilding), glowing: false }]),
   ],
+  /** The crew members standing as a made 3D body rather than their sprite. */
+  bodies: () => members.filter((piece) => piece.model !== null).map((piece) => piece.agent),
 };
 
 // Automated test browsers draw WebGL in software, where glass at full rate starves the page.
