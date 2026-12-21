@@ -859,6 +859,7 @@ function ndcOf(x, y, z) {
 
 /** Idle, the camera breathes: a slow sway and dip, so the stage has depth without anything rushing. */
 const drift = { x: 0, y: 0 };
+let swayTime = 0;
 
 function placeCamera() {
   // A crowded ring on a tall screen is seen from higher up, so its back rows don't pile onto each other.
@@ -1070,21 +1071,24 @@ function fitRows(topPx, bottomPx) {
   build(far);
 }
 
-/** A swipe turns what it starts on, with inertia: the project ring, or the Hall building up top. */
+/** A swipe turns only what it starts on, with inertia: the project ring, the Hall or the classroom. A crew member turns nothing. */
 // The projects rest on their seats, where the layout is fitted, so nothing stacks up; a swipe turns them a seat at a time.
 const projectTurn = { spin: 0, speed: 0, auto: 0, seats: true };
 // The Hall turns on its own spot and, left alone a while, swings back to face Keani with its door open. The crew stay put.
 const hallTurn = { spin: 0, speed: 0, auto: 0, touchedAt: -Infinity };
+const classroomTurn = { spin: 0, speed: 0, auto: 0, touchedAt: -Infinity };
 const HALL_SETTLE_S = 2.5;
 let dragging = null;
 
 let press = null;
 
 const between = new THREE.Vector3();
-/** A swipe above the line between the two rings turns the crew; below it, the projects. */
+/** A swipe on empty floor above the line between the two rings turns the Hall; below it, the projects. */
 function turnUnder(x, y) {
   const hit = pieceAt(x, y);
-  if (hit?.kind === "member" || hit?.kind === "hall") return hallTurn;
+  if (hit?.kind === "member") return null;
+  if (hit?.kind === "hall") return hallTurn;
+  if (hit?.kind === "classroom") return classroomTurn;
   if (hit?.kind === "project") return projectTurn;
   // The line between the two: halfway down from the front crew's feet to the back projects' tops.
   const frontZ = Math.max(...gatherSpots.map((spot) => spot.z), 0);
@@ -1101,16 +1105,22 @@ canvas.addEventListener("pointerdown", (event) => {
   if (focused !== null) return;
   const turn = turnUnder(event.clientX, event.clientY);
   dragging = { x: event.clientX, at: performance.now(), turn };
-  turn.speed = 0;
+  if (turn !== null) turn.speed = 0;
   hint.classList.add("gone");
 });
 // A swipe that starts on a name still turns what the name belongs to; the name only opens on a real tap.
 let swipedFromName = null;
+function turnOfName(label) {
+  if (label.classList.contains("label")) return projectTurn;
+  if (label === hallLabel) return hallTurn;
+  if (label === classroomLabel) return classroomTurn;
+  return null;
+}
 labels.addEventListener("pointerdown", (event) => {
   const label = event.target.closest?.(".label, .tag");
   if (label === null || label === undefined || focused !== null) return;
-  dragging = { x: event.clientX, at: performance.now(), turn: label.classList.contains("label") ? projectTurn : hallTurn };
-  dragging.turn.speed = 0;
+  dragging = { x: event.clientX, at: performance.now(), turn: turnOfName(label) };
+  if (dragging.turn !== null) dragging.turn.speed = 0;
   swipedFromName = { x: event.clientX, y: event.clientY, moved: false };
 });
 window.addEventListener("pointermove", (event) => {
@@ -1131,6 +1141,7 @@ window.addEventListener("pointerup", () => {
 });
 
 function turnBy(event) {
+  if (dragging.turn === null) return;
   const now = performance.now();
   const turned = ((event.clientX - dragging.x) / window.innerWidth) * Math.PI;
   dragging.turn.spin += turned;
@@ -1289,6 +1300,15 @@ function turnRing(turn, seconds, moving) {
     turn.spin += (nearest - turn.spin) * (moving ? 1 - Math.pow(0.02, seconds) : 1);
   }
 }
+/** A building turns on its own spot and, left alone a while, swings back to face Keani. */
+function turnBuilding(turn, time, seconds, moving) {
+  turnRing(turn, seconds, moving);
+  if (dragging?.turn === turn) turn.touchedAt = time;
+  else if (time - turn.touchedAt > HALL_SETTLE_S && Math.abs(turn.speed) < 0.2) {
+    const home = Math.round(turn.spin / (Math.PI * 2)) * Math.PI * 2;
+    turn.spin += (home - turn.spin) * (moving ? 1 - Math.pow(0.3, seconds) : 1);
+  }
+}
 /** Below this turning speed a swiped project ring eases onto the nearest seat. */
 const SEAT_SNAP_SPEED = 0.6;
 
@@ -1303,20 +1323,20 @@ function frame(now = 0) {
   const time = clock.elapsedTime;
   const moving = !stillness.matches;
   const risen = moving ? easeOut(Math.min(1, time / ENTRANCE_S)) : 1;
-  const sway = moving && dragging === null ? 1 - focusAmount : 0;
-  drift.x = Math.sin(time * 0.09) * 0.55 * sway;
-  drift.y = Math.sin(time * 0.061 + 1) * 0.22 * sway;
+  // The sway's clock pauses mid-swipe rather than the sway dropping to zero: a jump in the camera there
+  // shifted every figure on screen at once.
+  if (dragging === null) swayTime += seconds;
+  const sway = moving ? 1 - focusAmount : 0;
+  drift.x = Math.sin(swayTime * 0.09) * 0.55 * sway;
+  drift.y = Math.sin(swayTime * 0.061 + 1) * 0.22 * sway;
   if (moving) placeCamera();
   village.position.y = aim.crewY - 0.45 * (1 - risen);
   ring.position.y = -0.3 * (1 - risen);
   turnRing(projectTurn, seconds, moving);
-  turnRing(hallTurn, seconds, moving);
-  if (dragging?.turn === hallTurn) hallTurn.touchedAt = time;
-  else if (time - hallTurn.touchedAt > HALL_SETTLE_S && Math.abs(hallTurn.speed) < 0.2) {
-    const home = Math.round(hallTurn.spin / (Math.PI * 2)) * Math.PI * 2;
-    hallTurn.spin += (home - hallTurn.spin) * (moving ? 1 - Math.pow(0.3, seconds) : 1);
-  }
+  turnBuilding(hallTurn, time, seconds, moving);
+  turnBuilding(classroomTurn, time, seconds, moving);
   hallBuilding.rotation.y = hallTurn.spin;
+  classroomBuilding.rotation.y = classroomTurn.spin;
   if (focused === null) {
     // Resting, the projects rock a little either way on their seats, never far enough to meet.
     // Three nearly in a row would rock into each other, so they barely stir.
@@ -1514,6 +1534,7 @@ function focusOn(piece, { byKeyboard = false } = {}) {
   focusTarget = 1;
   projectTurn.speed = 0;
   hallTurn.speed = 0;
+  classroomTurn.speed = 0;
   dragging = null;
   if (stillness.matches) fadeStage();
   hint.classList.add("gone");
