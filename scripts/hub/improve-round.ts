@@ -42,7 +42,8 @@ import { clockWordsOf, crewPausedWords, crewWindowOf, rememberWindowUse } from "
 export const IMPROVEMENTS_FILE = "IMPROVEMENTS.md";
 /** Same variable the mail crew reads: projects listed there never get a round. */
 export const FROZEN_PROJECTS_VARIABLE = "HUB_FROZEN_PROJECTS";
-const ALWAYS_FROZEN = ["data-operations"];
+// learn-rag-temp (2026-12-21, Keani: "keep this out of the hubs hands"): Keani builds it by hand to learn, so the crew never builds or rounds it.
+const ALWAYS_FROZEN = ["data-operations", "learn-rag-temp"];
 /** A project's name ends up in a branch name and a folder name, so only plain ones get a round. */
 const PLAIN_PROJECT = /^[a-z0-9][a-z0-9._-]*$/i;
 

@@ -14,6 +14,7 @@ import {
   roundableHouses,
   startRound,
   type GitRunner,
+  frozenProjects,
 } from "../../scripts/hub/improve-round";
 import type { ChatDesk, ChatToLaunch } from "../../scripts/hub/talk-to-house";
 import { defaultChatRule } from "../../config/houses";
@@ -196,5 +197,14 @@ describe("startRound", () => {
     expect(launched).toEqual([]);
     writeFileSync(join(desk.chatsFolder, "window-use.json"), JSON.stringify({ used: 0.6 - ROUND_NEEDS_OF_WINDOW - 0.05, resetsAt }));
     expect(startRound(desk, "kite-shop", { git: fakeGit().git })).toMatchObject({ started: true });
+  });
+});
+
+describe("projects the crew keeps its hands off", () => {
+  it("never lets the crew build or round data-operations or learn-rag-temp, whatever the shell says", () => {
+    const frozen = frozenProjects({});
+    expect(frozen.has("data-operations")).toBe(true);
+    expect(frozen.has("learn-rag-temp")).toBe(true);
+    expect(frozenProjects({ HUB_FROZEN_PROJECTS: "boxcutter" }).has("learn-rag-temp")).toBe(true);
   });
 });
