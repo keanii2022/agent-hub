@@ -79,7 +79,8 @@ export function chatNoteReader(project: string, skipWords: RegExp | null) {
   let dropped = false;
   function read(raw: string): boolean {
     if (dropped) return false;
-    if (skipWords !== null && skipWords.test(raw)) {
+    // Pictures ride along as base64, whose random letters would hit short skip words like "cam" or "NT".
+    if (skipWords !== null && skipWords.test(raw.replace(/[A-Za-z0-9+\/=]{120,}/g, ""))) {
       dropped = true;
       return false;
     }
