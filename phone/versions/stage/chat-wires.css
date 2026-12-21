@@ -1,0 +1,91 @@
+/* Step 175: the wires from a member's head to the live chat lines (chat-wires.js). */
+
+/* Just above the focus panel (z-index 3), so the wires land on top of the bubbles. */
+.chat-wires {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+}
+
+.chat-wires .wire {
+  fill: none;
+  stroke: color-mix(in srgb, var(--glow) 26%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 2 5;
+}
+
+.chat-wires .wire-spark {
+  fill: none;
+  stroke: var(--glow);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 3 600;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--glow) 85%, transparent));
+  animation: wire-spark 2.6s linear infinite;
+}
+
+.chat-wires .wire-spark:not(.them) {
+  animation-delay: -1.3s;
+}
+
+.chat-wires.thinking .wire-spark.them {
+  stroke-width: 2.5;
+  filter: drop-shadow(0 0 6px var(--glow));
+  animation-duration: 1.1s;
+}
+
+@keyframes wire-spark {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -603; }
+}
+
+/* Thinking: three embers rise just above-right of the head. */
+.chat-embers {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  pointer-events: none;
+  display: none;
+}
+
+.chat-embers.shown {
+  display: block;
+}
+
+.chat-embers i {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff4e2, var(--glow) 55%, color-mix(in srgb, var(--glow) 35%, transparent));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--glow) 70%, transparent);
+  animation: ember-pulse 1.2s ease-in-out infinite;
+}
+
+.chat-embers i:nth-child(1) { width: 6px; height: 6px; left: 0; top: 0; }
+.chat-embers i:nth-child(2) { width: 9px; height: 9px; left: 10px; top: -14px; animation-delay: 0.2s; }
+.chat-embers i:nth-child(3) { width: 13px; height: 13px; left: 24px; top: -32px; animation-delay: 0.4s; }
+
+@keyframes ember-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-wires .wire-spark,
+  .chat-embers i {
+    animation: none;
+  }
+
+  .chat-wires .wire-spark {
+    display: none;
+  }
+
+  .chat-embers i {
+    opacity: 0.8;
+  }
+}

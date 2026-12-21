@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { askWhyOf, saidToMemberOf, checkpointWordsOf, studyNowWordsOf, crewListOf, frameAt, hallRowsOf, moveStatusWordsOf, onceFrameAt, quietWordsOf, recentJobsOf, schoolLineOf } from "../../phone/versions/stage/crew-words.js";
+import { lineKeyOf, stillThinking } from "../../phone/versions/stage/chat-motion.js";
 
 const CREW = ["hexx", "sora"];
 
@@ -99,5 +100,20 @@ describe("the Study now button in plain words (step 174)", () => {
     expect(studyNowWordsOf("Sora", { left: 2, busy: "Hexx is in class right now." }, null)).toMatchObject({ enabled: false, line: "Hexx is in class right now." });
     expect(studyNowWordsOf("Sora", { left: 0, busy: null }, null)).toMatchObject({ enabled: false, line: "That's all for today. More tomorrow." });
     expect(studyNowWordsOf("Sora", null, null)).toMatchObject({ enabled: false });
+  });
+});
+
+describe("the crew chat's motion logic", () => {
+  it("keys your line by its words alone, so the copy shown on send matches the hub's", () => {
+    expect(lineKeyOf("you", " hi there ")).toBe(lineKeyOf("you", "hi there", "2026-12-21T10:00:00Z"));
+    expect(lineKeyOf("them", "hi", "2026-12-21T10:00:00Z")).not.toBe(lineKeyOf("them", "hi", "2026-12-21T10:01:00Z"));
+  });
+
+  it("shows them thinking only after your own recent line", () => {
+    const now = Date.parse("2026-12-21T10:00:00Z");
+    expect(stillThinking("you", "2026-12-21T09:59:00Z", now)).toBe(true);
+    expect(stillThinking("you", "2026-12-21T09:50:00Z", now)).toBe(false);
+    expect(stillThinking("them", "2026-12-21T09:59:50Z", now)).toBe(false);
+    expect(stillThinking(undefined, undefined, now)).toBe(false);
   });
 });

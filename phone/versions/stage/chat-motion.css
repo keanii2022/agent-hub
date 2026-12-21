@@ -1,0 +1,248 @@
+/* Step 175: how chat lines arrive, step back and think (chat-motion.js). */
+
+#focus {
+  --glide: cubic-bezier(0.2, 0.75, 0.2, 1);
+  --spring: cubic-bezier(0.32, 1.4, 0.44, 1);
+}
+
+/* Grouping spaces the lines, so the list's own gap steps aside. */
+#focus .lines {
+  gap: 0;
+  overscroll-behavior: contain;
+}
+
+.focus[data-kind="hall"] .lines,
+.focus.full .lines,
+.hall-page .lines {
+  padding-top: 12px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14px);
+}
+
+#focus .line {
+  margin-top: 2px;
+  transition:
+    scale 0.6s var(--glide),
+    opacity 0.6s var(--glide),
+    filter 0.6s var(--glide);
+}
+
+#focus .line.group-start {
+  margin-top: 10px;
+}
+
+#focus .line:first-child {
+  margin-top: 0;
+}
+
+#focus .line.them:not(.group-end) {
+  border-bottom-left-radius: 18px;
+}
+
+#focus .line.you:not(.group-end) {
+  border-bottom-right-radius: 18px;
+}
+
+/* Older lines step back so the newest exchange leads. */
+.line.them {
+  transform-origin: bottom left;
+}
+
+.line.you {
+  transform-origin: bottom right;
+}
+
+.line[data-depth="1"] {
+  scale: 0.95;
+  opacity: 0.7;
+}
+
+.line[data-depth="2"] {
+  scale: 0.9;
+  opacity: 0.45;
+  filter: blur(0.6px);
+}
+
+.line[data-depth="3"] {
+  scale: 0.85;
+  opacity: 0.28;
+  filter: blur(1.4px);
+}
+
+.line[data-depth].near {
+  scale: 1;
+  opacity: 1;
+  filter: none;
+}
+
+/* Their words write themselves out, one after another. */
+.line .word {
+  opacity: 0;
+  filter: blur(4px);
+  transition:
+    opacity 0.35s ease,
+    filter 0.35s ease;
+}
+
+.line.writing .word {
+  opacity: 1;
+  filter: none;
+}
+
+@keyframes chat-pop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.92);
+  }
+}
+
+.line.arrive,
+.line.rise,
+.line.thinking {
+  animation: chat-pop 560ms var(--spring) both;
+}
+
+@keyframes chat-lift {
+  from {
+    transform: translateY(var(--from-y, 0)) scale(0.92);
+  }
+}
+
+.line.lift {
+  animation: chat-lift 0.7s var(--glide) both;
+}
+
+/* Their newest line breathes a soft glow, like it's still in the room. It glows rather than floats
+   so its 👍 and "That's off" never move under a thumb. */
+@keyframes chat-drift {
+  50% {
+    box-shadow: 0 0 16px rgba(255, 217, 160, 0.1);
+  }
+}
+
+.line.them.newest {
+  animation: chat-drift 6s ease-in-out infinite;
+}
+
+.line.them.newest.arrive {
+  animation:
+    chat-pop 560ms var(--spring) both,
+    chat-drift 6s ease-in-out 560ms infinite;
+}
+
+/* The thinking pill: three warm dots taking turns. */
+#focus .line.thinking {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  min-height: 40px;
+  padding-block: 0;
+  box-shadow: 0 0 18px rgba(255, 217, 160, 0.12);
+}
+
+.think-dots {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.think-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--glow);
+  box-shadow: 0 0 6px rgba(255, 217, 160, 0.55);
+  opacity: 0.35;
+  animation: think-dot 1.2s ease-in-out infinite;
+}
+
+.think-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.think-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes think-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+/* "new ↓": they scrolled up to read and a reply landed below. */
+.new-below {
+  position: relative;
+  z-index: 2;
+  display: block;
+  margin: -40px auto 8px;
+  padding: 6px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: rgba(20, 18, 16, 0.82);
+  color: var(--glow);
+  font: 600 13px/1 var(--font);
+  box-shadow: 0 0 14px rgba(255, 217, 160, 0.18);
+  cursor: pointer;
+  animation: chat-pop 560ms var(--spring) both;
+}
+
+.say-go {
+  transition: scale 0.25s var(--spring, ease);
+}
+
+.say-go:active {
+  scale: 0.88;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #focus .line,
+  #focus .line *,
+  .new-below,
+  .say-go {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0s !important;
+  }
+
+  .line .word {
+    opacity: 1;
+    filter: none;
+  }
+}
+
+/* A member's Talk keeps the reply box in view: the lines scroll between the tabs and the box. */
+.focus[data-kind="member"]:not([hidden]):not(.full):has(.tab-page[data-tab="Talk"]) {
+  max-height: min(66dvh, 620px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.focus[data-kind="member"]:not(.full) .focus-body:has(.tab-page[data-tab="Talk"]),
+.focus[data-kind="member"]:not(.full) .tab-page[data-tab="Talk"] {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.focus[data-kind="member"]:not(.full) .tab-page[data-tab="Talk"] > .lines {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.focus[data-kind="member"]:not(.full) .tab-page[data-tab="Talk"] > :not(.lines) {
+  flex-shrink: 0;
+}

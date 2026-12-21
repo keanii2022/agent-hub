@@ -197,7 +197,7 @@ button.size-toggle::after {
   min-width: 0;
   min-height: 30px;
   padding: 4px 10px;
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .line-react-sent {

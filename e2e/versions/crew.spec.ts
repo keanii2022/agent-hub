@@ -224,8 +224,9 @@ test.describe("on a phone", () => {
     );
     await panel(page).getByRole("button", { name: "Send" }).click();
     await expect.poll(() => sent.at(-1)).toEqual({ text: '@Sora why\'d you pick "Improvement round in boxcutter"?' });
-    await expect(panel(page).locator(".line.you")).toContainText('why\'d you pick "Improvement round in boxcutter"?');
-    await expect(panel(page).locator(".line.them")).toContainText("The empty state still looks unfinished to me.");
+    // The earlier send above was only answered here, never kept by the hub, so it may still show as on its way.
+    await expect(panel(page).locator(".line.you").last()).toContainText('why\'d you pick "Improvement round in boxcutter"?');
+    await expect(panel(page).locator(".line.them:not(.thinking)")).toContainText("The empty state still looks unfinished to me.");
     await expect(panel(page)).not.toContainText("ship the fix");
     // Thumbs up and "That's off" work on their lines here too, same as in the Hall.
     await panel(page).getByRole("button", { name: "Good line from Sora" }).click();
@@ -318,6 +319,29 @@ test.describe("on a phone, quieter cases", () => {
       await panel(page).getByRole("button", { name: "Close" }).click();
       await expect(panel(page)).toBeHidden();
     }
+    expect(problems).toEqual([]);
+  });
+
+  test("a sent line shows at once in Talk, with Sora thinking behind it", async ({ page }) => {
+    const { problems, sent } = await openStage(page);
+    await openMember(page, "Sora");
+    await panel(page).getByRole("tab", { name: "Talk" }).click();
+    const field = panel(page).getByRole("textbox", { name: "Message Sora" });
+    await field.fill("how's the poster going?");
+    // From here the hub has kept the line, so a read in between shows its own copy.
+    await page.route("**/api/hall", (route) => route.fulfill({ json: { turns: [{ who: "you", text: "@Sora how's the poster going?", at: new Date().toISOString() }] } }));
+    await panel(page).getByRole("button", { name: "Send" }).click();
+    await expect.poll(() => sent.at(-1)).toEqual({ text: "@Sora how's the poster going?" });
+    await expect(panel(page).locator(".line.you").last()).toHaveText(/how's the poster going\?/);
+    await expect(panel(page).locator(".line.them.thinking")).toBeVisible();
+    await expect(panel(page).locator(".line.thinking")).toHaveAttribute("role", "status");
+    // The keyboard stays up, and the hub's copy takes the place of the one shown on send.
+    await expect(field).toBeFocused();
+    await page.waitForTimeout(2200);
+    await expect(panel(page).locator(".line.you")).toHaveCount(1);
+    await expect(panel(page).locator(".line.you")).toHaveText(/how's the poster going\?/);
+    await expect(panel(page).locator(".line.them.thinking")).toHaveCount(1);
+    await shoot(page, "talk-thinking");
     expect(problems).toEqual([]);
   });
 

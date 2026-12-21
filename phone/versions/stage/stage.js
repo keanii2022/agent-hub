@@ -8,6 +8,7 @@ import { forget, readCrew, redraw, roleWordsOf, showHall, showMember } from "./c
 import { crewListOf, hallRowsOf } from "./crew-words.js";
 import { closeRoom, openRoom, roomOpenFor } from "./project-room.js";
 import { closeClassroom, openClassroom } from "./classroom.js";
+import { drawWires } from "./chat-wires.js";
 
 /** The Hall and its crew stand on their own floor this high above the projects; a tall phone screen has room to spread them apart. */
 const CREW_Y = 3.7;
@@ -805,9 +806,23 @@ async function refreshCrew() {
   }
 }
 
-/** After a message goes out, read again a little later so the reply has a moment to land. */
+const THINKING_POLL_MS = 4000;
+const THINKING_POLLS_MAX = 45;
+let thinkingPoll = 0;
+
+/** After a message goes out, read again a little later, then keep reading while the reply is still being thought up. */
 function afterSend() {
   setTimeout(refreshCrew, 1500);
+  clearInterval(thinkingPoll);
+  let polls = 0;
+  thinkingPoll = setInterval(() => {
+    polls += 1;
+    if (polls > THINKING_POLLS_MAX || document.querySelector("#focus .line.thinking") === null) {
+      clearInterval(thinkingPoll);
+      return;
+    }
+    refreshCrew();
+  }, THINKING_POLL_MS);
 }
 
 function showWaiting(entries) {
@@ -1423,6 +1438,7 @@ function frame(now = 0) {
   classroomBuilding.position.y = -0.6 * focusAmount;
   classroomBuilding.visible = !classroomSpot.pill && focusAmount < 0.9;
   placeLabels();
+  drawWires(focused?.kind === "member" && focusTarget === 1 ? focused.bodyBox : null, focusBody, focusAmount);
   renderer.render(scene, camera);
   if (focusTarget === 0 && focusAmount < 0.002) {
     focusAmount = 0;

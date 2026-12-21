@@ -7,6 +7,7 @@ import { localDayOf, pieceWordsOf, shortWhyOf } from "../home/classroom.js";
 import { nameOf, roleOf } from "../home/people.js";
 import { hallTurnsOf, isOnTheJob, onWordsOf, presenceOf } from "../home/presence.js";
 import { dayOf } from "../home/training.js";
+import { follow, hasWaiting, keepWaiting, nearBottom, sendInto, settle, stillThinking, tagLine, thinkingLineOf } from "./chat-motion.js";
 import { askWhyOf, saidToMemberOf, checkpointWordsOf, studyNowWordsOf, moveStatusWordsOf, quietWordsOf, recentJobsOf, schoolLineOf } from "./crew-words.js";
 
 const TALK_LINES = 4;
@@ -14,14 +15,16 @@ const TREND_WORDS = { better: "Getting better", same: "Holding steady", worse: "
 const TABS = ["Talk", "School", "Jobs"];
 const HALL_SIDES = ["Crew", "Desk"];
 
-const state = { houses: [], asks: [], hall: null, desk: null, reads: new Map(), cards: new Map(), whiteboard: null, classroom: null, workshop: null, money: null, moves: null, studyNow: null };
+const state = { readAt: 0, houses: [], asks: [], hall: null, desk: null, reads: new Map(), cards: new Map(), whiteboard: null, classroom: null, workshop: null, money: null, moves: null, studyNow: null };
 let crew = [];
 let people = new Map();
 
 /** Everything the crew panel and the ring's glow read, in the old hub's own shape. */
 export async function readCrew(members) {
   crew = members;
+  const readAt = Date.now();
   const [houses, asks, hall, whiteboard, classroom, desk, moves, studyNow] = await Promise.all(["houses", "asks", "hall", "whiteboard", "classroom", "hall/desk", "crew/moves", "crew/study-now"].map((path) => get(path).catch(() => null)));
+  state.readAt = readAt;
   state.houses = Array.isArray(houses?.houses) ? houses.houses : [];
   state.asks = Array.isArray(asks?.asks) ? asks.asks : [];
   state.hall = hall;
@@ -37,21 +40,50 @@ export async function readCrew(members) {
   return people;
 }
 
-const lineOf = (who, speaker, text, meta = "") => {
-  const line = make("li", `line ${who === "you" ? "you" : "them"}`);
+const lineOf = (who, speaker, text, meta = "", at = "") => {
+  const side = who === "you" ? "you" : "them";
+  const line = tagLine(make("li", `line ${side}`), side, text, at);
   line.append(make("span", "line-who", speaker), make("span", "line-words", text));
   if (meta !== "") line.append(make("span", "line-meta", meta));
   return line;
 };
 
-function linesOf(lines, empty) {
-  if (lines.length === 0) return make("p", "focus-calm", empty);
+const logOf = () => {
   const list = make("ul", "lines");
+  list.setAttribute("role", "log");
+  list.setAttribute("aria-live", "polite");
+  return list;
+};
+
+/** What arrived on each list's draw, so the scroll can follow it once the list is on screen. */
+const arrivalsOf = new WeakMap();
+
+/** One room's chat: its lines, the ones you sent that the hub hasn't shown back yet, then their thinking bubble. */
+function chatOf(lines, empty, room, thinker, thinking) {
+  const list = logOf();
   list.append(...lines);
+  const onTheirWay = keepWaiting(list, room, state.readAt);
+  if (onTheirWay || thinking) list.append(thinkingLineOf(thinker));
+  if (list.children.length === 0) return make("p", "focus-calm", empty);
+  arrivalsOf.set(list, settle(list, room, full));
   return list;
 }
 
-function composerOf(placeholder, label, send, after, draft = "") {
+const lastOf = (turns) => turns.at(-1) ?? null;
+
+/** Your line shows the moment it's sent, in this page's chat, with their thinking bubble behind it. */
+const sendIntoPage = (room, thinker) => (text, field) => {
+  const page = field.closest(".tab-page");
+  let list = page?.querySelector(":scope > .lines") ?? null;
+  const calm = page?.querySelector(":scope > .focus-calm") ?? null;
+  if (list === null && calm !== null) {
+    list = logOf();
+    calm.replaceWith(list);
+  }
+  sendInto(list, field, text, thinker, room, full);
+};
+
+function composerOf(placeholder, label, send, after, draft = "", onSent = null) {
   const form = make("form", "say");
   const field = make("input", "say-field");
   field.type = "text";
@@ -61,6 +93,8 @@ function composerOf(placeholder, label, send, after, draft = "") {
   field.autocomplete = "off";
   const go = make("button", "say-go", "Send");
   go.type = "submit";
+  // Keeps the focus (and the phone's keyboard) in the field while Send is pressed.
+  go.addEventListener("pointerdown", (event) => event.preventDefault());
   const note = make("p", "say-note");
   note.setAttribute("role", "status");
   form.append(field, go, note);
@@ -74,12 +108,14 @@ function composerOf(placeholder, label, send, after, draft = "") {
     if (text === "") return;
     go.disabled = true;
     note.textContent = "";
+    navigator.vibrate?.(10);
     try {
       const answer = await send(text);
       if (answer?.sent === false) note.textContent = answer.reason ?? "That didn't go through.";
       else {
         field.value = "";
         note.textContent = "Sent.";
+        onSent?.(text, field);
         after();
       }
     } catch {
@@ -125,7 +161,11 @@ function sizeToggleOf(body, draw) {
   return button("deeper size-toggle", "Smaller", resize);
 }
 
+/** Set while a poll redraws under Keani reading older lines, so the new list doesn't jump to the bottom. */
+let holdScroll = false;
+
 function toNewest(lines) {
+  if (holdScroll || lines === null || !lines.classList.contains("lines")) return;
   const pin = () => {
     if (lines.scrollHeight > lines.clientHeight) lines.scrollTop = lines.scrollHeight;
   };
@@ -148,31 +188,44 @@ function talkOf(body, agent, after, draft = "") {
     need.append(make("span", "need-dot"), make("span", "need-words", caller.title), make("span", "need-go", "›"));
     parts.push(need);
   }
-  const job = person?.jobs[0] ?? null;
   const name = nameOf(agent);
-  const lines = [];
-  const shownLines = full ? Infinity : TALK_LINES;
-  if (job !== null && draft === "") {
-    const turns = state.reads.get(job.project)?.turns ?? [];
-    for (const turn of turns.filter((each) => (each.who === "you" || each.who === "agent") && typeof each.text === "string" && each.text.trim() !== "").slice(-shownLines)) {
-      lines.push(lineOf(turn.who, turn.who === "you" ? "You" : nameOf(turn.agent), turn.who === "you" ? turn.text : (turn.short ?? turn.text), turn.who === "you" ? "" : job.project));
-    }
-    parts.push(linesOf(lines, `Nothing new from ${name} on ${job.project}.`));
-    parts.push(composerOf(`Message ${name} on ${job.project}`, `Message ${name}`, (text) => post(`houses/${at(job.project)}/send`, { message: text }), after));
-  } else {
-    const theirTalk = hallTurnsOf(state.hall)
-      .map((turn) => (turn.who === "agent" && turn.agent === agent ? { who: "them", speaker: name, text: turn.text, at: turn.at, turn } : turn.who === "you" ? { who: "you", speaker: "You", text: saidToMemberOf(turn.text, name), at: turn.at } : null))
-      .filter((turn) => turn !== null && turn.text !== null && turn.text !== "");
-    for (const turn of theirTalk.slice(-shownLines)) {
-      const line = lineOf(turn.who, turn.speaker, turn.text, `in the hall · ${agoOf(turn.at)}`);
-      if (turn.who === "them") line.append(reactionsOf(turn.turn));
-      lines.push(line);
-    }
-    parts.push(linesOf(lines, `Nothing new from ${name}.`));
-    parts.push(composerOf(`Ask ${name} in the hall`, `Message ${name}`, (text) => post("hall/send", { text: `@${name} ${text}` }), after, draft));
-  }
+  const { chat, job, thinker } = talkChatOf(agent, draft !== "");
+  const room = `member:${agent}`;
+  parts.push(chat);
+  if (job !== null) parts.push(composerOf(`Message ${name} on ${job.project}`, `Message ${name}`, (text) => post(`houses/${at(job.project)}/send`, { message: text }), after, "", sendIntoPage(room, thinker)));
+  else parts.push(composerOf(`Ask ${name} in the hall`, `Message ${name}`, (text) => post("hall/send", { text: `@${name} ${text}` }), after, draft, sendIntoPage(room, thinker)));
   parts.push(sizeToggleOf(body, () => drawMember(body, agent, after, "Talk")));
   return parts;
+}
+
+/** Talk's chat alone: the thread on the job they're on, else what they said in the hall. */
+function talkChatOf(agent, toHall) {
+  const job = toHall ? null : (people.get(agent)?.jobs[0] ?? null);
+  const name = nameOf(agent);
+  const room = `member:${agent}`;
+  const lines = [];
+  const shownLines = full ? Infinity : TALK_LINES;
+  if (job !== null) {
+    const read = state.reads.get(job.project);
+    const turns = (read?.turns ?? []).filter((each) => (each.who === "you" || each.who === "agent") && typeof each.text === "string" && each.text.trim() !== "").slice(-shownLines);
+    for (const turn of turns) {
+      lines.push(lineOf(turn.who, turn.who === "you" ? "You" : nameOf(turn.agent), turn.who === "you" ? turn.text : (turn.short ?? turn.text), turn.who === "you" ? "" : job.project, turn.at));
+    }
+    const thinker = read?.answering?.display ?? name;
+    const thinking = read?.running === true || stillThinking(lastOf(turns)?.who, lastOf(turns)?.at);
+    return { chat: chatOf(lines, `Nothing new from ${name} on ${job.project}.`, room, thinker, thinking), job, thinker };
+  }
+  const theirTalk = hallTurnsOf(state.hall)
+    .map((turn) => (turn.who === "agent" && turn.agent === agent ? { who: "them", speaker: name, text: turn.text, at: turn.at, turn } : turn.who === "you" ? { who: "you", speaker: "You", text: saidToMemberOf(turn.text, name), at: turn.at } : null))
+    .filter((turn) => turn !== null && turn.text !== null && turn.text !== "")
+    .slice(-shownLines);
+  for (const turn of theirTalk) {
+    const line = lineOf(turn.who, turn.speaker, turn.text, `in the hall · ${agoOf(turn.at)}`, turn.at);
+    if (turn.who === "them") line.append(reactionsOf(turn.turn));
+    lines.push(line);
+  }
+  const thinking = stillThinking(lastOf(theirTalk)?.who, lastOf(theirTalk)?.at);
+  return { chat: chatOf(lines, `Nothing new from ${name}.`, room, name, thinking), job: null, thinker: name };
 }
 
 // ---- School: one line, and one tap deeper for goals, quiz, then vs now and their calendar.
@@ -314,7 +367,7 @@ export function showMember(body, agent, after, tab = "Talk") {
 }
 
 function drawMember(body, agent, after, tab, draft = "") {
-  shown = { agent, tab };
+  shown = { agent, tab, toHall: draft !== "" };
   const tabs = make("div", "tabs");
   tabs.setAttribute("role", "tablist");
   tabs.setAttribute("aria-label", `${nameOf(agent)}`);
@@ -324,6 +377,7 @@ function drawMember(body, agent, after, tab, draft = "") {
   for (const name of TABS) {
     const tabButton = button("tab", name, () => {
       shown.tab = name;
+      shown.toHall = false;
       for (const each of tabs.children) each.setAttribute("aria-selected", String(each === tabButton));
       fillTab(body, page, agent, name, after);
     });
@@ -371,11 +425,16 @@ function sidesOf(body, after, side) {
   return sides;
 }
 
+function deskChatOf() {
+  const turns = state.desk?.turns ?? [];
+  const lines = turns.map((turn) => lineOf(turn.who, turn.who === "you" ? "You" : "Desk", turn.text, agoOf(turn.at), turn.at));
+  return chatOf(lines, "Plan it here. The desk hands each job to the right crew member.", "desk", "Desk", stillThinking(lastOf(turns)?.who, lastOf(turns)?.at));
+}
+
 function drawDesk(body, after) {
-  const lines = (state.desk?.turns ?? []).map((turn) => lineOf(turn.who, turn.who === "you" ? "You" : "Desk", turn.text, agoOf(turn.at)));
   const page = make("div", "tab-page hall-page desk-page");
-  const said = linesOf(lines, "Plan it here. The desk hands each job to the right crew member.");
-  const composer = composerOf("Message the desk", "Message the desk", (text) => post("hall/desk-send", { text }), after);
+  const said = deskChatOf();
+  const composer = composerOf("Message the desk", "Message the desk", (text) => post("hall/desk-send", { text }), after, "", sendIntoPage("desk", "Desk"));
   page.append(said, composer, sizeToggleOf(body, () => drawHall(body, after, "Desk")));
   body.replaceChildren(page);
   toNewest(said);
@@ -424,17 +483,22 @@ function reactionsOf(turn) {
   return row;
 }
 
+const HALL_THINKER = "The crew";
+
+function hallChatOf() {
+  const turns = hallTurnsOf(state.hall).filter((turn) => turn.who === "you" || turn.who === "agent");
+  const lines = turns.map((turn) => {
+    const line = lineOf(turn.who, turn.who === "you" ? "You" : nameOf(turn.agent), turn.text, agoOf(turn.at), turn.at);
+    if (turn.who === "agent") line.append(reactionsOf(turn));
+    return line;
+  });
+  return chatOf(lines, "Say hi. The whole crew hears it.", "hall", HALL_THINKER, stillThinking(lastOf(turns)?.who, lastOf(turns)?.at));
+}
+
 function drawCrewHall(body, after) {
-  const lines = hallTurnsOf(state.hall)
-    .filter((turn) => turn.who === "you" || turn.who === "agent")
-    .map((turn) => {
-      const line = lineOf(turn.who, turn.who === "you" ? "You" : nameOf(turn.agent), turn.text, agoOf(turn.at));
-      if (turn.who === "agent") line.append(reactionsOf(turn));
-      return line;
-    });
   const page = make("div", "tab-page hall-page");
-  const said = linesOf(lines, "Say hi. The whole crew hears it.");
-  const composer = composerOf("Message the crew", "Message the crew", (text) => post("hall/send", { text }), after);
+  const said = hallChatOf();
+  const composer = composerOf("Message the crew", "Message the crew", (text) => post("hall/send", { text }), after, "", sendIntoPage("hall", HALL_THINKER));
   page.append(topicOf(body, composer, after), said, composer, sizeToggleOf(body, () => drawHall(body, after, "Crew")));
   body.replaceChildren(page);
   toNewest(said);
@@ -466,14 +530,47 @@ function topicOf(body, composer, after) {
   return top;
 }
 
-/** After a poll: draw the open panel again, unless Keani is mid-message or reading deeper. */
+/**
+ * After a poll: draw the open panel again. Mid-message, only the chat lines are drawn again so the
+ * reply box and the keyboard stay put; reading deeper in School, nothing is.
+ */
 export function redraw(body, after) {
   if (shown === null) return;
   const typing = [...body.querySelectorAll(".say-field")].some((field) => field.value !== "" || field === document.activeElement);
   const opened = body.querySelector('.school-line[aria-expanded="true"]') !== null;
-  if (typing || opened) return;
-  if (shown.agent === null) drawHall(body, after, shown.side);
-  else drawMember(body, shown.agent, after, shown.tab);
+  if (opened) return;
+  const old = body.querySelector(".tab-page > .lines, .tab-page > .focus-calm");
+  const oldList = old?.classList.contains("lines") ? old : null;
+  const wasNear = nearBottom(oldList);
+  const top = oldList?.scrollTop ?? 0;
+  const hadPill = body.querySelector(".new-below") !== null;
+  if (typing) {
+    const fresh = old === null ? null : freshChatOf();
+    if (fresh === null) return;
+    body.querySelector(".new-below")?.remove();
+    old.replaceWith(fresh);
+    keepPlace(fresh, wasNear, top, hadPill);
+    return;
+  }
+  holdScroll = !wasNear;
+  try {
+    if (shown.agent === null) drawHall(body, after, shown.side);
+    else drawMember(body, shown.agent, after, shown.tab, "");
+  } finally {
+    holdScroll = false;
+  }
+  keepPlace(body.querySelector(".tab-page > .lines"), wasNear, top, hadPill);
+}
+
+function freshChatOf() {
+  if (shown.agent === null) return shown.side === "Desk" ? deskChatOf() : hallChatOf();
+  return shown.tab === "Talk" ? talkChatOf(shown.agent, shown.toHall).chat : null;
+}
+
+function keepPlace(list, wasNear, top, hadPill) {
+  if (list === null) return;
+  list.scrollTop = wasNear ? list.scrollHeight : top;
+  follow(list, arrivalsOf.get(list) ?? { theirs: 0, yours: 0 }, wasNear, hadPill);
 }
 
 export const forget = () => {

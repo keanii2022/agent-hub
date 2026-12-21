@@ -883,3 +883,16 @@ Template:
 
 **Left for later:** the clock reads the moves file at the start of a tick and saves it at the end (about 10 seconds when it asks Claude). A tap that lands inside that window loses its move line, though the run itself still happens.
 
+
+## Step 175: The chat comes alive (2026-12-21)
+
+**Built:** the crew chat (a member's Talk tab and the Hall) now moves like the Jack chat on boxcutter's site, in the hub's own glass and warm glow. Your line rises out of the reply box the moment you send. The member shows three dots, embers pulse over their head, and a spark runs quickly along the wire. Their reply writes itself out word by word. Older lines sink back smaller and softer, and a tap brings one forward. Dashed wires with a running spark go from the member's head to their newest line and to yours.
+
+**Decided:**
+- Only new lines animate. Opening a chat doesn't replay its history.
+- The newest line breathes a soft glow instead of floating, so the thumbs never move under a finger.
+- The hub reads again every 4 seconds while a reply is on its way, for up to 3 minutes, so answers land in seconds instead of on the 30-second poll.
+- Replies now show while you're typing: only the lines are redrawn, and the reply box is left alone.
+- Talk keeps the reply box in view, and the lines scroll between the tabs and the box.
+- The "What's off?" field is 16px, because iOS zooms the page in on anything smaller.
+- Everything holds still under reduced motion.
