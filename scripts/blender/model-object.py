@@ -730,6 +730,112 @@ def hall():
     return model
 
 
+def classroom():
+    """The classroom: the hall's little sibling, a one-room schoolhouse with its gable to the street, a bell in an
+    open cupola over the door, and a chalk board out front. Same plaster, roof and window light as the hall, so
+    they read as one town; ridge turned the other way and steeper, so it never reads as a second hall. Its walls
+    cover a bit over half the hall's ground and its cupola stops level with the hall's lantern, so the hall stays the hero."""
+    model = Model("classroom")
+    walls = Surface("plaster", plaster)
+    roof = Surface("roof", standing_seam)
+    wood = Surface("timber", timber)
+    plinth = Surface("stone", stone())
+    door_spot = (0.0, -0.4, 0.08)
+    stoop_stone = Surface("stoop stone", stone(spill=(door_spot, 0.32, (1.0, 0.6, 0.3))))
+    light = Surface("room light", room_light)
+    bell_metal = Surface("bell", brass)
+
+    # In the hall's units (its walls are 1.0 x 0.52), so a window or door is the same size on both buildings.
+    width, depth, wall = 0.46, 0.62, 0.3
+    floor = 0.045
+    eave = floor + wall
+    pitch = math.radians(40)
+    ridge = eave + width / 2 * math.tan(pitch)
+    front = -depth / 2
+
+    model.add(box((width + 0.07, depth + 0.07, floor), (0, 0, floor / 2)), plinth, bevel=0.006, segments=2)
+    model.add(box((width, depth, wall), (0, 0, floor + wall / 2)), walls, bevel=0.006, segments=2)
+    # The attic, its front end the gable that faces the street.
+    model.add(gable(width / 2, ridge - eave, front, -front), walls, place=Matrix.Translation((0, 0, eave)))
+
+    # Two steep slopes running front to back, a cap on the ridge, and a dark board along each front edge.
+    run = width / 2 + 0.05
+    slope = run / math.cos(pitch)
+    thick = 0.026
+    long = depth + 0.1
+    for side in (-1, 1):
+        middle_x = side * run / 2
+        middle_z = ridge - (run / 2) * math.tan(pitch)
+        place = Matrix.Translation((middle_x + side * math.sin(pitch) * thick / 2, 0, middle_z + math.cos(pitch) * thick / 2)) @ Matrix.Rotation(side * pitch, 4, "Y")
+        model.add(box((slope, long, thick), (0, 0, 0)), roof, bevel=0.004, segments=2, place=place)
+        model.add(box((slope, 0.014, 0.05), (0, -long / 2 + 0.002, -0.012)), wood, bevel=0.003, segments=1, place=place)
+    model.add(box((0.05, long - 0.03, 0.024), (0, 0.015, ridge + thick + 0.002)), roof, bevel=0.006, segments=2)
+
+    # The bell cupola, straddling the ridge just behind the gable: a plaster base, an open frame with the bell
+    # hanging in it, and a steep cap. Open, not glazed, so it never reads as the hall's lit lantern.
+    cupola_y = front + 0.13
+    base_top = ridge + 0.045
+    model.add(box((0.12, 0.12, base_top - ridge + 0.07), (0, cupola_y, (base_top + ridge - 0.07) / 2)), walls, bevel=0.004, segments=2)
+    model.add(box((0.135, 0.135, 0.012), (0, cupola_y, base_top + 0.006)), wood, bevel=0.003, segments=1)
+    frame_top = base_top + 0.085
+    for x in (-1, 1):
+        for y in (-1, 1):
+            model.add(box((0.016, 0.016, frame_top - base_top), (x * 0.052, cupola_y + y * 0.052, (frame_top + base_top) / 2)), wood)
+    model.add(box((0.135, 0.135, 0.016), (0, cupola_y, frame_top + 0.008)), wood, bevel=0.003, segments=1)
+    bell = lathe([(0.0, 0.05), (0.013, 0.049), (0.019, 0.036), (0.021, 0.016), (0.03, 0.002), (0.028, 0.0), (0.0, 0.004)], segments=32)
+    model.add(bell, bell_metal, place=Matrix.Translation((0, cupola_y, frame_top - 0.068)))
+    model.add(box((0.008, 0.008, 0.016), (0, cupola_y, frame_top - 0.01)), wood)
+    model.add(cylinder(0.1, 0.11, (0, 0, 0), segments=4, top_radius=0.0), roof, place=Matrix.Translation((0, cupola_y, frame_top + 0.016)) @ Matrix.Rotation(math.radians(45), 4, "Z"))
+    model.add(cylinder(0.006, 0.022, (0, cupola_y, frame_top + 0.12), segments=8), bell_metal)
+
+    # A stone stoop and step up to the door, lit from inside.
+    model.add(box((0.26, 0.12, floor), (0, front - 0.055, floor / 2)), stoop_stone, bevel=0.005, segments=2)
+    model.add(box((0.2, 0.05, floor / 2), (0, front - 0.14, floor / 4)), stoop_stone, bevel=0.004, segments=2)
+
+    # One door, centred, swung in on warm light, with a small hood on brackets over it.
+    door_wide, door_tall = 0.11, 0.23
+    model.add(box((door_wide, 0.004, door_tall), (0, front + 0.0015, floor + door_tall / 2)), light)
+    for x in (-1, 1):
+        model.add(box((0.018, 0.02, door_tall + 0.018), (x * (door_wide / 2 + 0.009), front - 0.006, floor + (door_tall + 0.018) / 2)), wood, bevel=0.002, segments=1)
+    model.add(box((door_wide + 0.036, 0.02, 0.018), (0, front - 0.006, floor + door_tall + 0.009)), wood, bevel=0.002, segments=1)
+    hinge = (-door_wide / 2, front + 0.004, 0)
+    model.add(box((door_wide - 0.004, 0.014, door_tall - 0.004), (-door_wide / 2 + (door_wide - 0.004) / 2, front + 0.004, floor + door_tall / 2)), wood, bevel=0.002, segments=1, place=turn_about(hinge, math.radians(-70), "Z"))
+    hood_z = floor + door_tall + 0.04
+    model.add(box((door_wide + 0.09, 0.075, 0.014), (0, front - 0.035, hood_z)), roof, bevel=0.003, segments=1, place=turn_about((0, front, hood_z), math.radians(-12), "X"))
+    for x in (-1, 1):
+        model.add(box((0.012, 0.05, 0.012), (x * (door_wide / 2 + 0.03), front - 0.025, hood_z - 0.02)), wood)
+
+    # A round window high in the gable, the schoolhouse's one bit of fuss.
+    eye_z = eave + 0.085
+    model.add(cylinder(0.04, 0.004, (0, 0, 0), segments=32), light, place=facing_camera(Vector((0, front + 0.0015, eye_z))))
+    model.add(lathe([(0.04, -0.015), (0.054, -0.015), (0.054, 0.015), (0.04, 0.015)], segments=32, closed=True), wood, place=facing_camera(Vector((0, front - 0.006, eye_z))))
+    model.add(box((0.006, 0.012, 0.08), (0, front - 0.004, eye_z)), wood)
+    model.add(box((0.08, 0.012, 0.006), (0, front - 0.004, eye_z)), wood)
+
+    # Lit windows: one each side of the door, three down each long wall.
+    for x in (-0.16, 0.16):
+        window(model, wood, light, Matrix.Translation((x, front, 0)), sill=floor + 0.1)
+    for side in (-1, 1):
+        for y in (-0.19, 0.0, 0.19):
+            window(model, wood, light, Matrix.Translation((side * width / 2, y, 0)) @ Matrix.Rotation(math.radians(-90 * side), 4, "Z"), sill=floor + 0.1)
+
+    # The chalk board out front: two slates leaned into an A, the front one chalked.
+    board_wide, board_tall = 0.1, 0.13
+    lean = math.radians(14)
+    foot_y = front - 0.2
+    board_x = 0.2
+    centre_z = board_tall / 2 * math.cos(lean) + 0.004
+    chalk = mask("class board", 1.0, 1.0, [polygon(((-0.3, -0.12), (0.3, -0.12), (0.3, -0.09), (-0.3, -0.09)))], [("CLASS", (0, 0.08), 0.26), ("is on", (0, -0.27), 0.17)], pixels=512)
+    board = Surface("chalk board", slate((chalk, (board_x, centre_z), (board_wide * 0.85, board_wide * 0.85))))
+    top = (board_x, foot_y + board_tall * math.sin(lean), board_tall * math.cos(lean) + 0.004)
+    for side, surface in ((-1, board), (1, wood)):
+        place = turn_about(top, side * lean, "X")
+        model.add(box((board_wide, 0.008, board_tall), (board_x, top[1] + side * 0.004, top[2] - board_tall / 2)), surface, bevel=0.002, segments=1, place=place)
+        for x in (-1, 1):
+            model.add(box((0.01, 0.012, board_tall + 0.008), (board_x + x * (board_wide / 2 + 0.005), top[1] + side * 0.004, top[2] - board_tall / 2)), wood, bevel=0.002, segments=1, place=place)
+    return model
+
+
 def boxcutter():
     """A kraft shipping box, taped shut on the front flap, the back flap slit and lifted to show the dark inside."""
     model = Model("boxcutter")
@@ -929,7 +1035,7 @@ def content_pipeline():
     return model
 
 
-MODELS = {"hall": hall, "boxcutter": boxcutter, "money-crew": money_crew, "content-pipeline": content_pipeline}
+MODELS = {"hall": hall, "classroom": classroom, "boxcutter": boxcutter, "money-crew": money_crew, "content-pipeline": content_pipeline}
 
 
 # ---- Baking: procedural surfaces into image textures glTF can carry ----

@@ -13,6 +13,7 @@ const USAGE = 'Use: hub:object -- pitch <project> "<text>" | build <project> | b
 /** The objects scripts/blender/model-object.py knows how to make, with words for any that has no approved pitch yet. */
 const MODELLED: Readonly<Record<string, string>> = {
   hall: "a round meeting table",
+  classroom: "a one-room schoolhouse with a bell cupola and a chalk board by the door",
   boxcutter: "a cardboard box, flap slightly open",
   "money-crew": "a small heavy steel safe, door cracked, warm light inside",
   "content-pipeline": "a film clapperboard",

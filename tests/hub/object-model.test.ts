@@ -55,10 +55,17 @@ describe("hub:object -- model", () => {
     expect(hall?.pitch).toBe(APPROVED_PITCHES.hall ?? "a round meeting table");
   });
 
-  it("models all four with --all", async () => {
+  it("models the classroom next to the hall, with its own pitch", async () => {
+    await hubObject(["model", "classroom"], fakeBlender("works"));
+    expect(readFileSync(objectFileOf(data, "classroom"), "utf8")).toBe("glb for classroom");
+    expect(readFileSync(join(folder, "blender.log"), "utf8")).toContain("scripts/blender/model-object.py -- classroom");
+    expect(readObjectJobs(data).classroom).toMatchObject({ pitch: "a one-room schoolhouse with a bell cupola and a chalk board by the door", status: "ready" });
+  });
+
+  it("models every one it knows with --all", async () => {
     await hubObject(["model", "--all"], fakeBlender("works"));
     const jobs = readObjectJobs(data);
-    for (const name of ["hall", "boxcutter", "money-crew", "content-pipeline"]) {
+    for (const name of ["hall", "classroom", "boxcutter", "money-crew", "content-pipeline"]) {
       expect(existsSync(objectFileOf(data, name))).toBe(true);
       expect(jobs[name]?.status).toBe("ready");
     }
