@@ -22,6 +22,7 @@ import { projectPlanOf } from "../../lib/hub/plans-on-disk";
 import { isForSale } from "../../lib/village/houses/list";
 import { folderGateSettingsOf } from "./folder-gate-settings";
 import { houseNotePath } from "./house-notes";
+import { notebookBlockOf } from "./crew-notebook";
 import {
   PARALLEL_TIMEOUT_MS,
   PERMISSION_PROMPT_TOOL,
@@ -118,7 +119,7 @@ export function hubNotesOf(desk: Pick<ChatDesk, "chatsFolder" | "now">, phoneFol
   return [diary, digest].filter((part) => part !== "").join("\n\n");
 }
 
-export function roundPromptOf(project: string, branch: string, day: string, hubDiary = ""): string {
+export function roundPromptOf(project: string, branch: string, day: string, hubDiary = "", crewNotes: readonly string[] = []): string {
   return [
     CREW_MISSION,
     "",
@@ -131,6 +132,7 @@ export function roundPromptOf(project: string, branch: string, day: string, hubD
     "Rules: commit locally on this branch only. Never push, merge, rebase, or switch branches. Never ask for approval: if something would need one, skip it and note it in the log.",
     `Last, append to ${IMPROVEMENTS_FILE} a few plain lines under a "## ${day}" heading: what changed, why, what was cut, and suggestions for the owner. Commit that too.`,
     ...(hubDiary === "" ? [] : ["", hubDiary]),
+    ...(crewNotes.length === 0 ? [] : ["", ...crewNotes]),
   ].join("\n");
 }
 
@@ -285,7 +287,7 @@ export function startRound(desk: ChatDesk, project: string, { git = realGit, mak
     runId,
     folder: realpathSync(made.worktree),
     command: roundArgsOf(
-      roundPromptOf(project, roundBranchOf(project), dayOf(desk.now), project === "agent-hub" ? hubNotesOf(desk) : ""),
+      roundPromptOf(project, roundBranchOf(project), dayOf(desk.now), project === "agent-hub" ? hubNotesOf(desk) : "", notebookBlockOf(hubDataFolderOf(desk.chatsFolder), { words: `${project} build break fix polish test review design` })),
       makeId(),
       rule,
       folderGateSettingsOf(process.cwd(), folders.write, folders.read),

@@ -11,6 +11,7 @@ import { hallSelvesOf, type HallSelf } from "./crew-card";
 import { crewMovesTodayOf, movesFolderOf, type MemberMoves } from "./crew-moves";
 import { addHallNote, notesForPromptOf } from "./hall-notes";
 import { keepCrewNote } from "./send-back";
+import { addCrewNote, notebookBlockOf } from "./crew-notebook";
 import { handoffTurnOf, handoffVoiceOf, withHandoffs, type HallHandoffTurn } from "./hall-handoff";
 import {
   MESSAGE_LETTERS_AT_MOST,
@@ -544,8 +545,15 @@ function saveNotes(desk: ChatDesk, turns: readonly HallTurn[], crew: readonly Cr
     if (!addHallNote(desk.chatsFolder, turn.text, at)) continue;
     for (const member of membersNamedIn(turn.text, crew)) {
       keepCrewNote(hubDataFolderOf(desk.chatsFolder), desk.claudeHome, member.name, { at: at.toISOString(), project: "hall", title: "", stamp: "note", note: turn.text });
+      addCrewNote(hubDataFolderOf(desk.chatsFolder), { by: member.name, at: at.toISOString(), topic: "hall note", from: "noted in the Hall", text: turn.text });
     }
   }
+}
+
+/** The shared notes that fit what Keani just said, so the room answers with what the crew already learned. */
+function hallNotebookOf(chatsFolder: string, said: string): string {
+  const block = notebookBlockOf(hubDataFolderOf(chatsFolder), { words: said });
+  return block.length === 0 ? "" : `\n\n${block.join("\n")}`;
 }
 
 /** Rewrites hall/current.md, the topic the desktop's /hall picks up. */
@@ -624,7 +632,7 @@ export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FO
     const pid = desk.launch({
       runId,
       folder: hubFolder,
-      command: hallArgsFor(pictures.reduce(messageWithScreenshot, text), topic.sessionId, isFirst, `${hallVoiceOf(crew, onCall, hallSelvesOf(desk.claudeHome, crew), movesTodayFor(desk.chatsFolder, desk.now))}\n\n${notesForPromptOf(desk.chatsFolder)}${handoffVoiceOf(desk, onCall)}`, projectsFoldersFrom(desk.environment), onCall),
+      command: hallArgsFor(pictures.reduce(messageWithScreenshot, text), topic.sessionId, isFirst, `${hallVoiceOf(crew, onCall, hallSelvesOf(desk.claudeHome, crew), movesTodayFor(desk.chatsFolder, desk.now))}\n\n${notesForPromptOf(desk.chatsFolder)}${hallNotebookOf(desk.chatsFolder, text)}${handoffVoiceOf(desk, onCall)}`, projectsFoldersFrom(desk.environment), onCall),
       environment: chatEnvironment(desk.environment),
       streamFile: files.stream,
       logFile: files.log,
@@ -739,6 +747,7 @@ export function reactToHallLine(desk: Pick<ChatDesk, "chatsFolder" | "claudeHome
     stamp: reaction === "up" ? "go" : "edit",
     note: why === "" ? verdict : `${verdict}: ${why}`,
   });
+  if (kept) addCrewNote(hubDataFolderOf(desk.chatsFolder), { by: member.name, at: desk.now.toISOString(), topic: "hall talk", from: "a Hall reaction", keani: reaction === "up" ? "up" : "off", text: why === "" ? `${verdict}: "${said}"` : `${verdict}: "${said}". Why: ${why}` });
   return kept ? { kept: true, to: hallNameOf(member.name) } : { kept: false, reason: `${hallNameOf(member.name)} has no School shelf yet, so the note couldn't reach them.` };
 }
 

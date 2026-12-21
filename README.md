@@ -186,6 +186,7 @@ claude mcp add agent-hub -- npm run --silent --prefix /path/to/agent-hub mcp
 | `steps` | One project's full step list. Only reads. |
 | `report` | Adds one line to the village for the session's project. Can't ask or decide anything. |
 | `crew` | Who on the crew is working, on what, and how each one's last job went. Only reads (and closes runs that were stopped). |
+| `crew_notes` | Searches the crew notebook, the short lessons the whole crew shares, for the few that fit a job. Only reads. |
 | `tick` | Ticks a step done in a project's `PLAN.md`, or puts it back. Changes nothing else. |
 
 ### Hooking it up

@@ -104,6 +104,7 @@ describe("the MCP server from the shell", () => {
       "waiting_for_owner",
       "report",
       "crew",
+      "crew_notes",
       "board",
       "steps",
       "tick",

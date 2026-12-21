@@ -11,7 +11,8 @@ import { HELPS_LINE, LESSONS_END, LESSONS_START, RULES_AT_MOST, candidatesIn, ca
 import { goalPickOf, goalsIn } from "../../scripts/crew/goals";
 import { EMPTY_CLOCK_STATE, SCHOOL_SCRIPT, nextJob, tickClock, type ClockJob, type ClockState, type ClockWorld } from "../../scripts/hub/crew-clock";
 import { CHAT_APPROVALS_VARIABLE, chatApprovalsPlaceFrom, type ChatApprovalsPlace } from "../../scripts/hub/chat-approvals";
-import { PERMISSION_PROMPT_TOOL } from "../../scripts/hub/talk-to-house";
+import { PERMISSION_PROMPT_TOOL, houseContextOf } from "../../scripts/hub/talk-to-house";
+import { addCrewNote } from "../../scripts/hub/crew-notebook";
 
 const folders: string[] = [];
 function freshFolder(prefix = "crew-school-"): string {
@@ -87,6 +88,25 @@ describe("a school run can always save its notes", () => {
 });
 
 describe("the school prompt", () => {
+  it("reads what other members put in the crew notebook that fits its role, not its own notes", () => {
+    const data = freshFolder();
+    const shelf = join(data, "crew-school", "sora");
+    mkdirSync(shelf, { recursive: true });
+    addCrewNote(data, { by: "carmina", at: "2026-12-16T12:00:00.000Z", topic: "keyboard accessibility", from: "school", text: "On any new screen, do a keys-only pass before calling it done." });
+    addCrewNote(data, { by: "benjamin", at: "2026-12-16T12:00:00.000Z", topic: "bills", from: "school", text: "Flag a subscription that bills twice in one month." });
+    addCrewNote(data, { by: "sora", at: "2026-12-16T12:00:00.000Z", topic: "screens", from: "school", text: "Sora's own screen rule, already on her shelf." });
+    const prompt = schoolPromptOf({ ...SORA, role: "Designer", job: "screens, layout and look" }, shelf, new Date("2026-12-17T10:00:00Z"));
+    expect(prompt).toContain("From the crew notebook");
+    expect(prompt).toContain("[carmina, 2026-12-16, keyboard accessibility] On any new screen, do a keys-only pass");
+    expect(prompt).not.toContain("Flag a subscription");
+    expect(prompt).not.toContain("Sora's own screen rule");
+  });
+
+  it("a house chat carries the notes that fit, and nothing when none do", () => {
+    expect(houseContextOf("", "", "From the crew notebook:\n- a note")).toContain("From the crew notebook:\n- a note");
+    expect(houseContextOf("", "")).not.toContain("crew notebook");
+  });
+
   it("is role-driven, asks for a sourced log entry with its Helps line and a creation, and forbids made-up work", () => {
     const prompt = schoolPromptOf(SORA, freshFolder(), new Date("2026-12-14T10:00:00Z"));
     expect(prompt).toContain(CREW_MISSION);

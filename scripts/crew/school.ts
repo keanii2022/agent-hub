@@ -15,6 +15,7 @@ import { hubDatabasePath } from "../../lib/hub";
 import { entriesOf, trimLibrary } from "../../lib/crew/library";
 import { folderGateSettingsOf } from "../hub/folder-gate-settings";
 import { crewFeedbackIn } from "../hub/send-back";
+import { addCrewNote, notebookBlockOf } from "../hub/crew-notebook";
 import { addStageGoals, crewFileOf, drillOf, goalsAfterRun, goalsIn, goalsWithProof, jobsWithUsedLinesOf, lastEndedWindowOf, newGoalsOf, passingExamsOf, standingProofOf, tiersIn, updateTiers } from "./goals";
 import { ensureCalendar, localDayOf, tierIn } from "./role-check";
 import { logHubEvent } from "../hub/hub-events";
@@ -178,6 +179,7 @@ export function schoolPromptOf(member: CrewMember, folder: string, now: Date): s
     ...(jobLessons.length === 0
       ? []
       : ["What your last real jobs taught you (jobs.jsonl, your own LESSON lines):", jobLessons.map((line) => `- ${line}`).join("\n"), ""]),
+    ...notebookBlockOf(dirname(dirname(folder)), { words: `${member.role} ${member.job}`, notBy: member.name }),
     "Rules waiting to be proven (candidates.md):",
     candidates.length === 0 ? "(none yet)" : candidates.map((candidate) => `- ${candidate.rule} (lesson: ${candidate.lesson})`).join("\n"),
     "",
@@ -646,6 +648,7 @@ function main(): void {
       // The job file shows the rules being tried, so the member can name one in a USED line on a real job.
       saveRules(folder, join(AGENTS_FOLDER, `${member.name}.md`), rulesIn(folder));
     });
+    addCrewNote(dirname(SCHOOL_FOLDER), { by: member.name, at: now.toISOString(), topic: lesson, from: "school", text: newRule });
   }
   const stageNow = stageOf(SCHOOL_FOLDER, member.name);
   if (stageNow !== null && needsStageGoals(stageNow, goalsIn(folder), stageHistoryIn(SCHOOL_FOLDER, member.name).at(-1)?.kind === "promoted")) addStageGoals(folder, newGoalsOf(said), stageNow.name, now);

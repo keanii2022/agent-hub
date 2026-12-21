@@ -8,6 +8,7 @@ import { crewShelvesOf } from "../lib/hub/capped-log";
 import { SYSTEM_AGENT } from "../lib/feed/format";
 import type { HubStore } from "../lib/store/hub-store";
 import { crewTool, type CrewToolHub } from "./crew-tool";
+import { crewNotesTool, type NotebookToolHub } from "./notebook-tool";
 import { boardTool, stepsTool, tickTool, type PlanToolHub } from "./plan-tools";
 import type { PermissionToolHub } from "./permission-tool";
 import { projectsOf, type ProjectState, type VillageState } from "../lib/village/state/village-state";
@@ -22,7 +23,7 @@ import { projectsOf, type ProjectState, type VillageState } from "../lib/village
 // chat's own server offers it, and it passes on the owner's click, never its own.
 export type ToolStore = Pick<HubStore, "readLines" | "readSeenResults" | "addLines" | "close">;
 
-export type HubTools = PlanToolHub & CrewToolHub & PermissionToolHub & {
+export type HubTools = PlanToolHub & CrewToolHub & NotebookToolHub & PermissionToolHub & {
   openStore: () => ToolStore;
   now: () => Date;
   realFeeds: () => readonly RealFeed[];
@@ -215,4 +216,4 @@ const report: Tool = {
   },
 };
 
-export const HUB_TOOLS: readonly Tool[] = [houseStatus, waitingForOwner, report, crewTool, boardTool, stepsTool, tickTool];
+export const HUB_TOOLS: readonly Tool[] = [houseStatus, waitingForOwner, report, crewTool, crewNotesTool, boardTool, stepsTool, tickTool];

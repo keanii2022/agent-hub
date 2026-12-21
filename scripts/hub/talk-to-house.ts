@@ -6,6 +6,7 @@ import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "no
 import { CREW_MISSION } from "../../config/crew-mission";
 import { folderGateSettingsOf } from "./folder-gate-settings";
 import { logHubEvent } from "./hub-events";
+import { notebookBlockOf } from "./crew-notebook";
 import { hubDataFolderOf, hubLogPlaceOf, type HubLogPlace } from "../../lib/hub/hub-log";
 import { logOwnerSaid } from "../../lib/hub/owner-log";
 import type { HouseChatRule, LookedHouseEntry } from "../../config/houses";
@@ -398,8 +399,8 @@ export const HOUSE_CHAT_VOICE = [
 ].join("\n");
 
 /** Everything appended to a reply's system prompt: how to talk here, the plan's basics, then the shared thread. */
-export function houseContextOf(planBrief: string, houseThread: string): string {
-  return [HOUSE_CHAT_VOICE, CREW_MISSION, planBrief, houseThread].filter((part) => part !== "").join("\n\n");
+export function houseContextOf(planBrief: string, houseThread: string, crewNotes = ""): string {
+  return [HOUSE_CHAT_VOICE, CREW_MISSION, planBrief, crewNotes, houseThread].filter((part) => part !== "").join("\n\n");
 }
 
 /** A screenshot sent with a message is at most this big, and only a PNG or a JPEG. */
@@ -1021,7 +1022,7 @@ export function sendToHouse(desk: ChatDesk, project: string, message: string, { 
     // Its own session, never the builder's: resuming a crew agent's session without --agent would mix the two.
     const agent = parallel ? PARALLEL_SESSION : route.agent.name;
     const answering = answeringOf(crew, agent);
-    const houseThread = houseContextOf(planBriefOf(project, house.folder), houseThreadOf(houseTurnsOf(crew, historiesOf(desk, house)), answering.display));
+    const houseThread = houseContextOf(planBriefOf(project, house.folder), houseThreadOf(houseTurnsOf(crew, historiesOf(desk, house)), answering.display), notebookBlockOf(hubDataFolderOf(desk.chatsFolder), { words: text }).join("\n").trim());
     const sessionId = sessionIdOf(desk.chatsFolder, project, agent, makeId);
     const sessionFile = sessionFileOf(desk.claudeHome, house.folder, sessionId);
     const isFirst = !existsSync(sessionFile);

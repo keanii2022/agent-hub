@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { hubDatabasePath } from "../../lib/hub/running";
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { chatTestsFolderOf, type ClassTest } from "./classroom";
+import { addCrewNote } from "./crew-notebook";
 import { notesFileOf, trainingFolderOf, type ChatNote } from "./chat-notes";
 import { crewOf, type CrewAgent } from "./crew";
 import { chatsFolderOf, claudeHomeFrom } from "./talk-to-house";
@@ -155,6 +156,7 @@ export function fileVerdict(dataFolder: string, chatsFolder: string, verdict: Ve
   mkdirSync(shelf, { recursive: true });
   const candidates = join(shelf, "candidates.md");
   writeFileSync(candidates, withChatLesson(existsSync(candidates) ? readFileSync(candidates, "utf8") : "", `- ${verdict.rule} ${tag}`));
+  addCrewNote(dataFolder, { by: verdict.agent, at: note.at, topic: "from Keani's chat", from: "Keani's chat", text: verdict.rule });
   if (verdict.kind === "lesson") return;
   const folder = join(chatTestsFolderOf(chatsFolder), verdict.agent);
   mkdirSync(folder, { recursive: true });

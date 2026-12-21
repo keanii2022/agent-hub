@@ -896,3 +896,17 @@ Template:
 - Talk keeps the reply box in view, and the lines scroll between the tabs and the box.
 - The "What's off?" field is 16px, because iOS zooms the page in on anything smaller.
 - Everything holds still under reduced motion.
+
+## Step 176: One shared crew notebook (2026-12-21)
+
+**Built:** one notebook the whole crew shares, in `data/crew-shared/`. Each lesson is a short text file that says who learned it, when, the topic, and whether Keani gave it a 👍 or called it off. A small SQLite index finds the few notes that fit a job. School runs, the Hall, house chats and improvement rounds now read the matching notes before they start. Lessons from school, from Keani's chats and from Hall reactions land in the notebook too. Any chat with the hub's server can search it with the new `crew_notes` tool. The notebook starts with the 43 lessons the crew already had.
+
+**Decided:**
+- The index is its own file, not a table in `hub.sqlite`. The hub's database refuses a newer shape, and the live phone copy runs pinned code, so a new table there would couple the two. The index can be rebuilt from the files at any time.
+- The files win. Every search first catches the index up: new or changed files are read again, and deleted ones drop out.
+- The index matches word stems, so "screens" finds "screen". When the index's shape changes, it rebuilds itself from the files.
+- A note Keani liked edges ahead of an equal match. A note Keani called off still shows with that mark, since the why is part of the lesson.
+- School leaves out the member's own notes (they're already on its shelf) and searches by its role.
+- The same words from the same member are kept once.
+- Crew moves don't read the notebook. They only pick from a menu, so lessons wouldn't change the pick.
+- On Keani's OK, each `~/.claude/agents/<name>.md` got one line, just under its header, telling the member to check the notebook before a job: with `crew_notes` where the hub's server is on, or else by reading the notebook's files.
