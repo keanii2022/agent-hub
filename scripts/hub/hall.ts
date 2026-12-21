@@ -7,6 +7,7 @@ import { hubDataFolderOf, hubLogPlaceOf } from "../../lib/hub/hub-log";
 import { logOwnerSaid } from "../../lib/hub/owner-log";
 import { projectsFoldersFrom } from "../../lib/hub/street-file";
 import { DEFAULT_AGENT, crewOf, type CrewAgent } from "./crew";
+import { hallSelvesOf, type HallSelf } from "./crew-card";
 import { addHallNote, notesForPromptOf } from "./hall-notes";
 import { keepCrewNote } from "./send-back";
 import { handoffTurnOf, handoffVoiceOf, withHandoffs, type HallHandoffTurn } from "./hall-handoff";
@@ -83,6 +84,9 @@ export const TITLE_LETTERS_AT_MOST = 40;
 export const NEW_TOPIC_TITLE = "New topic";
 const IDEA_LETTERS_AT_MOST = 500;
 const ABOUT_LETTERS_AT_MOST = 220;
+const NOTE_LETTERS_AT_MOST = 200;
+/** Keani's newest notes per member in the room's prompt: enough to steer, small enough for ten members. */
+const NOTES_PER_MEMBER = 3;
 const STILL_TALKING = "The room is still talking. Wait for it, or press Stop.";
 
 const DISPLAY_NAMES: Record<string, string> = { carmina: "C", "big-bro": "Big Bro" };
@@ -204,13 +208,26 @@ export function roomTurnsOf(text: string, crew: readonly CrewAgent[], at: string
   return turns.filter((turn) => turn.text !== "");
 }
 
-/** How the room talks, appended to every reply's system prompt. */
-export function hallVoiceOf(crew: readonly CrewAgent[], onCall = false): string {
+/** One member as the room sees them: their job, then who they are, the rules they've proven and Keani's newest notes, all from their own file. */
+export function memberVoiceOf(agent: CrewAgent, self: HallSelf | undefined): string[] {
+  const lines = [`@${agent.name}: ${hallNameOf(agent.name)}, ${hallRoleOf(agent.description)}. ${cut(agent.description, ABOUT_LETTERS_AT_MOST)}`];
+  if (self === undefined) return lines;
+  if (self.card.length > 0) lines.push("  Who they are (their own card):", ...self.card.map((line) => `  ${line}`));
+  if (self.rules.length > 0) lines.push("  Rules they've proven:", ...self.rules.map((rule) => `  - ${cut(rule, NOTE_LETTERS_AT_MOST)}`));
+  const notes = self.notes.slice(-NOTES_PER_MEMBER);
+  if (notes.length > 0) lines.push("  Keani's newest notes to them:", ...notes.map((note) => `  - ${cut(note, NOTE_LETTERS_AT_MOST)}`));
+  return lines;
+}
+
+/** How the room talks, appended to every reply's system prompt. `selves` is each member read from their own agent file. */
+export function hallVoiceOf(crew: readonly CrewAgent[], onCall = false, selves: ReadonlyMap<string, HallSelf> = new Map()): string {
   return [
     "You voice the owner's crew in a group chat called the community hall. It isn't about any one project: studying, general questions, new ideas.",
     CREW_MISSION,
-    "The crew, by agent file name, then name, role and what they do:",
-    ...crew.map((agent) => `@${agent.name}: ${hallNameOf(agent.name)}, ${hallRoleOf(agent.description)}. ${cut(agent.description, ABOUT_LETTERS_AT_MOST)}`),
+    "The crew, by agent file name, then name, role and what they do, and for each one what their own file says about them:",
+    ...crew.flatMap((agent) => memberVoiceOf(agent, selves.get(agent.name))),
+    "",
+    "Each line comes from that member alone: their own card, the rules they've proven and Keani's notes to them decide how they sound and what they care about. Never give one member another's catchphrase, quirk or way of talking, and never flatten them into one shared voice. A member with no card just talks plainly.",
     "",
     "How the room replies:",
     ...(onCall ? ROUND_LINES_ON_CALL : ROUND_LINES),
@@ -225,7 +242,6 @@ export function hallVoiceOf(crew: readonly CrewAgent[], onCall = false): string 
     "- The hall's notes are the crew's memory (the list below). When the owner asks to note, save or remember something, or agrees to a plan worth keeping, add one line `NOTED: <the note, one or two plain sentences>`. The hub saves it, and the owner sees it under Notes in the hall's menu. Say \"saved to the hall's notes\", nothing more.",
     "- What the hall can't do, said plainly when it comes up: it can't write or edit files, can't put anything on a desk, in Notion or a calendar, can't start a school run, a build or a send, and can't buy anything. Never promise any of that (\"I'll put it on your desk\", \"I'll log it\"). The only thing it saves is a NOTED line. Work on one of the owner's projects is handed off (below); anything else, say who'd take it and where.",
     "- Never claim to have done work you didn't do here.",
-    "- Plain words, like texting friends.",
     "",
     "Who the crew is to the owner (Keani 2026-12-13): a team that builds with them, not critics or rubber ducks.",
     "- Take ownership of the owner's ideas: say what you'd own in it for your role, the first concrete move, and how it gets bigger.",
@@ -599,7 +615,7 @@ export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FO
     const pid = desk.launch({
       runId,
       folder: hubFolder,
-      command: hallArgsFor(pictures.reduce(messageWithScreenshot, text), topic.sessionId, isFirst, `${hallVoiceOf(crew, onCall)}\n\n${notesForPromptOf(desk.chatsFolder)}${handoffVoiceOf(desk, onCall)}`, projectsFoldersFrom(desk.environment), onCall),
+      command: hallArgsFor(pictures.reduce(messageWithScreenshot, text), topic.sessionId, isFirst, `${hallVoiceOf(crew, onCall, hallSelvesOf(desk.claudeHome, crew))}\n\n${notesForPromptOf(desk.chatsFolder)}${handoffVoiceOf(desk, onCall)}`, projectsFoldersFrom(desk.environment), onCall),
       environment: chatEnvironment(desk.environment),
       streamFile: files.stream,
       logFile: files.log,
@@ -687,6 +703,34 @@ export function keepHallTopic(desk: ChatDesk, { hubFolder = HUB_FOLDER, makeId =
   const keptFile = relative(files.folder, file);
   saveState(desk.chatsFolder, { ...state, topics: state.topics.map((each) => (each.id === topic.id ? { ...each, kept: true, keptFile } : each)) });
   return { kept: true, file: relative(hubFolder, file) };
+}
+
+export type HallReaction = "up" | "off";
+export type HallReactOutcome = { kept: true; to: string } | { kept: false; reason: string };
+export const REACTION_WORDS_AT_MOST = 500;
+const REACTION_TITLE_LETTERS = 120;
+
+/**
+ * Step 162: Keani's 👍 or "That's off" on one Hall line goes back to the member who said it,
+ * the same way an approval card's note does: their School shelf and the notes block in their own file.
+ */
+export function reactToHallLine(desk: Pick<ChatDesk, "chatsFolder" | "claudeHome" | "now">, agent: string, line: string, reaction: string, words = ""): HallReactOutcome {
+  if (reaction !== "up" && reaction !== "off") return { kept: false, reason: "That reaction isn't one the hall knows." };
+  const said = line.replace(/\s+/g, " ").trim();
+  const why = words.replace(/\s+/g, " ").trim();
+  if (said === "") return { kept: false, reason: "There was no line to react to." };
+  if (why.length > REACTION_WORDS_AT_MOST) return { kept: false, reason: "That note is too long." };
+  const member = crewOf(desk.claudeHome).find((each) => each.name === agent);
+  if (member === undefined) return { kept: false, reason: "That line isn't from anyone on the crew." };
+  const verdict = reaction === "up" ? "Keani liked this Hall line" : "Keani said this Hall line was off";
+  const kept = keepCrewNote(hubDataFolderOf(desk.chatsFolder), desk.claudeHome, member.name, {
+    at: desk.now.toISOString(),
+    project: "hall",
+    title: cut(said, REACTION_TITLE_LETTERS),
+    stamp: reaction === "up" ? "go" : "edit",
+    note: why === "" ? verdict : `${verdict}: ${why}`,
+  });
+  return kept ? { kept: true, to: hallNameOf(member.name) } : { kept: false, reason: `${hallNameOf(member.name)} has no School shelf yet, so the note couldn't reach them.` };
 }
 
 /** "That's a project": one dated line on hall/ideas.md. */

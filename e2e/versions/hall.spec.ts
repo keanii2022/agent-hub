@@ -31,8 +31,16 @@ const hallNow = (title: string, turns: unknown[]) => ({
   topics: [],
 });
 
-async function openStage(page: Page): Promise<{ problems: string[]; newTopics: number[]; deskSent: string[] }> {
+type Reaction = { agent: string; line: string; reaction: string; words: string };
+
+async function openStage(page: Page): Promise<{ problems: string[]; newTopics: number[]; deskSent: string[]; reactions: Reaction[] }> {
   const newTopics: number[] = [];
+  const reactions: Reaction[] = [];
+  await page.route("**/api/hall/react", (route) => {
+    const sent = route.request().postDataJSON() as Reaction;
+    reactions.push(sent);
+    return route.fulfill({ json: { kept: true, to: sent.agent === "neo" ? "Neo" : "Sora" } });
+  });
   const deskSent: string[] = [];
   let desk: { turns: unknown[]; answering: boolean } = { turns: [], answering: false };
   await page.route("**/api/hall/desk", (route) => route.fulfill({ json: desk }));
@@ -59,7 +67,7 @@ async function openStage(page: Page): Promise<{ problems: string[]; newTopics: n
   });
   await page.goto(`${hub.origin}${PAGE}`);
   await expect(page.locator(".tag[data-agent]")).toHaveCount(10);
-  return { problems, newTopics, deskSent };
+  return { problems, newTopics, deskSent, reactions };
 }
 
 async function shoot(page: Page, name: string): Promise<void> {
@@ -131,6 +139,28 @@ test.describe("on a phone", () => {
     await shoot(page, "phone-desk");
     await panel(page).getByRole("tab", { name: "Crew" }).click();
     await expect(panel(page).locator(".hall-topic")).toHaveText("Shirt ideas");
+    expect(problems).toEqual([]);
+  });
+
+  test("a 👍 or a \"That's off\" under a crew line goes back to whoever said it", async ({ page }) => {
+    const { problems, reactions } = await openStage(page);
+    await openHall(page);
+    await expect(panel(page).locator(".line.them").last().locator(".line-react")).toBeInViewport();
+    await shoot(page, "phone-hall-react-buttons");
+    const neo = panel(page).locator(".line.them").first();
+    await expect(panel(page).locator(".line.you .line-react")).toHaveCount(0);
+    await neo.getByRole("button", { name: "Good line from Neo" }).click();
+    await expect(neo.locator(".line-react-sent")).toHaveText("Sent to Neo's training");
+    const sora = panel(page).locator(".line.them").nth(1);
+    await sora.getByRole("button", { name: "That's off" }).click();
+    await sora.getByRole("textbox", { name: "What's off about Sora's line" }).fill("too generic");
+    await sora.getByRole("button", { name: "Send" }).click();
+    await expect(sora.locator(".line-react-sent")).toHaveText("Sent to Sora's training");
+    expect(reactions).toEqual([
+      { agent: "neo", line: "Here's a take on part 1: start with three designs and see what sells.", reaction: "up", words: "" },
+      { agent: "sora", line: "Here's a take on part 2: start with three designs and see what sells.", reaction: "off", words: "too generic" },
+    ]);
+    await shoot(page, "phone-hall-reactions");
     expect(problems).toEqual([]);
   });
 

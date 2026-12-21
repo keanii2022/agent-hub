@@ -120,7 +120,15 @@ function sizeToggleOf(body, draw) {
 }
 
 function toNewest(lines) {
-  if (lines.scrollHeight > lines.clientHeight) lines.scrollTop = lines.scrollHeight;
+  const pin = () => {
+    if (lines.scrollHeight > lines.clientHeight) lines.scrollTop = lines.scrollHeight;
+  };
+  pin();
+  // The sheet keeps growing open after this draw, so the list stays on its newest line until it settles.
+  if (typeof ResizeObserver !== "function") return;
+  const settling = new ResizeObserver(pin);
+  settling.observe(lines);
+  setTimeout(() => settling.disconnect(), 1500);
 }
 
 // ---- Talk: their thread on the job they're on, else what they said in the hall; send goes the same way.
@@ -318,10 +326,57 @@ function drawDesk(body, after) {
   toNewest(said);
 }
 
+/** Lines Keani already reacted to this visit, so a poll's redraw keeps the "sent" state. */
+const reacted = new Map();
+
+/** Step 162: 👍 or "That's off" under a crew member's Hall line, sent back to that member's training. */
+function reactionsOf(turn) {
+  const key = `${turn.at}|${turn.agent}`;
+  const row = make("div", "line-react");
+  const settle = (words) => row.replaceChildren(make("span", "line-react-sent", words));
+  if (reacted.has(key)) {
+    settle(reacted.get(key));
+    return row;
+  }
+  async function send(reaction, words = "") {
+    row.querySelectorAll("button").forEach((each) => (each.disabled = true));
+    try {
+      const answer = await post("hall/react", { agent: turn.agent, line: turn.text, reaction, words });
+      const shown = answer?.kept ? `Sent to ${answer.to}'s training` : (answer?.reason ?? "Couldn't send that.");
+      if (answer?.kept) reacted.set(key, shown);
+      settle(shown);
+    } catch {
+      settle("Couldn't reach the hub.");
+    }
+  }
+  const up = button("line-react-up", "👍", () => send("up"), `Good line from ${nameOf(turn.agent)}`);
+  const off = button("line-react-off", "That's off", () => {
+    const form = make("form", "line-react-why");
+    const field = make("input", "say-field line-react-field");
+    field.type = "text";
+    field.maxLength = 500;
+    field.placeholder = "What's off? (optional)";
+    field.setAttribute("aria-label", `What's off about ${nameOf(turn.agent)}'s line`);
+    form.append(field, make("button", "line-react-send", "Send"));
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      send("off", field.value);
+    });
+    row.replaceChildren(form);
+    field.focus();
+  });
+  row.append(up, off);
+  return row;
+}
+
 function drawCrewHall(body, after) {
   const lines = hallTurnsOf(state.hall)
     .filter((turn) => turn.who === "you" || turn.who === "agent")
-    .map((turn) => lineOf(turn.who, turn.who === "you" ? "You" : nameOf(turn.agent), turn.text, agoOf(turn.at)));
+    .map((turn) => {
+      const line = lineOf(turn.who, turn.who === "you" ? "You" : nameOf(turn.agent), turn.text, agoOf(turn.at));
+      if (turn.who === "agent") line.append(reactionsOf(turn));
+      return line;
+    });
   const page = make("div", "tab-page hall-page");
   const said = linesOf(lines, "Say hi. The whole crew hears it.");
   const composer = composerOf("Message the crew", "Message the crew", (text) => post("hall/send", { text }), after);

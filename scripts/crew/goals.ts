@@ -73,6 +73,8 @@ export type Goal = {
   due?: string;
   stuck?: boolean;
   stage?: string;
+  /** Who set a standing goal, such as "card" for a crew card's "Getting better at" (step 162). A member's own goals have none. */
+  from?: string;
 };
 export type ProofKind = "job" | "creation" | "exam";
 /** One step on one goal. `ref` is a crew.json run id, a creations/<slug> path, or a checks.jsonl `at`. */
@@ -431,6 +433,36 @@ export function addStageGoals(folder: string, added: readonly { goal: string; st
     return made.length === 0 ? null : `${JSON.stringify([...goals, ...file.unreadable, ...made], null, 2)}\n`;
   });
   return made;
+}
+
+/**
+ * The one standing goal set `from` somewhere outside the member (step 162: "card",
+ * a crew card's "Getting better at"): added once, its words updated in place when
+ * the card changes, its progress kept. The member's own goals are never touched.
+ */
+export function setStandingGoal(folder: string, text: string, kind: string, steps: number, from: string, now: Date): Goal | null {
+  const today = localDayOf(now.toISOString());
+  let kept: Goal | null = null;
+  updateFileLocked(join(folder, GOALS_FILE), (current: string | null) => {
+    const file = goalsFileOf(current ?? "[]");
+    if (file === null) {
+      warnDamagedGoals(folder);
+      return null;
+    }
+    const goals = file.goals;
+    const standing = goals.find((goal) => goal.from === from);
+    if (standing !== undefined) {
+      kept = standing;
+      if (standing.goal === text) return null;
+      const renamed: Goal = { ...standing, goal: text, kind, updated: today };
+      kept = renamed;
+      return `${JSON.stringify([...goals.map((goal) => (goal === standing ? renamed : goal)), ...file.unreadable], null, 2)}\n`;
+    }
+    const added = withIep({ id: goalIdOf(text, new Set(goals.map((goal) => goal.id))), goal: text, kind, steps, done: 0, updated: today, from }, today);
+    kept = added;
+    return `${JSON.stringify([...goals, ...file.unreadable, added], null, 2)}\n`;
+  });
+  return kept;
 }
 
 /**

@@ -823,3 +823,27 @@ Template:
 - Name tags piled up in the top-left corner while the hub was locked or not paired. The phone's row fit took the bottom of an empty project list, which made every position broken, so the tags fell back to the corner. With no projects the crew's own names are now the bottom; a tag is also hidden until the stage first places it.
 **Left for later:**
 - `crew.spec`'s Hall test still expects no tabs in the Hall, but Step 172 added the front desk's two tabs; that test needs updating.
+
+## Step 163: the Hall as a round table, dropped (2026-12-20)
+
+**Built:** nothing.
+**Decided:**
+- Step 167 already moved the crew's meeting place from a table in the ring to the Hall building, with the crew gathered round it, so a round table in the middle no longer fits the stage. Keani said skip it; 163 is marked done as replaced by 167.
+**Left for later:**
+- Keani picked 162 as the current step and went through the crew cards here instead of editing the file: eight kept, Big Bro drops the nicknames, and Sora gets good at every style, learning Keani's taste as it goes rather than from one fixed list.
+
+## Step 162: the Hall is the real crew (2026-12-21)
+
+**Built:**
+- Each crew member's card (who they are, how they sound, quirks, getting better at) now lives in their own agent file, in a block the hub can redraw in place. `npm run hub:crew-cards` puts the cards from docs/crew-personalities-draft.md there.
+- The Hall reads each member's own card, the rules they've proven at School and Keani's newest notes to them, fresh on every message. The old shared "plain words, like texting friends" line is gone; the room keeps only its format and safety rules, plus "never give one member another's way of talking".
+- Under every crew line in the Hall: a 👍 and a "That's off" (with an optional note). Either goes to that member's training the same way an approval-card note does.
+- Each card's "Getting better at" becomes a standing "my own growth" goal on that member's School whiteboard.
+
+**Decided:**
+- One AI run per Hall message stays, steered by each member's own file, instead of a separate run per member. Separate runs would roughly triple the cost and wait for every message; the per-member steering gets the real voices without that.
+- The growth goal from the card is marked as coming from the card, so redrawing a card updates that one goal and never touches the goals a member set for themselves. The first try matched on the goal's kind and overwrote members' own growth goals; it was caught right away, every whiteboard was put back from a backup, and a test now guards it.
+- When the Hall opens, it stays on the newest line until the sheet finishes growing, so the newest line's buttons are on screen.
+
+**Left for later:**
+- No step is marked current; 170 is Keani's call on timing.

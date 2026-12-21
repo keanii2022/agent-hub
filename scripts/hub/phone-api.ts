@@ -41,7 +41,7 @@ import { answerHallHandoff } from "./hall-handoff";
 import { hallNotesOf } from "./hall-notes";
 import { startWorkshopFix, withWorkshopHouse, workshopOf } from "./workshop";
 import { deskNowOf, sendToDesk, stopDesk } from "./desk";
-import { addHallIdea, addHallPicture, hallNameOf, hallNowOf, hallPictureOf, keepHallTopic, newHallTopic, openHallFullView, openHallTopic, sendToHall, stopHall, type HallOptions, type HallSwitchOutcome } from "./hall";
+import { addHallIdea, addHallPicture, hallNameOf, hallNowOf, hallPictureOf, keepHallTopic, newHallTopic, openHallFullView, openHallTopic, reactToHallLine, sendToHall, stopHall, type HallOptions, type HallSwitchOutcome } from "./hall";
 import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
 import { hubActionDoors, phoneActions, type PhoneActionDoors } from "./phone-actions";
 import { APPROVAL_TIMEOUT_MS, approvalsOf } from "./chat-approvals";
@@ -918,6 +918,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (what === "keep") return [200, keepHallTopic(desk, hall)];
     if (what === "handoff") return typeof body.id === "string" && typeof body.choice === "string" ? [200, answerHallHandoff(desk, body.id, body.choice)] : [400, NOT_UNDERSTOOD];
     if (what === "idea") return typeof body.text === "string" ? [200, addHallIdea(desk, body.text)] : [400, NOT_UNDERSTOOD];
+    if (what === "react") return typeof body.agent === "string" && typeof body.line === "string" && typeof body.reaction === "string" && (body.words === undefined || typeof body.words === "string") ? [200, reactToHallLine(desk, body.agent, body.line, body.reaction, body.words)] : [400, NOT_UNDERSTOOD];
     if (what === "full-view") return [200, openHallFullView(desk, hall.openTerminal ?? terminalOpener, hall)];
     return [404, NOT_UNDERSTOOD];
   }
