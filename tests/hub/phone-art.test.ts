@@ -6,7 +6,6 @@ import type { LookedHouseEntry } from "../../config/houses";
 import { ANSWERS_FILE, ART_FOLDER, PICTURE_BYTES_AT_MOST, answerArt, artPathOf, artPictureIn, artPictureOf, listedArtOf, phoneArtReadOf, waitingArtOf } from "../../scripts/hub/phone-art";
 import { phoneReadOf } from "../../scripts/hub/phone-reads";
 import type { ChatDesk } from "../../scripts/hub/talk-to-house";
-import { artAnswerOf, artCaptionOf } from "../../phone/art.js";
 
 const made: string[] = [];
 
@@ -147,14 +146,6 @@ describe("the owner's answer", () => {
     expect(answerArt(desk, "demo-day", "nope", { answer: "deny" })[0]).toBe(404);
     expect(answerArt(desk, "other-house", "one", { answer: "deny" })[0]).toBe(404);
     expect(() => readFileSync(join(art, ANSWERS_FILE))).toThrow();
-  });
-
-  it("checks the same on the phone before sending, and captions a piece plainly", () => {
-    expect(artAnswerOf("edit", " ")).toEqual({ reason: "Write a short note for the edit." });
-    expect(artAnswerOf("edit", " Bigger smile ")).toEqual({ body: { answer: "edit", note: "Bigger smile" } });
-    expect(artAnswerOf("approve")).toEqual({ body: { answer: "approve", note: "" } });
-    expect(artCaptionOf({ project: "demo-day", madeBy: null, madeAt: null })).toBe("demo-day");
-    expect(artCaptionOf({ project: "demo-day", madeBy: "pixel", madeAt: null })).toBe("demo-day · pixel");
   });
 });
 

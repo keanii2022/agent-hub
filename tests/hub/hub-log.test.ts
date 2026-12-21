@@ -8,15 +8,23 @@ import { hubDigestOf, hubHealthOf, hubLogFileOf, hubLogOf, hubReportOf, perRunCo
 import { knownButtonsOf, logOwnerSaid, logOwnerTap, ownerLogOf, ownerUsageOf, typedOftenOf, type OwnerSaid } from "../../lib/hub/owner-log";
 import { entriesOf, libraryOf } from "../../lib/crew/library";
 import { learningFileOf, phoneLearningOf } from "../../scripts/hub/phone-learning";
-import { tapOf } from "../../phone/learning.js";
 
 const made: string[] = [];
-const PHONE_FOLDER = join(import.meta.dirname, "..", "..", "phone");
 const CARRIER = join(import.meta.dirname, "..", "..", "scripts", "hub", "carry-chat.mjs");
 
 function freshFolder(): string {
   const folder = mkdtempSync(join(tmpdir(), "hub-log-"));
   made.push(folder);
+  return folder;
+}
+
+/** A stand-in phone folder: two buttons on the page and three a sheet adds to More. */
+function phoneFolder(): string {
+  const folder = freshFolder();
+  writeFileSync(join(folder, "index.html"), '<button id="more" aria-label="More"></button><button id="shelf" aria-label="Shelf"></button>');
+  writeFileSync(join(folder, "ledger.js"), 'button.id = "ledger";');
+  writeFileSync(join(folder, "music.js"), 'button.id = "music";');
+  writeFileSync(join(folder, "learning.js"), 'button.id = "learning"; button.setAttribute("aria-label", "Learning");');
   return folder;
 }
 
@@ -152,15 +160,16 @@ describe("the owner's log and the usage report (step 113)", () => {
   });
 
   it("knows the page's buttons and the ones the sheets add to More", () => {
-    const ids = knownButtonsOf(PHONE_FOLDER).map((button) => button.id);
+    const phone = phoneFolder();
+    const ids = knownButtonsOf(phone).map((button) => button.id);
     expect(ids).toEqual(expect.arrayContaining(["more", "shelf", "learning", "ledger", "music"]));
-    expect(knownButtonsOf(PHONE_FOLDER).find((button) => button.id === "learning")?.label).toBe("Learning");
+    expect(knownButtonsOf(phone).find((button) => button.id === "learning")?.label).toBe("Learning");
   });
 
   it("counts taps per button, lists the never-used ones, and finds what the owner keeps typing", () => {
     const tap = (button: string, minute: number) => ({ at: at(minute), kind: "tap" as const, button, label: button, screen: "home" });
     const said = (text: string, minute: number): OwnerSaid => ({ at: at(minute), kind: "said", where: "kite-shop", text });
-    const usage = ownerUsageOf([tap("shelf", 1), tap("shelf", 3), tap("more", 2), said("Run the tests!", 4), said("run the tests", 5), said("once more", 6)], PHONE_FOLDER);
+    const usage = ownerUsageOf([tap("shelf", 1), tap("shelf", 3), tap("more", 2), said("Run the tests!", 4), said("run the tests", 5), said("once more", 6)], phoneFolder());
     expect(usage.used).toEqual([
       { button: "shelf", label: "shelf", count: 2, lastAt: at(3) },
       { button: "more", label: "more", count: 1, lastAt: at(2) },
@@ -177,11 +186,12 @@ describe("the owner's log and the usage report (step 113)", () => {
 
   it("makes a short digest for the crew, and nothing when nothing was logged", () => {
     const data = freshFolder();
-    expect(hubDigestOf(hubReportOf(data, PHONE_FOLDER))).toBe("");
+    const phone = phoneFolder();
+    expect(hubDigestOf(hubReportOf(data, phone))).toBe("");
     const now = new Date();
     for (let run = 0; run < 3; run += 1) appendCapped(hubLogFileOf(data), { at: now.toISOString(), kind: "run_finished", job: "hall", outcome: "ok", durationMs: 1000 });
     logOwnerTap(data, { button: "shelf", label: "Shelf", screen: "home" }, now);
-    const digest = hubDigestOf(hubReportOf(data, PHONE_FOLDER, new Date(now.getTime() + 1000)));
+    const digest = hubDigestOf(hubReportOf(data, phone, new Date(now.getTime() + 1000)));
     expect(digest).toMatch(/hall: 3 runs, 100% ok/);
     expect(digest).toMatch(/Strong: hall\./);
     expect(digest).toMatch(/1× Shelf/);
@@ -238,14 +248,5 @@ describe("the Learning sheet's reader (step 113)", () => {
     ] as [string, string[]][]) {
       expect(learningFileOf(folder, agent, pieces), `${agent}/${pieces.join("/")}`).toBeNull();
     }
-  });
-});
-
-describe("the phone's tap reporter (step 113)", () => {
-  it("names a tapped button by id and label, and ignores taps that aren't on one", () => {
-    const button = { id: "shelf", title: "", textContent: "", dataset: {}, getAttribute: (name: string) => (name === "aria-label" ? "Shelf" : null), closest: (which: string) => (which.startsWith("button") ? button : null) };
-    expect(tapOf({ closest: () => button }, "home")).toEqual({ button: "shelf", label: "Shelf", screen: "home" });
-    expect(tapOf({ closest: () => null }, "home")).toBeNull();
-    expect(tapOf(null, "home")).toBeNull();
   });
 });

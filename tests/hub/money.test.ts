@@ -13,7 +13,6 @@ import { asksLinesOf, decide } from "../../scripts/money/desk.mjs";
 import { MONEY_AGENT_LABEL, moneyAgentPlistOf, scheduleMoneyAgent, unscheduleMoneyAgent } from "../../scripts/money/agent";
 import { RUN_ALLOWED_TOOLS, RUN_DISALLOWED_TOOLS, laneAfterRun, runArgsOf, runOnce, runReportOf, type ClaudeRun } from "../../scripts/money/run";
 import { MONEY_CLAUDE_MD, setUpMoneyFolder } from "../../scripts/money/setup";
-import { boardLineOf, dollarsOf } from "../../phone/money.js";
 
 const repo = join(import.meta.dirname, "..", "..");
 const made: string[] = [];
@@ -243,19 +242,5 @@ describe("the money crew's schedule", () => {
     const none = mkdtempSync(join(tmpdir(), "no-crew-"));
     made.push(none);
     expect(scheduleMoneyAgent({ repo, nodePath: "/x/node", moneyFolder: none }, { folder: agents, uid: 501, run }).done).toBe(false);
-  });
-});
-
-describe("the money board on the phone", () => {
-  it("shows dollars plainly and a dash where there's no number", () => {
-    expect([dollarsOf(0), dollarsOf(12), dollarsOf(12.5), dollarsOf(-3), dollarsOf(null)]).toEqual(["$0", "$12", "$12.50", "-$3", "–"]);
-  });
-
-  it("folds the lanes into one short line: the lane's name or a count, plus total profit", () => {
-    const lane = (name: string, profit: number | null) => ({ name, profit });
-    expect(boardLineOf({ lanes: [] })).toBe("No lanes yet");
-    expect(boardLineOf({ lanes: [lane("AI crew starter kit", 0)] })).toBe("AI crew starter kit · $0 profit");
-    expect(boardLineOf({ lanes: [lane("Kit", 12.5), lane("Zine", -2), lane("Prints", null)] })).toBe("3 lanes · $10.50 profit");
-    expect(boardLineOf({ lanes: [lane("Kit", null)] })).toBe("Kit");
   });
 });

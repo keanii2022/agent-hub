@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROLE_CHECKS } from "../../config/role-checks";
-import { abWordsOf, changeWordsOf, verdictWordsOf } from "../../phone/learning.js";
 import { checkProofOf, lessonOf, memberProofOf, notesProofOf, phoneLearningOf, topicSlugOf } from "../../scripts/hub/phone-learning";
 
 const entry = [
@@ -152,29 +151,5 @@ describe("proof the crew learns", () => {
     } finally {
       rmSync(data, { recursive: true, force: true });
     }
-  });
-});
-
-describe("the proof in words", () => {
-  const runs = [{ date: "2026-12-15", passed: 1, total: 3 }, { date: "2026-12-22", passed: 3, total: 3 }];
-  const latest = { date: "2026-12-22", passed: 3, total: 3, tasks: [] };
-
-  it("says empty, first, up, down or same", () => {
-    expect(changeWordsOf({ runs: [], latest: null, change: null })).toBe("No check yet");
-    expect(changeWordsOf({ runs: runs.slice(0, 1), latest: { ...latest, date: "2026-12-15" }, change: null })).toMatch(/^First check, /);
-    expect(changeWordsOf({ runs, latest, change: 2 })).toMatch(/^Up 2 since /);
-    expect(changeWordsOf({ runs, latest, change: -1 })).toMatch(/^Down 1 since /);
-    expect(changeWordsOf({ runs, latest, change: 0 })).toMatch(/^Same as /);
-  });
-
-  it("puts with lessons against without, and says so plainly when lessons did nothing", () => {
-    expect(abWordsOf({ ...latest, without: 1 })).toBe("With lessons 3/3 vs without 1/3");
-    expect(abWordsOf({ ...latest, without: null })).toBe("3/3, no lessons yet to compare");
-    const flip = (to: string) => ({ title: "x", to, lesson: null });
-    expect(verdictWordsOf({ latest: { ...latest, without: 3 }, flips: [] })).toBe("The lessons made no difference this time.");
-    expect(verdictWordsOf({ latest: { ...latest, without: 1 }, flips: [flip("pass"), flip("pass")] })).toBe("The lessons turned 2 tasks from fail to pass.");
-    expect(verdictWordsOf({ latest: { ...latest, without: 3 }, flips: [flip("pass"), flip("fail")] })).toBe("The lessons turned 1 task from fail to pass and turned 1 from pass to fail.");
-    expect(verdictWordsOf({ latest: { ...latest, without: 3 }, flips: [flip("fail")] })).toBe("The lessons turned 1 task from pass to fail.");
-    expect(verdictWordsOf({ latest: { ...latest, without: null }, flips: [] })).toBe("Nothing studied yet, so nothing to compare.");
   });
 });

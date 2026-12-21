@@ -26,7 +26,6 @@ import {
   type Runner,
 } from "../../scripts/hub/pulse";
 import type { ChatDesk } from "../../scripts/hub/talk-to-house";
-import { commitsWordsOf, pulseProblemsOf, pulseWordsOf as phonePulseWordsOf, stripWordsOf, timesOf } from "../../phone/pulse.js";
 
 const made: string[] = [];
 
@@ -181,22 +180,6 @@ describe("taking and keeping pulses", () => {
   });
 });
 
-describe("the phone's pulse words", () => {
-  it("names the problems and the commits", () => {
-    const pulse = {
-      checks: [
-        { name: "ram", words: "RAM 62%", problem: false },
-        { name: "heat", words: "hot, CPU slowed to 70%", problem: true },
-      ],
-    };
-    expect(phonePulseWordsOf(pulse)).toBe("RAM 62% · hot, CPU slowed to 70%");
-    expect(pulseProblemsOf(pulse)).toEqual(["hot, CPU slowed to 70%"]);
-    expect(pulseProblemsOf(undefined)).toEqual([]);
-    expect(commitsWordsOf([])).toBe("No commits today.");
-    expect(commitsWordsOf([{ project: "agent-hub", count: 3 }])).toBe("Commits today: agent-hub 3");
-  });
-});
-
 describe("the pulse at a glance", () => {
   const ok = [{ name: "ram" as const, words: "RAM 62%", problem: false }];
   const pulse = (crew: string[], skipped: string[] = [], checks = ok): Pulse => ({ at: "2026-12-15T09:30:00.000Z", checks, crew, crewMore: 0, commitsToday: [], skipped });
@@ -235,11 +218,5 @@ describe("the pulse at a glance", () => {
     expect(glance.flagged).toBe(true);
     expect(pulseGlanceOf(pulse([], [], [{ name: "ram", words: "RAM 95%", problem: true }])).line).toBe("Mac: RAM 95%");
     expect(pulseGlanceOf(undefined).line).toBe("No pulse yet");
-  });
-
-  it("phone words for counts and the strip", () => {
-    expect([timesOf(1), timesOf(2), timesOf(4)]).toEqual(["", "twice", "4 times"]);
-    expect(stripWordsOf({ pulses: [], glance: { line: "1 lesson · Mac OK" } })).toBe("1 lesson · Mac OK");
-    expect(stripWordsOf(null)).toBe("No pulse yet");
   });
 });

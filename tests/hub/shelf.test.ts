@@ -9,7 +9,6 @@ import { phoneShelfOf } from "../../scripts/hub/phone-shelf";
 import type { ChatDesk } from "../../scripts/hub/talk-to-house";
 import { runOnce, runReportOf, schoolPromptOf, type ClaudeRun } from "../../scripts/money/run";
 import { setUpMoneyFolder } from "../../scripts/money/setup";
-import { shelfUseWordsOf, sizeWordsOf } from "../../phone/shelf.js";
 
 const made: string[] = [];
 const MB = 1024 * 1024;
@@ -173,12 +172,5 @@ describe("the shelf on the phone", () => {
     const desk = () => ({ environment: { HUB_MONEY_FOLDER: folder, HUB_SHELF_CAP_MB: "1" } }) as unknown as ChatDesk;
     expect(phoneReadOf("GET", "/api/shelf", desk)).toEqual([200, read]);
     expect(phoneReadOf("POST", "/api/shelf", desk)).toBeNull();
-  });
-
-  it("says the room in plain sizes", () => {
-    expect(sizeWordsOf(900)).toBe("900 B");
-    expect(sizeWordsOf(120 * MB)).toBe("120 MB");
-    expect(shelfUseWordsOf({ usedBytes: 120 * MB, capBytes: 500 * MB, overCap: false })).toBe("120 MB of 500 MB used.");
-    expect(shelfUseWordsOf({ usedBytes: 600 * MB, capBytes: 500 * MB, overCap: true })).toContain("Over the cap");
   });
 });

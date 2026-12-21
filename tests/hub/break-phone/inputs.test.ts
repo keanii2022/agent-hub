@@ -99,7 +99,7 @@ describe("what the phone sends", () => {
 describe("page files", () => {
   it("serves the page with the CSP and nosniff, and the cookie isn't needed for it", async () => {
     const hub = await phoneHub();
-    for (const path of ["/pair", "/phone/versions/stage/index.html", "/phone/phone.js", "/village/village.js"]) {
+    for (const path of ["/pair", "/phone/versions/stage/index.html", "/phone/door.js", "/village/village.js"]) {
       const reply = await hub.call("GET", path);
       expect(reply.status, path).toBe(200);
       expect(reply.headers["content-security-policy"]).toMatch(/default-src 'self'.*script-src 'self'.*frame-ancestors 'none'/);
@@ -112,8 +112,8 @@ describe("page files", () => {
   it("serves no source map, source file, folder, token, or anything outside its roots", async () => {
     const hub = await phoneHub();
     for (const path of [
-      "/phone/phone.js.map",
-      "/phone/phone.ts",
+      "/phone/door.js.map",
+      "/phone/door.ts",
       "/phone/",
       "/phone",
       "/data/phone-token",
@@ -122,10 +122,10 @@ describe("page files", () => {
       "/village/..%2F..%2Fdata/phone-token",
       "/widget/..%2F..%2F..%2Fetc%2Fpasswd",
       "/phone/..%5C..%5Cdata%5Cphone-token",
-      "/phone/phone.js%00.html",
+      "/phone/door.js%00.html",
       "/phone/%00",
-      "/phone/..%2Fphone%2Fphone.js.map",
-      "/PHONE/phone.js",
+      "/phone/..%2Fphone%2Fdoor.js.map",
+      "/PHONE/door.js",
     ]) {
       const reply = await hub.call("GET", path);
       expect(reply.status, path).toBe(404);
@@ -135,7 +135,7 @@ describe("page files", () => {
 
   it("pages are only read", async () => {
     const hub = await phoneHub();
-    expect((await hub.call("POST", "/phone/phone.js", {})).status).toBe(405);
+    expect((await hub.call("POST", "/phone/door.js", {})).status).toBe(405);
     expect((await hub.call("HEAD", "/pair")).status).toBe(200);
   });
 

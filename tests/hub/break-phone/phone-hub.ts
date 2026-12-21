@@ -46,15 +46,14 @@ export async function phoneHub({ projects = ["kite-shop"], host = "127.0.0.1", p
   const token = tokenOrNew(tokenFile);
   const files = { phone: join(at.root, "repo", "phone"), widget: join(at.root, "repo", "widget"), village: join(at.root, "repo", "village") };
   for (const folder of Object.values(files)) mkdirSync(folder, { recursive: true });
-  writeFileSync(join(files.phone, "index.html"), "<!doctype html><title>phone</title>");
   writeFileSync(join(files.phone, "door.html"), "<!doctype html><title>door</title>");
   mkdirSync(join(files.phone, "versions", "stage"), { recursive: true });
   mkdirSync(join(files.phone, "versions", "home"), { recursive: true });
   writeFileSync(join(files.phone, "versions", "stage", "index.html"), "<!doctype html><title>stage</title>");
   writeFileSync(join(files.phone, "versions", "home", "api.js"), "export {};");
-  writeFileSync(join(files.phone, "phone.js"), "export {};");
-  writeFileSync(join(files.phone, "phone.js.map"), '{"sources":["secret.ts"]}');
-  writeFileSync(join(files.phone, "phone.ts"), "const secret = 1;");
+  writeFileSync(join(files.phone, "door.js"), "export {};");
+  writeFileSync(join(files.phone, "door.js.map"), '{"sources":["secret.ts"]}');
+  writeFileSync(join(files.phone, "door.ts"), "const secret = 1;");
   writeFileSync(join(files.village, "village.js"), "export {};");
   const port = await freePort(host);
   let server = createPhoneServer({ host, port, tokenFile, deskNow, files });

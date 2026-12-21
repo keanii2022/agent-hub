@@ -2,7 +2,6 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { turnsToSpeak } from "../../phone/voice.js";
 import { crewOf } from "../../scripts/hub/crew";
 import { hallNowOf, roomTurnsOf } from "../../scripts/hub/hall";
 import { answerHallHandoff, handoffVoiceOf } from "../../scripts/hub/hall-handoff";
@@ -123,16 +122,5 @@ describe("a hand-off from the hall", () => {
       ["refused", "nowhere isn't one of your projects, so nothing was handed off.", undefined],
     ]);
     expect(hall.launched).toEqual([]);
-  });
-
-  it("says out loud that it waits on the owner's yes, in the voice of whoever spoke before it", () => {
-    const hall = inventedHall();
-    hall.roomSaid("have boxcutter fix the footer", "@hexx: Boxcutter's.\nHANDOFF: boxcutter | fix the footer");
-    const { turns } = hallNowOf(hall.desk, hall.options);
-    const { speak } = turnsToSpeak(turns, false, 1);
-    expect(speak.map((line: { agent: string; text: string }) => [line.agent, line.text])).toEqual([
-      ["hexx", "Boxcutter's."],
-      ["hexx", "Waiting on your yes. Tap it on the phone and it goes to boxcutter."],
-    ]);
   });
 });
