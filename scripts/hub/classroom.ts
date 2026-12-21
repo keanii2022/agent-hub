@@ -24,7 +24,8 @@ const SHELF_LINE = /^\s*(USED|LESSON)\s*:/i;
 /** Never these, in either run: each works only with files in its own folder. */
 const RUN_DISALLOWED_TOOLS = ["Bash", "WebFetch", "WebSearch", "Task", "Agent", "NotebookEdit"];
 
-export type ClassTest = { id: string; agent: string; ask: string; question: string; output: "text" | "image"; from: string };
+/** `at`: when Keani said it, on tests made from chats (step 171); seeded tests have none. */
+export type ClassTest = { id: string; agent: string; ask: string; question: string; output: "text" | "image"; from: string; at?: string };
 export type Side = "a" | "b";
 export type Pick = Side | "both-bad";
 type StartedRun = { runId: string; pid: number; carrier?: string };
@@ -49,19 +50,29 @@ export function classroomFolderOf(chatsFolder: string): string {
   return join(hubDataFolderOf(chatsFolder), "classroom");
 }
 
-function isTest(value: unknown): value is ClassTest {
-  const test = value as Partial<ClassTest> | null;
-  return typeof test?.id === "string" && TEST_ID.test(test.id) && typeof test.agent === "string" && TEST_ID.test(test.agent) && typeof test.ask === "string" && typeof test.question === "string" && (test.output === "text" || test.output === "image");
+/** Where hub:chat-lessons files the replay tests it makes from Keani's chats. */
+export function chatTestsFolderOf(chatsFolder: string): string {
+  return join(hubDataFolderOf(chatsFolder), "training", "tests");
 }
 
-/** Every seeded test, one JSON file each under <agent>/<id>.json. */
-export function classTestsOf(testsFolder: string = CLASS_TESTS_FOLDER): ClassTest[] {
+function isTest(value: unknown): value is ClassTest {
+  const test = value as Partial<ClassTest> | null;
+  return typeof test?.id === "string" && TEST_ID.test(test.id) && typeof test.agent === "string" && TEST_ID.test(test.agent) && typeof test.ask === "string" && typeof test.question === "string" && (test.output === "text" || test.output === "image") && (test.at === undefined || typeof test.at === "string");
+}
+
+function testsIn(testsFolder: string): unknown[] {
   if (!existsSync(testsFolder)) return [];
   return readdirSync(testsFolder, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
-    .flatMap((entry) => readdirSync(join(testsFolder, entry.name)).filter((name) => name.endsWith(".json")).map((name) => readJson<unknown>(join(testsFolder, entry.name, name))))
-    .filter(isTest)
-    .sort((one, other) => one.agent.localeCompare(other.agent) || one.id.localeCompare(other.id));
+    .flatMap((entry) => readdirSync(join(testsFolder, entry.name)).filter((name) => name.endsWith(".json")).map((name) => readJson<unknown>(join(testsFolder, entry.name, name))));
+}
+
+/** Every seeded test plus those made from chats, one JSON file each under <agent>/<id>.json; per agent newest first. A chat test can't take a seeded test's id. */
+export function classTestsOf(testsFolder: string = CLASS_TESTS_FOLDER, chatTestsFolder: string | null = null): ClassTest[] {
+  const seeded = testsIn(testsFolder).filter(isTest);
+  const taken = new Set(seeded.map((test) => test.id));
+  const fromChats = chatTestsFolder === null ? [] : testsIn(chatTestsFolder).filter(isTest).filter((test) => !taken.has(test.id));
+  return [...seeded, ...fromChats].sort((one, other) => one.agent.localeCompare(other.agent) || (other.at ?? "").localeCompare(one.at ?? "") || one.id.localeCompare(other.id));
 }
 
 function runsFolderOf(chatsFolder: string): string {
@@ -163,7 +174,7 @@ function goingByCarrier(run: StartedRun): boolean {
 /** Starts the trained and blank runs for test `testId` without waiting for either. Only on Keani's tap. */
 export function startClassTest(desk: ChatDesk, testId: unknown, doors: ClassroomDoors = {}): { started: true; match: string } | { started: false; reason: string } {
   const { testsFolder, makeId = randomUUID, coin = () => randomInt(2) === 0, carrierOf = carrierTokenOf, blender = blenderOf(desk.environment) } = doors;
-  const test = classTestsOf(testsFolder).find((each) => each.id === testId);
+  const test = classTestsOf(testsFolder, chatTestsFolderOf(desk.chatsFolder)).find((each) => each.id === testId);
   if (test === undefined) return { started: false, reason: "That test isn't in the classroom." };
   if (openMatchOf(desk.chatsFolder) !== null) return { started: false, reason: "Judge the test that's already out first." };
   const id = makeId();
@@ -286,7 +297,7 @@ export function scoreOf(chatsFolder: string, tests: readonly ClassTest[]): Score
 
 /** What the classroom shows: the tests, the board, and the match out now (or just judged, until the next run). */
 export function classroomOf(chatsFolder: string, doors: ClassroomDoors = {}, shownMatch: string | null = null): ClassroomShown {
-  const tests = classTestsOf(doors.testsFolder);
+  const tests = classTestsOf(doors.testsFolder, chatTestsFolderOf(chatsFolder));
   const stillGoing = doors.stillGoing ?? goingByCarrier;
   const match = (shownMatch === null ? null : readMatch(chatsFolder, shownMatch)) ?? openMatchOf(chatsFolder);
   return {
@@ -302,7 +313,7 @@ export function pickClassTest(chatsFolder: string, matchId: unknown, pick: unkno
   const match = readMatch(chatsFolder, matchId);
   if (match === null) return [404, { reason: "That test isn't here anymore." }];
   if (match.picked !== undefined) return [409, { reason: "This one's already judged." }];
-  const tests = classTestsOf(doors.testsFolder);
+  const tests = classTestsOf(doors.testsFolder, chatTestsFolderOf(chatsFolder));
   if (matchShownOf(chatsFolder, match, tests, doors.stillGoing ?? goingByCarrier).running) return [409, { reason: "Wait for both runs to finish." }];
   const at = now.toISOString();
   writeWhole(matchFiles(chatsFolder, match.id, "a").match, { ...match, picked: { pick, at } } satisfies Match);

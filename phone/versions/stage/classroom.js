@@ -5,6 +5,7 @@ import { button, get, make, post } from "../home/api.js";
 import { nameOf } from "../home/people.js";
 
 const READ_WHILE_RUNNING_MS = 4000;
+const TESTS_SHOWN_PER_AGENT = 3;
 
 let shown = null;
 
@@ -101,11 +102,23 @@ function matchOf(now, match) {
 function testsOf(now, tests) {
   const list = make("section", "class-tests");
   list.append(make("h3", "class-head", "Tests"));
-  for (const test of tests) {
-    const row = make("div", "class-test");
-    row.append(make("p", "class-ask", `${nameOf(test.agent)}: “${test.ask}”`));
-    row.append(button("pill glass class-run", "Run a test", () => run(now, test.id), `Run ${nameOf(test.agent)}'s test`));
-    list.append(row);
+  // The hub sends each agent's tests newest first; chats keep adding more, so only the newest few show.
+  const byAgent = new Map();
+  for (const test of tests) byAgent.set(test.agent, [...(byAgent.get(test.agent) ?? []), test]);
+  for (const [agent, theirs] of byAgent) {
+    for (const test of theirs.slice(0, TESTS_SHOWN_PER_AGENT)) {
+      const row = make("div", "class-test");
+      row.dataset.agent = agent;
+      row.append(make("p", "class-ask", `${nameOf(agent)}: “${test.ask}”`));
+      row.append(button("pill glass class-run", "Run a test", () => run(now, test.id), `Run ${nameOf(agent)}'s test`));
+      list.append(row);
+    }
+    const hidden = theirs.length - TESTS_SHOWN_PER_AGENT;
+    if (hidden > 0) {
+      const more = make("p", "class-more", `${hidden} more`);
+      more.dataset.agent = agent;
+      list.append(more);
+    }
   }
   return list;
 }

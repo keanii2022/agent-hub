@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { bootHub, iPhone15, type BootedHub } from "../break-phone/boot";
 import { PAGE, settle, tapWhereItStands, watchProblems } from "./stage-kit";
@@ -64,5 +66,21 @@ test("tap classroom, run a test, pick blind, then the reveal and the score", asy
   await expect(hexxScore).toHaveText(was === "trained" ? "trained 1 · blank 0 · both bad 0" : "trained 0 · blank 1 · both bad 0");
   // Judged, the next test can be run from the same panel.
   await expect(panel(page).getByRole("button", { name: "Run Hexx's test" })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test("tests made from Keani's chats show up, newest 3 per agent plus how many more", async ({ page }) => {
+  const folder = join(hub.root, "data", "training", "tests", "sora");
+  mkdirSync(folder, { recursive: true });
+  for (const day of [10, 11, 12, 13]) {
+    const id = `chat-note-${day}`;
+    writeFileSync(join(folder, `${id}.json`), JSON.stringify({ id, agent: "sora", ask: `chat ask ${day}`, question: "Would you use it as-is?", output: "image", from: `Keani's chat 2026-12-${day}`, at: `2026-12-${day}T10:00:00Z` }));
+  }
+  const problems = await openStage(page);
+  await page.locator(".classroom-tag").click();
+  const soraTests = panel(page).locator('.class-test[data-agent="sora"] .class-ask');
+  await expect(soraTests).toHaveText(["Sora: “chat ask 13”", "Sora: “chat ask 12”", "Sora: “chat ask 11”"]);
+  await expect(panel(page).locator('.class-more[data-agent="sora"]')).toHaveText("2 more");
+  await expect(panel(page).locator('.class-more[data-agent="hexx"]')).toHaveCount(0);
   expect(problems).toEqual([]);
 });
