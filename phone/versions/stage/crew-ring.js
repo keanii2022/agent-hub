@@ -365,10 +365,10 @@ export function settleNames(members, still) {
     // The stage doesn't re-place a still name every frame, so replace the last slide rather than stacking another.
     const placed = piece.label.style.transform.replace(/ translateX\([^)]*\)$/, "");
     piece.label.style.transform = slide === 0 ? placed : `${placed} translateX(${slide}px)`;
-    // Every crew name and the Hall's always show: the layout keeps them apart, and a name that vanished would
-    // hide who's there (or where to go). Only project names still give way.
+    // Every crew name and the Hall's always show (and any name marked alwaysShown): the layout keeps them apart,
+    // and a name that vanished would hide who's there (or where to go). Only project names still give way.
     let room = piece.nameWant > 0.01;
-    for (let ahead = 0; ahead < index && room && piece.kind !== "member" && piece.kind !== "hall"; ahead += 1) {
+    for (let ahead = 0; ahead < index && room && piece.kind !== "member" && piece.kind !== "hall" && piece.alwaysShown !== true; ahead += 1) {
       const nearer = order[ahead];
       if (nearer.nameShown && overlaps(piece.nameBox, nearer.nameBox, pad)) room = false;
       // Only the words landing on a nearer body hide a name, not the clear tap padding round them.

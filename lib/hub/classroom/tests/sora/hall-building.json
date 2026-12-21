@@ -1,0 +1,8 @@
+{
+  "id": "hall-building",
+  "agent": "sora",
+  "ask": "Make the Hall its own small community hall building: believable light, warm lit windows, no white glow, fits the dark glass stage.",
+  "question": "Would you use it as-is?",
+  "output": "image",
+  "from": "PLAN.md step 167, from Keani's 2026-12-19 notes on the Hall"
+}

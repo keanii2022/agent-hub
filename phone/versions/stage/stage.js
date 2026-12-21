@@ -7,6 +7,7 @@ import { animateMember, backToIdle, doingOf, faceForward, gatherSpotsOf, HALL_BU
 import { forget, readCrew, redraw, roleWordsOf, showHall, showMember } from "./crew-panel.js";
 import { crewListOf, hallRowsOf } from "./crew-words.js";
 import { closeRoom, openRoom, roomOpenFor } from "./project-room.js";
+import { closeClassroom, openClassroom } from "./classroom.js";
 
 /** The Hall and its crew stand on their own floor this high above the projects; a tall phone screen has room to spread them apart. */
 const CREW_Y = 3.7;
@@ -426,11 +427,89 @@ function homeOf(piece, index, time, moving) {
 /** The hall's name settles with the crew's; it counts as front-most, so it always shows and theirs make room. */
 const OFF_SCREEN = { left: -1e6, right: -1e6, top: -1e6, bottom: -1e6 };
 const hallName = { kind: "hall", label: hallLabel, nameBox: { left: 0, right: 0, top: 0, bottom: 0 }, nameSize: { w: 0, h: 0, box: 0 }, bodyBox: OFF_SCREEN, nameDepth: 1, nameWant: 0, nameRoom: 1, nameShown: false };
-let names = [hallName];
+
+// ---- the classroom (step 168): a small building of its own on the crew's floor, where Keani judges blind tests.
+/** Air between the classroom and the end of a loose crew, in the stage's units. */
+const CLASSROOM_GAP = 0.45;
+/** Beside the Hall it needs more: its name sits level with the Hall's, and the two names must not touch. */
+const CLASSROOM_GAP_ROWS = 1.0;
+const classroomBuilding = new THREE.Group();
+village.add(classroomBuilding);
+/** Its outline at its own size: how far it reaches either side, back and front, and how tall it stands. */
+const classroomLook = { minX: -0.5, maxX: 0.5, minZ: -0.25, maxZ: 0.25, top: 1, half: 0.5, front: 0.25 };
+/** The made classroom stands at this share of the made Hall's scale, so its doors and windows match the Hall's. */
+const CLASSROOM_OF_HALL = 0.8;
+/**
+ * Stands `model` on the floor: the glass stand-in at an object's size until the made model loads, like a project;
+ * the made one at `scale` (from the Hall's), facing Keani.
+ */
+function standClassroom(model, scale = null) {
+  let holder;
+  if (scale === null) holder = fitted(model);
+  else {
+    const raw = new THREE.Box3().setFromObject(model);
+    const middle = raw.getCenter(new THREE.Vector3());
+    model.position.set(-middle.x, 0, -middle.z);
+    holder = new THREE.Group();
+    holder.add(model);
+    holder.scale.setScalar(scale);
+  }
+  const box = new THREE.Box3().setFromObject(holder);
+  holder.position.y = -box.min.y;
+  classroomBuilding.clear();
+  classroomBuilding.add(holder);
+  Object.assign(classroomLook, { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, top: box.max.y - box.min.y });
+  classroomLook.half = Math.max(-box.min.x, box.max.x);
+  classroomLook.front = box.max.z;
+}
+standClassroom(standIn("classroom"));
+const classroomLabel = button("tag classroom-tag glass", "Classroom", (event) => focusOn(CLASSROOM, { byKeyboard: event.detail === 0 }), "Classroom, blind tests");
+classroomLabel.dataset.sub = "blind tests";
+labels.append(classroomLabel);
+const CLASSROOM = { kind: "classroom", label: classroomLabel };
+const classroomNameSpot = new THREE.Object3D();
+village.add(classroomNameSpot);
+const classroomName = { kind: "classroom", label: classroomLabel, nameBox: { left: 0, right: 0, top: 0, bottom: 0 }, nameSize: { w: 0, h: 0, box: 0 }, bodyBox: OFF_SCREEN, nameDepth: 1, nameWant: 0, nameRoom: 1, nameShown: false };
+/**
+ * On an upright screen: beside the Hall on its left, on the same line (a narrow screen has no room past the crew).
+ * On a wider one: just past the crew's left end, at the back.
+ */
+/**
+ * On an upright phone with many projects there's no room for a third building, so the classroom shows only as
+ * a glass tag beside the Hall's (the pill); its building isn't drawn.
+ */
+const classroomSpot = { x: 0, z: 0, pill: false };
+/** Air between the Hall's tag and the classroom pill under it, in px. */
+const CLASSROOM_PILL_GAP_PX = 6;
+function placeClassroom() {
+  const half = classroomLook.half * look.hall;
+  classroomSpot.pill = !crewShape.tall && camera.aspect < 0.8;
+  classroomSpot.x = -(crewShape.tall ? (HALL_BUILDING.width / 2) * look.hall + CLASSROOM_GAP_ROWS + half : 1.1 * crewShape.x + 0.42 + CLASSROOM_GAP + half);
+  classroomSpot.z = crewShape.tall ? 0 : -0.22 * crewShape.z;
+  classroomBuilding.position.set(classroomSpot.x, 0, classroomSpot.z);
+  classroomBuilding.scale.setScalar(look.hall);
+  classroomNameSpot.position.set(classroomSpot.x, 0, classroomSpot.z + classroomLook.front * look.hall + 0.08);
+}
+let names = [hallName, classroomName];
+/** Where the pill's top sits on screen, from the Hall tag's top, in px: right under it, where the crew already leaves room. */
+const pillYOf = (hallY) => hallY + wordsOf(hallLabel).h + CLASSROOM_PILL_GAP_PX;
+/** The classroom's outline corners on screen (-1 to 1) for the fit, before the village is placed: widest x and highest y. */
+function classroomReachOf() {
+  if (classroomSpot.pill) return { x: 0, y: -1 };
+  let x = 0;
+  let y = -1;
+  const scale = look.hall;
+  for (let corner = 0; corner < 8; corner += 1) {
+    const at = ndcOf(classroomSpot.x + (corner & 1 ? classroomLook.maxX : classroomLook.minX) * scale, aim.crewY + (corner & 2 ? classroomLook.top * scale : 0), classroomSpot.z + (corner & 4 ? classroomLook.maxZ : classroomLook.minZ) * scale);
+    x = Math.max(x, Math.abs(at.x));
+    y = Math.max(y, at.y);
+  }
+  return { x, y };
+}
 
 function layOutCrew(list) {
   members = membersOf(list, (piece, byKeyboard) => focusOn(piece, { byKeyboard }));
-  names = [hallName, ...members];
+  names = [hallName, classroomName, ...members];
   gatherSpots = gatherSpotsOf(members.length, crewShape, crewShape.wide);
   members.forEach((piece, index) => {
     homeOf(piece, index, 0, false);
@@ -560,6 +639,11 @@ function spreadNames() {
   const hallWords = wordsOf(hallLabel);
   const hall = { x: hallAt.x, y: hallAt.y + hallWords.down, w: hallWords.w, h: hallWords.h };
   const besideHall = (HALL_BUILDING.width / 2) * look.hall + 0.4;
+  const classroomAt = onScreen(classroomSpot.x, classroomNameSpot.position.z);
+  const classroomWords = wordsOf(classroomLabel);
+  const classroom = classroomSpot.pill
+    ? { x: hall.x, y: pillYOf(hall.y), w: classroomWords.w, h: classroomWords.h }
+    : { x: classroomAt.x, y: classroomAt.y + classroomWords.down, w: classroomWords.w, h: classroomWords.h };
   // A crowded screen has no more width to give, so a name can also step a little forward, out of the row it's in.
   const startZ = gatherSpots.map((spot) => spot.z);
   const FORWARD_MAX = 0.8;
@@ -585,13 +669,15 @@ function spreadNames() {
       box.spot.x = THREE.MathUtils.clamp(box.spot.x, minX, maxX);
       if (box.spot.z < (HALL_BUILDING.depth / 2) * look.hall + 0.3 && Math.abs(box.spot.x) < besideHall) box.spot.x = Math.sign(box.spot.x || 1) * besideHall;
     };
-    // The Hall's own name keeps clear of bodies: whoever stands in it steps aside.
-    for (const b of boxes) {
-      if (hall.y + hall.h + NAME_AIR_PX / 2 <= b.head || hall.y >= b.foot + NAME_AIR_PX / 2) continue;
-      const short = (hall.w + b.body) / 2 + NAME_AIR_PX / 2 - Math.abs(hall.x - b.x);
-      if (short <= 1) continue;
-      crowded = true;
-      push(b, (b.x === hall.x ? -1 : Math.sign(b.x - hall.x)) * short * 0.6);
+    // The Hall's and the classroom's names keep clear of bodies: whoever stands in one steps aside.
+    for (const fixed of [hall, classroom]) {
+      for (const b of boxes) {
+        if (fixed.y + fixed.h + NAME_AIR_PX / 2 <= b.head || fixed.y >= b.foot + NAME_AIR_PX / 2) continue;
+        const short = (fixed.w + b.body) / 2 + NAME_AIR_PX / 2 - Math.abs(fixed.x - b.x);
+        if (short <= 1) continue;
+        crowded = true;
+        push(b, (b.x === fixed.x ? -1 : Math.sign(b.x - fixed.x)) * short * 0.6);
+      }
     }
     // A name hanging into someone else's body, too: step the two apart sideways.
     for (const a of boxes) {
@@ -609,7 +695,7 @@ function spreadNames() {
     }
     for (let one = 0; one < boxes.length; one += 1) {
       const a = boxes[one];
-      for (const b of [hall, ...boxes.slice(one + 1)]) {
+      for (const b of [hall, classroom, ...boxes.slice(one + 1)]) {
         const apartY = a.y < b.y ? b.y - (a.y + a.h) : a.y - (b.y + b.h);
         if (apartY >= NAME_AIR_PX) continue;
         const need = (a.w + b.w) / 2 + NAME_AIR_PX;
@@ -619,6 +705,12 @@ function spreadNames() {
         crowded = true;
         const away = dx === 0 ? (a.x < width / 2 ? -1 : 1) : Math.sign(dx);
         if (b === hall) push(a, away * short * 0.6);
+        else if (b === classroom) {
+          // The classroom's name sits at the back by the Hall, so whoever's name crowds it can also step forward,
+          // further than between crew: at a screen edge, stepping forward is the only way out.
+          push(a, away * short * 0.3);
+          a.spot.z = Math.min(startZ[a.index] + 2 * FORWARD_MAX, a.spot.z + Math.min((NAME_AIR_PX - apartY) * 0.5, short * 0.5) / a.perDepth);
+        }
         else {
           push(a, away * short * 0.3);
           push(b, -away * short * 0.3);
@@ -660,13 +752,28 @@ async function startCrew() {
   const bodies = await get("crew-bodies").catch(() => null);
   layOutCrew(crewListOf(bodies, CREW));
   // Once the Hall's model is made, the hub names it alongside the bodies; until then the clay stand-in stays.
+  // The made classroom waits for the made Hall: it's drawn at a share of the Hall's scale. Without one it keeps its stand-in.
+  const loadClassroom = () => {
+    if (typeof bodies?.classroom !== "string" || hallBuilding.userData.stand.userData.made !== true) return;
+    loader.load(
+      bodies.classroom,
+      (gltf) => {
+        standClassroom(gltf.scene, hallBuilding.userData.stand.scale.x * CLASSROOM_OF_HALL);
+        frameCamera();
+      },
+      undefined,
+      () => {},
+    );
+  };
   if (typeof bodies?.hall === "string") {
     loader.load(
       bodies.hall,
       (gltf) => {
         swapInHall(hallBuilding, gltf.scene);
+        hallBuilding.userData.stand.userData.made = true;
         placeHallName();
         hallSettled = true;
+        loadClassroom();
       },
       undefined,
       () => {
@@ -692,7 +799,7 @@ async function refreshCrew() {
         piece.nameSize.w = 0;
       }
     }
-    if (focused !== null && focused.kind !== "project" && focusTarget === 1) redraw(focusBody, afterSend);
+    if ((focused?.kind === "member" || focused?.kind === "hall") && focusTarget === 1) redraw(focusBody, afterSend);
   } catch {
     // Offline: the crew keeps standing as last seen.
   }
@@ -713,6 +820,11 @@ function showWaiting(entries) {
 // ?open=<project> opens that project's room once the ring is in, so a link (or the simulator) can go straight there.
 let askedOpen = new URLSearchParams(location.search).get("open");
 function openAsked() {
+  if (askedOpen === "classroom") {
+    askedOpen = null;
+    focusOn(CLASSROOM);
+    return;
+  }
   const piece = pieces.find((each) => each.project === askedOpen);
   if (piece === undefined) return;
   askedOpen = null;
@@ -798,6 +910,7 @@ function frameCamera() {
   look.crew = fewTall ? CREW_SIZE_TALL : CREW_SIZE;
   look.hall = fewTall ? HALL_SIZE_TALL : 1;
   placeHallName();
+  placeClassroom();
   // A crowded project ring on a phone borrows some of the crew's depth.
   if (tall) crewShape.z -= 0.04 * Math.min(4, Math.max(0, pieces.length - 4));
   // A narrow screen has no width to spare, so a bigger ring grows deeper instead of wider.
@@ -810,8 +923,10 @@ function frameCamera() {
   if (fewTall) fitRows(cramped ? 68 : TOP_CLEAR_PX, height - (cramped ? 44 : ROWS_BOTTOM_CLEAR_PX));
   // Fit by looking: the Hall's roof, the side crew's heads, the front project's name and every side must land on screen.
   // The Hall's floor also climbs until the front crew's names clear the back projects by a name and some air.
+  placeClassroom();
   for (let pass = 0; pass < 16 && !fewTall; pass += 1) {
     placeCamera();
+    placeClassroom();
     const spots = gatherSpotsOf(CREW.length, crewShape, crewShape.wide);
     const frontZ = Math.max(...spots.map((spot) => spot.z));
     const outer = spots.reduce((widest, spot) => (Math.abs(spot.x) > Math.abs(widest.x) ? spot : widest), spots[0]);
@@ -819,11 +934,15 @@ function frameCamera() {
     const crewFront = ndcOf(0, aim.crewY, frontZ).y;
     const projectsBack = ndcOf(0, 0.62, -projectShape.z).y;
     const short = between - (crewFront - projectsBack);
-    const head = Math.max(ndcOf(0, aim.crewY + HALL_BUILDING.height * look.hall + 0.05, (-HALL_BUILDING.depth / 4) * look.hall).y, ndcOf(0, aim.crewY + STANDEE_HEIGHT * look.crew + 0.1, backZ).y);
+    const head = Math.max(ndcOf(0, aim.crewY + HALL_BUILDING.height * look.hall + 0.05, (-HALL_BUILDING.depth / 4) * look.hall).y, ndcOf(0, aim.crewY + STANDEE_HEIGHT * look.crew + 0.1, backZ).y, classroomReachOf().y);
     // The front project's name hangs under its base; leave it about a line of text and its purpose.
     const feet = ndcOf(0, PROJECT_FLOOR_Y, Math.max(projectShape.z, 0.6) + PLINTH.radius).y - (2 * PROJECT_NAME_GAP_PX) / height;
     // The side projects' names are wider than the things themselves; half of the widest must fit too.
-    const reachX = Math.max(ndcOf(Math.abs(outer.x) + 0.42, aim.crewY + 0.5, outer.z).x, ndcOf(projectShape.x, 0, 0).x + (2 * (widestName / 2 + 6)) / width);
+    const classroomBox = classroomReachOf();
+    const classroomReach = classroomSpot.pill
+      ? (2 * (wordsOf(classroomLabel).w / 2 + 6)) / width
+      : Math.max(classroomBox.x, Math.abs(ndcOf(classroomSpot.x, aim.crewY, classroomNameSpot.position.z).x) + (2 * (wordsOf(classroomLabel).w / 2 + 6)) / width);
+    const reachX = Math.max(ndcOf(Math.abs(outer.x) + 0.42, aim.crewY + 0.5, outer.z).x, ndcOf(projectShape.x, 0, 0).x + (2 * (widestName / 2 + 6)) / width, classroomReach);
     const span = (head - feet) / (roof - ground);
     const across = reachX / side;
     // A tall phone runs out of width first. The spare height goes into depth: the projects spread further
@@ -853,6 +972,7 @@ function frameCamera() {
     if (frontTop <= sideNamesFoot - (2 * 10) / height || frontNameFoot <= realGround) break;
     projectShape.z += 0.05;
   }
+  placeClassroom();
   crewFloor.position.y = aim.crewY;
   crewFloor.scale.set((crewShape.x + 1.1) * 2, (crewShape.z + 1.1) * 2, 1);
   floor.scale.set((Math.max(projectShape.x, 0.9) + 1.6) * 2, (Math.max(projectShape.z, 0.9) + 1.6) * 2, 1);
@@ -925,11 +1045,13 @@ function fitRows(topPx, bottomPx) {
         }
         if (step === 0.04 && lifts > 0) aim.crewY -= step * distance;
       }
-      const top = Math.min(pxOf(0, aim.crewY + HALL_BUILDING.height * look.hall + 0.05, (-HALL_BUILDING.depth / 4) * look.hall).y, pxOf(0, aim.crewY + STANDEE_HEIGHT * look.crew + 0.1, back).y);
+      const classroomBox = classroomReachOf();
+      const top = Math.min(pxOf(0, aim.crewY + HALL_BUILDING.height * look.hall + 0.05, (-HALL_BUILDING.depth / 4) * look.hall).y, pxOf(0, aim.crewY + STANDEE_HEIGHT * look.crew + 0.1, back).y, ((1 - classroomBox.y) / 2) * height);
       const bottom = Math.max(...at.map((seat, index) => pxOf(seat.x, PROJECT_FLOOR_Y, seat.z + PLINTH.radius).y + PROJECT_NAME_GAP_PX + (projectWords[index]?.down ?? 0) + (projectWords[index]?.h ?? 30)));
       const crewEdge = Math.max(...[back, front].map((z) => pxOf(crewShape.x, aim.crewY, z).x - width / 2)) + endName / 2;
       const projectEdge = Math.max(...at.map((seat) => Math.abs(pxOf(seat.x, PROJECT_FLOOR_Y, seat.z).x - width / 2))) + widestProject / 2;
-      box = { top, bottom, half: Math.max(crewEdge, projectEdge) };
+      const classroomEdge = Math.max((classroomBox.x * width) / 2, Math.abs(pxOf(classroomSpot.x, aim.crewY, classroomNameSpot.position.z).x - width / 2) + wordsOf(classroomLabel).w / 2);
+      box = { top, bottom, half: Math.max(crewEdge, projectEdge, classroomEdge) };
       // Centre the picture in the room it has: tilt the aim by the px it's off, at this distance's px per unit.
       const off = (top + bottom) / 2 - (topPx + bottomPx) / 2;
       const perUnit = Math.max(1, pxOf(0, aim.middle, 0).y - pxOf(0, aim.middle + 1, 0).y);
@@ -1044,12 +1166,16 @@ function pieceAt(x, y) {
   pointer.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
   // A project's base counts as the project: a tap just above its name lands on the base's front edge.
-  hitTargets = [...pieces.map((piece) => piece.group), ...pieces.map((piece) => piece.plinth), ...members.map((piece) => piece.face), hallBuilding];
+  hitTargets = [...pieces.map((piece) => piece.group), ...pieces.map((piece) => piece.plinth), ...members.map((piece) => piece.face), hallBuilding, classroomBuilding];
   hits.length = 0;
   raycaster.intersectObjects(hitTargets, true, hits);
   for (const hit of hits) {
     if (hit.object.userData.standee === true && !onBody(hit)) continue;
     if (hallBuilding.getObjectById(hit.object.id) !== undefined) return HALL;
+    if (classroomBuilding.getObjectById(hit.object.id) !== undefined) {
+      if (classroomSpot.pill) continue;
+      return CLASSROOM;
+    }
     const owner = [...pieces, ...members].find((piece) => piece.group.getObjectById(hit.object.id) !== undefined || piece.plinth?.getObjectById(hit.object.id) !== undefined);
     if (owner !== undefined) return owner;
   }
@@ -1104,6 +1230,13 @@ function placeLabels() {
   placeLabel(hallLabel, hallNameSpot, 1, 0, undefined, 0, 0, 1);
   // Settles right after the front row: it gives way to their names, and everyone further back gives way to it.
   measureName(hallName, placed.x, placed.y, placed.scale, 0.845, fade);
+  if (classroomSpot.pill) {
+    placed.y = pillYOf(placed.y);
+    classroomLabel.style.transform = `translate(${placed.x}px, ${placed.y}px) translate(-50%, 0) scale(1)`;
+  } else placeLabel(classroomLabel, classroomNameSpot, 1, 0, undefined, 0, 0, 1);
+  // The pill is the only way in when the building isn't drawn, so like the Hall's name it always shows.
+  classroomName.alwaysShown = classroomSpot.pill;
+  measureName(classroomName, placed.x, placed.y, placed.scale, 0.84, fade);
   settleNames(names, stillness.matches);
 }
 
@@ -1136,6 +1269,7 @@ window.__stage = {
     ...pieces.map((piece) => ({ kind: "project", name: piece.label.textContent, ...screenBoxOf(piece.body), glowing: piece.halo.visible })),
     ...members.map((piece) => ({ kind: "member", name: piece.label.textContent, left: piece.bodyBox.left, top: piece.bodyBox.top, right: piece.bodyBox.right, bottom: piece.bodyBox.bottom, glowing: piece.glow.visible })),
     { kind: "hall", name: hallLabel.textContent, ...screenBoxOf(hallBuilding), glowing: false },
+    ...(classroomSpot.pill ? [] : [{ kind: "classroom", name: classroomLabel.textContent, ...screenBoxOf(classroomBuilding), glowing: false }]),
   ],
 };
 
@@ -1262,6 +1396,9 @@ function frame(now = 0) {
   hallBuilding.position.y = -0.6 * focusAmount;
   hallBuilding.visible = focusAmount < 0.9;
   hallBuilding.userData.shadow.material.opacity = 1 - focusAmount;
+  classroomBuilding.scale.setScalar(look.hall * (1 - 0.6 * focusAmount));
+  classroomBuilding.position.y = -0.6 * focusAmount;
+  classroomBuilding.visible = !classroomSpot.pill && focusAmount < 0.9;
   placeLabels();
   renderer.render(scene, camera);
   if (focusTarget === 0 && focusAmount < 0.002) {
@@ -1382,10 +1519,11 @@ function focusOn(piece, { byKeyboard = false } = {}) {
   hint.classList.add("gone");
   document.body.classList.add("focusing");
   focusPanel.dataset.kind = piece.kind;
-  focusName.textContent = piece.kind === "project" ? piece.project.replace(/-/g, " ") : piece.kind === "hall" ? "Hall" : nameOf(piece.agent);
-  focusRole.textContent = piece.kind === "member" ? roleWordsOf(piece.agent) : piece.kind === "hall" ? "The whole crew" : "";
+  focusName.textContent = piece.kind === "project" ? piece.project.replace(/-/g, " ") : piece.kind === "hall" ? "Hall" : piece.kind === "classroom" ? "Classroom" : nameOf(piece.agent);
+  focusRole.textContent = piece.kind === "member" ? roleWordsOf(piece.agent) : piece.kind === "hall" ? "The whole crew" : piece.kind === "classroom" ? "Blind tests you judge" : "";
   focusBody.replaceChildren();
   closeRoom();
+  closeClassroom();
   clearTimeout(panelTimer);
   focusPanel.hidden = false;
   void focusPanel.offsetHeight;
@@ -1398,6 +1536,8 @@ function focusOn(piece, { byKeyboard = false } = {}) {
   } else if (piece.kind === "member") {
     faceForward(piece, time, stillness.matches);
     showMember(focusBody, piece.agent, afterSend);
+  } else if (piece.kind === "classroom") {
+    openClassroom(focusBody);
   } else {
     members.forEach((each) => faceForward(each, time, stillness.matches));
     showHall(focusBody, afterSend);
@@ -1410,6 +1550,7 @@ function closeFocus() {
   focusTarget = 0;
   forget();
   closeRoom();
+  closeClassroom();
   if (stillness.matches) fadeStage();
   document.body.classList.remove("focusing");
   focusPanel.classList.remove("shown");
@@ -1423,6 +1564,7 @@ function closeFocus() {
 function letGoOfFocus() {
   for (const piece of pieces) fadeBody(piece, 1);
   closeRoom();
+  closeClassroom();
   focused = null;
   focusTarget = 0;
   focusAmount = 0;
