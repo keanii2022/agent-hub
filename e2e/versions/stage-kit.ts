@@ -15,7 +15,7 @@ export const GAP_PX = 8;
 /** The waiting glow's colour family (stage.css: rgba(255, 170, 80, …)). */
 export const AMBER = /255,\s*170,\s*80/;
 
-export type Kind = "project" | "crew" | "hall";
+export type Kind = "project" | "crew" | "hall" | "classroom";
 export type Name = { text: string; sub: string; kind: Kind; left: number; right: number; top: number; bottom: number; tapWide: number; tapTall: number; wordsTall: number; opacity: number };
 
 /**
@@ -48,7 +48,7 @@ export function shownNames(page: Page): Promise<Name[]> {
           top = Math.min(top, subTop);
           bottom = Math.max(bottom, subTop + parseFloat(after.fontSize) * scale);
         }
-        const kind = label.classList.contains("label") ? "project" : label.classList.contains("hall-tag") ? "hall" : "crew";
+        const kind = label.classList.contains("label") ? "project" : label.classList.contains("hall-tag") ? "hall" : label.classList.contains("classroom-tag") ? "classroom" : "crew";
         return { text: (label.textContent ?? "").trim(), sub, kind, left, right, top, bottom, tapWide: tap.width, tapTall: tap.height, wordsTall: box.height, opacity: Number(getComputedStyle(label).opacity) };
       });
   });
@@ -115,7 +115,7 @@ export async function layoutProblems(page: Page, width: number, height: number):
  * The stage's test hook (step 167): every drawn 3D thing's box on screen this frame, in CSS pixels.
  * `name` matches the words on its label ("money crew", "Sora", "Hall"); `glowing` is whether its glow is on.
  */
-export type Drawn = { kind: "project" | "member" | "hall"; name: string; left: number; right: number; top: number; bottom: number; glowing: boolean };
+export type Drawn = { kind: "project" | "member" | "hall" | "classroom"; name: string; left: number; right: number; top: number; bottom: number; glowing: boolean };
 
 export async function drawnBoxes(page: Page): Promise<Drawn[]> {
   const hooked = await page.evaluate(() => typeof (window as unknown as { __stage?: { boxes?: unknown } }).__stage?.boxes === "function");

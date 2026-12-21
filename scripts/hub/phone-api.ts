@@ -54,6 +54,7 @@ import { moneyFolderFrom } from "../../lib/money/lanes";
 import { unpinLink } from "./pinned-link";
 import { phoneMailCall } from "./phone-mail";
 import { phoneLockOf, type PhoneLock } from "./phone-lock";
+import { classImageOf, classroomOf, pickClassTest, startClassTest } from "./classroom";
 import { restingNow } from "./window-budget";
 import { HEAR_BYTES_AT_MOST, VoiceNotReady, voiceOf, type HearRound, type Voice } from "./voice";
 import type { Previews } from "./phone-preview";
@@ -1063,13 +1064,33 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       const dataFolder = hubDataFolderOf(deskNow().chatsFolder);
       const crew = crewBodiesOf(dataFolder).map(({ agent, body, frame }) => ({ agent, name: hallNameOf(agent), body, frame }));
       const hall = existsSync(objectFileOf(dataFolder, "hall")) ? "/api/objects/hall.glb" : null;
-      return send(response, 200, { crew, hall });
+      const classroom = existsSync(objectFileOf(dataFolder, "classroom")) ? "/api/objects/classroom.glb" : null;
+      return send(response, 200, { crew, hall, classroom });
     }
     if (method === "GET" && path.startsWith("/api/crew-bodies/")) {
       const agent = path.slice("/api/crew-bodies/".length).replace(/\.png$/, "");
       if (!path.endsWith(".png") || !isCrewAgent(agent) || !existsSync(frameFileOf(agent))) return send(response, 404, { reason: "Nothing here." });
       response.writeHead(200, { ...SECURITY_HEADERS, "content-type": STATIC_TYPES[".png"], "cache-control": "no-cache" });
       return void response.end(readFileSync(frameFileOf(agent)));
+    }
+    // The classroom (step 168): blind A/B tests. A run starts only on Keani's tap; which side was trained stays here until a pick.
+    if (method === "GET" && path === "/api/class-tests") return send(response, 200, classroomOf(deskNow().chatsFolder));
+    if (method === "POST" && path === "/api/class-tests/run") {
+      const body = await readBody(request);
+      if (body === null) return send(response, 400, NOT_UNDERSTOOD);
+      const started = startClassTest(deskNow(), body.test);
+      return send(response, started.started ? 200 : 409, started);
+    }
+    if (method === "POST" && path === "/api/class-tests/pick") {
+      const body = await readBody(request);
+      if (body === null) return send(response, 400, NOT_UNDERSTOOD);
+      return send(response, ...pickClassTest(deskNow().chatsFolder, body.match, body.pick, new Date()));
+    }
+    if (method === "GET" && path.startsWith("/api/class-tests/")) {
+      const picture = classImageOf(deskNow().chatsFolder, path.slice("/api/class-tests/".length));
+      if (picture === null) return send(response, 404, { reason: "Nothing here." });
+      response.writeHead(200, { ...SECURITY_HEADERS, "content-type": STATIC_TYPES[".png"], "cache-control": "no-store" });
+      return void response.end(picture);
     }
     if (method === "GET" && path === "/api/workshop") return send(response, 200, workshopOf(hubDataFolderOf(deskNow().chatsFolder), new Date()));
     if (method === "POST" && path === "/api/workshop/fix") {

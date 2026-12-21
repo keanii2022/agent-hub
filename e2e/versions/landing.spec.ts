@@ -82,7 +82,8 @@ async function openLanding(page: Page, { extra = [], waiting, purposes = {}, ask
     });
     await page.route("**/api/crew-bodies", async (route) => {
       const answer = await (await route.fetch()).json();
-      return route.fulfill({ json: { ...answer, hall: "/api/objects/hall.glb" } });
+      // The classroom's made model shows too when the folder has one (step 168).
+      return route.fulfill({ json: { ...answer, hall: "/api/objects/hall.glb", ...(existsSync(join(models, "classroom.glb")) && { classroom: "/api/objects/classroom.glb" }) } });
     });
   }
   await page.route("**/api/ring", async (route) => {
@@ -295,6 +296,21 @@ for (const size of SIZES) {
       expect.soft(shown.filter((name) => /null|undefined/.test(`${name.text} ${name.sub}`)).map((name) => name.text)).toEqual([]);
       expect.soft(await layoutProblems(page, size.width, size.height)).toEqual([]);
       expect.soft(await objectProblems(page, size.width, size.height)).toEqual([]);
+      expect(problems).toEqual([]);
+    });
+
+    test("with eight projects on an upright phone the classroom is a pill under the Hall's tag, and it opens", async ({ page }) => {
+      test.skip(size.width >= 500, "only upright phones are too tight for the classroom building");
+      const problems = await openLanding(page, { extra: MANY });
+      expect((await drawnBoxes(page)).map((box) => box.kind)).not.toContain("classroom");
+      const pill = (await page.locator(".classroom-tag").boundingBox())!;
+      const hallTag = (await page.locator(".hall-tag").boundingBox())!;
+      // Right under the Hall's tag, near its middle (a name may slide a little to clear another).
+      expect(Math.abs(pill.x + pill.width / 2 - (hallTag.x + hallTag.width / 2))).toBeLessThan(16);
+      expect(pill.y).toBeGreaterThan(hallTag.y + hallTag.height / 2);
+      expect(pill.y - (hallTag.y + hallTag.height)).toBeLessThan(30);
+      await page.locator(".classroom-tag").click();
+      await expect(page.locator("#focus-name")).toHaveText("Classroom");
       expect(problems).toEqual([]);
     });
   });
