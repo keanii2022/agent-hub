@@ -99,6 +99,12 @@ export function askWhyOf(words) {
   return `why'd you pick "${words}"?`;
 }
 
+/** What Keani said to this member in the hall: the "@Name " that sent it there is left off, or null when it was meant for someone else. */
+export function saidToMemberOf(text, name) {
+  const mention = new RegExp(`^@${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b[,:]?\\s*`, "i");
+  return mention.test(text.trim()) ? text.trim().replace(mention, "") : null;
+}
+
 export function moveStatusWordsOf(status) {
   return MOVE_STATUS_WORDS[status] ?? "";
 }

@@ -7,7 +7,7 @@ import { localDayOf, pieceWordsOf, shortWhyOf } from "../home/classroom.js";
 import { nameOf, roleOf } from "../home/people.js";
 import { hallTurnsOf, isOnTheJob, onWordsOf, presenceOf } from "../home/presence.js";
 import { dayOf } from "../home/training.js";
-import { askWhyOf, checkpointWordsOf, studyNowWordsOf, moveStatusWordsOf, quietWordsOf, recentJobsOf, schoolLineOf } from "./crew-words.js";
+import { askWhyOf, saidToMemberOf, checkpointWordsOf, studyNowWordsOf, moveStatusWordsOf, quietWordsOf, recentJobsOf, schoolLineOf } from "./crew-words.js";
 
 const TALK_LINES = 4;
 const TREND_WORDS = { better: "Getting better", same: "Holding steady", worse: "Slipped", "not enough yet": "Not enough quizzes yet" };
@@ -160,8 +160,13 @@ function talkOf(body, agent, after, draft = "") {
     parts.push(linesOf(lines, `Nothing new from ${name} on ${job.project}.`));
     parts.push(composerOf(`Message ${name} on ${job.project}`, `Message ${name}`, (text) => post(`houses/${at(job.project)}/send`, { message: text }), after));
   } else {
-    for (const turn of hallTurnsOf(state.hall).filter((each) => each.who === "agent" && each.agent === agent).slice(-shownLines)) {
-      lines.push(lineOf("them", name, turn.text, `in the hall · ${agoOf(turn.at)}`));
+    const theirTalk = hallTurnsOf(state.hall)
+      .map((turn) => (turn.who === "agent" && turn.agent === agent ? { who: "them", speaker: name, text: turn.text, at: turn.at, turn } : turn.who === "you" ? { who: "you", speaker: "You", text: saidToMemberOf(turn.text, name), at: turn.at } : null))
+      .filter((turn) => turn !== null && turn.text !== null && turn.text !== "");
+    for (const turn of theirTalk.slice(-shownLines)) {
+      const line = lineOf(turn.who, turn.speaker, turn.text, `in the hall · ${agoOf(turn.at)}`);
+      if (turn.who === "them") line.append(reactionsOf(turn.turn));
+      lines.push(line);
     }
     parts.push(linesOf(lines, `Nothing new from ${name}.`));
     parts.push(composerOf(`Ask ${name} in the hall`, `Message ${name}`, (text) => post("hall/send", { text: `@${name} ${text}` }), after, draft));

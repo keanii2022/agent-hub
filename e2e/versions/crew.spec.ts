@@ -55,6 +55,8 @@ const MOVES = {
   },
 };
 
+const reactions: unknown[] = [];
+
 async function openStage(page: Page): Promise<{ problems: string[]; sent: unknown[] }> {
   const sent: unknown[] = [];
   await page.route("**/api/classroom", (route) => route.fulfill({ json: CLASSROOM }));
@@ -64,6 +66,10 @@ async function openStage(page: Page): Promise<{ problems: string[]; sent: unknow
     if (route.request().method() === "GET") return route.fulfill({ json: { left: 2, busy: null } });
     sent.push(route.request().postDataJSON());
     return route.fulfill({ json: { started: true, left: 1, words: "Sora is off to class." } });
+  });
+  await page.route("**/api/hall/react", (route) => {
+    reactions.push(route.request().postDataJSON());
+    return route.fulfill({ json: { kept: true, to: "Sora" } });
   });
   await page.route("**/api/hall/send", (route) => {
     sent.push(route.request().postDataJSON());
@@ -204,8 +210,27 @@ test.describe("on a phone", () => {
     await panel(page).getByRole("button", { name: "Ask why" }).first().click();
     await expect(panel(page).getByRole("tab", { name: "Talk" })).toHaveAttribute("aria-selected", "true");
     await expect(panel(page).getByRole("textbox", { name: "Message Sora" })).toHaveValue('why\'d you pick "Improvement round in boxcutter"?');
+    // Keani's own question shows in Sora's chat next to the answer; one meant for someone else doesn't.
+    await page.route("**/api/hall", (route) =>
+      route.fulfill({
+        json: {
+          turns: [
+            { who: "you", text: '@Sora why\'d you pick "Improvement round in boxcutter"?', at: "2026-12-21T10:20:00Z" },
+            { who: "agent", agent: "sora", text: "The empty state still looks unfinished to me.", at: "2026-12-21T10:20:30Z" },
+            { who: "you", text: "@Hexx ship the fix", at: "2026-12-21T10:21:00Z" },
+          ],
+        },
+      }),
+    );
     await panel(page).getByRole("button", { name: "Send" }).click();
     await expect.poll(() => sent.at(-1)).toEqual({ text: '@Sora why\'d you pick "Improvement round in boxcutter"?' });
+    await expect(panel(page).locator(".line.you")).toContainText('why\'d you pick "Improvement round in boxcutter"?');
+    await expect(panel(page).locator(".line.them")).toContainText("The empty state still looks unfinished to me.");
+    await expect(panel(page)).not.toContainText("ship the fix");
+    // Thumbs up and "That's off" work on their lines here too, same as in the Hall.
+    await panel(page).getByRole("button", { name: "Good line from Sora" }).click();
+    await expect(panel(page)).toContainText("Sent to Sora's training");
+    expect(reactions.at(-1)).toMatchObject({ agent: "sora", reaction: "up", line: "The empty state still looks unfinished to me." });
     await panel(page).getByRole("tab", { name: "Jobs" }).click();
 
     await panel(page).getByRole("button", { name: "Close" }).click();
@@ -265,6 +290,36 @@ test.describe("on a phone", () => {
 
 test.describe("on a phone, quieter cases", () => {
   test.use({ ...iPhone15 });
+
+  test("every member's Talk shows Keani's questions to them, their answers, and the thumbs", async ({ page }) => {
+    const members = ["Benjamin", "Big Bro", "C", "Hexx", "Jig", "Mars", "Maya", "Mello", "Neo", "Sora"];
+    const idOf = (name: string) => (name === "C" ? "carmina" : name.toLowerCase().replace(/ /g, "-"));
+    await page.route("**/api/hall", (route) =>
+      route.fulfill({
+        json: {
+          turns: members.flatMap((name, index) => [
+            { who: "you", text: `@${name} question for ${name}?`, at: `2026-12-21T10:${String(index * 2).padStart(2, "0")}:00Z` },
+            { who: "agent", agent: idOf(name), text: `Answer from ${name}.`, at: `2026-12-21T10:${String(index * 2 + 1).padStart(2, "0")}:00Z` },
+          ]),
+        },
+      }),
+    );
+    const { problems } = await openStage(page);
+    for (const name of members) {
+      await openMember(page, name);
+      await expect(page.locator("#focus-name")).toHaveText(name);
+      await panel(page).getByRole("tab", { name: "Talk" }).click();
+      await expect(panel(page).locator(".line.you")).toHaveText([new RegExp(`question for ${name}\\?`)]);
+      await expect(panel(page).locator(".line.them")).toHaveCount(1);
+      await expect(panel(page).locator(".line.them")).toContainText(`Answer from ${name}.`);
+      await expect(panel(page).getByRole("button", { name: `Good line from ${name}` })).toBeVisible();
+      await expect(panel(page).getByRole("button", { name: "That's off" })).toBeVisible();
+      await expect(panel(page).getByRole("textbox", { name: `Message ${name}` })).toBeVisible();
+      await panel(page).getByRole("button", { name: "Close" }).click();
+      await expect(panel(page)).toBeHidden();
+    }
+    expect(problems).toEqual([]);
+  });
 
   test("someone waiting on Keani glows warm by the Hall and says so in Talk", async ({ page }) => {
     await page.route("**/api/asks", (route) =>
