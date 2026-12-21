@@ -858,7 +858,7 @@ Decided so far:
 - **Done when:** every ring project has an approved object, and a preview sheet shows them all.
 
 ### 152. Agent bodies
-- **Status:** current (frames cut, body builder ready; waiting on Keani: `npm run hub:object -- body sora`, look, then `approve sora` and `body --all`)
+- **Status:** current (Sora's body made 2026-12-20 on meshy.ai in Chrome and cleaned: data/objects/agent-sora.glb. Keani approved Sora 2026-12-20. Next: the other nine, all made on meshy.ai in Chrome with the same settings (Smart Topology, Triangle, 30000, Texture Meshy 7 2K, A-pose), then put the bodies on the stage. Next chat: fix Chrome's file upload so Keani doesn't have to drag pictures in)
 - **Goal:** Take each agent's best full-body frame from its existing walk/idle sprite. Keani runs Sora through Meshy first to check quality, then the rest. Blender cuts each model into solid stiff parts so nothing melts, and lights them the same way.
 - **Done when:** all 10 agents are approved GLBs under a size budget, with a preview sheet.
 
