@@ -984,6 +984,21 @@ Decided so far:
 - **Dependencies:** 170.
 - **Out of scope:** picking what they study (school still picks).
 
+### 175. The chat comes alive
+
+- **Status:** done (2026-12-21, pushed)
+- **Goal:** Keani: the crew chat should feel like the Jack chat on boxcutter's site, in the hub's own style. Your line rises out of the box. They think (dots, embers, a spark on the wire), then the reply writes out word by word. Older lines sink back. Wires run from their head to the live lines.
+- **Done when:** it works in every member's Talk tab and in the Hall on a phone screen, with the reply box always in view.
+
+### 176. One shared crew notebook
+
+- **Status:** planned (Keani 2026-12-21, from a friend's idea: "a shared folder for all agents", "text file linked to sql lite")
+- **Goal:** One notebook the whole crew shares. Today each member mostly reads only its own school folder, notes get read whole, and a member called in a normal chat ("send Sora") never sees what it learned in the hub. With this step, a lesson one member learns can help the others, each agent pulls only the few notes that fit its task, and the crew in the hub and the crew called by name become the same crew.
+- **Scope:** Text files are the real copy: one short markdown file per lesson in `data/crew-shared/`, with who learned it, when, the topic and Keani's 👍 or "that's off". SQLite is the index: a table in the hub's existing `hub.sqlite` (Node's built-in SQLite, no new packages) lists every file. It catches up on the next read when a file is added, edited or deleted, so the files always win. Search by topic, member and words returns the few notes that fit. Hub runs (school, crew moves, the Hall, the Desk) read the matching notes before they start. Lessons from 171's chat sort and from Keani's reactions land here too, alongside today's per-member notes. Each `~/.claude/agents/<name>.md` gets one line telling it to look up the shared notebook first. That line is outside the repo, so Keani says OK to it when the step starts. An MCP tool on the agent-hub server, `crew_notes`, lets any chat search it. Unit tests cover the sync (add, edit, delete), the search and the run prompts. Everything stays in gitignored `data/`.
+- **Dependencies:** 171.
+- **Done when:** a lesson saved for one member shows up when another member's run searches its topic; editing or deleting the text file changes the search on the next read; and a normal chat with a member can find the hub's notes.
+- **Out of scope:** syncing across machines or people (iCloud, Dropbox, git), and replacing each member's own school folder.
+
 ## Calls to review
 
 ### Whole-app review, 2026-12-20 (on the iPhone sim, most important first; nothing built)
