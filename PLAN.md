@@ -937,7 +937,7 @@ Decided so far:
 - **Dependencies:** 166.
 
 ### 168. The classroom: blind tests Keani judges in the app
-- **Status:** parked (after 167 and the project rooms; Keani 2026-12-19: "not right now... im waiting for this app to be done so i can do these things in the app")
+- **Status:** done (live 2026-12-20, not pushed)
 - **Goal:** Proof the crew training works, judged by Keani, not claimed. A classroom building on the stage. Inside: the same real task done by the agent with its lessons and by a blank copy, shown as A and B with no labels; Keani picks one, and the running score lives there. If lessons don't win, the training gets cut. Tests are replays of Keani's own past notes. Start with two: Sora one-shots a 3D object from a one-line ask ("would you use it as-is?"), and Hexx gets a real messy note ("did it get what I meant, not what I literally said?"). Later: Sora/C usability top-3, money crew weekly opportunities, and self-grading checks (planted bugs for C and Mello, known answers for Benjamin, real sources for Maya).
 - **Scope:** to be set when it's picked up.
 - **Dependencies:** 167.
@@ -1155,3 +1155,8 @@ Choices made for the owner during the parallel run. Each is a best guess that ca
 - **Step 40:** BoxCutter has no "approved" status, so a pick adds one: "I'll send it" sets `ready to send`, "Make changes" sets `needs changes` with the note in My notes, "Skip" sets `skipped`. Nothing is ever sent.
 - **Step 94:** a desk yes on a reply never sends: the draft waits in Gmail and the owner sends it. "Make changes" sets "Reply needs changes" so the job scout never rewrites it.
 - **Step 93:** top up, don't pile on: each morning finds only enough to bring waiting drafts back to 20 per side. Runs use sonnet, $3 cap, 40 minutes.
+- 168: on a crowded upright phone (many projects) the classroom shows as a "Classroom / blind tests" tag under the Hall's tag, not a building, because the building squeezed crew names. Elsewhere it stands left of the Hall (few projects) or past the crew's left end (Mac, tablet, landscape).
+- 168: label "Classroom / blind tests"; panel subtitle "Blind tests you judge".
+- 168: picks and runs live in data/classroom/, because the hub reads every crew-school folder as a crew member.
+- 168: Sora's test ask is the Hall brief from step 167; both of Sora's runs render with the same camera and lights.
+- 168 risk: a Sora run's model script runs whatever Python it contains inside Blender; an unjudged test blocks new runs until you pick.
