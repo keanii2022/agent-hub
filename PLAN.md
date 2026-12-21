@@ -907,7 +907,7 @@ Decided so far:
 - **Dependencies:** 154.
 
 ### 159. The stage is the only hub
-- **Status:** current
+- **Status:** done (live on the phone 2026-12-20, not pushed)
 - **Goal:** Keani 2026-12-20: "i dont want the old hub at all. this is replacing the old hub and the other prototypes." Opening the hub (the Home Screen app, the bare address, or after pairing) lands on the stage. No "Old hub" button and no link anywhere on the stage leads off it. Typing an old page's address (old phone app, versions gallery, home, party, wild, world) lands on the stage too. The old pages' logic and APIs stay where the stage still uses them. Deleting the old screens' files comes after, once nothing on the stage needs them (backup zip first).
 - **Scope:** scripts/hub/phone-api.ts (page routing and pairing landing), phone/manifest.webmanifest, phone/versions/stage/*, lib/hub/ring-detail.ts (where asks open), e2e/versions/*.spec.ts, tests/hub/phone*.test.ts.
 - **Dependencies:** 167, 169.
@@ -925,13 +925,13 @@ Decided so far:
 - **Dependencies:** 164.
 
 ### 166. A stage that breathes
-- **Status:** current
+- **Status:** done (live on the phone 2026-12-20, not pushed)
 - **Goal:** The 3D home feels open and alive, not cramped (Keani 2026-12-19, on their phone: "Feels claustrophobic and cramped, not so dynamic. It also feels like a lot of white glow coming off of them and not natural"). More air between the crew ring, the Hall table and the project ring, and nothing crowding the top buttons or the bottom hint. Some gentle life when idle (depth, drift, a slow turn) without making it busy. Lighting that reads natural: soft, tinted, believable light and shadow instead of white halos and white bloom behind every person and object. Waiting-on-Keani pieces still clearly glow. Checked on a phone-size screen and a Mac screen in the real stage.
 - **Scope:** phone/versions/stage/stage.js, phone/versions/stage/crew-ring.js, phone/versions/stage/stage.css, e2e/versions/stage.spec.ts, e2e/versions/crew.spec.ts, e2e/versions/objects.spec.ts (screenshots).
 - **Dependencies:** 165.
 
 ### 167. The Hall is a building, the crew lives there
-- **Status:** current
+- **Status:** done (live on the phone 2026-12-20, not pushed)
 - **Goal:** Each part of the home has one job you can see (Keani 2026-12-19: "the hall being in the middle of the agents... just looks dumb", "I mainly be going to Community Hall to talk to all the agents", projects "look like they're all for the same purpose when they're not"). The Hall stops being a table in the crew ring and becomes its own small community hall building, made in Blender like the other objects: believable light, warm lit windows, no white glow, fits the dark glass stage. The crew no longer has its own spinning ring: they gather around the Hall building in a loose group with gentle idle life, a small tag over anyone who is working ("building", "testing"), and the existing intro card when tapped. Tapping the Hall opens the Hall chat. Projects sit below on their own bases with a subtle tint and a short purpose tag under the name: boxcutter "business", money crew "money", content pipeline "portfolio"; a project's purpose lives in its ring data so new projects can set it. Swipe still turns things. Checked in the iPhone simulator (real Safari) and on a Mac screen.
 - **Scope:** scripts/blender/model-object.py, phone/versions/stage/stage.js, phone/versions/stage/crew-ring.js, phone/versions/stage/stage.css, lib/hub/ring.ts, e2e/versions/stage.spec.ts, e2e/versions/crew.spec.ts, e2e/versions/hall.spec.ts, e2e/versions/landing.spec.ts, e2e/versions/objects.spec.ts.
 - **Dependencies:** 166.
@@ -943,7 +943,7 @@ Decided so far:
 - **Dependencies:** 167.
 
 ### 169. Project rooms: talk to a project's crew from the stage
-- **Status:** next (after 167 is approved)
+- **Status:** done (live on the phone 2026-12-20, not pushed)
 - **Goal:** Keani (2026-12-19): "it just says nothing needs me. There's no way for me to talk about it." Tapping a project on the stage opens its room, not just a status card. On top: who's on it, what needs Keani, earnings for money crew. Underneath: one ongoing chat with that project's crew, the same chat the old hub's house chat already runs (scripts/hub/house-chat.ts: it reads the plan, the conversation and the status, and it can build). A row of quick asks fills in the box per project: boxcutter "Work on the site", "Ask about the portal", "Ask about a client"; money crew "What paths can we take?", "How are we earning?"; content pipeline "Pick up where we left off", "What steps are left?". No separate New topic button: a long chat rolls over quietly and carries a short summary forward. Past chats sit in a small menu. Building and approval requests show in the room, same as the old hub. Nothing breaks if a reply is slow: the box shows who's typing and a Stop button.
 - **Scope:** phone/versions/stage/stage.js, stage.css, a new phone/versions/stage/project-room.js, the phone API route for house chat if the stage can't reach it yet, e2e/versions/room.spec.ts (new).
 - **Dependencies:** 167.
@@ -955,6 +955,18 @@ Decided so far:
 - **Scope:** to be set when it's picked up (scripts/hub/crew-clock.ts is the starting point).
 - **Dependencies:** the crew clock back on after the Stage 4 merge.
 - **Done when:** for one day, Keani can read each agent's chosen moves with its reasons, see the skipped ticks cost nothing, and read the end-of-window review that changed its sheet.
+
+### 171. Every chat becomes training
+- **Status:** planned (Keani 2026-12-20: "this chat and all my other chats. yes"; "training training training")
+- **Goal:** The crew reads all of Keani's chats, this one included. Every mixup, fix and note turns into a lesson for the agent whose job it was, plus a replay test the classroom (168) can run blind. Example: "looks broken and cramped" becomes "Sora checks the whole screen on the simulator before anything reaches Keani", tested by replaying the ask and checking the shot. Each crew member works only on their own lessons. Mistakes made by the orchestrators (Keani and main Claude) go into the orchestration rules, not into a crew slot. Employer chats and content stay out.
+- **Scope:** to be set when it's picked up.
+- **Dependencies:** 168.
+
+### 172. The front desk: talk to the orchestrator in the Hall
+- **Status:** planned (Keani 2026-12-20: "yes plan it after the classroom")
+- **Goal:** The Hall gets a front desk where Keani talks to the orchestrator (main Claude), not a crew member. It's what Keani and Claude do in the desktop app today, moved into the hub so the phone doesn't need Remote Control. The desk holds the plan, hands each job to the crew member whose job it is, sees the hub's state directly (no screenshots), and reports back when things are done. It is not a crew slot and has no figure on the stage. It runs on Keani's Mac through the hub, under the same push, approval and frozen-project rules. Training never stops: every note Keani gives at the desk goes back to the agent it's about (171) and into the classroom's replays.
+- **Scope:** to be set when it's picked up.
+- **Dependencies:** 168, 171.
 
 ## Calls to review
 
