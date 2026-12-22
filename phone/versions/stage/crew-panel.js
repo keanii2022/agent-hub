@@ -8,7 +8,7 @@ import { nameOf, roleOf } from "../home/people.js";
 import { hallTurnsOf, isOnTheJob, onWordsOf, presenceOf } from "../home/presence.js";
 import { dayOf } from "../home/training.js";
 import { follow, hasWaiting, keepWaiting, nearBottom, sendInto, settle, stillThinking, tagLine, thinkingLineOf } from "./chat-motion.js";
-import { askWhyOf, saidToMemberOf, checkpointWordsOf, studyNowWordsOf, moveStatusWordsOf, quietWordsOf, recentJobsOf, schoolLineOf } from "./crew-words.js";
+import { askWhyOf, saidToMemberOf, checkpointWordsOf, studyNowWordsOf, moveStatusWordsOf, quietWordsOf, recentJobsOf, schoolLineOf, clockOf, dayFeedOf, dayRecapOf, recapSentenceOf, timesWordOf } from "./crew-words.js";
 
 const TALK_LINES = 4;
 const TREND_WORDS = { better: "Getting better", same: "Holding steady", worse: "Slipped", "not enough yet": "Not enough quizzes yet" };
@@ -312,26 +312,153 @@ function schoolPartsOf(member) {
 
 // ---- Jobs: the moves they picked today, what they're on now, then what they did lately.
 
-function movesPartOf(agent, ask) {
-  const mine = state.moves?.members?.[agent];
-  const rows = Array.isArray(mine?.moves) ? mine.moves : [];
-  const list = make("ul", "job-list");
-  for (const move of rows) {
-    const row = make("li", "job move");
-    row.dataset.status = move.status;
-    row.append(make("span", "job-words", move.words), make("span", "job-meta", `${moveStatusWordsOf(move.status)} · ${agoOf(move.at)}`));
-    if (move.why) row.append(make("span", "move-why", `"${move.why}"`));
-    if (move.reason) row.append(make("span", "move-why move-reason", move.reason));
-    row.append(button("move-ask", "Ask why", () => ask(askWhyOf(move.words))));
-    list.append(row);
-  }
-  return part("Moves today", rows.length > 0 ? list : make("p", "focus-calm", "No moves picked yet today."), make("p", "focus-line move-quiet", quietWordsOf(mine?.quiet ?? 0, mine?.asked ?? 0)));
+const FEED_FIRST = 6;
+const STAGGER_MOST = 8;
+/** What the Today part already showed, so a poll only animates what's new. */
+const seenFeed = new Map();
+const shownCounts = new Map();
+const feedOpen = new Set();
+const leadsOpen = new Set();
+let polling = false;
+
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** A number that counts up from what was on screen last time to `to`. */
+function tickerOf(key, to) {
+  const from = shownCounts.get(key) ?? 0;
+  shownCounts.set(key, to);
+  const number = make("b", "tick", String(to));
+  if (from === to || reducedMotion()) return number;
+  number.textContent = String(from);
+  number.classList.add("ticking");
+  const started = performance.now();
+  const span = Math.min(900, 260 + Math.abs(to - from) * 40);
+  const step = (now) => {
+    const t = Math.min(1, (now - started) / span);
+    number.textContent = String(Math.round(from + (to - from) * (1 - (1 - t) ** 3)));
+    if (t < 1) requestAnimationFrame(step);
+    else number.classList.remove("ticking");
+  };
+  requestAnimationFrame(step);
+  return number;
 }
 
-function jobsOf(agent, ask) {
+function recapLineOf(agent, recap) {
+  const line = make("p", "today-recap");
+  line.setAttribute("aria-label", recapSentenceOf(recap));
+  if (recap.bits.length === 0) {
+    line.classList.add("calm");
+    line.textContent = recapSentenceOf(recap);
+    return line;
+  }
+  recap.bits.forEach((bit, index) => {
+    if (index > 0) line.append(index === recap.bits.length - 1 ? " and " : ", ");
+    const words = index === 0 ? `${bit.words.charAt(0).toUpperCase()}${bit.words.slice(1)}` : bit.words;
+    const said = bit.unit === "times" ? timesWordOf(bit.count) : null;
+    if (said !== null) line.append(`${words} `, make("b", "tick", said));
+    else line.append(`${words} `, tickerOf(`${agent}:${bit.words}`, bit.count), ` ${bit.unit}`);
+  });
+  line.append(".");
+  return line;
+}
+
+function statsOf(agent, recap) {
+  const stats = make("div", "today-stats");
+  const chip = (kind, count, words) => {
+    const each = make("span", "today-stat");
+    each.dataset.kind = kind;
+    each.append(tickerOf(`${agent}:stat:${kind}`, count), ` ${words}`);
+    stats.append(each);
+  };
+  chip("ran", recap.ran, "ran");
+  if (recap.waiting > 0) chip("waiting", recap.waiting, "waiting");
+  if (recap.turnedDown > 0) chip("turned down", recap.turnedDown, "turned down");
+  if (recap.leads > 0) chip("leads", recap.leads, recap.leads === 1 ? "lead" : "leads");
+  return stats;
+}
+
+function moveItemOf(row, ask) {
+  const body = make("div", "feed-body");
+  body.append(make("span", "feed-words", row.words), make("span", "feed-meta", moveStatusWordsOf(row.status)));
+  if (row.why) body.append(make("span", "move-why", `"${row.why}"`));
+  if (row.reason) body.append(make("span", "move-why move-reason", row.reason));
+  body.append(button("move-ask", "Ask why", () => ask(askWhyOf(row.words))));
+  return body;
+}
+
+function leadsItemOf(item) {
+  const body = make("div", "feed-body");
+  const open = leadsOpen.has(item.key);
+  const count = item.leads.length;
+  const names = make("ul", "lead-names");
+  const fold = make("div", `lead-fold${open ? " open" : ""}`);
+  const toggle = button("feed-words feed-toggle", `Found ${count} ${count === 1 ? "lead" : "leads"}`, () => {
+    if (leadsOpen.has(item.key)) leadsOpen.delete(item.key);
+    else leadsOpen.add(item.key);
+    toggle.setAttribute("aria-expanded", String(leadsOpen.has(item.key)));
+    fold.classList.toggle("open", leadsOpen.has(item.key));
+  });
+  toggle.setAttribute("aria-expanded", String(open));
+  for (const lead of item.leads) {
+    const row = make("li", "lead-name");
+    row.append(make("span", "lead-who", lead.name));
+    if (lead.detail) row.append(make("span", "lead-detail", lead.detail));
+    names.append(row);
+  }
+  fold.append(names);
+  body.append(toggle, make("span", "feed-meta", `on ${item.board}`), fold);
+  return body;
+}
+
+function todayPartOf(agent, ask, redrawFeed) {
+  const mine = state.moves?.members?.[agent];
+  const rows = Array.isArray(mine?.moves) ? mine.moves : [];
+  const leads = Array.isArray(mine?.leads) ? mine.leads : [];
+  const recap = dayRecapOf(rows, leads);
+  const items = dayFeedOf(rows, leads);
+  const seen = seenFeed.get(agent) ?? new Set();
+  const fresh = !polling;
+  const list = make("ol", "feed");
+  const all = feedOpen.has(agent);
+  let staggered = 0;
+  for (const item of all ? items : items.slice(0, FEED_FIRST)) {
+    const row = make("li", "feed-item");
+    row.dataset.status = item.kind === "leads" ? "leads" : item.row.status;
+    const time = make("time", "feed-time", clockOf(item.at));
+    time.dateTime = item.at;
+    time.title = agoOf(item.at);
+    row.append(time, make("span", "feed-dot"), item.kind === "leads" ? leadsItemOf(item) : moveItemOf(item.row, ask));
+    if (!reducedMotion() && (fresh || !seen.has(item.key))) {
+      row.classList.add("arrive");
+      row.style.setProperty("--i", String(Math.min(staggered, STAGGER_MOST)));
+      staggered += 1;
+    }
+    list.append(row);
+  }
+  seenFeed.set(agent, new Set([...seen, ...items.map((item) => item.key)]));
+  const content = [recapLineOf(agent, recap), statsOf(agent, recap)];
+  if (items.length === 0) content.push(make("p", "focus-calm", "No moves picked yet today."));
+  else content.push(list);
+  if (items.length > FEED_FIRST) {
+    const more = button("feed-more", all ? "Show less" : `Show all ${items.length}`, () => {
+      if (feedOpen.has(agent)) feedOpen.delete(agent);
+      else feedOpen.add(agent);
+      redrawFeed();
+    });
+    more.classList.toggle("flip", all);
+    content.push(more);
+  }
+  content.push(make("p", "focus-line move-quiet", quietWordsOf(mine?.quiet ?? 0, mine?.asked ?? 0)));
+  const holder = part("Today", ...content);
+  holder.classList.add("today");
+  if (!fresh) holder.classList.add("settled");
+  return holder;
+}
+
+function jobsOf(agent, ask, redrawFeed) {
   const person = people.get(agent);
   const now = (person?.jobs ?? []).map((house) => ({ project: house.project, words: onWordsOf(house, state.cards.get(house.project)) }));
-  const parts = [movesPartOf(agent, ask)];
+  const parts = [todayPartOf(agent, ask, redrawFeed)];
   if (now.length > 0) {
     const list = make("ul", "job-list");
     for (const job of now) {
@@ -359,6 +486,11 @@ function jobsOf(agent, ask) {
 // ---- the panel itself
 
 let shown = null;
+
+/** A member's Jobs tab is up: the stage reads again now and then so Today stays live. */
+export function jobsOpen() {
+  return shown !== null && shown.agent !== null && shown.tab === "Jobs";
+}
 
 /** Fills the panel for one member, on the tab picked (Talk first). `after` reads again once a message is sent. */
 export function showMember(body, agent, after, tab = "Talk") {
@@ -395,7 +527,15 @@ function drawMember(body, agent, after, tab, draft = "") {
 function fillTab(body, page, agent, tab, after, draft = "") {
   page.dataset.tab = tab;
   const ask = (question) => drawMember(body, agent, after, "Talk", question);
-  page.replaceChildren(...(tab === "Talk" ? talkOf(body, agent, after, draft) : tab === "School" ? schoolOf(agent, () => fillTab(body, page, agent, "School", after)) : jobsOf(agent, ask)));
+  const jobsAgain = () => {
+    polling = true;
+    try {
+      fillTab(body, page, agent, "Jobs", after);
+    } finally {
+      polling = false;
+    }
+  };
+  page.replaceChildren(...(tab === "Talk" ? talkOf(body, agent, after, draft) : tab === "School" ? schoolOf(agent, () => fillTab(body, page, agent, "School", after)) : jobsOf(agent, ask, jobsAgain)));
 }
 
 /** The gathered crew: the hall's group chat, the whole topic, with its name on top; or the front desk beside it. */
@@ -553,11 +693,22 @@ export function redraw(body, after) {
     return;
   }
   holdScroll = !wasNear;
+  polling = true;
+  const scroller = body.closest(".focus");
+  const pageTop = body.querySelector(".tab-page")?.scrollTop ?? 0;
+  const panelTop = scroller?.scrollTop ?? 0;
   try {
     if (shown.agent === null) drawHall(body, after, shown.side);
     else drawMember(body, shown.agent, after, shown.tab, "");
   } finally {
     holdScroll = false;
+    polling = false;
+  }
+  // Jobs and School read top-down: a poll keeps the reader where they were.
+  if (shown.tab === "Jobs" || shown.tab === "School") {
+    if (scroller !== null) scroller.scrollTop = panelTop;
+    const page = body.querySelector(".tab-page");
+    if (page !== null) page.scrollTop = pageTop;
   }
   keepPlace(body.querySelector(".tab-page > .lines"), wasNear, top, hadPill);
 }

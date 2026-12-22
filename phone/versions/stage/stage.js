@@ -4,7 +4,7 @@ import * as THREE from "./three.js";
 import { at, button, get, make, post, whenUnpaired } from "../home/api.js";
 import { CREW, nameOf } from "../home/people.js";
 import { animateMember, backToIdle, doingOf, faceForward, gatherSpotsOf, HALL_BUILDING, hallBuildingOf, measureMember, measureName, membersOf, onBody, settleNames, STANDEE_HEIGHT, swapInBody, swapInHall } from "./crew-ring.js";
-import { forget, readCrew, redraw, roleWordsOf, showHall, showMember } from "./crew-panel.js";
+import { forget, jobsOpen, readCrew, redraw, roleWordsOf, showHall, showMember } from "./crew-panel.js";
 import { crewListOf, hallRowsOf } from "./crew-words.js";
 import { closeRoom, openRoom, roomOpenFor } from "./project-room.js";
 import { closeClassroom, openClassroom } from "./classroom.js";
@@ -805,6 +805,12 @@ async function refreshCrew() {
     // Offline: the crew keeps standing as last seen.
   }
 }
+
+// While someone's Jobs tab is up, read again now and then, so a pick that runs or a lead that lands shows up on its own.
+const JOBS_POLL_MS = 20_000;
+setInterval(() => {
+  if (document.visibilityState === "visible" && jobsOpen()) refreshCrew();
+}, JOBS_POLL_MS);
 
 const THINKING_POLL_MS = 4000;
 const THINKING_POLLS_MAX = 45;

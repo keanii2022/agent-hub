@@ -197,7 +197,7 @@ test.describe("on a phone", () => {
     expect(sent).toContainEqual({ member: "sora" });
 
     await panel(page).getByRole("tab", { name: "Jobs" }).click();
-    await expect(panel(page)).toContainText("Moves today");
+    await expect(panel(page)).toContainText("Today");
     await expect(panel(page)).toContainText("Improvement round in boxcutter");
     await expect(panel(page)).toContainText('"The empty state still looks unfinished to me."');
     await expect(panel(page)).toContainText("Waiting its turn");

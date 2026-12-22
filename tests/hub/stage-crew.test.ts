@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askWhyOf, saidToMemberOf, checkpointWordsOf, studyNowWordsOf, crewListOf, frameAt, hallRowsOf, moveStatusWordsOf, onceFrameAt, quietWordsOf, recentJobsOf, schoolLineOf } from "../../phone/versions/stage/crew-words.js";
+import { askWhyOf, saidToMemberOf, checkpointWordsOf, studyNowWordsOf, crewListOf, dayFeedOf, dayRecapOf, frameAt, hallRowsOf, moveStatusWordsOf, onceFrameAt, quietWordsOf, recapSentenceOf, recentJobsOf, schoolLineOf, timesWordOf } from "../../phone/versions/stage/crew-words.js";
 import { lineKeyOf, stillThinking } from "../../phone/versions/stage/chat-motion.js";
 
 const CREW = ["hexx", "sora"];
@@ -115,5 +115,29 @@ describe("the crew chat's motion logic", () => {
     expect(stillThinking("you", "2026-12-21T09:50:00Z", now)).toBe(false);
     expect(stillThinking("them", "2026-12-21T09:59:50Z", now)).toBe(false);
     expect(stillThinking(undefined, undefined, now)).toBe(false);
+  });
+});
+
+describe("Jobs → Today: the recap and the feed", () => {
+  const row = (minute: number, move: string, status: string) => ({ at: new Date(Date.UTC(2026, 11, 21, 9, minute)).toISOString(), move, words: move, why: "", status });
+  const lead = (minute: number, name: string, board = "BoxCutter leads") => ({ at: new Date(Date.UTC(2026, 11, 21, 9, minute)).toISOString(), board, name, detail: "" });
+
+  it("says what ran today in the order it first ran, with leads last", () => {
+    const rows = [row(0, "build:boxcutter", "ran"), row(10, "study", "ran"), row(20, "build:boxcutter", "ran"), row(30, "build:boxcutter", "ran"), row(40, "study", "waiting"), row(50, "round:agent-hub", "turned down")];
+    const recap = dayRecapOf(rows, Array.from({ length: 19 }, (_, index) => lead(index, `Shop ${index}`)));
+    expect(recapSentenceOf(recap)).toBe("Built boxcutter 3 times, studied once and found 19 leads.");
+    expect(recap).toMatchObject({ ran: 4, waiting: 1, turnedDown: 1, leads: 19 });
+  });
+
+  it("says once and twice in words, and a quiet day plainly", () => {
+    expect([timesWordOf(1), timesWordOf(2), timesWordOf(3)]).toEqual(["once", "twice", null]);
+    expect(recapSentenceOf(dayRecapOf([row(0, "email", "ran"), row(5, "email", "ran")]))).toBe("Went through email twice.");
+    expect(recapSentenceOf(dayRecapOf([row(0, "study", "waiting")]))).toBe("Nothing run yet today. 1 pick waiting.");
+    expect(recapSentenceOf(dayRecapOf([]))).toBe("Quiet so far today.");
+  });
+
+  it("lists the day newest first, bunching leads from one run per board", () => {
+    const items = dayFeedOf([row(0, "outreach", "ran"), row(90, "study", "waiting")], [lead(5, "Cobbler"), lead(9, "Tailor"), lead(7, "AI evals at Acme", "AI Job Leads"), lead(60, "Baker")]);
+    expect(items.map((item: { kind: string; leads?: { name: string }[]; row?: { move: string } }) => (item.kind === "leads" ? item.leads?.map((each) => each.name).join("+") : item.row?.move))).toEqual(["study", "Baker", "Cobbler+Tailor", "AI evals at Acme", "outreach"]);
   });
 });

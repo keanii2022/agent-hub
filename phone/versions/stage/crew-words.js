@@ -115,3 +115,69 @@ export function quietWordsOf(quiet, asked) {
   if (!(asked > 0)) return ticks;
   return `${ticks} · picked with Claude ${asked === 1 ? "once" : `${asked} times`}`;
 }
+
+// ---- Today, at the top of Jobs: one recap line, then who did what and when.
+
+const DONE_WORDS = { build: "built", round: "reviewed", study: "studied", money: "ran the money crew", email: "went through email", outreach: "ran outreach" };
+const LEADS_RUN_GAP_MS = 20 * 60 * 1000;
+
+/** "once", "twice", or null when the count should show as a number. */
+export function timesWordOf(count) {
+  return count === 1 ? "once" : count === 2 ? "twice" : null;
+}
+
+/**
+ * The recap: what ran today, in the order it first ran, plus leads found. Each bit is
+ * `{ words, count, unit }`, so the page can show the count as a number that ticks up.
+ */
+export function dayRecapOf(rows, leads = []) {
+  const tally = new Map();
+  for (const row of [...rows].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))) {
+    if (row.status !== "ran") continue;
+    const [kind, ...rest] = String(row.move ?? "").split(":");
+    const done = DONE_WORDS[kind];
+    if (done === undefined) continue;
+    const project = rest.join(":");
+    const key = project === "" ? kind : `${kind}:${project}`;
+    const entry = tally.get(key) ?? { words: project === "" ? done : `${done} ${project}`, count: 0, unit: "times" };
+    entry.count += 1;
+    tally.set(key, entry);
+  }
+  const bits = [...tally.values()];
+  if (leads.length > 0) bits.push({ words: "found", count: leads.length, unit: leads.length === 1 ? "lead" : "leads" });
+  const count = (status) => rows.filter((row) => row.status === status).length;
+  return { bits, ran: count("ran"), waiting: count("waiting"), turnedDown: count("turned down"), leads: leads.length };
+}
+
+/** The recap as one plain sentence, for screen readers and tests. */
+export function recapSentenceOf(recap) {
+  if (recap.bits.length === 0) return recap.waiting > 0 ? `Nothing run yet today. ${recap.waiting} ${recap.waiting === 1 ? "pick" : "picks"} waiting.` : "Quiet so far today.";
+  const parts = recap.bits.map((bit) => (bit.unit === "times" ? `${bit.words} ${timesWordOf(bit.count) ?? `${bit.count} times`}` : `${bit.words} ${bit.count} ${bit.unit}`));
+  const joined = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+  return `${joined.charAt(0).toUpperCase()}${joined.slice(1)}.`;
+}
+
+/**
+ * Today's feed, newest first: each pick as its own item, and leads bunched by board when they
+ * landed within a few minutes of each other (one outreach run), with every name inside.
+ */
+export function dayFeedOf(rows, leads = [], gapMs = LEADS_RUN_GAP_MS) {
+  const items = rows.map((row) => ({ kind: "move", at: row.at, row, key: `move:${row.move}:${row.at}` }));
+  const runs = [];
+  for (const lead of [...leads].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))) {
+    const run = runs.find((each) => each.board === lead.board && Date.parse(lead.at) - Date.parse(each.at) <= gapMs);
+    if (run === undefined) runs.push({ kind: "leads", board: lead.board, firstAt: lead.at, at: lead.at, leads: [lead] });
+    else {
+      run.leads.push(lead);
+      run.at = lead.at;
+    }
+  }
+  for (const run of runs) items.push({ ...run, key: `leads:${run.board}:${run.firstAt}` });
+  return items.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
+
+/** A clock time for the feed's left column, like "3:42 PM". */
+export function clockOf(when, locale = undefined) {
+  const at = Date.parse(when);
+  return Number.isFinite(at) ? new Date(at).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" }) : "";
+}

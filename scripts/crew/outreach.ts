@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { hubDatabasePath } from "../../lib/hub";
 import { folderGateSettingsOf } from "../hub/folder-gate-settings";
 import { PERMISSION_PROMPT_TOOL, chatsFolderOf, mcpConfigFor } from "../hub/talk-to-house";
+import { type LoggedLead, logLead } from "./lead-log";
 
 const HUB_FOLDER = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const OUTREACH_DATA_FOLDER = join(HUB_FOLDER, "data", "outreach");
@@ -374,6 +375,8 @@ export type OutreachWorld = {
   markSaved: (key: string) => void;
   /** Keeps the run's answer on disk, so drafts survive a Notion write that fails. */
   keepAnswer: (half: Half["name"], said: string) => void;
+  /** After a row lands on a board: one line on disk, so the phone can show who was found. */
+  noteLead?: (lead: LoggedLead) => void;
   chatsFolder: string;
   today: string;
 };
@@ -399,6 +402,7 @@ async function addJobLeads(world: OutreachWorld, leads: readonly JobLead[]): Pro
       return { added, failure: failureWordsOf(error) };
     }
     if (lead.key !== "") world.markSaved(lead.key);
+    world.noteLead?.({ at: new Date().toISOString(), board: board.name, name: `${lead.role} at ${lead.company}`, detail: [lead.remote, lead.pay].filter((each) => each !== "").join(" · ") });
     added += 1;
   }
   return { added, failure: null };
@@ -414,6 +418,7 @@ async function addBoxCutterLeads(world: OutreachWorld, leads: readonly BoxCutter
     } catch (error) {
       return { added, failure: failureWordsOf(error) };
     }
+    world.noteLead?.({ at: new Date().toISOString(), board: BOXCUTTER_BOARD.name, name: lead.business, detail: [lead.category, lead.cityStreet].filter((each) => each !== "").join(" · ") });
     added += 1;
   }
   return { added, failure: null };
@@ -480,6 +485,7 @@ async function main(): Promise<void> {
       // One file per half, overwritten daily, so the folder never grows.
       writeFileSync(join(OUTREACH_DATA_FOLDER, `${half}-last-answer.md`), said);
     },
+    noteLead: (lead) => logLead(join(HUB_FOLDER, "data"), lead),
     chatsFolder: chatsFolderOf(hubDatabasePath()),
     today,
   });

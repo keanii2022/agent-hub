@@ -195,6 +195,14 @@ describe("the crew chooses its own moves (step 170)", () => {
     expect(today.members.hexx.quiet).toBe(3);
     expect(today.members.hexx.moves.map((row) => `${row.words}: ${row.status}`)).toEqual(["Study: waiting", "Build the next step in boxcutter: ran"]);
   });
+
+  it("today's leads show under whoever owns outreach, and nowhere when there are none", () => {
+    const folder = mkdtempSync(join(tmpdir(), "crew-moves-"));
+    folders.push(folder);
+    const lead = { at: NOW.toISOString(), board: "BoxCutter leads", name: "Cobbler", detail: "shoe repair" };
+    expect(crewMovesTodayOf(folder, NOW, [lead]).members.mars.leads).toEqual([lead]);
+    expect(crewMovesTodayOf(folder, NOW).members.mars).toBeUndefined();
+  });
 });
 
 describe("asking a member why they picked a move (step 170)", () => {

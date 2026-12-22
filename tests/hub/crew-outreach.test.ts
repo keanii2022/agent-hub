@@ -160,6 +160,25 @@ describe("crew outreach (step 93)", () => {
     expect(created[0].body?.properties).toMatchObject({ Business: { title: [{ text: { content: "Cobbler" } }] }, Status: { status: { name: "email drafted" } } });
   });
 
+  it("notes each lead that lands, with its board, so the phone can show who was found", async () => {
+    const { notion } = fakeNotion({ [BOXCUTTER_BOARD.id]: 18 });
+    const noted: { board: string; name: string; detail: string }[] = [];
+    const world = { ...worldOf(notion, { [BOXCUTTER_HALF.folder]: answerOf([{ ...boxLead("Cobbler"), category: "shoe repair", city_street: "Mission St" }, boxLead("Tailor")]) }), noteLead: (lead: { board: string; name: string; detail: string }) => noted.push(lead) };
+    await runOutreach(world, [BOXCUTTER_HALF]);
+    expect(noted.map(({ board, name, detail }) => ({ board, name, detail }))).toEqual([
+      { board: "BoxCutter leads", name: "Cobbler", detail: "shoe repair · Mission St" },
+      { board: "BoxCutter leads", name: "Tailor", detail: "" },
+    ]);
+  });
+
+  it("notes a job lead as role at company, and not one that was already on a board", async () => {
+    const { notion } = fakeNotion({}, ["https://jobs/old"]);
+    const noted: { board: string; name: string }[] = [];
+    const world = { ...worldOf(notion, { [JOBS_HALF.folder]: answerOf([jobLead("https://jobs/new"), jobLead("https://jobs/old")]) }), noteLead: (lead: { board: string; name: string }) => noted.push(lead) };
+    await runOutreach(world, [JOBS_HALF]);
+    expect(noted.map(({ board, name }) => ({ board, name }))).toEqual([{ board: "AI Job Leads", name: "AI evals at Acme" }]);
+  });
+
   it("says to tick Insert content when Notion refuses new rows, and keeps the job unsaved", async () => {
     const { notion } = fakeNotion({}, [], true);
     const world = worldOf(notion, { [JOBS_HALF.folder]: answerOf([jobLead("https://jobs/new", "k1")]) });

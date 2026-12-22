@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appendCapped, jsonLinesOf } from "../../lib/hub/capped-log";
+import type { LoggedLead } from "../crew/lead-log";
 import type { ClockJob, ClockOutcome, ClockWorld } from "./crew-clock";
 
 export const MOVES_FOLDER = "crew-moves";
@@ -365,11 +366,11 @@ export function askClaudeToChoose(prompt: string): string | null {
 }
 
 export type MoveRow = { at: string; move: string; words: string; why: string; status: "waiting" | "ran" | "turned down" | "carried on"; reason?: string };
-export type MemberMoves = { moves: MoveRow[]; quiet: number; asked: number };
+export type MemberMoves = { moves: MoveRow[]; quiet: number; asked: number; leads?: LoggedLead[] };
 export type CrewMovesToday = { day: string; claudeRuns: number; members: Record<string, MemberMoves> };
 
 /** Today's picks for the phone, newest first, each with what came of it. */
-export function crewMovesTodayOf(folder: string, now: Date): CrewMovesToday {
+export function crewMovesTodayOf(folder: string, now: Date, leads: readonly LoggedLead[] = []): CrewMovesToday {
   const state = withToday(readMovesState(folder), now);
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const entries = jsonLinesOf<MoveEntry>(join(folder, MOVES_LOG_FILE), new Date(midnight.getTime() - 1));
@@ -393,5 +394,8 @@ export function crewMovesTodayOf(folder: string, now: Date): CrewMovesToday {
     else if (replaced) Object.assign(row, { status: "turned down", reason: "They picked again before it ran." });
     memberOf(entry.agent).moves.unshift(row);
   });
+  // Leads land through the outreach move, so they show under whoever owns it.
+  const outreachOwner = Object.keys(OWN_MOVES).find((agent) => OWN_MOVES[agent]?.includes("outreach"));
+  if (outreachOwner !== undefined && leads.length > 0) memberOf(outreachOwner).leads = [...leads];
   return { day: state.today.day, claudeRuns: state.today.claudeRuns, members };
 }
