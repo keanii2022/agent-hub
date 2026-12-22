@@ -172,6 +172,9 @@ describe("crew outreach (step 93)", () => {
     expect(rawLeadsOf('```json\n{"leads":[{"a":1}]}\n```\n```json\n{"leads":[{"b":2}]}\n```')).toEqual([{ b: 2 }]);
     expect(rawLeadsOf("no json here")).toEqual([]);
     expect(propertyValueOf({ type: "select" }, "evals")).toEqual({ select: { name: "evals" } });
+    // Notion refused "Piano tuning, repair and sales" and the rest of the batch never landed.
+    expect(propertyValueOf({ type: "select" }, "Piano tuning, repair and sales")).toEqual({ select: { name: "Piano tuning / repair and sales" } });
+    expect(propertyValueOf({ type: "status" }, "x".repeat(150))).toEqual({ status: { name: "x".repeat(100) } });
     expect(propertyValueOf(undefined, "x")).toBeNull();
     expect(propertyValueOf({ type: "rich_text" }, "a".repeat(2000))).toMatchObject({ rich_text: [{}, {}] });
   });

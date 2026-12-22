@@ -911,3 +911,12 @@ Template:
 - Every search a run makes is logged in `data/crew-shared/searches.jsonl`: who searched, the words, and which notes came back. Keani wants the notebook to grow and to search by meaning once word search gets messy. The log shows when that happens, and its real searches become the test set for step 177. Past 4 MB the older half is dropped.
 - Crew moves don't read the notebook. They only pick from a menu, so lessons wouldn't change the pick.
 - On Keani's OK, each `~/.claude/agents/<name>.md` got one line, just under its header, telling the member to check the notebook before a job: with `crew_notes` where the hub's server is on, or else by reading the notebook's files.
+
+## Step 170, closed: tuned after the first real day (2026-12-21)
+
+**Read:** about 14 hours of moves, 143 picks and 32 runs. Hexx built boxcutter three times, Benjamin ran money three times, Mars ran outreach twice and Carmina ran three improvement rounds. One round was turned down by the hub's budget check, not by Keani.
+
+**Tuned:**
+- Study took about two thirds of the runs, and "I'm rusty" was the reason in 54 picks. Study on the side of a member's real work now fills over days (some after 24 hours, high after 48) instead of 3 and 9 hours. The need is worded "learning something new", so the picks stop repeating "rusty". Maya and Neo, whose real work is study, keep the fast ladder.
+- Sora and Mello got one turn each. Every time they picked again, their pick went to the back of the line. A pick made again now keeps its place.
+- Outreach stopped three times when Notion refused a business category with a comma in it ("Piano tuning, repair and sales"). About 30 leads never landed. Select and status values now swap commas for " / " and stop at 100 letters.

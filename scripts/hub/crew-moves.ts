@@ -54,7 +54,13 @@ const NEED_OF: Readonly<Record<string, { label: string; kind: MoveKind }>> = {
   maya: { label: "curious, and nobody has handed her research", kind: "study" },
   neo: { label: "lessons nobody has turned into teaching", kind: "study" },
 };
-const STUDY_NEED = "rusty since the last study";
+// Worded as a want, not a complaint: "rusty since the last study" came back as "I'm rusty" in 54 of 143 picks on 2026-12-21.
+const STUDY_NEED = "learning something new";
+/** Hours before a need goes from low to some, and from some to high. */
+type Ladder = readonly [number, number];
+const MAIN_NEED_LADDER: Ladder = [3, 9];
+// Study on the side of a member's real work fills over days, not hours: on the 3/9 ladder it won two thirds of a day's runs.
+const SIDE_STUDY_LADDER: Ladder = [24, 48];
 
 export type Move = { id: string; kind: MoveKind; words: string; job: ClockJob | null };
 export type NeedLevel = "low" | "some" | "high";
@@ -115,20 +121,20 @@ export function menuOf(agent: string, world: Pick<ClockWorld, "buildable" | "rou
 }
 
 /** Hours since the move, bucketed so a need only "changes" a few times a day; never done is high. */
-function levelOf(lastAt: string | undefined, now: Date): NeedLevel {
+function levelOf(lastAt: string | undefined, now: Date, [some, high]: Ladder): NeedLevel {
   if (lastAt === undefined) return "high";
   const hours = (now.getTime() - Date.parse(lastAt)) / (60 * 60 * 1000);
-  return hours < 3 ? "low" : hours < 9 ? "some" : "high";
+  return hours < some ? "low" : hours < high ? "some" : "high";
 }
 
 /** Needs in plain code. An itch with nothing on the menu to scratch it stays low, so it can't keep waking the member. */
 export function needsOf(agent: string, menu: readonly Move[], lastRan: MovesState["lastRan"], now: Date): Need[] {
   const ran = lastRan[agent] ?? {};
-  const levelFor = (kind: MoveKind): NeedLevel => (menu.some((move) => move.kind === kind) ? levelOf(ran[kind], now) : "low");
+  const levelFor = (kind: MoveKind, ladder: Ladder = MAIN_NEED_LADDER): NeedLevel => (menu.some((move) => move.kind === kind) ? levelOf(ran[kind], now, ladder) : "low");
   const main = NEED_OF[agent];
   const needs: Need[] = [];
   if (main !== undefined) needs.push({ label: main.label, level: levelFor(main.kind) });
-  if (main?.kind !== "study") needs.push({ label: STUDY_NEED, level: levelFor("study") });
+  if (main?.kind !== "study") needs.push({ label: STUDY_NEED, level: levelFor("study", SIDE_STUDY_LADDER) });
   return needs;
 }
 
@@ -253,10 +259,13 @@ export function chooseMoves(sheets: readonly Sheet[], before: MovesState, now: D
   const fingerprints = { ...state.fingerprints };
   const asked = { ...state.today.asked };
   let queue = state.queue;
+  const placeInLine = new Map<string, string>();
   const answered = changed.filter((sheet) => picks.chosen.has(sheet.agent));
   for (const sheet of answered) {
     fingerprints[sheet.agent] = fingerprintOf(sheet);
     asked[sheet.agent] = (asked[sheet.agent] ?? 0) + 1;
+    // A pick made again keeps its place in line: re-picking used to send it to the back, so Sora and Mello waited all day.
+    for (const queued of queue) if (queued.agent === sheet.agent) placeInLine.set(`${queued.agent}\n${queued.move}`, queued.chosenAt);
     queue = queue.filter((queued) => queued.agent !== sheet.agent);
     for (const pick of picks.chosen.get(sheet.agent) ?? []) entries.push({ at, agent: sheet.agent, kind: "chose", move: pick.move, words: moveWordsOf(pick.move), why: pick.why });
   }
@@ -264,7 +273,7 @@ export function chooseMoves(sheets: readonly Sheet[], before: MovesState, now: D
   for (let rank = 0; rank < MOVES_PICKED_AT_MOST; rank += 1) {
     for (const sheet of answered) {
       const pick = picks.chosen.get(sheet.agent)?.[rank];
-      if (pick !== undefined && kindOf(pick.move) !== "carry-on") queue = [...queue, { agent: sheet.agent, move: pick.move, why: pick.why, chosenAt: at }];
+      if (pick !== undefined && kindOf(pick.move) !== "carry-on") queue = [...queue, { agent: sheet.agent, move: pick.move, why: pick.why, chosenAt: placeInLine.get(`${sheet.agent}\n${pick.move}`) ?? at }];
     }
   }
   for (const refused of picks.refused) entries.push({ at, agent: refused.agent, kind: "turned-down", move: refused.move, words: moveWordsOf(refused.move), why: refused.why, reason: "It wasn't on their menu." });

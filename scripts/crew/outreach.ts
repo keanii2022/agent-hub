@@ -173,6 +173,12 @@ export function deskKey(): string {
   return found.status === 0 ? (found.stdout ?? "").trim() : "";
 }
 
+// Notion refuses a select option with a comma in it ("Piano tuning, repair and sales") and one past 100 letters, and the refusal stopped the whole batch.
+const OPTION_LETTERS_AT_MOST = 100;
+function optionNameOf(words: string): string {
+  return words.replace(/\s*,\s*/g, " / ").trim().slice(0, OPTION_LETTERS_AT_MOST);
+}
+
 /** A value in the shape the schema's own property type takes; null when the board has no such property or the value is empty. */
 export function propertyValueOf(property: NotionProperty | undefined, value: unknown): Record<string, unknown> | null {
   if (property?.type === undefined || value === undefined || value === null || value === "") return null;
@@ -185,9 +191,9 @@ export function propertyValueOf(property: NotionProperty | undefined, value: unk
     case "number":
       return Number.isFinite(Number(value)) ? { number: Number(value) } : null;
     case "select":
-      return { select: { name: words } };
+      return { select: { name: optionNameOf(words) } };
     case "status":
-      return { status: { name: words } };
+      return { status: { name: optionNameOf(words) } };
     case "multi_select":
       return { multi_select: (Array.isArray(value) ? value.map(String) : words.split(",")).map((name) => ({ name: name.trim() })).filter((option) => option.name !== "") };
     case "date":

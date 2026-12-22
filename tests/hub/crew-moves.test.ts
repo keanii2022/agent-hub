@@ -61,6 +61,15 @@ describe("the crew chooses its own moves (step 170)", () => {
     expect(needsOf("maya", menuOf("maya", WORLD), {}, NOW)).toEqual([{ label: "curious, and nobody has handed her research", level: "high" }]);
   });
 
+  it("study on the side of a member's real work fills over days, so it can't win most of the day's runs", () => {
+    const menu = menuOf("hexx", WORLD);
+    const studiedHoursAgo = (hours: number) => needsOf("hexx", menu, { hexx: { study: new Date(NOW.getTime() - hours * HOUR).toISOString() } }, NOW)[1];
+    expect(studiedHoursAgo(12)).toEqual({ label: "learning something new", level: "low" });
+    expect(studiedHoursAgo(30).level).toBe("some");
+    expect(studiedHoursAgo(50).level).toBe("high");
+    expect(needsOf("hexx", menu, {}, NOW)[1].level).toBe("high");
+  });
+
   it("wants are open goals, the card's growth goal first", () => {
     expect(wantsOf([{ goal: "Done one", done: 3, steps: 3 }, { goal: "Own", done: 0, steps: 2 }, { goal: "Card", done: 1, steps: 5, from: "card" }])).toEqual(["Card (1 of 5)", "Own (0 of 2)"]);
   });
@@ -110,6 +119,15 @@ describe("the crew chooses its own moves (step 170)", () => {
     const ask = () => claudeSaid({ members: [{ agent: "hexx", moves: [{ move: "build:boxcutter", why: "a" }, { move: "study", why: "b" }] }, { agent: "maya", moves: [{ move: "study", why: "c" }] }] });
     const chosen = chooseMoves([sheetFor("hexx"), sheetFor("maya")], EMPTY_MOVES_STATE, NOW, ask);
     expect(chosen.state.queue.map((queued) => `${queued.agent} ${queued.move}`)).toEqual(["hexx build:boxcutter", "maya study", "hexx study"]);
+  });
+
+  it("a pick made again keeps its place in line, so a member who re-picks isn't sent to the back every time", () => {
+    const earlier = new Date(NOW.getTime() - 2 * HOUR).toISOString();
+    const before: MovesState = { ...EMPTY_MOVES_STATE, queue: [{ agent: "sora", move: "round:approval-desk", why: "old", chosenAt: earlier }, { agent: "sora", move: "study", why: "old", chosenAt: earlier }, { agent: "maya", move: "study", why: "m", chosenAt: new Date(NOW.getTime() - HOUR).toISOString() }] };
+    const ask = () => claudeSaid({ members: [{ agent: "sora", moves: [{ move: "round:approval-desk", why: "still want it" }, { move: "carry-on", why: "x" }] }] });
+    const chosen = chooseMoves([sheetFor("sora")], before, NOW, ask);
+    expect(chosen.state.queue.map((queued) => `${queued.agent} ${queued.move} ${queued.chosenAt === earlier ? "kept" : "new"}`)).toEqual(["maya study new", "sora round:approval-desk kept"]);
+    expect(chosen.state.queue.find((queued) => queued.agent === "sora")?.why).toBe("still want it");
   });
 
   it("a Claude run that fails keeps no fingerprints, so the same members are asked next tick", () => {
