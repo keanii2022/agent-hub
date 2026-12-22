@@ -413,6 +413,11 @@ body {
   transform: none;
 }
 
+/* A closing panel lets taps straight through to the stage behind it. */
+.focus:not(.shown) {
+  pointer-events: none;
+}
+
 .focus.pulling {
   transition: none;
 }
@@ -627,6 +632,12 @@ body {
 
 .tag.quiet {
   pointer-events: none;
+}
+
+/* Right after a close every name is still fading back in, but a tap on it should already land. */
+.letting-go .label.quiet,
+.letting-go .tag.quiet {
+  pointer-events: auto;
 }
 
 /* The hall's name is a plain word under its table, a touch cooler than the crew's. */

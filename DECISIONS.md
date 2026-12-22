@@ -920,3 +920,14 @@ Template:
 - Study took about two thirds of the runs, and "I'm rusty" was the reason in 54 picks. Study on the side of a member's real work now fills over days (some after 24 hours, high after 48) instead of 3 and 9 hours. The need is worded "learning something new", so the picks stop repeating "rusty". Maya and Neo, whose real work is study, keep the fast ladder.
 - Sora and Mello got one turn each. Every time they picked again, their pick went to the back of the line. A pick made again now keeps its place.
 - Outreach stopped three times when Notion refused a business category with a comma in it ("Piano tuning, repair and sales"). About 30 leads never landed. Select and status values now swap commas for " / " and stop at 100 letters.
+
+## Private chats with each crew member (2026-12-22)
+
+**Built:** talking to one person from their Talk tab is now a private chat, just Keani and them. Before, it went into the Hall with their name in front, so the whole crew's chat showed it. The box says "Message Sora". The Hall and a private chat can both be answering at once. Also in this round: chats lift above the iPhone keyboard, and a tap right after closing a panel works the first time.
+
+**Decided:**
+- Each private chat is its own Claude session, kept in `data/hall/private/<agent>/`. Nothing from it goes to the Hall's lines, topics or notes, the note the desktop picks up, or the shared crew notebook.
+- What a member notes down in private goes only to their own notes. A 👍 or "That's off" there goes only to their own training.
+- The member can read the Hall's latest topic, so Keani can bring it up in private. It doesn't work the other way.
+- When a member is on a project job, Talk still shows that project's chat. "Ask why" on one of their moves opens the private chat.
+- Lines already sent to someone through the Hall stay in the Hall.

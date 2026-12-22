@@ -52,6 +52,9 @@ async function openStage(page: Page): Promise<{ problems: string[]; newTopics: n
   });
   let hall = hallNow("Shirt ideas", turnsOf(16));
   await page.route("**/api/hall", (route) => route.fulfill({ json: hall }));
+  await page.route("**/api/hall/private", (route) =>
+    route.fulfill({ json: { chats: { sora: { answering: false, turns: [{ who: "you", text: "How's the shirt line?", at: "2026-12-19T10:00:00Z" }, { who: "agent", text: "Three designs in.", at: "2026-12-19T10:00:30Z" }] } } } }),
+  );
   await page.route("**/api/hall/new", (route) => {
     newTopics.push(1);
     hall = hallNow("New topic", []);

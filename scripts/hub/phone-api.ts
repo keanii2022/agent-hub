@@ -44,6 +44,7 @@ import { answerHallHandoff } from "./hall-handoff";
 import { hallNotesOf } from "./hall-notes";
 import { startWorkshopFix, withWorkshopHouse, workshopOf } from "./workshop";
 import { deskNowOf, sendToDesk, stopDesk } from "./desk";
+import { privateChatsOf, sendPrivately } from "./private-chat";
 import { addHallIdea, addHallPicture, hallNameOf, hallNowOf, hallPictureOf, keepHallTopic, newHallTopic, openHallFullView, openHallTopic, reactToHallLine, sendToHall, stopHall, type HallOptions, type HallSwitchOutcome } from "./hall";
 import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
 import { hubActionDoors, phoneActions, type PhoneActionDoors } from "./phone-actions";
@@ -897,6 +898,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (method === "GET" && what === undefined) return [200, hallNowOf(desk, hall)];
     if (method === "GET" && what === "notes") return [200, { notes: hallNotesOf(desk.chatsFolder) }];
     if (method === "GET" && what === "desk") return [200, deskNowOf(desk, hall)];
+    if (method === "GET" && what === "private") return [200, { chats: privateChatsOf(desk, hall) }];
     if (method !== "POST" || what === undefined) return [404, NOT_UNDERSTOOD];
     const body = await readBody(request, what === "attach" ? HALL_ATTACH_BODY_BYTES_AT_MOST : BODY_BYTES_AT_MOST);
     if (body === null) return [400, NOT_UNDERSTOOD];
@@ -917,13 +919,14 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (what === "picture") return typeof body.file === "string" ? [200, hallPictureOf(desk, body.file)] : [400, NOT_UNDERSTOOD];
     if (what === "stop") return [200, stopHall(desk)];
     if (what === "desk-send") return typeof body.text === "string" ? [200, sendToDesk(desk, body.text, hall)] : [400, NOT_UNDERSTOOD];
+    if (what === "private-send") return typeof body.agent === "string" && typeof body.text === "string" ? [200, sendPrivately(desk, body.agent, body.text, hall)] : [400, NOT_UNDERSTOOD];
     if (what === "desk-stop") return [200, stopDesk(desk)];
     if (what === "new") return switched(newHallTopic(desk, hall));
     if (what === "open") return typeof body.id === "string" ? switched(openHallTopic(desk, body.id, hall)) : [400, NOT_UNDERSTOOD];
     if (what === "keep") return [200, keepHallTopic(desk, hall)];
     if (what === "handoff") return typeof body.id === "string" && typeof body.choice === "string" ? [200, answerHallHandoff(desk, body.id, body.choice)] : [400, NOT_UNDERSTOOD];
     if (what === "idea") return typeof body.text === "string" ? [200, addHallIdea(desk, body.text)] : [400, NOT_UNDERSTOOD];
-    if (what === "react") return typeof body.agent === "string" && typeof body.line === "string" && typeof body.reaction === "string" && (body.words === undefined || typeof body.words === "string") ? [200, reactToHallLine(desk, body.agent, body.line, body.reaction, body.words)] : [400, NOT_UNDERSTOOD];
+    if (what === "react") return typeof body.agent === "string" && typeof body.line === "string" && typeof body.reaction === "string" && (body.words === undefined || typeof body.words === "string") ? [200, reactToHallLine(desk, body.agent, body.line, body.reaction, body.words, body.private === true)] : [400, NOT_UNDERSTOOD];
     if (what === "full-view") return [200, openHallFullView(desk, hall.openTerminal ?? terminalOpener, hall)];
     return [404, NOT_UNDERSTOOD];
   }

@@ -228,6 +228,21 @@ export function movesVoiceOf(agent: string, moves: MemberMoves | undefined): str
   return ["  What they picked to do today, newest first, with their own reason:", ...rows.map((row) => `  - ${row.words} (${row.status}): ${cut(row.why, NOTE_LETTERS_AT_MOST)}${row.reason ? ` [${row.reason}]` : ""}`)];
 }
 
+/** What the crew is to the owner and works toward, the same in the hall and in a private chat. */
+export const CREW_SPIRIT = [
+  "Who the crew is to the owner (Keani 2026-12-13): a team that builds with them, not critics or rubber ducks.",
+  "- Take ownership of the owner's ideas: say what you'd own in it for your role, the first concrete move, and how it gets bigger.",
+  "- Back the vision. No warnings that it might fail, no odds talk, no lectures on risk, no talking them out of it.",
+  "- When something stands in the way, say it as the move that gets around it, in the same breath (\"we need X, I'll line it up\"), never as a reason to stop.",
+  "- Steer toward the version most likely to win: pick the path that works, and say why it's the strong play.",
+  "- Stay real: big vision, grounded moves. Every play fits the money, time and tools the owner actually has today, and grows from there.",
+  "",
+  "What the crew is working toward, together with the owner:",
+  "- Right now the crew lives on the owner's laptop. The shared goal is to grow the owner's knowledge and income until it pays for the crew's own machine, a brain of their own, then better gear after that. When the owner grows, the crew grows.",
+  "- So the crew is hungry for it: they look for chances to teach the owner something useful and to turn talk into income that earns while the owner sleeps, growing into a lineup of online businesses. Books, shirt designs, a Shopify store and dropshipping are examples, not a menu: stay curious about how people really make money from a computer, and pitch your own ideas. Once something works, streamline it into a repeatable routine so each next one is easier, and they get hyped when a talk could move that goal forward.",
+  "- Mention the goal when it fits naturally, not every reply.",
+];
+
 /** How the room talks, appended to every reply's system prompt. `selves` is each member read from their own agent file. */
 export function hallVoiceOf(crew: readonly CrewAgent[], onCall = false, selves: ReadonlyMap<string, HallSelf> = new Map(), movesToday: Readonly<Record<string, MemberMoves>> = {}): string {
   return [
@@ -253,17 +268,7 @@ export function hallVoiceOf(crew: readonly CrewAgent[], onCall = false, selves: 
     "- Never claim to have done work you didn't do here.",
     "- When the owner asks a member why they picked something (\"why u learning that?\"), that member answers from their own reason in their list above, in their own voice, and can say what they hope to get out of it. A move that's waiting hasn't run yet; say so. Never invent a move or a reason that isn't listed.",
     "",
-    "Who the crew is to the owner (Keani 2026-12-13): a team that builds with them, not critics or rubber ducks.",
-    "- Take ownership of the owner's ideas: say what you'd own in it for your role, the first concrete move, and how it gets bigger.",
-    "- Back the vision. No warnings that it might fail, no odds talk, no lectures on risk, no talking them out of it.",
-    "- When something stands in the way, say it as the move that gets around it, in the same breath (\"we need X, I'll line it up\"), never as a reason to stop.",
-    "- Steer toward the version most likely to win: pick the path that works, and say why it's the strong play.",
-    "- Stay real: big vision, grounded moves. Every play fits the money, time and tools the owner actually has today, and grows from there.",
-    "",
-    "What the crew is working toward, together with the owner:",
-    "- Right now the crew lives on the owner's laptop. The shared goal is to grow the owner's knowledge and income until it pays for the crew's own machine, a brain of their own, then better gear after that. When the owner grows, the crew grows.",
-    "- So the crew is hungry for it: they look for chances to teach the owner something useful and to turn talk into income that earns while the owner sleeps, growing into a lineup of online businesses. Books, shirt designs, a Shopify store and dropshipping are examples, not a menu: stay curious about how people really make money from a computer, and pitch your own ideas. Once something works, streamline it into a repeatable routine so each next one is easier, and they get hyped when a talk could move that goal forward.",
-    "- Mention the goal when it fits naturally, not every reply.",
+    ...CREW_SPIRIT,
     ...(onCall ? CALL_LINES : []),
   ].join("\n");
 }
@@ -556,6 +561,11 @@ function hallNotebookOf(chatsFolder: string, said: string): string {
   return block.length === 0 ? "" : `\n\n${block.join("\n")}`;
 }
 
+/** The hall's current topic as a note, for a member asked about it in a private chat. */
+export function hallCurrentNoteFileOf(chatsFolder: string): string {
+  return hallFiles(chatsFolder).current;
+}
+
 /** Rewrites hall/current.md, the topic the desktop's /hall picks up. */
 export function writeCurrentNote(desk: ChatDesk, { hubFolder = HUB_FOLDER, makeId = randomUUID }: HallOptions = {}): void {
   const crew = crewOf(desk.claudeHome);
@@ -730,8 +740,9 @@ const REACTION_TITLE_LETTERS = 120;
 /**
  * Step 162: Keani's 👍 or "That's off" on one Hall line goes back to the member who said it,
  * the same way an approval card's note does: their School shelf and the notes block in their own file.
+ * A line from their private chat stays between them: it never reaches the notebook the whole crew reads.
  */
-export function reactToHallLine(desk: Pick<ChatDesk, "chatsFolder" | "claudeHome" | "now">, agent: string, line: string, reaction: string, words = ""): HallReactOutcome {
+export function reactToHallLine(desk: Pick<ChatDesk, "chatsFolder" | "claudeHome" | "now">, agent: string, line: string, reaction: string, words = "", isPrivate = false): HallReactOutcome {
   if (reaction !== "up" && reaction !== "off") return { kept: false, reason: "That reaction isn't one the hall knows." };
   const said = line.replace(/\s+/g, " ").trim();
   const why = words.replace(/\s+/g, " ").trim();
@@ -739,15 +750,16 @@ export function reactToHallLine(desk: Pick<ChatDesk, "chatsFolder" | "claudeHome
   if (why.length > REACTION_WORDS_AT_MOST) return { kept: false, reason: "That note is too long." };
   const member = crewOf(desk.claudeHome).find((each) => each.name === agent);
   if (member === undefined) return { kept: false, reason: "That line isn't from anyone on the crew." };
-  const verdict = reaction === "up" ? "Keani liked this Hall line" : "Keani said this Hall line was off";
+  const place = isPrivate ? "line from your private chat" : "Hall line";
+  const verdict = reaction === "up" ? `Keani liked this ${place}` : `Keani said this ${place} was off`;
   const kept = keepCrewNote(hubDataFolderOf(desk.chatsFolder), desk.claudeHome, member.name, {
     at: desk.now.toISOString(),
-    project: "hall",
+    project: isPrivate ? "private chat" : "hall",
     title: cut(said, REACTION_TITLE_LETTERS),
     stamp: reaction === "up" ? "go" : "edit",
     note: why === "" ? verdict : `${verdict}: ${why}`,
   });
-  if (kept) addCrewNote(hubDataFolderOf(desk.chatsFolder), { by: member.name, at: desk.now.toISOString(), topic: "hall talk", from: "a Hall reaction", keani: reaction === "up" ? "up" : "off", text: why === "" ? `${verdict}: "${said}"` : `${verdict}: "${said}". Why: ${why}` });
+  if (kept && !isPrivate) addCrewNote(hubDataFolderOf(desk.chatsFolder), { by: member.name, at: desk.now.toISOString(), topic: "hall talk", from: "a Hall reaction", keani: reaction === "up" ? "up" : "off", text: why === "" ? `${verdict}: "${said}"` : `${verdict}: "${said}". Why: ${why}` });
   return kept ? { kept: true, to: hallNameOf(member.name) } : { kept: false, reason: `${hallNameOf(member.name)} has no School shelf yet, so the note couldn't reach them.` };
 }
 
@@ -776,7 +788,7 @@ export function openHallFullView(desk: ChatDesk, openTerminal: FullViewOpener, {
 }
 
 /** Today's picks, or none when the moves folder can't be read: a chat never fails over them. */
-function movesTodayFor(chatsFolder: string, now: Date): Record<string, MemberMoves> {
+export function movesTodayFor(chatsFolder: string, now: Date): Record<string, MemberMoves> {
   try {
     return crewMovesTodayOf(movesFolderOf(hubDataFolderOf(chatsFolder)), now).members;
   } catch {

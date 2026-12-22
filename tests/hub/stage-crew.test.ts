@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askWhyOf, saidToMemberOf, checkpointWordsOf, studyNowWordsOf, crewListOf, dayFeedOf, dayRecapOf, frameAt, hallRowsOf, moveStatusWordsOf, onceFrameAt, quietWordsOf, recapSentenceOf, recentJobsOf, schoolLineOf, timesWordOf } from "../../phone/versions/stage/crew-words.js";
+import { askWhyOf, checkpointWordsOf, studyNowWordsOf, crewListOf, dayFeedOf, dayRecapOf, frameAt, hallRowsOf, moveStatusWordsOf, onceFrameAt, quietWordsOf, recapSentenceOf, recentJobsOf, schoolLineOf, timesWordOf } from "../../phone/versions/stage/crew-words.js";
 import { lineKeyOf, stillThinking } from "../../phone/versions/stage/chat-motion.js";
 
 const CREW = ["hexx", "sora"];
@@ -83,14 +83,6 @@ describe("picked moves in plain words (step 170)", () => {
     expect(moveStatusWordsOf("turned down")).toBe("Turned down");
   });
 
-  it("turns a tapped move into a question for its owner", () => {
-    expect(askWhyOf("Study")).toBe('why\'d you pick "Study"?');
-    expect(saidToMemberOf('@Sora why\'d you pick "Study"?', "Sora")).toBe('why\'d you pick "Study"?');
-    expect(saidToMemberOf("@sora, you good?", "Sora")).toBe("you good?");
-    expect(saidToMemberOf("@Big Bro check my mail", "Big Bro")).toBe("check my mail");
-    expect(saidToMemberOf("@Soraya hi", "Sora")).toBeNull();
-    expect(saidToMemberOf("hey crew", "Sora")).toBeNull();
-  });
 });
 
 describe("the Study now button in plain words (step 174)", () => {

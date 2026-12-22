@@ -9,6 +9,7 @@ import { crewListOf, hallRowsOf } from "./crew-words.js";
 import { closeRoom, openRoom, roomOpenFor } from "./project-room.js";
 import { closeClassroom, openClassroom } from "./classroom.js";
 import { drawWires } from "./chat-wires.js";
+import { liftOverKeyboard } from "./keyboard-lift.js";
 
 /** The Hall and its crew stand on their own floor this high above the projects; a tall phone screen has room to spread them apart. */
 const CREW_Y = 3.7;
@@ -1124,7 +1125,7 @@ function turnUnder(x, y) {
 canvas.addEventListener("pointerdown", (event) => {
   press = { x: event.clientX, y: event.clientY, at: performance.now() };
   canvas.setPointerCapture(event.pointerId);
-  if (focused !== null) return;
+  if (focusTarget === 1) return;
   const turn = turnUnder(event.clientX, event.clientY);
   dragging = { x: event.clientX, at: performance.now(), turn };
   if (turn !== null) turn.speed = 0;
@@ -1140,7 +1141,7 @@ function turnOfName(label) {
 }
 labels.addEventListener("pointerdown", (event) => {
   const label = event.target.closest?.(".label, .tag");
-  if (label === null || label === undefined || focused !== null) return;
+  if (label === null || label === undefined || focusTarget === 1) return;
   dragging = { x: event.clientX, at: performance.now(), turn: turnOfName(label) };
   if (dragging.turn !== null) dragging.turn.speed = 0;
   swipedFromName = { x: event.clientX, y: event.clientY, moved: false };
@@ -1451,6 +1452,7 @@ function frame(now = 0) {
     if (focused?.kind === "member") backToIdle(focused);
     if (focused === HALL) members.forEach(backToIdle);
     focused = null;
+    document.body.classList.remove("letting-go");
   }
   requestAnimationFrame(frame);
 }
@@ -1483,6 +1485,7 @@ function fadeBody(piece, opacity) {
 
 // ---- one piece up close: it comes forward, the rest step back, and its panel rises below it.
 const focusPanel = document.getElementById("focus");
+liftOverKeyboard(focusPanel);
 const focusName = document.getElementById("focus-name");
 const focusRole = document.getElementById("focus-role");
 const focusBody = document.getElementById("focus-body");
@@ -1564,6 +1567,7 @@ function focusOn(piece, { byKeyboard = false } = {}) {
   if (stillness.matches) fadeStage();
   hint.classList.add("gone");
   document.body.classList.add("focusing");
+  document.body.classList.remove("letting-go");
   focusPanel.dataset.kind = piece.kind;
   focusName.textContent = piece.kind === "project" ? piece.project.replace(/-/g, " ") : piece.kind === "hall" ? "Hall" : piece.kind === "classroom" ? "Classroom" : nameOf(piece.agent);
   focusRole.textContent = piece.kind === "member" ? roleWordsOf(piece.agent) : piece.kind === "hall" ? "The whole crew" : piece.kind === "classroom" ? "Blind tests you judge" : "";
@@ -1599,6 +1603,8 @@ function closeFocus() {
   closeClassroom();
   if (stillness.matches) fadeStage();
   document.body.classList.remove("focusing");
+  // Names come back to life the moment the close starts, not once the stage has finished easing back.
+  document.body.classList.add("letting-go");
   focusPanel.classList.remove("shown");
   panelTimer = setTimeout(() => {
     focusPanel.hidden = true;
@@ -1614,7 +1620,7 @@ function letGoOfFocus() {
   focused = null;
   focusTarget = 0;
   focusAmount = 0;
-  document.body.classList.remove("focusing");
+  document.body.classList.remove("focusing", "letting-go");
   focusPanel.classList.remove("shown");
   focusPanel.hidden = true;
 }

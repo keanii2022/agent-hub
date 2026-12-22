@@ -104,6 +104,8 @@ export function hallTurnsOf(hall) {
 function doingsOf(agent, state, member) {
   const doings = [];
   for (const turn of hallTurnsOf(state.hall)) if (turn.who === "agent" && turn.agent === agent) doings.push({ at: timeOf(turn.at), words: "In crew chat" });
+  const lastPrivate = (state.privateChats?.[agent]?.turns ?? []).findLast((turn) => turn.who === "agent");
+  if (lastPrivate !== undefined) doings.push({ at: timeOf(lastPrivate.at), words: "Talked with you" });
   for (const payoff of member?.payoffs ?? []) doings.push({ at: timeOf(payoff.at), words: `Used ${payoff.title ?? payoff.lesson} on ${payoff.project}` });
   for (const piece of state.whiteboard?.gallery ?? []) if (piece.agent === agent) doings.push({ at: timeOf(piece.at), words: `Made ${piece.title}` });
   if (member?.lastActive) doings.push({ at: timeOf(member.lastActive), words: member.newestLesson ? `Studying ${member.newestLesson}` : "At school" });

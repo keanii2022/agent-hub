@@ -222,7 +222,7 @@
 
 /* A member's Talk keeps the reply box in view: the lines scroll between the tabs and the box. */
 .focus[data-kind="member"]:not([hidden]):not(.full):has(.tab-page[data-tab="Talk"]) {
-  max-height: min(66dvh, 620px);
+  max-height: min(66dvh, 620px, calc(var(--visible, 100dvh) - 28px));
   display: flex;
   flex-direction: column;
   overflow: hidden;

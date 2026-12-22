@@ -7,15 +7,21 @@
 }
 
 .focus[data-kind="hall"] {
-  height: min(78dvh, 760px);
+  height: min(78dvh, 760px, calc(var(--visible, 100dvh) - 28px));
   max-height: none;
 }
 
+/* --keyboard and --visible come from keyboard-lift.js while iOS's keyboard is up. */
+.focus[data-kind="hall"],
+.focus[data-kind="member"] {
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--keyboard, 0px));
+}
+
 .focus.full {
-  top: 0;
-  bottom: 0;
+  top: auto;
+  bottom: var(--keyboard, 0px);
   width: 100%;
-  height: 100dvh;
+  height: var(--visible, 100dvh);
   max-height: none;
   border-radius: 0;
   padding: max(12px, env(safe-area-inset-top)) 18px max(14px, env(safe-area-inset-bottom));
@@ -138,6 +144,11 @@
     height: min(80vh, 760px);
   }
 
+  .focus[data-kind="hall"],
+  .focus[data-kind="member"] {
+    bottom: calc(32px + var(--keyboard, 0px));
+  }
+
   .focus.full {
     top: 24px;
     bottom: 24px;
@@ -146,6 +157,10 @@
     border-radius: 28px;
     padding: 12px 28px 22px;
   }
+}
+
+.size-toggle:focus-visible {
+  outline-offset: -2px;
 }
 
 button.size-toggle::after {
@@ -203,4 +218,27 @@ button.size-toggle::after {
 .line-react-sent {
   color: var(--dim);
   font-size: 11.5px;
+}
+
+/* Typing with the keyboard up: only the name, a one-line topic, the chat and the box stay. */
+.focus.typing .focus-role,
+.focus.typing .hall-kicker,
+.focus.typing .hall-sides,
+.focus.typing .tabs,
+.focus.typing .size-toggle {
+  display: none;
+}
+
+.focus.typing .hall-top {
+  padding-bottom: 8px;
+}
+
+.focus.typing .hall-topic {
+  font-size: 15px;
+  -webkit-line-clamp: 1;
+}
+
+.focus.typing .hall-new {
+  min-height: 30px;
+  font-size: 13px;
 }

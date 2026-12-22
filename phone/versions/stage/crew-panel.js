@@ -8,14 +8,14 @@ import { nameOf, roleOf } from "../home/people.js";
 import { hallTurnsOf, isOnTheJob, onWordsOf, presenceOf } from "../home/presence.js";
 import { dayOf } from "../home/training.js";
 import { follow, hasWaiting, keepWaiting, nearBottom, sendInto, settle, stillThinking, tagLine, thinkingLineOf } from "./chat-motion.js";
-import { askWhyOf, saidToMemberOf, checkpointWordsOf, studyNowWordsOf, moveStatusWordsOf, quietWordsOf, recentJobsOf, schoolLineOf, clockOf, dayFeedOf, dayRecapOf, recapSentenceOf, timesWordOf } from "./crew-words.js";
+import { askWhyOf, checkpointWordsOf, studyNowWordsOf, moveStatusWordsOf, quietWordsOf, recentJobsOf, schoolLineOf, clockOf, dayFeedOf, dayRecapOf, recapSentenceOf, timesWordOf } from "./crew-words.js";
 
 const TALK_LINES = 4;
 const TREND_WORDS = { better: "Getting better", same: "Holding steady", worse: "Slipped", "not enough yet": "Not enough quizzes yet" };
 const TABS = ["Talk", "School", "Jobs"];
 const HALL_SIDES = ["Crew", "Desk"];
 
-const state = { readAt: 0, houses: [], asks: [], hall: null, desk: null, reads: new Map(), cards: new Map(), whiteboard: null, classroom: null, workshop: null, money: null, moves: null, studyNow: null };
+const state = { readAt: 0, houses: [], asks: [], hall: null, desk: null, privateChats: null, reads: new Map(), cards: new Map(), whiteboard: null, classroom: null, workshop: null, money: null, moves: null, studyNow: null };
 let crew = [];
 let people = new Map();
 
@@ -23,7 +23,7 @@ let people = new Map();
 export async function readCrew(members) {
   crew = members;
   const readAt = Date.now();
-  const [houses, asks, hall, whiteboard, classroom, desk, moves, studyNow] = await Promise.all(["houses", "asks", "hall", "whiteboard", "classroom", "hall/desk", "crew/moves", "crew/study-now"].map((path) => get(path).catch(() => null)));
+  const [houses, asks, hall, whiteboard, classroom, desk, moves, studyNow, privately] = await Promise.all(["houses", "asks", "hall", "whiteboard", "classroom", "hall/desk", "crew/moves", "crew/study-now", "hall/private"].map((path) => get(path).catch(() => null)));
   state.readAt = readAt;
   state.houses = Array.isArray(houses?.houses) ? houses.houses : [];
   state.asks = Array.isArray(asks?.asks) ? asks.asks : [];
@@ -33,6 +33,7 @@ export async function readCrew(members) {
   state.classroom = classroom;
   state.moves = moves;
   state.studyNow = studyNow;
+  state.privateChats = privately?.chats ?? null;
   const wanted = state.houses.filter((house) => house.light === "needs-you" || isOnTheJob(house)).map((house) => house.project);
   const reads = await Promise.all(wanted.map(async (project) => [project, await get(`houses/${at(project)}`).catch(() => null)]));
   state.reads = new Map(reads.filter(([, read]) => read !== null && Array.isArray(read?.turns)));
@@ -151,7 +152,8 @@ function sizeToggleOf(body, draw) {
     event.preventDefault();
     setFull(body, !full);
     draw();
-    body.querySelector(".size-toggle")?.focus({ preventScroll: true });
+    // Safari outlines a button focused by code even after a tap, so only a keyboard press (detail 0) keeps its place.
+    if (event.detail === 0) body.querySelector(".size-toggle")?.focus({ preventScroll: true });
   };
   if (!full) {
     const open = linkOf("deeper size-toggle", "Open full chat", "#full-chat");
@@ -177,9 +179,9 @@ function toNewest(lines) {
   setTimeout(() => settling.disconnect(), 1500);
 }
 
-// ---- Talk: their thread on the job they're on, else what they said in the hall; send goes the same way.
+// ---- Talk: their thread on the job they're on, else your private chat with them; send goes the same way.
 
-// A draft comes from tapping one of their moves: that question goes to the hall, where their picks are known.
+// A draft comes from tapping one of their moves: that question goes to the private chat, where their picks are known.
 function talkOf(body, agent, after, draft = "") {
   const person = people.get(agent);
   const parts = [];
@@ -189,18 +191,18 @@ function talkOf(body, agent, after, draft = "") {
     parts.push(need);
   }
   const name = nameOf(agent);
-  const { chat, job, thinker } = talkChatOf(agent, draft !== "");
+  const { chat, job, thinker } = talkChatOf(agent, shown.isPrivate);
   const room = `member:${agent}`;
   parts.push(chat);
   if (job !== null) parts.push(composerOf(`Message ${name} on ${job.project}`, `Message ${name}`, (text) => post(`houses/${at(job.project)}/send`, { message: text }), after, "", sendIntoPage(room, thinker)));
-  else parts.push(composerOf(`Ask ${name} in the hall`, `Message ${name}`, (text) => post("hall/send", { text: `@${name} ${text}` }), after, draft, sendIntoPage(room, thinker)));
-  parts.push(sizeToggleOf(body, () => drawMember(body, agent, after, "Talk")));
+  else parts.push(composerOf(`Message ${name}`, `Message ${name}`, (text) => post("hall/private-send", { agent, text }), after, draft, sendIntoPage(room, thinker)));
+  parts.push(sizeToggleOf(body, () => drawMember(body, agent, after, "Talk", "", shown.isPrivate)));
   return parts;
 }
 
-/** Talk's chat alone: the thread on the job they're on, else what they said in the hall. */
-function talkChatOf(agent, toHall) {
-  const job = toHall ? null : (people.get(agent)?.jobs[0] ?? null);
+/** Talk's chat alone: the thread on the job they're on, else your private chat. */
+function talkChatOf(agent, isPrivate) {
+  const job = isPrivate ? null : (people.get(agent)?.jobs[0] ?? null);
   const name = nameOf(agent);
   const room = `member:${agent}`;
   const lines = [];
@@ -215,17 +217,14 @@ function talkChatOf(agent, toHall) {
     const thinking = read?.running === true || stillThinking(lastOf(turns)?.who, lastOf(turns)?.at);
     return { chat: chatOf(lines, `Nothing new from ${name} on ${job.project}.`, room, thinker, thinking), job, thinker };
   }
-  const theirTalk = hallTurnsOf(state.hall)
-    .map((turn) => (turn.who === "agent" && turn.agent === agent ? { who: "them", speaker: name, text: turn.text, at: turn.at, turn } : turn.who === "you" ? { who: "you", speaker: "You", text: saidToMemberOf(turn.text, name), at: turn.at } : null))
-    .filter((turn) => turn !== null && turn.text !== null && turn.text !== "")
-    .slice(-shownLines);
-  for (const turn of theirTalk) {
-    const line = lineOf(turn.who, turn.speaker, turn.text, `in the hall · ${agoOf(turn.at)}`, turn.at);
-    if (turn.who === "them") line.append(reactionsOf(turn.turn));
+  const turns = (state.privateChats?.[agent]?.turns ?? []).slice(-shownLines);
+  for (const turn of turns) {
+    const line = lineOf(turn.who, turn.who === "you" ? "You" : name, turn.text, agoOf(turn.at), turn.at);
+    if (turn.who === "agent") line.append(reactionsOf({ agent, text: turn.text, at: turn.at, private: true }));
     lines.push(line);
   }
-  const thinking = stillThinking(lastOf(theirTalk)?.who, lastOf(theirTalk)?.at);
-  return { chat: chatOf(lines, `Nothing new from ${name}.`, room, name, thinking), job: null, thinker: name };
+  const thinking = stillThinking(lastOf(turns)?.who, lastOf(turns)?.at);
+  return { chat: chatOf(lines, `Just you and ${name} here. The rest of the crew can't see it.`, room, name, thinking), job: null, thinker: name };
 }
 
 // ---- School: one line, and one tap deeper for goals, quiz, then vs now and their calendar.
@@ -498,8 +497,8 @@ export function showMember(body, agent, after, tab = "Talk") {
   drawMember(body, agent, after, tab);
 }
 
-function drawMember(body, agent, after, tab, draft = "") {
-  shown = { agent, tab, toHall: draft !== "" };
+function drawMember(body, agent, after, tab, draft = "", isPrivate = draft !== "") {
+  shown = { agent, tab, isPrivate };
   const tabs = make("div", "tabs");
   tabs.setAttribute("role", "tablist");
   tabs.setAttribute("aria-label", `${nameOf(agent)}`);
@@ -509,7 +508,7 @@ function drawMember(body, agent, after, tab, draft = "") {
   for (const name of TABS) {
     const tabButton = button("tab", name, () => {
       shown.tab = name;
-      shown.toHall = false;
+      shown.isPrivate = false;
       for (const each of tabs.children) each.setAttribute("aria-selected", String(each === tabButton));
       fillTab(body, page, agent, name, after);
     });
@@ -583,7 +582,7 @@ function drawDesk(body, after) {
 /** Lines Keani already reacted to this visit, so a poll's redraw keeps the "sent" state. */
 const reacted = new Map();
 
-/** Step 162: 👍 or "That's off" under a crew member's Hall line, sent back to that member's training. */
+/** Step 162: 👍 or "That's off" under a crew member's line, in the Hall or your private chat, sent back to that member's training. */
 function reactionsOf(turn) {
   const key = `${turn.at}|${turn.agent}`;
   const row = make("div", "line-react");
@@ -595,7 +594,7 @@ function reactionsOf(turn) {
   async function send(reaction, words = "") {
     row.querySelectorAll("button").forEach((each) => (each.disabled = true));
     try {
-      const answer = await post("hall/react", { agent: turn.agent, line: turn.text, reaction, words });
+      const answer = await post("hall/react", { agent: turn.agent, line: turn.text, reaction, words, ...(turn.private === true && { private: true }) });
       const shown = answer?.kept ? `Sent to ${answer.to}'s training` : (answer?.reason ?? "Couldn't send that.");
       if (answer?.kept) reacted.set(key, shown);
       settle(shown);
@@ -699,7 +698,7 @@ export function redraw(body, after) {
   const panelTop = scroller?.scrollTop ?? 0;
   try {
     if (shown.agent === null) drawHall(body, after, shown.side);
-    else drawMember(body, shown.agent, after, shown.tab, "");
+    else drawMember(body, shown.agent, after, shown.tab, "", shown.isPrivate);
   } finally {
     holdScroll = false;
     polling = false;
@@ -715,7 +714,7 @@ export function redraw(body, after) {
 
 function freshChatOf() {
   if (shown.agent === null) return shown.side === "Desk" ? deskChatOf() : hallChatOf();
-  return shown.tab === "Talk" ? talkChatOf(shown.agent, shown.toHall).chat : null;
+  return shown.tab === "Talk" ? talkChatOf(shown.agent, shown.isPrivate).chat : null;
 }
 
 function keepPlace(list, wasNear, top, hadPill) {

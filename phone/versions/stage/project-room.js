@@ -40,7 +40,6 @@ export function openRoom(holder, project, canTalk) {
     event.preventDefault();
     send();
   });
-  followKeyboard(true);
   if (!canTalk) {
     lines.replaceWith(make("p", "focus-calm room-empty", "This project has no chat on the street yet."));
     field.disabled = true;
@@ -54,7 +53,6 @@ export function closeRoom() {
   if (room === null) return;
   clearTimeout(room.timer);
   room = null;
-  followKeyboard(false);
 }
 
 export const roomOpenFor = (project) => room?.project === project;
@@ -188,29 +186,3 @@ async function stopReply() {
   if (room === now) read();
 }
 
-// iOS keeps a fixed panel under the keyboard: lift it by what the keyboard covers, so the box stays in view.
-function fitAboveKeyboard() {
-  const view = window.visualViewport;
-  const panel = room?.holder.closest(".focus");
-  if (view === undefined || view === null || panel == null) return;
-  const covered = Math.max(0, window.innerHeight - view.offsetTop - view.height);
-  panel.style.setProperty("--keyboard", `${Math.round(covered)}px`);
-  panel.style.setProperty("--visible", `${Math.round(view.height)}px`);
-}
-
-function followKeyboard(on) {
-  const view = window.visualViewport;
-  if (view === undefined || view === null) return;
-  if (on) {
-    view.addEventListener("resize", fitAboveKeyboard);
-    view.addEventListener("scroll", fitAboveKeyboard);
-    fitAboveKeyboard();
-    return;
-  }
-  view.removeEventListener("resize", fitAboveKeyboard);
-  view.removeEventListener("scroll", fitAboveKeyboard);
-  for (const panel of document.querySelectorAll(".focus")) {
-    panel.style.removeProperty("--keyboard");
-    panel.style.removeProperty("--visible");
-  }
-}

@@ -75,6 +75,10 @@ async function openStage(page: Page): Promise<{ problems: string[]; sent: unknow
     sent.push(route.request().postDataJSON());
     return route.fulfill({ json: { sent: true } });
   });
+  await page.route("**/api/hall/private-send", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: { sent: true } });
+  });
   await page.goto(hub.pairLink);
   // The pair link pairs on the door page, then lands on the stage.
   await page.waitForURL(`**${PAGE}`);
@@ -171,11 +175,12 @@ test.describe("on a phone", () => {
     await expect(panel(page).getByRole("tab", { name: "Talk" })).toHaveAttribute("aria-selected", "true");
     await expect(panel(page).getByRole("link", { name: "Open full chat" })).toBeVisible();
     await shoot(page, "phone-agent");
+    await expect(panel(page).getByPlaceholder("Message Sora", { exact: true })).toBeVisible();
 
     await panel(page).getByRole("textbox", { name: "Message Sora" }).fill("love the new poster");
     await panel(page).getByRole("button", { name: "Send" }).click();
     await expect(panel(page)).toContainText("Sent.");
-    expect(sent).toEqual([{ text: "@Sora love the new poster" }]);
+    expect(sent).toEqual([{ agent: "sora", text: "love the new poster" }]);
 
     await panel(page).getByRole("tab", { name: "School" }).click();
     await expect(panel(page).getByRole("tab", { name: "School" })).toHaveAttribute("aria-selected", "true");
@@ -206,24 +211,30 @@ test.describe("on a phone", () => {
     await expect(panel(page)).toContainText("Not on a job right now.");
     await expect(panel(page)).toContainText("Used Five second test on boxcutter");
 
-    // Tapping a move asks them why, in the hall, with the question ready to send.
+    // Tapping a move asks them why, in their private chat, with the question ready to send.
     await panel(page).getByRole("button", { name: "Ask why" }).first().click();
     await expect(panel(page).getByRole("tab", { name: "Talk" })).toHaveAttribute("aria-selected", "true");
     await expect(panel(page).getByRole("textbox", { name: "Message Sora" })).toHaveValue('why\'d you pick "Improvement round in boxcutter"?');
-    // Keani's own question shows in Sora's chat next to the answer; one meant for someone else doesn't.
-    await page.route("**/api/hall", (route) =>
+    // Keani's question and Sora's answer show in their chat; what's said in the Hall doesn't.
+    await page.route("**/api/hall/private", (route) =>
       route.fulfill({
         json: {
-          turns: [
-            { who: "you", text: '@Sora why\'d you pick "Improvement round in boxcutter"?', at: "2026-12-21T10:20:00Z" },
-            { who: "agent", agent: "sora", text: "The empty state still looks unfinished to me.", at: "2026-12-21T10:20:30Z" },
-            { who: "you", text: "@Hexx ship the fix", at: "2026-12-21T10:21:00Z" },
-          ],
+          chats: {
+            sora: {
+              answering: false,
+              turns: [
+                { who: "you", text: 'why\'d you pick "Improvement round in boxcutter"?', at: "2026-12-21T10:20:00Z" },
+                { who: "agent", text: "The empty state still looks unfinished to me.", at: "2026-12-21T10:20:30Z" },
+              ],
+            },
+          },
         },
       }),
     );
+    await page.route("**/api/hall", (route) => route.fulfill({ json: { turns: [{ who: "agent", agent: "sora", text: "Said in the Hall.", at: "2026-12-21T10:21:00Z" }] } }));
     await panel(page).getByRole("button", { name: "Send" }).click();
-    await expect.poll(() => sent.at(-1)).toEqual({ text: '@Sora why\'d you pick "Improvement round in boxcutter"?' });
+    await expect.poll(() => sent.at(-1)).toEqual({ agent: "sora", text: 'why\'d you pick "Improvement round in boxcutter"?' });
+    await expect(panel(page)).not.toContainText("Said in the Hall.");
     // The earlier send above was only answered here, never kept by the hub, so it may still show as on its way.
     await expect(panel(page).locator(".line.you").last()).toContainText('why\'d you pick "Improvement round in boxcutter"?');
     await expect(panel(page).locator(".line.them:not(.thinking)")).toContainText("The empty state still looks unfinished to me.");
@@ -231,7 +242,7 @@ test.describe("on a phone", () => {
     // Thumbs up and "That's off" work on their lines here too, same as in the Hall.
     await panel(page).getByRole("button", { name: "Good line from Sora" }).click();
     await expect(panel(page)).toContainText("Sent to Sora's training");
-    expect(reactions.at(-1)).toMatchObject({ agent: "sora", reaction: "up", line: "The empty state still looks unfinished to me." });
+    expect(reactions.at(-1)).toMatchObject({ agent: "sora", reaction: "up", line: "The empty state still looks unfinished to me.", private: true });
     await panel(page).getByRole("tab", { name: "Jobs" }).click();
 
     await panel(page).getByRole("button", { name: "Close" }).click();
@@ -295,13 +306,21 @@ test.describe("on a phone, quieter cases", () => {
   test("every member's Talk shows Keani's questions to them, their answers, and the thumbs", async ({ page }) => {
     const members = ["Benjamin", "Big Bro", "C", "Hexx", "Jig", "Mars", "Maya", "Mello", "Neo", "Sora"];
     const idOf = (name: string) => (name === "C" ? "carmina" : name.toLowerCase().replace(/ /g, "-"));
-    await page.route("**/api/hall", (route) =>
+    await page.route("**/api/hall/private", (route) =>
       route.fulfill({
         json: {
-          turns: members.flatMap((name, index) => [
-            { who: "you", text: `@${name} question for ${name}?`, at: `2026-12-21T10:${String(index * 2).padStart(2, "0")}:00Z` },
-            { who: "agent", agent: idOf(name), text: `Answer from ${name}.`, at: `2026-12-21T10:${String(index * 2 + 1).padStart(2, "0")}:00Z` },
-          ]),
+          chats: Object.fromEntries(
+            members.map((name) => [
+              idOf(name),
+              {
+                answering: false,
+                turns: [
+                  { who: "you", text: `question for ${name}?`, at: "2026-12-21T10:00:00Z" },
+                  { who: "agent", text: `Answer from ${name}.`, at: "2026-12-21T10:01:00Z" },
+                ],
+              },
+            ]),
+          ),
         },
       }),
     );
@@ -329,9 +348,9 @@ test.describe("on a phone, quieter cases", () => {
     const field = panel(page).getByRole("textbox", { name: "Message Sora" });
     await field.fill("how's the poster going?");
     // From here the hub has kept the line, so a read in between shows its own copy.
-    await page.route("**/api/hall", (route) => route.fulfill({ json: { turns: [{ who: "you", text: "@Sora how's the poster going?", at: new Date().toISOString() }] } }));
+    await page.route("**/api/hall/private", (route) => route.fulfill({ json: { chats: { sora: { answering: true, turns: [{ who: "you", text: "how's the poster going?", at: new Date().toISOString() }] } } } }));
     await panel(page).getByRole("button", { name: "Send" }).click();
-    await expect.poll(() => sent.at(-1)).toEqual({ text: "@Sora how's the poster going?" });
+    await expect.poll(() => sent.at(-1)).toEqual({ agent: "sora", text: "how's the poster going?" });
     await expect(panel(page).locator(".line.you").last()).toHaveText(/how's the poster going\?/);
     await expect(panel(page).locator(".line.them.thinking")).toBeVisible();
     await expect(panel(page).locator(".line.thinking")).toHaveAttribute("role", "status");

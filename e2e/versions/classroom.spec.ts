@@ -29,9 +29,26 @@ async function openStage(page: Page): Promise<string[]> {
 const panel = (page: Page) => page.locator("#focus");
 
 test("the classroom building opens its panel where it stands", async ({ page }) => {
+  // Held still like the landing checks: with the gentle sway on, the names may never hold still long enough to aim at.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await openStage(page);
   await settle(page);
   expect((await tapWhereItStands(page, "Classroom")).opened).toBe("Classroom");
+});
+
+test("a tap right after closing the Hall opens the Classroom on the first try", async ({ page }) => {
+  // Motion stays on: the slow ease back after a close is the very thing under test.
+  const problems = await openStage(page);
+  await page.locator(".hall-tag").click();
+  await expect(page.locator("#focus-name")).toHaveText("Hall");
+  await page.locator("#focus-close").click();
+  // No waiting for the stage to ease back: the very next tap has to land.
+  const name = await page.locator(".classroom-tag").boundingBox();
+  if (name === null) throw new Error("the Classroom's name isn't on screen");
+  await page.mouse.click(name.x + name.width / 2, name.y + name.height / 2);
+  await expect(page.locator("#focus-name")).toHaveText("Classroom");
+  await expect(page.locator("#focus")).toBeVisible();
+  expect(problems).toEqual([]);
 });
 
 test("tap classroom, run a test, pick blind, then the reveal and the score", async ({ page }) => {
