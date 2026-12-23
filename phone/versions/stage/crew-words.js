@@ -128,6 +128,35 @@ export function quietWordsOf(quiet, asked) {
   return `${ticks} · picked with Claude ${asked === 1 ? "once" : `${asked} times`}`;
 }
 
+// ---- Debriefs, in Jobs.
+
+const NO_DEBRIEF_WORDS = "No debrief yet. They get one near the end of a 5-hour Claude window, if they did something in it.";
+
+export function noDebriefWordsOf(debriefs) {
+  if (typeof debriefs?.on !== "boolean") return "Couldn't read the debriefs just now.";
+  return debriefs.on ? NO_DEBRIEF_WORDS : "Debriefs are off.";
+}
+
+function ruleLabelOf(change) {
+  if (change.now === null) return "Dropped a rule";
+  return change.was.length > 1 ? `Merged ${change.was.length} rules into one` : "Reworded a rule";
+}
+
+/** Every change a debrief made, each with its words before and after. */
+export function debriefChangesOf(debrief) {
+  if (debrief.outcome !== "changed") return [];
+  const better = debrief.better === null ? [] : [{ label: "Getting better at", was: [debrief.better.was], now: debrief.better.now }];
+  return [...better, ...debrief.rules.map((change) => ({ label: ruleLabelOf(change), ...change }))];
+}
+
+/** The line under what they said: what became of their sheet, and when. */
+export function debriefMetaOf(debrief, ago) {
+  if (debrief.outcome === "thrown-out") return `Not used, their sheet stayed the same. ${debrief.reason ?? ""} · ${ago}`.replace("  ", " ");
+  if (debrief.outcome === "kept") return `Changed nothing on their sheet · ${ago}`;
+  const count = debriefChangesOf(debrief).length;
+  return `${count} ${count === 1 ? "change" : "changes"} to their sheet${debrief.putBackAt === null ? "" : ", put back"} · ${ago}`;
+}
+
 // ---- Today, at the top of Jobs: one recap line, then who did what and when.
 
 const DONE_WORDS = { build: "built", round: "reviewed", study: "studied", money: "ran the money crew", email: "went through email", outreach: "ran outreach" };

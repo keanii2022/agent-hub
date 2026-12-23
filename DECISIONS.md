@@ -956,3 +956,20 @@ Template:
 - A person's panel matches the Classroom's height. The name, the tabs and the reply box stay put, and the rest scrolls.
 - Opening Talk, or tapping its reply box, keeps the newest line in view. While typing, the thinking dots and wires stay hidden, since the chat covers the person they come from.
 - A private chat stays up until you leave it, even if they start a job meanwhile. Which chat Talk shows is decided once, as it opens (or on the first read, if it opened before the crew loaded). Going to Jobs and back, or closing and reopening, opens the job's thread.
+
+## Step 173: The debrief (2026-12-22)
+
+**Built:** near the end of a 5-hour Claude window, everyone on the crew who did something in it looks back once. They read what they picked and what came of it, then tidy their own sheet. Keani reads it in that person's Jobs tab: what they said, each change with its words before and after, and a "Put it back" button. It's switched off until Keani turns it on.
+
+**Decided:**
+- Keani named it the debrief.
+- Claude only suggests words. Code does the writing, and only in two spots: the "Getting better at" line and the rules being tried out. The rest of the sheet is compared letter for letter, and a rewrite that would touch it is thrown out whole.
+- No new rules in a debrief, only shorter, merged or dropped ones. Classes are where new ones come from.
+- A rule that has helped on a real job can be reworded but not dropped, since it's on its way to being proven. A merged rule keeps the name that has helped most, so its count carries on.
+- Old words are never lost: dropped, merged and reworded rules go to an older file next to the notes, and a copy of the sheet is kept before each change.
+- Putting one back keeps anything a class added since. Only the latest change can be put back.
+- It may use what's left past the crew's usual share of a window, because that would reset anyway. It stops at 90% of the window or 80% of the week, since the weekly limit doesn't reset with the window.
+- The small run that picks moves now reports how full the window is, so the clock has a fresher number to go by. The hub still can't see Keani's own use since the last report.
+- The off switch is there because the crew clock runs from the working folder, so new code is live on its next tick.
+
+**Left for later:** what a round of debriefs really costs is a guess (1 to 3% of a window) until the first real one. There's no switch for it in Settings yet.

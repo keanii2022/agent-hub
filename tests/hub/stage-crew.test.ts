@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askWhyOf, checkpointWordsOf, studyNowWordsOf, crewListOf, dayFeedOf, dayRecapOf, frameAt, hallRowsOf, moveStatusWordsOf, onceFrameAt, quietWordsOf, recapSentenceOf, recentJobsOf, levelWordsOf, reportCardWordsOf, currentGoalOf, testScoreWordsOf, timesWordOf } from "../../phone/versions/stage/crew-words.js";
+import { askWhyOf, checkpointWordsOf, studyNowWordsOf, crewListOf, dayFeedOf, dayRecapOf, debriefChangesOf, debriefMetaOf, noDebriefWordsOf, frameAt, hallRowsOf, moveStatusWordsOf, onceFrameAt, quietWordsOf, recapSentenceOf, recentJobsOf, levelWordsOf, reportCardWordsOf, currentGoalOf, testScoreWordsOf, timesWordOf } from "../../phone/versions/stage/crew-words.js";
 import { lineKeyOf, stillThinking } from "../../phone/versions/stage/chat-motion.js";
 
 const CREW = ["hexx", "sora"];
@@ -151,5 +151,23 @@ describe("Jobs → Today: the recap and the feed", () => {
   it("lists the day newest first, bunching leads from one run per board", () => {
     const items = dayFeedOf([row(0, "outreach", "ran"), row(90, "study", "waiting")], [lead(5, "Cobbler"), lead(9, "Tailor"), lead(7, "AI evals at Acme", "AI Job Leads"), lead(60, "Baker")]);
     expect(items.map((item: { kind: string; leads?: { name: string }[]; row?: { move: string } }) => (item.kind === "leads" ? item.leads?.map((each) => each.name).join("+") : item.row?.move))).toEqual(["study", "Baker", "Cobbler+Tailor", "AI evals at Acme", "outreach"]);
+  });
+});
+
+describe("the Debrief part of Jobs", () => {
+  const debrief = { outcome: "changed", reason: null, putBackAt: null, better: { was: "Old aim.", now: "New aim." }, rules: [{ was: ["One.", "Two."], now: "Both." }, { was: ["Long."], now: "Short." }, { was: ["Gone."], now: null }] };
+
+  it("names each change and counts them", () => {
+    expect(debriefChangesOf(debrief).map((change: { label: string }) => change.label)).toEqual(["Getting better at", "Merged 2 rules into one", "Reworded a rule", "Dropped a rule"]);
+    expect(debriefMetaOf(debrief, "2h ago")).toBe("4 changes to their sheet · 2h ago");
+    expect(debriefMetaOf({ ...debrief, putBackAt: "2026-12-21T10:00:00Z" }, "2h ago")).toBe("4 changes to their sheet, put back · 2h ago");
+  });
+
+  it("says plainly when nothing changed, a rewrite wasn't used, or there's nothing to show", () => {
+    expect(debriefMetaOf({ ...debrief, outcome: "kept" }, "2h ago")).toBe("Changed nothing on their sheet · 2h ago");
+    expect(debriefMetaOf({ ...debrief, outcome: "thrown-out", reason: "It added a rule." }, "2h ago")).toBe("Not used, their sheet stayed the same. It added a rule. · 2h ago");
+    expect(noDebriefWordsOf({ on: false, members: {} })).toBe("Debriefs are off.");
+    expect(noDebriefWordsOf({ on: true, members: {} })).toContain("No debrief yet.");
+    expect(noDebriefWordsOf(null)).toContain("Couldn't read");
   });
 });

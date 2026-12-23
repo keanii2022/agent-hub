@@ -62,6 +62,7 @@ import { phoneLockOf, type PhoneLock } from "./phone-lock";
 import { classFileOf, classroomOf, pickClassTest, startClassTest } from "./classroom";
 import { crewPausedWords, restingNow } from "./window-budget";
 import { crewMovesTodayOf, movesFolderOf } from "./crew-moves";
+import { debriefsNowOf, putDebriefBack } from "./crew-debrief";
 import { leadsTodayOf } from "../crew/lead-log";
 import { HEAR_BYTES_AT_MOST, VoiceNotReady, voiceOf, type HearRound, type Voice } from "./voice";
 import type { Previews } from "./phone-preview";
@@ -1170,6 +1171,15 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       const desk = deskNow();
       const dataFolder = hubDataFolderOf(desk.chatsFolder);
       return send(response, 200, crewMovesTodayOf(movesFolderOf(dataFolder), desk.now, leadsTodayOf(dataFolder, desk.now)));
+    }
+    // Each member's debriefs with what they changed, and Keani's way to undo one (step 173).
+    if (path === "/api/crew/debriefs" && method === "GET") return send(response, 200, debriefsNowOf(hubDataFolderOf(deskNow().chatsFolder)));
+    if (path === "/api/crew/debriefs/put-back" && method === "POST") {
+      const body = await readBody(request);
+      if (typeof body?.id !== "string") return send(response, 400, NOT_UNDERSTOOD);
+      const desk = deskNow();
+      const answer = putDebriefBack({ dataFolder: hubDataFolderOf(desk.chatsFolder), claudeHome: desk.claudeHome }, body.id, desk.now);
+      return send(response, answer.done ? 200 : 409, answer);
     }
     // The chat and hall screens don't read the houses, so they ask this alone.
     if (path === "/api/resting" && method === "GET") return send(response, 200, { resting: restingNow(hubDataFolderOf(deskNow().chatsFolder)) });

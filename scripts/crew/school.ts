@@ -401,6 +401,13 @@ export function rulesEarned(rules: readonly Rule[], candidates: readonly Candida
 /** How many rules-in-waiting the job file shows: the newest, so a member can name the one it used. */
 export const TRYING_SHOWN_AT_MOST = 6;
 
+export const TRYING_HEADING = "Trying out (lesson in brackets):";
+
+/** The heading and newest rules being tried, as the job file shows them; nothing at all with none. */
+export function tryingLinesOf(trying: readonly Candidate[]): string[] {
+  return trying.length === 0 ? [] : ["", TRYING_HEADING, ...trying.slice(-TRYING_SHOWN_AT_MOST).map((candidate) => `- ${candidate.rule} [${candidate.lesson}]`)];
+}
+
 export function lessonsBlockOf(rules: readonly Candidate[], trying: readonly Candidate[] = []): string {
   return [
     LESSONS_START,
@@ -409,7 +416,7 @@ export function lessonsBlockOf(rules: readonly Candidate[], trying: readonly Can
     "Rules you've proven on real work. Follow them on every job. A rule you're trying out becomes a proven one after it helps on two real jobs: when one changes what you do, end your reply with `USED: <its lesson> | <what it changed>`.",
     "",
     ...(rules.length === 0 ? ["None yet. Your first rule comes after a lesson helps on two real jobs."] : rules.slice(0, RULES_AT_MOST).map((rule) => `- ${rule.rule}`)),
-    ...(trying.length === 0 ? [] : ["", "Trying out (lesson in brackets):", ...trying.slice(-TRYING_SHOWN_AT_MOST).map((candidate) => `- ${candidate.rule} [${candidate.lesson}]`)]),
+    ...tryingLinesOf(trying),
     LESSONS_END,
   ].join("\n");
 }

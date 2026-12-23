@@ -6,12 +6,12 @@
 // on and cost nothing. Picks queue here and the clock runs them as normal jobs,
 // after its own fixed duties, or turns them down.
 
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appendCapped, jsonLinesOf } from "../../lib/hub/capped-log";
 import type { LoggedLead } from "../crew/lead-log";
+import { askClaude } from "./ask-claude";
 import type { ClockJob, ClockOutcome, ClockWorld } from "./crew-clock";
 
 export const MOVES_FOLDER = "crew-moves";
@@ -21,7 +21,7 @@ export const MOVES_LOG_FILE = "moves.jsonl";
 export const MOVE_WAITS_AT_MOST_MS = 6 * 60 * 60 * 1000;
 export const MOVES_PICKED_AT_MOST = 3;
 const WHY_LETTERS_AT_MOST = 220;
-const CHOOSE_TIMEOUT_MS = 3 * 60 * 1000;
+const CHOOSE_MODEL = "haiku";
 const WANTS_AT_MOST = 3;
 const WORRIES_AT_MOST = 2;
 
@@ -359,10 +359,8 @@ export function saveMoves(folder: string, state: MovesState, entries: readonly M
   for (const entry of entries) appendCapped(join(folder, MOVES_LOG_FILE), entry);
 }
 
-/** A Claude run on Keani's plan: no tools and no saved session, it only reads the sheets it's given. */
-export function askClaudeToChoose(prompt: string): string | null {
-  const run = spawnSync("claude", ["-p", "--model", "haiku", "--output-format", "json", "--tools", "", "--no-session-persistence"], { input: prompt, encoding: "utf8", timeout: CHOOSE_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 });
-  return run.status === 0 ? run.stdout : null;
+export function askClaudeToChoose(prompt: string, chatsFolder: string): string | null {
+  return askClaude(prompt, CHOOSE_MODEL, chatsFolder);
 }
 
 export type MoveRow = { at: string; move: string; words: string; why: string; status: "waiting" | "ran" | "turned down" | "carried on"; reason?: string };

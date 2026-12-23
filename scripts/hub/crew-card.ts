@@ -16,13 +16,13 @@ import { chatsFolderOf, claudeHomeFrom } from "./talk-to-house";
 
 export const CARD_START = "<!-- card:start -->";
 export const CARD_END = "<!-- card:end -->";
-const LESSONS_START = "<!-- lessons:start -->";
-const LESSONS_END = "<!-- lessons:end -->";
+export const LESSONS_START = "<!-- lessons:start -->";
+export const LESSONS_END = "<!-- lessons:end -->";
 export const CARDS_DOC = "docs/crew-personalities-draft.md";
 export const GETTING_BETTER_LABEL = "Getting better at";
 /** The School goal kind a card's "Getting better at" becomes, so report cards mark it. */
 export const GROWTH_GOAL_KIND = "my own growth";
-const GROWTH_GOAL_STEPS = 5;
+export const GROWTH_GOAL_STEPS = 5;
 export const CARD_GOAL_FROM = "card";
 
 export type CrewCard = { heading: string; lines: string[] };

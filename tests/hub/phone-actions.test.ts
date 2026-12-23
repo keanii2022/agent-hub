@@ -257,6 +257,15 @@ describe("step 136b: every card answer that reaches the hub is in its diary", ()
   });
 });
 
+describe("debriefs on the phone (step 173)", () => {
+  it("reads them, off until they're switched on, and only puts back one that's on record", async () => {
+    const hub = await actionHub();
+    expect(await hub.call("GET", "/api/crew/debriefs")).toMatchObject({ status: 200, body: { on: false, members: {} } });
+    expect((await hub.call("POST", "/api/crew/debriefs/put-back", {})).status).toBe(400);
+    expect(await hub.call("POST", "/api/crew/debriefs/put-back", { id: "nobody" })).toMatchObject({ status: 409, body: { done: false } });
+  });
+});
+
 describe("the run button on the phone", () => {
   it("needs a yes, then runs only the house's own wake from the hub's config", async () => {
     const hub = await actionHub();

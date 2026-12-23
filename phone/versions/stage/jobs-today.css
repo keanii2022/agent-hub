@@ -272,6 +272,67 @@
   transform: translateY(1px) rotate(-135deg);
 }
 
+/* Debrief: what they said, then a fold with each change as before and after. */
+.debrief + .debrief {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.debrief-said {
+  margin: 2px 0 6px;
+  font: 400 15px/1.45 var(--font);
+  text-wrap: pretty;
+}
+
+.debrief-toggle {
+  min-height: 40px;
+}
+
+.debrief-inside {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.debrief-changes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.debrief-change {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  font: 400 14px/1.4 var(--font);
+}
+
+.debrief-label {
+  color: var(--glow);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.debrief-was {
+  color: var(--dim);
+  text-decoration-color: rgba(255, 255, 255, 0.35);
+}
+
+.debrief-now {
+  text-decoration: none;
+}
+
+.debrief-back {
+  min-height: 40px;
+  margin: 10px 0;
+  padding: 4px 16px;
+}
+
 /* A poll draws Today again: only what's new moves. */
 .today.settled .today-recap,
 .today.settled .today-stats {

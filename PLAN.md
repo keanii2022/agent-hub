@@ -968,12 +968,14 @@ Decided so far:
 - **Scope:** The Hall panel gets a two-way switch at the top, "Crew | Desk". Crew is today's Hall, unchanged. Desk is a chat with the orchestrator. It runs the same headless run `sendToHall` uses (`hallArgsFor`: same gate settings, same projects folders, same carrier and stop), but with its own topic and session (data under the Hall's chats folder, `desk/`). Its voice is the orchestrator's: it is not crew and has no figure on the stage. It plans and hands each job to the crew member whose job it is (the Agent tool with that crew agent), reads the hub's state directly through the agent-hub MCP tools rather than screenshots, never pushes, never touches frozen projects, and says what it handed to whom. Replies show as "Desk". Every message Keani sends at the desk is also appended to `data/training/notes.jsonl` (same shape as 171's notes, entrypoint "desk"), so `hub:chat-lessons` sorts it like any other note. Files: `scripts/hub/hall.ts` (or a new `scripts/hub/desk.ts` beside it, reusing its helpers), the phone API route next to the Hall's send/now/stop routes, `phone/versions/stage/hall.css` and the Hall panel's JS, unit tests, and one e2e check that the switch shows Desk and a sent line lands there (stub the run like the existing Hall e2e does).
 - **Dependencies:** 168, 171.
 
-### 173. The end-of-window review
-- **Status:** planned (split from 170 on 2026-12-21)
-- **Goal:** At the end of each 5-hour window, on usage that would reset anyway, each crew member gets one review run. It reads the member's day (its moves from 170 and what came of them) and rewrites the member's own sheet and notes, so its memory stays small. Some lines stay locked so it stays itself. The name for the review (sleep, debrief, end of shift) is Keani's call: ask when this step starts.
-- **Scope:** to be set when it's picked up (`scripts/hub/crew-moves.ts` and the card block in each `~/.claude/agents/<name>.md` are the starting points).
+### 173. The debrief: the end-of-window review
+- **Status:** current (built 2026-12-22, Keani named it "debrief"; switched off until Keani says it may write to the real sheets)
+- **Goal:** At the end of each 5-hour window, on usage that would reset anyway, each crew member gets one review run. It reads the member's day (its moves from 170 and what came of them) and rewrites the member's own sheet and notes, so its memory stays small. Some lines stay locked so it stays itself.
+- **How it works:** In a window's last half hour, everyone who made a move in it gets one debrief; no moves, no run. They may reword their card's "Getting better at" line and shorten, merge or drop the rules they're trying out, nothing else. The rest of the sheet (voice, story, quirks, job limits, proven rules, Keani's notes) is locked in code: a rewrite that touches it is thrown out. A rule that has already helped on a real job can be reworded, never dropped. Dropped rules move to an older file. It skips once the window is 90% used or the week is 80% used, and it's off until Keani turns it on.
+- **Scope:** `scripts/hub/crew-debrief.ts` (the logic, its script and the on/off switch), a hook in `scripts/hub/crew-clock.ts`, `scripts/hub/ask-claude.ts` so small runs report usage, the weekly reading in `scripts/hub/window-budget.ts`, GET `/api/crew/debriefs` and POST `/api/crew/debriefs/put-back`, the Debrief part of a person's Jobs tab, tests.
 - **Dependencies:** 170.
-- **Done when:** Keani can read each member's end-of-window review and the change it made to that member's sheet.
+- **Done when:** Keani can read each member's debrief and the change it made to that member's sheet, and put it back.
+- **Out of scope:** the shared crew notebook, which keeps growing (177); a switch for it in Settings.
 
 ### 174. Study now
 

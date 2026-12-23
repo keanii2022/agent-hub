@@ -20,16 +20,19 @@ export type WindowUse = { used: number; resetsAt: number };
 export type CrewWindow = { used: number; share: number; resetsAt: number | null; paused: boolean; pushed: boolean };
 
 const SAVED_FILE = "window-use.json";
+const SAVED_WEEK_FILE = "week-use.json";
 const PUSH_FILE = "window-push.json";
 const STREAM_ENDING = ".stream.jsonl";
 
-function useOfEvent(line: string): WindowUse | null {
+type WindowName = "five_hour" | "seven_day";
+
+function useOfEvent(line: string, name: WindowName): WindowUse | null {
   if (!line.includes("rate_limit_event")) return null;
   try {
     const event = JSON.parse(line) as { type?: unknown; rate_limit_info?: Record<string, any> };
     if (event.type !== "rate_limit_event" || typeof event.rate_limit_info !== "object" || event.rate_limit_info === null) return null;
     const info = event.rate_limit_info;
-    const window = info.unifiedWindows?.five_hour ?? (info.rateLimitType === "five_hour" ? info : null);
+    const window = info.unifiedWindows?.[name] ?? (info.rateLimitType === name ? info : null);
     if (window === null || typeof window !== "object" || typeof window.resetsAt !== "number") return null;
     const used = window.status === "rejected" ? 1 : window.utilization;
     if (typeof used !== "number" || !Number.isFinite(used)) return null;
@@ -47,10 +50,10 @@ export function newerUse(a: WindowUse | null, b: WindowUse | null): WindowUse | 
   return a.used >= b.used ? a : b;
 }
 
-/** The newest five-hour reading in a run's stream-json output. */
-export function windowUseInStream(text: string): WindowUse | null {
+/** The newest five-hour reading in a run's stream-json output, or the weekly one when asked for. */
+export function windowUseInStream(text: string, name: WindowName = "five_hour"): WindowUse | null {
   let newest: WindowUse | null = null;
-  for (const line of text.split("\n")) newest = newerUse(newest, useOfEvent(line));
+  for (const line of text.split("\n")) newest = newerUse(newest, useOfEvent(line, name));
   return newest;
 }
 
@@ -62,9 +65,9 @@ function readText(path: string): string {
   }
 }
 
-function savedUse(chatsFolder: string): WindowUse | null {
+function savedUse(chatsFolder: string, file = SAVED_FILE): WindowUse | null {
   try {
-    const saved = JSON.parse(readText(join(chatsFolder, SAVED_FILE))) as WindowUse;
+    const saved = JSON.parse(readText(join(chatsFolder, file))) as WindowUse;
     return typeof saved.used === "number" && typeof saved.resetsAt === "number" ? saved : null;
   } catch {
     return null;
@@ -73,9 +76,11 @@ function savedUse(chatsFolder: string): WindowUse | null {
 
 /** Keeps a stream's reading before the stream is emptied for the next reply. */
 export function rememberWindowUse(chatsFolder: string, streamText: string): void {
-  const saved = savedUse(chatsFolder);
-  const newest = newerUse(saved, windowUseInStream(streamText));
-  if (newest !== null && newest !== saved && existsSync(chatsFolder)) writeFileSync(join(chatsFolder, SAVED_FILE), JSON.stringify(newest));
+  for (const [file, name] of [[SAVED_FILE, "five_hour"], [SAVED_WEEK_FILE, "seven_day"]] as const) {
+    const saved = savedUse(chatsFolder, file);
+    const newest = newerUse(saved, windowUseInStream(streamText, name));
+    if (newest !== null && newest !== saved && existsSync(chatsFolder)) writeFileSync(join(chatsFolder, file), JSON.stringify(newest));
+  }
 }
 
 function streamsOf(chatsFolder: string): string[] {
@@ -94,6 +99,13 @@ export function crewWindowOf(chatsFolder: string, now: Date, share = CREW_SHARE_
   if (newest === null || newest.resetsAt * 1000 <= now.getTime()) return { used: 0, share, resetsAt: null, paused: false, pushed: false };
   const pushed = pushedWindowOf(chatsFolder) === newest.resetsAt;
   return { used: newest.used, share, resetsAt: newest.resetsAt, paused: newest.used >= (pushed ? 1 : share), pushed };
+}
+
+/** How much of the week's usage is gone, 0 to 1; 0 when no run has said or the week has started over. */
+export function weekUsedOf(chatsFolder: string, now: Date): number {
+  let newest = savedUse(chatsFolder, SAVED_WEEK_FILE);
+  for (const stream of streamsOf(chatsFolder)) newest = newerUse(newest, windowUseInStream(readText(stream), "seven_day"));
+  return newest === null || newest.resetsAt * 1000 <= now.getTime() ? 0 : newest.used;
 }
 
 function pushedWindowOf(chatsFolder: string): number | null {

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { CREW_SHARE_OF_WINDOW, UNKNOWN_RESET_REST_MS, crewPausedWords, resetAfter, restingNow, ownerPausedWords, crewWindowOf, pushCrewWindow, rememberWindowUse, unpushCrewWindow, windowUseInStream } from "../../scripts/hub/window-budget";
+import { CREW_SHARE_OF_WINDOW, UNKNOWN_RESET_REST_MS, crewPausedWords, resetAfter, restingNow, ownerPausedWords, crewWindowOf, pushCrewWindow, rememberWindowUse, unpushCrewWindow, weekUsedOf, windowUseInStream } from "../../scripts/hub/window-budget";
 
 const NOW = new Date("2026-12-14T10:00:00Z");
 const IN_AN_HOUR = NOW.getTime() / 1000 + 3600;
@@ -26,6 +26,17 @@ function limitLine(utilization: number, resetsAt: number, status = "allowed"): s
     rate_limit_info: { status, resetsAt, rateLimitType: "five_hour", unifiedWindows: { five_hour: { utilization, resetsAt, status }, seven_day: { utilization: 0.9, resetsAt: resetsAt + 99999, status: "allowed" } } },
   });
 }
+
+describe("reading the week's usage (step 173)", () => {
+  it("keeps the weekly reading beside the 5-hour one, and forgets it once the week starts over", () => {
+    const chats = chatsFolder();
+    expect(weekUsedOf(chats, NOW)).toBe(0);
+    rememberWindowUse(chats, limitLine(0.2, IN_AN_HOUR));
+    expect(weekUsedOf(chats, NOW)).toBe(0.9);
+    expect(crewWindowOf(chats, NOW).used).toBe(0.2);
+    expect(weekUsedOf(chats, new Date((IN_AN_HOUR + 100_000) * 1000))).toBe(0);
+  });
+});
 
 describe("reading the 5-hour window from a reply's stream", () => {
   it("takes the five-hour window, never the seven-day one, and the newest reading in the stream", () => {

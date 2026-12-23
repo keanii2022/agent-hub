@@ -55,6 +55,30 @@ const MOVES = {
   },
 };
 
+// A made-up debrief (step 173); real ones come from the end of a 5-hour window.
+const DEBRIEFS = {
+  on: true,
+  members: {
+    sora: [
+      {
+        id: "sora-1",
+        at: "2026-12-21T14:40:00Z",
+        said: "I studied spacing and my review of boxcutter went through. Two of my color rules said the same thing, so I made them one.",
+        outcome: "changed",
+        reason: null,
+        better: { was: "Being good at every style.", now: "Matching each project's own style before adding mine." },
+        rules: [
+          { was: ["Check every color against its background before a screen ships.", "Check text colors on their background."], now: "Check every color on its background before shipping." },
+          { was: ["Always start from a mood board."], now: null },
+        ],
+        putBackAt: null,
+        canPutBack: true,
+      },
+      { id: "sora-0", at: "2026-12-21T09:40:00Z", said: "Quiet stretch. My sheet still fits.", outcome: "kept", reason: null, better: null, rules: [], putBackAt: null, canPutBack: false },
+    ],
+  },
+};
+
 const reactions: unknown[] = [];
 
 async function openStage(page: Page): Promise<{ problems: string[]; sent: unknown[] }> {
@@ -62,6 +86,11 @@ async function openStage(page: Page): Promise<{ problems: string[]; sent: unknow
   await page.route("**/api/classroom", (route) => route.fulfill({ json: CLASSROOM }));
   await page.route("**/api/whiteboard", (route) => route.fulfill({ json: WHITEBOARD }));
   await page.route("**/api/crew/moves", (route) => route.fulfill({ json: MOVES }));
+  await page.route("**/api/crew/debriefs", (route) => route.fulfill({ json: DEBRIEFS }));
+  await page.route("**/api/crew/debriefs/put-back", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: { done: true, words: "Put back the way it was." } });
+  });
   await page.route("**/api/crew/study-now", (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { left: 2, busy: null, inClass: null } });
     sent.push(route.request().postDataJSON());
@@ -229,6 +258,35 @@ test.describe("on a phone", () => {
     await panel(page).getByRole("button", { name: "Close" }).click();
     await expect(panel(page)).toBeHidden();
     await expect(tags(page).first()).toHaveCSS("pointer-events", "auto");
+    expect(problems).toEqual([]);
+  });
+
+  test("Jobs shows their debrief, what it changed on their sheet, and puts it back", async ({ page }) => {
+    const { problems, sent } = await openStage(page);
+    await openMember(page, "Sora");
+    await panel(page).getByRole("tab", { name: "Jobs" }).click();
+    await expect(panel(page)).toContainText("Two of my color rules said the same thing");
+    await expect(panel(page)).toContainText("3 changes to their sheet");
+    await expect(panel(page)).not.toContainText("My sheet still fits.");
+    const toggle = panel(page).getByRole("button", { name: "What changed" });
+    await toggle.scrollIntoViewIfNeeded();
+    await shoot(page, "phone-agent-debrief");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(panel(page)).toContainText("Merged 2 rules into one");
+    await expect(panel(page)).toContainText("Matching each project's own style before adding mine.");
+    await expect(panel(page)).toContainText("Dropped a rule");
+    const back = panel(page).getByRole("button", { name: "Put it back" });
+    // The fold has to finish opening before there's anything to scroll to.
+    await page.waitForTimeout(500);
+    await back.scrollIntoViewIfNeeded();
+    await shoot(page, "phone-agent-debrief-open");
+    await back.click();
+    await expect(panel(page)).toContainText("3 changes to their sheet, put back");
+    await expect(back).toHaveCount(0);
+    expect(sent.at(-1)).toEqual({ id: "sora-1" });
+    await panel(page).getByRole("button", { name: "Show older debriefs" }).click();
+    await expect(panel(page)).toContainText("My sheet still fits.");
     expect(problems).toEqual([]);
   });
 

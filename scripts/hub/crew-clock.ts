@@ -29,6 +29,7 @@ import { trimInPlace } from "../../lib/hub/capped-log";
 import { goalsIn } from "../crew/goals";
 import { crewOf } from "./crew";
 import { hallSelvesOf } from "./crew-card";
+import { DEBRIEF_SCRIPT, debriefsDue, usageOf } from "./crew-debrief";
 import { afterTick, askClaudeToChoose, chooseMoves, movesFolderOf, nextPickOf, readMovesState, saveMoves, sheetOf, type MoveEntry, type MovesState, type PickedJob } from "./crew-moves";
 import { claudeHomeFrom } from "./talk-to-house";
 
@@ -497,6 +498,16 @@ function pidAlive(pid: number): boolean {
   }
 }
 
+/** Starts an npm script that outlives this tick, logging beside the clock. Returns its process id. */
+function startDetached(repo: string, stateFile: string, script: string, args: readonly string[]): number {
+  mkdirSync(dirname(stateFile), { recursive: true });
+  const log = openSync(join(dirname(stateFile), "crew-clock.log"), "a");
+  const child = spawnChild("npm", ["run", "--silent", script, ...(args.length === 0 ? [] : ["--", ...args])], { cwd: repo, detached: true, stdio: ["ignore", log, log] });
+  child.unref();
+  if (child.pid === undefined) throw new Error(`${script} couldn't be started.`);
+  return child.pid;
+}
+
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const now = hubFrozenAt() ?? new Date();
   const chatsFolder = chatsFolderOf(hubDatabasePath());
@@ -532,7 +543,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
     const sheets = crew.map((agent) => sheetOf(agent.name, agent.display, selves.get(agent.name)?.card ?? [], goalsIn(join(SCHOOL_FOLDER, agent.name)), selves.get(agent.name)?.notes ?? [], worldNow(), current, now));
     // Choosing is a Claude run on the owner's plan, so it waits whenever the crew is resting.
     if (crewPausedWords(chatsFolder, now) === null) {
-      const chosen = chooseMoves(sheets, current, now, askClaudeToChoose);
+      const chosen = chooseMoves(sheets, current, now, (prompt) => askClaudeToChoose(prompt, chatsFolder));
       current = chosen.state;
       moveEntries.push(...chosen.entries);
       if (chosen.failed) console.error(`${now.toISOString()} The crew's Claude run to choose moves didn't answer; asked again next tick.`);
@@ -593,14 +604,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
         // The pulse and the Notion log both read this line.
         if (ended !== null) console.log(`${now.toISOString()} ${JSON.stringify({ outcome: ended.fixed ? "fixed" : "needs_you", words: ended.words })}`);
       },
-      startScript: (script, member) => {
-        mkdirSync(dirname(stateFile), { recursive: true });
-        const log = openSync(join(dirname(stateFile), "crew-clock.log"), "a");
-        const child = spawnChild("npm", ["run", "--silent", script, ...(member === undefined ? [] : ["--", "--member", member])], { cwd: repo, detached: true, stdio: ["ignore", log, log] });
-        child.unref();
-        if (child.pid === undefined) throw new Error(`${script} couldn't be started.`);
-        return child.pid;
-      },
+      startScript: (script, member) => startDetached(repo, stateFile, script, member === undefined ? [] : ["--member", member]),
       save: (state) => {
         mkdirSync(dirname(stateFile), { recursive: true });
         writeFileSync(stateFile, `${JSON.stringify(state, null, 2)}\n`);
@@ -614,5 +618,12 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   } catch (problem) {
     console.error(problem instanceof Error ? problem.message : String(problem));
     process.exitCode = 1;
+  }
+  // Debriefs (step 173) use what's left of a window, so they don't wait on the crew's own share of it or on a job that's running.
+  try {
+    const places = { dataFolder: hubDataFolderOf(chatsFolder), claudeHome: claudeHomeFrom() };
+    if (debriefsDue(places, crewNames, usageOf(chatsFolder, now), now)) startDetached(repo, stateFile, DEBRIEF_SCRIPT, []);
+  } catch (problem) {
+    console.error(`${now.toISOString()} Debriefs skipped: ${problem instanceof Error ? problem.message : String(problem)}`);
   }
 }

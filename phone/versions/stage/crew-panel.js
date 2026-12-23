@@ -6,13 +6,13 @@ import { agoOf, at, button, get, make, post } from "../home/api.js";
 import { nameOf, roleOf } from "../home/people.js";
 import { hallTurnsOf, isOnTheJob, onWordsOf, presenceOf } from "../home/presence.js";
 import { follow, hasWaiting, keepWaiting, nearBottom, sendInto, settle, stillThinking, tagLine, thinkingLineOf } from "./chat-motion.js";
-import { askWhyOf, moveStatusWordsOf, quietWordsOf, recentJobsOf, clockOf, dayFeedOf, dayRecapOf, recapSentenceOf, timesWordOf } from "./crew-words.js";
+import { askWhyOf, moveStatusWordsOf, quietWordsOf, recentJobsOf, clockOf, dayFeedOf, dayRecapOf, debriefChangesOf, debriefMetaOf, noDebriefWordsOf, recapSentenceOf, timesWordOf } from "./crew-words.js";
 
 const TALK_LINES = 4;
 const TABS = ["Talk", "Jobs"];
 const HALL_SIDES = ["Crew", "Desk"];
 
-const state = { readAt: 0, houses: [], asks: [], hall: null, desk: null, privateChats: null, reads: new Map(), cards: new Map(), whiteboard: null, workshop: null, money: null, moves: null };
+const state = { readAt: 0, houses: [], asks: [], hall: null, desk: null, privateChats: null, reads: new Map(), cards: new Map(), whiteboard: null, workshop: null, money: null, moves: null, debriefs: null };
 let crew = [];
 let people = new Map();
 
@@ -20,7 +20,7 @@ let people = new Map();
 export async function readCrew(members) {
   crew = members;
   const readAt = Date.now();
-  const [houses, asks, hall, whiteboard, desk, moves, privately] = await Promise.all(["houses", "asks", "hall", "whiteboard", "hall/desk", "crew/moves", "hall/private"].map((path) => get(path).catch(() => null)));
+  const [houses, asks, hall, whiteboard, desk, moves, debriefs, privately] = await Promise.all(["houses", "asks", "hall", "whiteboard", "hall/desk", "crew/moves", "crew/debriefs", "hall/private"].map((path) => get(path).catch(() => null)));
   state.readAt = readAt;
   state.houses = Array.isArray(houses?.houses) ? houses.houses : [];
   state.asks = Array.isArray(asks?.asks) ? asks.asks : [];
@@ -28,6 +28,7 @@ export async function readCrew(members) {
   state.desk = desk;
   state.whiteboard = whiteboard;
   state.moves = moves;
+  state.debriefs = debriefs;
   state.privateChats = privately?.chats ?? null;
   const wanted = state.houses.filter((house) => house.light === "needs-you" || isOnTheJob(house)).map((house) => house.project);
   const reads = await Promise.all(wanted.map(async (project) => [project, await get(`houses/${at(project)}`).catch(() => null)]));
@@ -394,6 +395,79 @@ function todayPartOf(agent, ask, redrawFeed) {
   return holder;
 }
 
+// ---- Debriefs: what they said at the end of a window, and what they changed on their own sheet.
+
+const debriefsOpen = new Set();
+const olderOpen = new Set();
+
+function changeRowOf(change) {
+  const row = make("li", "debrief-change");
+  row.append(make("span", "debrief-label", change.label));
+  for (const was of change.was) row.append(make("del", "debrief-was", was));
+  if (change.now !== null) row.append(make("ins", "debrief-now", change.now));
+  return row;
+}
+
+function debriefOf(debrief, redraw) {
+  const holder = make("div", "debrief");
+  if (debrief.said) holder.append(make("p", "debrief-said", debrief.said));
+  holder.append(make("p", "focus-line move-quiet", debriefMetaOf(debrief, agoOf(debrief.at))));
+  const changes = debriefChangesOf(debrief);
+  if (changes.length === 0) return holder;
+  const open = debriefsOpen.has(debrief.id);
+  const fold = make("div", `lead-fold${open ? " open" : ""}`);
+  const inside = make("div", "debrief-inside");
+  inside.inert = !open;
+  const toggle = button("feed-toggle debrief-toggle", "What changed", () => {
+    if (debriefsOpen.has(debrief.id)) debriefsOpen.delete(debrief.id);
+    else debriefsOpen.add(debrief.id);
+    const nowOpen = debriefsOpen.has(debrief.id);
+    toggle.setAttribute("aria-expanded", String(nowOpen));
+    fold.classList.toggle("open", nowOpen);
+    inside.inert = !nowOpen;
+  });
+  toggle.setAttribute("aria-expanded", String(open));
+  const list = make("ul", "debrief-changes");
+  list.append(...changes.map(changeRowOf));
+  inside.append(list);
+  if (debrief.canPutBack) {
+    const told = make("p", "focus-line move-quiet");
+    told.setAttribute("role", "status");
+    const back = button("move-ask debrief-back", "Put it back", async () => {
+      back.disabled = true;
+      const answer = await post("crew/debriefs/put-back", { id: debrief.id }).catch(() => null);
+      if (answer?.done === true) {
+        Object.assign(debrief, { canPutBack: false, putBackAt: new Date().toISOString() });
+        redraw();
+        return;
+      }
+      told.textContent = answer?.reason ?? "Couldn't reach the hub. Nothing changed.";
+      back.disabled = false;
+    });
+    inside.append(back, told);
+  }
+  fold.append(inside);
+  holder.append(toggle, fold);
+  return holder;
+}
+
+function debriefPartOf(agent, redraw) {
+  const mine = state.debriefs?.members?.[agent] ?? [];
+  if (mine.length === 0) return part("Debrief", make("p", "focus-calm", noDebriefWordsOf(state.debriefs)));
+  const all = olderOpen.has(agent);
+  const content = (all ? mine : mine.slice(0, 1)).map((debrief) => debriefOf(debrief, redraw));
+  if (mine.length > 1) {
+    const more = button("feed-more", all ? "Show less" : "Show older debriefs", () => {
+      if (olderOpen.has(agent)) olderOpen.delete(agent);
+      else olderOpen.add(agent);
+      redraw();
+    });
+    more.classList.toggle("flip", all);
+    content.push(more);
+  }
+  return part("Debrief", ...content);
+}
+
 function jobsOf(agent, ask, redrawFeed) {
   const person = people.get(agent);
   const now = (person?.jobs ?? []).map((house) => ({ project: house.project, words: onWordsOf(house, state.cards.get(house.project)) }));
@@ -419,6 +493,7 @@ function jobsOf(agent, ask, redrawFeed) {
     list.append(row);
   }
   parts.push(part("Recent", recent.length > 0 ? list : make("p", "focus-calm", "No runs on record yet.")));
+  parts.push(debriefPartOf(agent, redrawFeed));
   return parts;
 }
 
