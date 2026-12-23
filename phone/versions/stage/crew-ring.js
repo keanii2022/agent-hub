@@ -432,7 +432,7 @@ const DOING = { hexx: "building", carmina: "testing", mello: "reviewing", sora: 
 export const doingOf = (agent) => DOING[agent] ?? "working";
 
 /**
- * Where everyone stands round the Hall, in the village's own space: one knot each side of the building,
+ * On an upright phone with many projects: where everyone stands round the Hall, in the village's own space. One knot each side of the building,
  * C by the steps, and two loose groups out front at different depths. Nobody stands inside the Hall's
  * outline, and nobody stands in a column just in front of someone close behind, so a nearer head never
  * lands on a name. Each is `[across, forward]`: across as a share of `shape.x` (how far out the outermost
@@ -476,7 +476,16 @@ const SPOTS_WIDE = [
  */
 const ROW_SEATS = 5;
 
+/** On a wide screen: one even curve in front of the buildings, the ends back and the middle toward Keani. Shares of the shape's z. */
+const ARC = { ends: 1.0, bow: 0.55 };
+
 export function gatherSpotsOf(count, shape, wide = shape.wide) {
+  if (shape.arc && !wide) {
+    return Array.from({ length: count }, (_, index) => {
+      const across = count === 1 ? 0 : (index / (count - 1)) * 2 - 1;
+      return { x: across * shape.x, z: (ARC.ends + (1 - across * across) * ARC.bow) * shape.z };
+    });
+  }
   if (shape.tall && !wide && count <= ROW_SEATS * 2) {
     const rows = shape.rows ?? [1.15 * shape.z, 1.95 * shape.z];
     const back = Math.ceil(count / 2);

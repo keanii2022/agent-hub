@@ -973,3 +973,15 @@ Template:
 - The off switch is there because the crew clock runs from the working folder, so new code is live on its next tick.
 
 **Left for later:** what a round of debriefs really costs is a guess (1 to 3% of a window) until the first real one. There's no switch for it in Settings yet.
+
+## A closer, warmer landing page (2026-12-22)
+
+**Built:** the landing page fills the screen better. The Classroom and the Hall stand side by side in the middle, everything is bigger on a phone, the projects are bigger with their names tucked in close, and a soft light sits on the floor under a dusk blue sky.
+
+**Decided:**
+- The two buildings are centred as a pair, so the picture no longer leans left. A phone on its side keeps the Hall in the middle with the crew either side, since there's width there and no height.
+- On a Mac the crew stands in one even curve in front of the buildings instead of loose groups.
+- On a phone or tablet the two crew rows are spread so nobody's hands touch, even mid-sway. The crew is drawn a touch smaller for it, but the closer view still makes them bigger on a phone than before.
+- An upright phone with more than three projects keeps its old layout: the Hall in the middle and the Classroom as a name under it.
+
+**Left for later:** the crew's arms are held out to the sides. Arms down would let them stand closer and bigger, but it means changing every body. With eight projects on an upright phone, some project names still sit on the project in front of them, same as before this change.
