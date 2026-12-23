@@ -89,3 +89,8 @@
     opacity: 0.8;
   }
 }
+
+/* With the keyboard up the chat covers whoever is speaking, so their wires and thinking dots would float over it. */
+body:has(.focus.typing) :is(.chat-wires, .chat-embers) {
+  visibility: hidden;
+}

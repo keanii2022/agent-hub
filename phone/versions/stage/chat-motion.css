@@ -220,29 +220,38 @@
   }
 }
 
-/* A member's Talk keeps the reply box in view: the lines scroll between the tabs and the box. */
-.focus[data-kind="member"]:not([hidden]):not(.full):has(.tab-page[data-tab="Talk"]) {
-  max-height: min(66dvh, 620px, calc(var(--visible, 100dvh) - 28px));
+/* One height for Talk and Jobs, so the person above never jumps. The name, the tabs and the reply box stay put; the rest scrolls. */
+.focus[data-kind="member"]:not([hidden]):not(.full) {
+  height: min(66dvh, 640px, calc(var(--visible, 100dvh) - 28px));
+  max-height: none;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
-.focus[data-kind="member"]:not(.full) .focus-body:has(.tab-page[data-tab="Talk"]),
-.focus[data-kind="member"]:not(.full) .tab-page[data-tab="Talk"] {
-  flex: 0 1 auto;
+.focus[data-kind="member"]:not(.full) .focus-body,
+.focus[data-kind="member"]:not(.full) .tab-page {
+  flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
-.focus[data-kind="member"]:not(.full) .tab-page[data-tab="Talk"] > .lines {
-  flex: 0 1 auto;
-  min-height: 0;
-  overflow: auto;
+.focus[data-kind="member"]:not(.full) .tab-page {
+  margin: 0 -20px -20px;
+  padding: 0 20px 20px;
+  overflow: hidden auto;
   overscroll-behavior: contain;
 }
 
-.focus[data-kind="member"]:not(.full) .tab-page[data-tab="Talk"] > :not(.lines) {
+.focus[data-kind="member"]:not(.full) .tab-page > * {
   flex-shrink: 0;
+}
+
+.focus[data-kind="member"]:not(.full) .tab-page[data-tab="Talk"] > .lines,
+.focus[data-kind="member"]:not(.full) .tab-page[data-tab="Talk"] > .focus-calm {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
 }

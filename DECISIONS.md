@@ -944,3 +944,15 @@ Template:
 - Sora's tests are judged as real 3D objects, not one still picture each. Swiping either one turns both, so they're always seen from the same side, lit like the stage. A tap makes one bigger. The picture stays as the stand-in while the object loads, and if it can't.
 - One test waiting per person, instead of one for the whole crew. Hexx's waiting test no longer holds up Sora's.
 - Sora's test runs, both of them, are asked for plain colours or picture textures. Colours made inside Blender don't carry over to the phone, so any that are left become their average.
+
+## Steady panels, and room for the crew (2026-12-22)
+
+**Built:** with the Hall open, the crew and their names stand between the top buttons and the chat, so no face is behind a button. A person's panel is the same height on Talk and Jobs, so they don't bounce when the tab changes.
+
+**Decided:**
+- On an upright phone the Hall's chat gives up a little height, only what one row of people and two lines of names need. Tablets and the Mac keep theirs.
+- The space for whoever is up front is measured from the buttons, not guessed. On a phone with a notch the buttons sit lower.
+- While the keyboard is up the crew hold their places behind the chat instead of climbing into the buttons.
+- A person's panel matches the Classroom's height. The name, the tabs and the reply box stay put, and the rest scrolls.
+- Opening Talk, or tapping its reply box, keeps the newest line in view. While typing, the thinking dots and wires stay hidden, since the chat covers the person they come from.
+- A private chat stays up until you leave it, even if they start a job meanwhile. Which chat Talk shows is decided once, as it opens (or on the first read, if it opened before the crew loaded). Going to Jobs and back, or closing and reopening, opens the job's thread.

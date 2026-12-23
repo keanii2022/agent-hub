@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { join } from "node:path";
 import { bootHub, iPhone15, type BootedHub } from "../break-phone/boot";
+import { drawnBoxes, roomOf, settle, shownNames } from "./stage-kit";
 
 // The Hall on the 3D home (phone/versions/stage/), its own building since step 167: a tall sheet with the whole
 // topic, who said each line, the topic's name and New topic, and a full chat
@@ -237,3 +238,47 @@ test.describe("on a Mac", () => {
     expect(problems).toEqual([]);
   });
 });
+
+for (const size of [{ width: 402, height: 714 }, { width: 402, height: 874 }, { width: 375, height: 667 }, { width: 430, height: 932 }, { width: 768, height: 1024 }, { width: 1440, height: 900 }]) {
+  test.describe(`at ${size.width}x${size.height}`, () => {
+    test.use({ viewport: size, reducedMotion: "reduce" });
+
+    test("with the Hall open the whole crew stands between the top buttons and the sheet", async ({ page }) => {
+      await openStage(page);
+      await settle(page);
+      await openHall(page);
+      await expect(panel(page)).toBeVisible();
+      await page.waitForTimeout(500);
+      await settle(page);
+      await shoot(page, `hall-crew-${size.width}x${size.height}`);
+      const { topBottom } = await roomOf(page);
+      const sheetTop = (await panel(page).boundingBox())!.y;
+      const crew = (await drawnBoxes(page)).filter((each) => each.kind === "member");
+      expect(crew).toHaveLength(10);
+      expect(crew.filter((each) => each.top < topBottom || each.bottom > sheetTop).map((each) => `${each.name} ${Math.round(each.top)}-${Math.round(each.bottom)}, room ${topBottom}-${sheetTop}`)).toEqual([]);
+      const names = (await shownNames(page)).filter((each) => each.kind === "crew");
+      expect(names.filter((each) => each.bottom > sheetTop).map((each) => each.text)).toEqual([]);
+    });
+
+    test("switching between Talk and Jobs moves neither the panel nor the person", async ({ page }) => {
+      await openStage(page);
+      await settle(page);
+      await openMember(page, "Sora");
+      const standing = async () => {
+        await page.waitForTimeout(700);
+        const box = (await panel(page).boundingBox())!;
+        const sora = (await drawnBoxes(page)).find((each) => each.name === "Sora")!;
+        return [box.y, box.height, sora.top, sora.bottom].map(Math.round);
+      };
+      const onTalk = await standing();
+      await expect(panel(page).getByRole("textbox", { name: "Message Sora" })).toBeInViewport();
+      await shoot(page, `talk-${size.width}x${size.height}`);
+      await panel(page).getByRole("tab", { name: "Jobs" }).click();
+      expect(await standing()).toEqual(onTalk);
+      await shoot(page, `jobs-${size.width}x${size.height}`);
+      await panel(page).getByRole("tab", { name: "Talk" }).click();
+      expect(await standing()).toEqual(onTalk);
+      await expect(panel(page).locator(".line").last()).toBeInViewport({ ratio: 0.95 });
+    });
+  });
+}

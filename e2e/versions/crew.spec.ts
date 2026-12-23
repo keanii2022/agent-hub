@@ -379,6 +379,61 @@ test.describe("on a phone, quieter cases", () => {
     expect(problems).toEqual([]);
   });
 
+  test("a private chat stays up when they start a job, and Talk opens the job's thread next time", async ({ page }) => {
+    // The stage reads the houses again every 30 seconds; here every second, so the test needn't sit and wait.
+    await page.addInitScript(() => {
+      const real = window.setInterval.bind(window);
+      window.setInterval = ((run: TimerHandler, ms?: number, ...rest: unknown[]) => real(run, ms === 30_000 ? 1000 : ms, ...rest)) as typeof window.setInterval;
+    });
+    await page.route("**/api/hall/private", (route) =>
+      route.fulfill({
+        json: { chats: { sora: { answering: false, turns: [{ who: "you", text: "just between us", at: "2026-12-21T10:00:00Z" }, { who: "agent", text: "My lips are sealed.", at: "2026-12-21T10:01:00Z" }] } } },
+      }),
+    );
+    const { problems, sent } = await openStage(page);
+    const toTheJob: unknown[] = [];
+    await page.route("**/api/houses/boxcutter/send", (route) => {
+      toTheJob.push(route.request().postDataJSON());
+      return route.fulfill({ json: { sent: true } });
+    });
+    await openMember(page, "Sora");
+    await expect(panel(page)).toContainText("My lips are sealed.");
+
+    // Sora picks up a job while the chat is open: the next reads of the houses say so.
+    let readsOnJob = 0;
+    await page.route("**/api/houses", async (route) => {
+      const answer = await route.fetch();
+      const { houses, ...rest } = await answer.json();
+      const onJob = houses.map((house: { project: string }) => (house.project === "boxcutter" ? { ...house, answering: { agent: "sora", display: "Sora" } } : house));
+      expect(onJob.some((house: { answering?: { agent?: string } | null }) => house.answering?.agent === "sora")).toBe(true);
+      await route.fulfill({ json: { ...rest, houses: onJob } });
+      readsOnJob += 1;
+    });
+    await page.route("**/api/houses/boxcutter", (route) =>
+      route.fulfill({ json: { project: "boxcutter", running: true, answering: { agent: "sora", display: "Sora" }, turns: [{ who: "agent", agent: "sora", text: "On the cover now.", at: "2026-12-21T10:05:00Z" }] } }),
+    );
+    await expect.poll(() => readsOnJob, { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
+    await expect(panel(page)).toContainText("My lips are sealed.");
+    await expect(panel(page)).not.toContainText("On the cover now.");
+    await shoot(page, "talk-private-on-job");
+    await panel(page).getByRole("tab", { name: "Talk" }).click();
+    await expect(panel(page)).toContainText("My lips are sealed.");
+
+    // What's typed now still goes to Sora alone.
+    await panel(page).getByRole("textbox", { name: "Message Sora" }).fill("still just us?");
+    await panel(page).getByRole("button", { name: "Send" }).click();
+    await expect.poll(() => sent.at(-1)).toEqual({ agent: "sora", text: "still just us?" });
+    expect(toTheJob).toEqual([]);
+
+    // Leaving and coming back opens the job's thread.
+    await panel(page).getByRole("tab", { name: "Jobs" }).click();
+    await expect(panel(page)).not.toContainText("Not on a job right now.");
+    await panel(page).getByRole("tab", { name: "Talk" }).click();
+    await expect(panel(page)).toContainText("On the cover now.");
+    await expect(panel(page)).not.toContainText("My lips are sealed.");
+    expect(problems).toEqual([]);
+  });
+
   test("someone waiting on Keani glows warm by the Hall and says so in Talk", async ({ page }) => {
     await page.route("**/api/asks", (route) =>
       route.fulfill({ json: { asks: [{ project: "boxcutter", askId: "a1", from: "Sora", title: "Pick a cover", fullText: "Which cover?", waitedMs: 60_000, isUrgent: false, choices: [] }] } }),

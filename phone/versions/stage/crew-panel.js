@@ -87,6 +87,11 @@ function composerOf(placeholder, label, send, after, draft = "", onSent = null) 
   field.placeholder = placeholder;
   field.setAttribute("aria-label", label);
   field.autocomplete = "off";
+  // The keyboard shrinks the chat: whoever was on the newest line stays on it.
+  field.addEventListener("focus", () => {
+    const lines = field.closest(".tab-page")?.querySelector(":scope > .lines") ?? null;
+    if (nearBottom(lines)) toNewest(lines);
+  });
   const go = make("button", "say-go", "Send");
   go.type = "submit";
   // Keeps the focus (and the phone's keyboard) in the field while Send is pressed.
@@ -190,10 +195,23 @@ function talkOf(body, agent, after, draft = "") {
   const room = `member:${agent}`;
   parts.push(chat);
   if (job !== null) parts.push(composerOf(`Message ${name} on ${job.project}`, `Message ${name}`, (text) => post(`houses/${at(job.project)}/send`, { message: text }), after, "", sendIntoPage(room, thinker)));
-  else parts.push(composerOf(`Message ${name}`, `Message ${name}`, (text) => post("hall/private-send", { agent, text }), after, draft, sendIntoPage(room, thinker)));
+  else {
+    const composer = composerOf(`Message ${name}`, `Message ${name}`, (text) => post("hall/private-send", { agent, text }), after, draft, sendIntoPage(room, thinker));
+    // Writing here keeps this chat up even if it only came up because their job just ended.
+    composer.addEventListener("focusin", () => {
+      shown.isPrivate = true;
+    });
+    parts.push(composer);
+  }
   parts.push(sizeToggleOf(body, () => drawMember(body, agent, after, "Talk", "", shown.isPrivate)));
   return parts;
 }
+
+/**
+ * Decided once, as Talk opens: a job they start later must not swap the private chat out from under Keani.
+ * Null until the crew has been read, so the first draw that knows decides.
+ */
+const opensPrivate = (agent) => (people.has(agent) ? people.get(agent).jobs.length === 0 : null);
 
 /** Talk's chat alone: the thread on the job they're on, else your private chat. */
 function talkChatOf(agent, isPrivate) {
@@ -419,8 +437,8 @@ export function showMember(body, agent, after, tab = "Talk") {
   drawMember(body, agent, after, tab);
 }
 
-function drawMember(body, agent, after, tab, draft = "", isPrivate = draft !== "") {
-  shown = { agent, tab, isPrivate };
+function drawMember(body, agent, after, tab, draft = "", isPrivate = draft !== "" || null) {
+  shown = { agent, tab, isPrivate: isPrivate ?? (tab === "Talk" ? opensPrivate(agent) : null) };
   const tabs = make("div", "tabs");
   tabs.setAttribute("role", "tablist");
   tabs.setAttribute("aria-label", `${nameOf(agent)}`);
@@ -429,10 +447,12 @@ function drawMember(body, agent, after, tab, draft = "", isPrivate = draft !== "
   page.id = "tab-page";
   for (const name of TABS) {
     const tabButton = button("tab", name, () => {
+      // Tapping Talk while it's already up isn't leaving, so the chat stays the one it was.
+      if (shown.tab !== name) shown.isPrivate = name === "Talk" ? opensPrivate(agent) : null;
       shown.tab = name;
-      shown.isPrivate = false;
       for (const each of tabs.children) each.setAttribute("aria-selected", String(each === tabButton));
       fillTab(body, page, agent, name, after);
+      toNewest(page.querySelector(".lines"));
     });
     tabButton.setAttribute("role", "tab");
     tabButton.setAttribute("aria-controls", "tab-page");

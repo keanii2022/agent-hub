@@ -1499,17 +1499,19 @@ liftOverKeyboard(focusPanel);
 const focusName = document.getElementById("focus-name");
 const focusRole = document.getElementById("focus-role");
 const focusBody = document.getElementById("focus-body");
-const HEADER_ROOM_PX = 64;
+const topButtons = document.querySelector("header.top");
+const TOP_BUTTONS_GAP_PX = 6;
 let focused = null;
 let focusTarget = 0;
 let focusAmount = 0;
 let panelTimer = 0;
 
-/** The room between the header and the panel, in screen pixels. */
-const room = { top: HEADER_ROOM_PX, height: 0 };
+/** The room between the top buttons and the panel, in screen pixels. The buttons sit lower on a phone with a notch. */
+const room = { top: 64, height: 0 };
 function roomAbove() {
+  room.top = topButtons.getBoundingClientRect().bottom + TOP_BUTTONS_GAP_PX;
   const bottom = focusPanel.hidden ? window.innerHeight * 0.55 : focusPanel.offsetTop - 12;
-  room.height = Math.max(bottom - HEADER_ROOM_PX, 80);
+  room.height = Math.max(bottom - room.top, 80);
 }
 
 const ahead = new THREE.Vector3();
@@ -1545,7 +1547,8 @@ function classroomFront() {
 const gathering = [];
 let gatheringScale = 1;
 function hallSpots() {
-  roomAbove();
+  // With the keyboard up the panel covers the crew: they hold their places instead of climbing into the top buttons.
+  if (!focusPanel.classList.contains("typing")) roomAbove();
   const screenHeight = window.innerHeight;
   // A tall sheet leaves a phone only a thin strip above it: two rows of names would climb into the top buttons there.
   const perRow = camera.aspect < 1 && room.height >= 180 ? 5 : members.length;
@@ -1555,8 +1558,10 @@ function hallSpots() {
   const reach = camera.position.length() * 0.6;
   const visibleHeight = 2 * reach * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   const visibleWidth = visibleHeight * camera.aspect;
-  const rowShare = rows === 1 ? 0.72 : 0.42;
-  const byHeight = ((room.height * rowShare) / screenHeight) * visibleHeight;
+  // Below the front row's feet: their names, on two lines when they take turns.
+  const namesPx = hallStrip.stagger ? 60 : perRow > 5 && camera.aspect < 1 ? 44 : 30;
+  const tallestPx = (room.height - namesPx - (rows - 1) * 40) / (1 + (rows - 1) * 0.8);
+  const byHeight = (Math.min(room.height * (rows === 1 ? 0.72 : 0.42), Math.max(tallestPx, 16)) / screenHeight) * visibleHeight;
   const byWidth = ((visibleWidth * 0.94) / perRow) * 1.15;
   gatheringScale = Math.min(byHeight, byWidth) / STANDEE_HEIGHT;
   const standPixels = (gatheringScale * STANDEE_HEIGHT * screenHeight) / visibleHeight;
@@ -1564,7 +1569,7 @@ function hallSpots() {
   while (gathering.length < members.length) gathering.push(new THREE.Vector3());
   spots.forEach((seat, index) => {
     // Feet clear their names below; a back row stands a full head above the front one, like a team photo on risers.
-    const feet = room.top + room.height - (hallStrip.stagger ? 60 : perRow > 5 && camera.aspect < 1 ? 44 : 30) - seat.row * (standPixels * 0.8 + 40);
+    const feet = room.top + room.height - namesPx - seat.row * (standPixels * 0.8 + 40);
     ahead.set(seat.x * span * 0.94, 1 - (2 * feet) / screenHeight, 0.5).unproject(camera).sub(camera.position).normalize();
     gathering[index].copy(camera.position).addScaledVector(ahead, reach + seat.row * 0.25);
     village.worldToLocal(gathering[index]);
