@@ -1,6 +1,6 @@
 // The crew ring's plain logic, kept free of the page so it can be tested on its own:
-// who stands on the ring, which sprite frame shows, the one-line school summary,
-// recent jobs, and where everyone stands when the hall gathers.
+// who stands on the ring, which sprite frame shows, the short words for
+// someone's progress, recent jobs, and where everyone stands when the hall gathers.
 
 const TREND = {
   better: "getting better ↑",
@@ -28,18 +28,36 @@ export function onceFrameAt(seconds, fps, frames) {
   return Math.min(frames - 1, Math.floor(Math.max(0, seconds) * fps));
 }
 
-/** "Sora · level 2 · getting better ↑" from their /api/classroom record; a fresh member is "new". */
-export function schoolLineOf(name, member) {
-  if (member === undefined || member === null) return `${name} · not at school yet`;
-  const level = Number.isFinite(member.level) && member.level > 0 ? `level ${member.level}` : "new";
-  const trend = TREND[member.exams?.verdict];
-  return [name, level, trend].filter(Boolean).join(" · ");
+/** "Level 2 · getting better ↑" from their /api/classroom record; someone still at level 0 is "New". */
+export function levelWordsOf(record) {
+  if (record === undefined || record === null) return "Not in class yet";
+  const level = Number.isFinite(record.level) && record.level > 0 ? `Level ${record.level}` : "New";
+  return [level, TREND[record.exams?.verdict]].filter(Boolean).join(" · ");
+}
+
+/** The goal to show beside their name: the unfinished one that's furthest along, or null with no goals left. */
+export function currentGoalOf(record) {
+  const share = (goal) => goal.done / Math.max(1, goal.steps);
+  const open = (record?.goals ?? []).filter((goal) => goal.done < goal.steps);
+  return open.reduce((best, goal) => (best === null || share(goal) > share(best) ? goal : best), null);
+}
+
+/** How the tests Keani judged came out. "Plain" is the same Claude without the training. */
+export function testScoreWordsOf(score) {
+  if (score === undefined || score.trained + score.blank + score.bothBad === 0) return "None judged yet";
+  return `Training won ${score.trained} · Plain won ${score.blank} · Both bad ${score.bothBad}`;
 }
 
 /** The school calendar for one member: their checkpoint, open now or next. */
 export function checkpointWordsOf(checkpoint, dayOf) {
   if (!checkpoint?.start) return null;
   return checkpoint.open ? `Checkpoint open till ${dayOf(checkpoint.end)}` : `Next checkpoint ${dayOf(checkpoint.start)}`;
+}
+
+/** A report card's window closes on its report day, so an end still ahead is the next one. */
+export function reportCardWordsOf(end, now, dayOf) {
+  if (!end) return null;
+  return `${new Date(end) > now ? "Next" : "Last"} report card ${dayOf(end)}`;
 }
 
 /**

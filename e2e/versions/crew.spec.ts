@@ -63,7 +63,7 @@ async function openStage(page: Page): Promise<{ problems: string[]; sent: unknow
   await page.route("**/api/whiteboard", (route) => route.fulfill({ json: WHITEBOARD }));
   await page.route("**/api/crew/moves", (route) => route.fulfill({ json: MOVES }));
   await page.route("**/api/crew/study-now", (route) => {
-    if (route.request().method() === "GET") return route.fulfill({ json: { left: 2, busy: null } });
+    if (route.request().method() === "GET") return route.fulfill({ json: { left: 2, busy: null, inClass: null } });
     sent.push(route.request().postDataJSON());
     return route.fulfill({ json: { started: true, left: 1, words: "Sora is off to class." } });
   });
@@ -165,13 +165,13 @@ test.describe("on a phone", () => {
     expect(problems).toEqual([]);
   });
 
-  test("tapping a member brings them forward with Talk, School and Jobs", async ({ page }) => {
+  test("tapping a member brings them forward with Talk and Jobs", async ({ page }) => {
     const { problems, sent } = await openStage(page);
     await openMember(page, "Sora");
     await expect(panel(page)).toBeVisible();
     await expect(page.locator("#focus-name")).toHaveText("Sora");
     await expect(page.locator("#focus-role")).toHaveText("Designer");
-    await expect(panel(page).getByRole("tab")).toHaveText(["Talk", "School", "Jobs"]);
+    await expect(panel(page).getByRole("tab")).toHaveText(["Talk", "Jobs"]);
     await expect(panel(page).getByRole("tab", { name: "Talk" })).toHaveAttribute("aria-selected", "true");
     await expect(panel(page).getByRole("link", { name: "Open full chat" })).toBeVisible();
     await shoot(page, "phone-agent");
@@ -181,25 +181,6 @@ test.describe("on a phone", () => {
     await panel(page).getByRole("button", { name: "Send" }).click();
     await expect(panel(page)).toContainText("Sent.");
     expect(sent).toEqual([{ agent: "sora", text: "love the new poster" }]);
-
-    await panel(page).getByRole("tab", { name: "School" }).click();
-    await expect(panel(page).getByRole("tab", { name: "School" })).toHaveAttribute("aria-selected", "true");
-    const line = panel(page).getByRole("button", { name: "Sora · level 2 · getting better ↑" });
-    await expect(line).toBeVisible();
-    await line.click();
-    await expect(panel(page)).toContainText("Design screens people get at a glance");
-    await expect(panel(page)).toContainText("Getting better");
-    await expect(panel(page)).toContainText("First poster → Glass poster");
-    await expect(panel(page)).toContainText("Next checkpoint Dec 20");
-    // Step 159: the stage is the only hub, so no link out to the old classroom.
-    await expect(panel(page).getByRole("link", { name: "Open the classroom" })).toHaveCount(0);
-    await expect(panel(page)).toContainText("2 left today · uses your Claude plan");
-    await shoot(page, "phone-agent-school");
-    // Step 174: Study now sends just this member to class, then greys out.
-    await panel(page).getByRole("button", { name: "Send Sora to class" }).click();
-    await expect(panel(page)).toContainText("Sora is in class right now.");
-    await expect(panel(page).getByRole("button", { name: "Send Sora to class" })).toBeDisabled();
-    expect(sent).toContainEqual({ member: "sora" });
 
     await panel(page).getByRole("tab", { name: "Jobs" }).click();
     await expect(panel(page)).toContainText("Today");
@@ -251,12 +232,46 @@ test.describe("on a phone", () => {
     expect(problems).toEqual([]);
   });
 
+  test("the Classroom shows the whole crew, and a tap opens one person's progress", async ({ page }) => {
+    const { problems, sent } = await openStage(page);
+    await page.getByRole("button", { name: "Classroom, training" }).click();
+    await expect(page.locator("#focus-name")).toHaveText("Classroom");
+    await expect(panel(page).locator(".class-person")).toHaveCount(10);
+    const sora = panel(page).locator('.class-person[data-agent="sora"]');
+    await expect(sora).toContainText("Level 2 · getting better ↑");
+    await expect(sora).toContainText("Design screens people get at a glance");
+    await expect(sora).toContainText("2/4");
+    // Someone with no record says so; nothing is made up for them.
+    await expect(panel(page).locator('.class-person[data-agent="neo"]')).toContainText("Not in class yet");
+    await shoot(page, "phone-classroom");
+
+    await sora.click();
+    await expect(panel(page).getByRole("heading", { name: "Sora" })).toBeVisible();
+    await expect(panel(page)).toContainText("Designer · Level 2 · getting better ↑");
+    await expect(panel(page)).toContainText("Getting better");
+    await expect(panel(page)).toContainText("First poster → Glass poster");
+    await expect(panel(page)).toContainText("Next checkpoint Dec 20");
+    await expect(panel(page)).toContainText("2 left today · uses your Claude plan");
+    await shoot(page, "phone-classroom-person");
+    // Step 174: this sends just this member to class, then greys out.
+    await panel(page).getByRole("button", { name: "Send Sora to class" }).click();
+    await expect(panel(page)).toContainText("Sora is in class right now.");
+    await expect(panel(page).getByRole("button", { name: "Send Sora to class" })).toBeDisabled();
+    expect(sent).toEqual([{ member: "sora" }]);
+
+    // Back on the list, whoever's in class is on top.
+    await panel(page).getByRole("button", { name: "Everyone" }).click();
+    await expect(panel(page).locator(".class-person").first()).toContainText("In class now");
+    await expect(panel(page).locator(".class-person").first()).toHaveAttribute("data-agent", "sora");
+    expect(problems).toEqual([]);
+  });
+
   test("the hall gathers the whole crew with the group chat, and Escape sends them back", async ({ page }) => {
     const { problems, sent } = await openStage(page);
     await page.getByRole("button", { name: "Hall, the whole crew" }).click();
     await expect(page.locator("#focus-name")).toHaveText("Hall");
     await expect(page.locator("#focus-role")).toHaveText("The whole crew");
-    // The Hall has no member tabs (Talk, School, Jobs), just its own Crew and Desk switch, opening on the crew's chat.
+    // The Hall has no member tabs (Talk, Jobs), just its own Crew and Desk switch, opening on the crew's chat.
     await expect(panel(page).getByRole("tab")).toHaveText(["Crew", "Desk"]);
     await expect(panel(page).getByRole("tab", { name: "Crew" })).toHaveAttribute("aria-selected", "true");
     await panel(page).getByRole("textbox", { name: "Message the crew" }).fill("standup in five");

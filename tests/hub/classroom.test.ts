@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { answerWordsOf, classImageOf, classroomOf, classTestsOf, pickClassTest, startClassTest, withRender, type ClassroomDoors } from "../../scripts/hub/classroom";
+import { answerWordsOf, classFileOf, classroomOf, classTestsOf, pickClassTest, startClassTest, withRender, type ClassroomDoors } from "../../scripts/hub/classroom";
 import type { ChatDesk, ChatToLaunch } from "../../scripts/hub/talk-to-house";
 
 // Fake runs only: the launcher records what it was asked and never starts claude or Blender.
@@ -70,11 +70,24 @@ describe("a blind A/B run", () => {
     expect(b.command[b.command.indexOf("--settings") + 1]).not.toContain("crew-school");
   });
 
-  it("refuses a second test while one is out, and a test that doesn't exist", () => {
+  it("refuses a second test for the same person while one is out, and a test that doesn't exist", () => {
     const { desk, doors } = world();
     expect(startClassTest(desk, "nope", doors).started).toBe(false);
     startClassTest(desk, "hall-glitching", doors);
-    expect(startClassTest(desk, "hall-glitching", doors)).toEqual({ started: false, reason: "Judge the test that's already out first." });
+    expect(startClassTest(desk, "hall-glitching", doors)).toEqual({ started: false, reason: "Judge the last test first." });
+  });
+
+  it("lets someone else's test run while one waits, each judged on its own", () => {
+    const { desk, launched, doors, chatsFolder } = world();
+    startClassTest(desk, "hall-glitching", doors);
+    const later = { ...desk, now: new Date("2026-12-20T11:00:00Z") };
+    const sora = startClassTest(later, "hall-building", doors);
+    expect(sora.started).toBe(true);
+    for (const run of launched) finish(run, "done");
+    const waiting = classroomOf(chatsFolder, doors).matches;
+    expect(waiting.map((match) => match.agent)).toEqual(["sora", "hexx"]);
+    const [, reveal] = pickClassTest(chatsFolder, waiting[1].id, "a", desk.now, doors) as [number, ReturnType<typeof classroomOf>];
+    expect(reveal.matches.map((match) => [match.agent, match.trained])).toEqual([["hexx", "a"], ["sora", undefined]]);
   });
 
   it("never tells the page which run was trained until Keani picks, then reveals it and counts the score", () => {
@@ -82,14 +95,14 @@ describe("a blind A/B run", () => {
     startClassTest(desk, "hall-glitching", doors);
     going.add(launched[0].runId);
     going.add(launched[1].runId);
-    const running = classroomOf(chatsFolder, doors).match!;
+    const running = classroomOf(chatsFolder, doors).matches[0];
     expect(running.running).toBe(true);
     expect(running).not.toHaveProperty("trained");
     expect(pickClassTest(chatsFolder, "id-1", "a", desk.now, doors)[0]).toBe(409);
 
     finish(launched[0], "Hexx here. You mean the Hall flickers on the stage.\nUSED: rule | changed it\nLESSON: something");
     finish(launched[1], "I'd look at the hall.");
-    const ready = classroomOf(chatsFolder, doors).match!;
+    const ready = classroomOf(chatsFolder, doors).matches[0];
     expect(ready.running).toBe(false);
     expect(ready.sides.a.text).toBe("Hexx here. You mean the Hall flickers on the stage.");
     expect(ready.sides.b.text).toBe("I'd look at the hall.");
@@ -97,12 +110,12 @@ describe("a blind A/B run", () => {
 
     const [status, reveal] = pickClassTest(chatsFolder, "id-1", "a", desk.now, doors) as [number, ReturnType<typeof classroomOf>];
     expect(status).toBe(200);
-    expect(reveal.match).toMatchObject({ pick: "a", trained: "a" });
+    expect(reveal.matches[0]).toMatchObject({ pick: "a", trained: "a" });
     expect(reveal.score.find((row) => row.agent === "hexx")).toEqual({ agent: "hexx", trained: 1, blank: 0, bothBad: 0 });
     expect(pickClassTest(chatsFolder, "id-1", "b", desk.now, doors)[0]).toBe(409);
     expect(readFileSync(join(chatsFolder, "..", "classroom", "picks.jsonl"), "utf8")).toContain('"winner":"trained"');
     // Judged, it leaves the room for the next test.
-    expect(classroomOf(chatsFolder, doors).match).toBeNull();
+    expect(classroomOf(chatsFolder, doors).matches).toEqual([]);
   });
 
   it("scores a pick of the blank run and both bad", () => {
@@ -119,7 +132,7 @@ describe("a blind A/B run", () => {
     ]);
   });
 
-  it("renders an image test's model after the run, inside the carried command, and shows the picture", () => {
+  it("renders an image test's model after the run, inside the carried command, and shows the picture and the object to turn", () => {
     const { desk, launched, doors, chatsFolder } = world();
     startClassTest(desk, "hall-building", doors);
     const [a] = launched;
@@ -130,12 +143,17 @@ describe("a blind A/B run", () => {
     finish(launched[0], "made it");
     finish(launched[1], "made it");
     writeFileSync(join(a.folder, "render.png"), "png");
-    const shown = classroomOf(chatsFolder, doors).match!;
+    expect(classroomOf(chatsFolder, doors).matches[0].sides.a.object).toBeNull();
+    writeFileSync(join(a.folder, "object.glb"), "glb");
+    const shown = classroomOf(chatsFolder, doors).matches[0];
     expect(shown.sides.a.image).toBe("/api/class-tests/id-1/a.png");
-    expect(shown.sides.b).toMatchObject({ image: null, text: "No picture came out of this run." });
-    expect(classImageOf(chatsFolder, "id-1/a.png")?.toString()).toBe("png");
-    expect(classImageOf(chatsFolder, "../id-1/a.png")).toBeNull();
-    expect(classImageOf(chatsFolder, "id-1/b.png")).toBeNull();
+    expect(shown.sides.a.object).toBe("/api/class-tests/id-1/a.glb");
+    expect(shown.sides.b).toMatchObject({ image: null, object: null, text: "Nothing came out of this run." });
+    expect(classFileOf(chatsFolder, "id-1/a.png")).toEqual({ bytes: Buffer.from("png"), type: ".png" });
+    expect(classFileOf(chatsFolder, "id-1/a.glb")).toEqual({ bytes: Buffer.from("glb"), type: ".glb" });
+    expect(classFileOf(chatsFolder, "id-1/a.json")).toBeNull();
+    expect(classFileOf(chatsFolder, "../id-1/a.png")).toBeNull();
+    expect(classFileOf(chatsFolder, "id-1/b.png")).toBeNull();
   });
 });
 

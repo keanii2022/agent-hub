@@ -59,7 +59,7 @@ import { moneyFolderFrom } from "../../lib/money/lanes";
 import { unpinLink } from "./pinned-link";
 import { phoneMailCall } from "./phone-mail";
 import { phoneLockOf, type PhoneLock } from "./phone-lock";
-import { classImageOf, classroomOf, pickClassTest, startClassTest } from "./classroom";
+import { classFileOf, classroomOf, pickClassTest, startClassTest } from "./classroom";
 import { crewPausedWords, restingNow } from "./window-budget";
 import { crewMovesTodayOf, movesFolderOf } from "./crew-moves";
 import { leadsTodayOf } from "../crew/lead-log";
@@ -1119,10 +1119,10 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       return send(response, ...pickClassTest(deskNow().chatsFolder, body.match, body.pick, new Date()));
     }
     if (method === "GET" && path.startsWith("/api/class-tests/")) {
-      const picture = classImageOf(deskNow().chatsFolder, path.slice("/api/class-tests/".length));
-      if (picture === null) return send(response, 404, { reason: "Nothing here." });
-      response.writeHead(200, { ...SECURITY_HEADERS, "content-type": STATIC_TYPES[".png"], "cache-control": "no-store" });
-      return void response.end(picture);
+      const file = classFileOf(deskNow().chatsFolder, path.slice("/api/class-tests/".length));
+      if (file === null) return send(response, 404, { reason: "Nothing here." });
+      response.writeHead(200, { ...SECURITY_HEADERS, "content-type": STATIC_TYPES[file.type], "cache-control": "no-store" });
+      return void response.end(file.bytes);
     }
     if (method === "GET" && path === "/api/workshop") return send(response, 200, workshopOf(hubDataFolderOf(deskNow().chatsFolder), new Date()));
     if (method === "POST" && path === "/api/workshop/fix") {

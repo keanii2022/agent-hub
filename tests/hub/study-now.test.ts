@@ -53,6 +53,16 @@ describe("Study now: Keani sends one member to class (step 174)", () => {
     expect(doors.started).toEqual([]);
   });
 
+  it("says who's in class, and no one when it's another job or the class has ended", () => {
+    const doors = doorsOf();
+    expect(studyNowOf(doors).inClass).toBeNull();
+    startStudyNow(doors, "sora");
+    expect(studyNowOf(doors)).toMatchObject({ inClass: "sora", busy: "Sora is in class right now." });
+    expect(studyNowOf({ ...doors, stillRunning: () => false }).inClass).toBeNull();
+    writeFileSync(doors.clockFile, JSON.stringify({ running: { job: { kind: "round", project: "boxcutter" }, startedAt: NOW.toISOString(), pid: null } }));
+    expect(studyNowOf(doors).inClass).toBeNull();
+  });
+
   it("goes ahead once the clock's last job has ended", () => {
     const doors = doorsOf({ stillRunning: () => false });
     writeFileSync(doors.clockFile, JSON.stringify({ running: { job: { kind: "script", script: "crew:pulse" }, startedAt: NOW.toISOString(), pid: 1 } }));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askWhyOf, checkpointWordsOf, studyNowWordsOf, crewListOf, dayFeedOf, dayRecapOf, frameAt, hallRowsOf, moveStatusWordsOf, onceFrameAt, quietWordsOf, recapSentenceOf, recentJobsOf, schoolLineOf, timesWordOf } from "../../phone/versions/stage/crew-words.js";
+import { askWhyOf, checkpointWordsOf, studyNowWordsOf, crewListOf, dayFeedOf, dayRecapOf, frameAt, hallRowsOf, moveStatusWordsOf, onceFrameAt, quietWordsOf, recapSentenceOf, recentJobsOf, levelWordsOf, reportCardWordsOf, currentGoalOf, testScoreWordsOf, timesWordOf } from "../../phone/versions/stage/crew-words.js";
 import { lineKeyOf, stillThinking } from "../../phone/versions/stage/chat-motion.js";
 
 const CREW = ["hexx", "sora"];
@@ -38,11 +38,31 @@ describe("the crew ring's plain logic", () => {
     expect(onceFrameAt(9, 14, 12)).toBe(11);
   });
 
-  it("says school in one line, from real classroom data only", () => {
-    expect(schoolLineOf("Sora", { level: 2, exams: { verdict: "better" } })).toBe("Sora · level 2 · getting better ↑");
-    expect(schoolLineOf("Jig", { level: 0, exams: { verdict: "not enough yet" } })).toBe("Jig · new");
-    expect(schoolLineOf("Mars", { level: 1 })).toBe("Mars · level 1");
-    expect(schoolLineOf("Neo", undefined)).toBe("Neo · not at school yet");
+  it("says where someone is in class, from real classroom data only", () => {
+    expect(levelWordsOf({ level: 2, exams: { verdict: "better" } })).toBe("Level 2 · getting better ↑");
+    expect(levelWordsOf({ level: 0, exams: { verdict: "not enough yet" } })).toBe("New");
+    expect(levelWordsOf({ level: 1 })).toBe("Level 1");
+    expect(levelWordsOf(undefined)).toBe("Not in class yet");
+  });
+
+  it("shows the unfinished goal that's furthest along", () => {
+    const goals = [{ goal: "done one", steps: 5, done: 5 }, { goal: "early", steps: 4, done: 1 }, { goal: "close", steps: 5, done: 4 }];
+    expect(currentGoalOf({ goals })?.goal).toBe("close");
+    expect(currentGoalOf({ goals: [goals[0]] })).toBeNull();
+    expect(currentGoalOf(undefined)).toBeNull();
+  });
+
+  it("says how the judged tests came out in plain words", () => {
+    expect(testScoreWordsOf({ agent: "hexx", trained: 2, blank: 1, bothBad: 0 })).toBe("Training won 2 · Plain won 1 · Both bad 0");
+    expect(testScoreWordsOf({ agent: "hexx", trained: 0, blank: 0, bothBad: 0 })).toBe("None judged yet");
+    expect(testScoreWordsOf(undefined)).toBe("None judged yet");
+  });
+
+  it("calls a report card next until its day comes, then last", () => {
+    const day = (iso: string) => iso.slice(5, 10);
+    expect(reportCardWordsOf("2027-01-13T08:00:00.000Z", new Date("2026-12-22T12:00:00Z"), day)).toBe("Next report card 01-13");
+    expect(reportCardWordsOf("2027-01-13T08:00:00.000Z", new Date("2027-01-14T12:00:00Z"), day)).toBe("Last report card 01-13");
+    expect(reportCardWordsOf(undefined, new Date(), day)).toBeNull();
   });
 
   it("reads the school calendar as the next or open checkpoint", () => {

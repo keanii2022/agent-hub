@@ -30,10 +30,11 @@ export type Side = "a" | "b";
 export type Pick = Side | "both-bad";
 type StartedRun = { runId: string; pid: number; carrier?: string };
 type Match = { id: string; test: string; agent: string; startedAt: string; trained: Side; runs: Record<Side, StartedRun>; picked?: { pick: Pick; at: string } };
-export type SideShown = { done: boolean; text: string | null; image: string | null };
+/** `object`: the 3D object to turn; `image`: the same object's still picture. */
+export type SideShown = { done: boolean; text: string | null; image: string | null; object: string | null };
 export type MatchShown = { id: string; test: string; agent: string; ask: string; question: string; output: ClassTest["output"]; running: boolean; sides: Record<Side, SideShown>; pick?: Pick; trained?: Side };
 export type Score = { agent: string; trained: number; blank: number; bothBad: number };
-export type ClassroomShown = { tests: Omit<ClassTest, "from">[]; score: Score[]; match: MatchShown | null };
+export type ClassroomShown = { tests: Omit<ClassTest, "from">[]; score: Score[]; matches: MatchShown[] };
 
 export type ClassroomDoors = {
   testsFolder?: string;
@@ -93,6 +94,7 @@ function matchFiles(chatsFolder: string, id: string, side: Side) {
     done: join(folder, `${side}.done.json`),
     render: join(folder, `${side}.render.log`),
     image: join(folder, side, "render.png"),
+    object: join(folder, side, "object.glb"),
   };
 }
 
@@ -111,7 +113,7 @@ export function classPromptOf(test: ClassTest, folder: string): string {
     "",
     `Work only inside this folder: ${folder}. Don't read or change anything outside it.`,
     test.output === "image"
-      ? "Write one file there, model.py: a Blender Python (bpy) script that builds the object in an empty scene. No camera, lights, rendering or saving: the hub renders every run the same way."
+      ? "Write one file there, model.py: a Blender Python (bpy) script that builds the object in an empty scene. No camera, lights, rendering or saving: the hub renders every run the same way. Give materials plain colours or picture textures, not colours made by nodes: Keani also turns the object live on a phone, and those don't carry over."
       : "Answer in plain words: what you think Keani means, and what you'd do about it. Don't change any files.",
   ].join("\n");
 }
@@ -140,11 +142,11 @@ export function classRunArgsOf(prompt: string, agent: string | null, model: stri
 }
 
 /**
- * An image test renders model.py once the run ends, inside the same carried command, so the picture is made
- * even with the phone closed. Blender's words go to their own log, never into the run's stream.
+ * An image test renders model.py once the run ends, inside the same carried command, so the picture and the 3D
+ * object are made even with the phone closed. Blender's words go to their own log, never into the run's stream.
  */
 export function withRender(claudeArgs: readonly string[], blender: string, renderScript: string, renderLog: string): string[] {
-  const script = 'b="$1"; r="$2"; l="$3"; shift 3; "$@"; code=$?; if [ -f model.py ]; then "$b" --background --factory-startup --python-exit-code 1 --python "$r" -- model.py render.png >"$l" 2>&1; fi; exit $code';
+  const script = 'b="$1"; r="$2"; l="$3"; shift 3; "$@"; code=$?; if [ -f model.py ]; then "$b" --background --factory-startup --python-exit-code 1 --python "$r" -- model.py render.png object.glb >"$l" 2>&1; fi; exit $code';
   return ["sh", "-c", script, "sh", blender, renderScript, renderLog, ...claudeArgs];
 }
 
@@ -157,14 +159,14 @@ function readMatch(chatsFolder: string, id: string): Match | null {
   return MATCH_ID.test(id) ? readJson<Match>(matchFiles(chatsFolder, id, "a").match) : null;
 }
 
-/** The newest match Keani hasn't judged yet, or null. */
-function openMatchOf(chatsFolder: string): Match | null {
+/** The matches Keani hasn't judged yet, newest first. */
+function openMatchesOf(chatsFolder: string): Match[] {
   const folder = runsFolderOf(chatsFolder);
-  if (!existsSync(folder)) return null;
-  const open = readdirSync(folder)
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder)
     .map((id) => readMatch(chatsFolder, id))
-    .filter((match): match is Match => match !== null && match.picked === undefined);
-  return open.sort((one, other) => other.startedAt.localeCompare(one.startedAt))[0] ?? null;
+    .filter((match): match is Match => match !== null && match.picked === undefined)
+    .sort((one, other) => other.startedAt.localeCompare(one.startedAt));
 }
 
 function goingByCarrier(run: StartedRun): boolean {
@@ -176,7 +178,8 @@ export function startClassTest(desk: ChatDesk, testId: unknown, doors: Classroom
   const { testsFolder, makeId = randomUUID, coin = () => randomInt(2) === 0, carrierOf = carrierTokenOf, blender = blenderOf(desk.environment) } = doors;
   const test = classTestsOf(testsFolder, chatTestsFolderOf(desk.chatsFolder)).find((each) => each.id === testId);
   if (test === undefined) return { started: false, reason: "That test isn't in the classroom." };
-  if (openMatchOf(desk.chatsFolder) !== null) return { started: false, reason: "Judge the test that's already out first." };
+  // One at a time per person, so nobody's tests pile up while someone else's still waits.
+  if (openMatchesOf(desk.chatsFolder).some((match) => match.agent === test.agent)) return { started: false, reason: "Judge the last test first." };
   const id = makeId();
   const trained: Side = coin() ? "a" : "b";
   const model = agentModelOf(desk.claudeHome, test.agent);
@@ -240,13 +243,15 @@ function sideShownOf(chatsFolder: string, match: Match, side: Side, test: ClassT
   const files = matchFiles(chatsFolder, match.id, side);
   const ended = readJson<EndedChat>(files.done);
   const done = ended?.runId === match.runs[side].runId || !stillGoing(match.runs[side]);
-  if (!done) return { done, text: null, image: null };
+  if (!done) return { done, text: null, image: null, object: null };
   if (test?.output === "image") {
-    if (existsSync(files.image)) return { done, text: null, image: `/api/class-tests/${match.id}/${side}.png` };
-    return { done, text: "No picture came out of this run.", image: null };
+    const address = `/api/class-tests/${match.id}/${side}`;
+    const image = existsSync(files.image) ? `${address}.png` : null;
+    const object = existsSync(files.object) ? `${address}.glb` : null;
+    return { done, text: image === null && object === null ? "Nothing came out of this run." : null, image, object };
   }
   const words = answerWordsOf(closingWordsOf(readText(files.stream)));
-  return { done, text: words === "" ? "This run ended without an answer." : words, image: null };
+  return { done, text: words === "" ? "This run ended without an answer." : words, image: null, object: null };
 }
 
 function matchShownOf(chatsFolder: string, match: Match, tests: readonly ClassTest[], stillGoing: (run: StartedRun) => boolean): MatchShown {
@@ -295,15 +300,16 @@ export function scoreOf(chatsFolder: string, tests: readonly ClassTest[]): Score
   return [...score.values()].sort((one, other) => one.agent.localeCompare(other.agent));
 }
 
-/** What the classroom shows: the tests, the board, and the match out now (or just judged, until the next run). */
-export function classroomOf(chatsFolder: string, doors: ClassroomDoors = {}, shownMatch: string | null = null): ClassroomShown {
+/** What the classroom shows: the tests, the board, and every match waiting on Keani, newest first; `judged` adds the one just picked, revealed. */
+export function classroomOf(chatsFolder: string, doors: ClassroomDoors = {}, judged: string | null = null): ClassroomShown {
   const tests = classTestsOf(doors.testsFolder, chatTestsFolderOf(chatsFolder));
   const stillGoing = doors.stillGoing ?? goingByCarrier;
-  const match = (shownMatch === null ? null : readMatch(chatsFolder, shownMatch)) ?? openMatchOf(chatsFolder);
+  const justJudged = judged === null ? null : readMatch(chatsFolder, judged);
+  const matches = [...(justJudged === null ? [] : [justJudged]), ...openMatchesOf(chatsFolder)];
   return {
     tests: tests.map(({ id, agent, ask, question, output }) => ({ id, agent, ask, question, output })),
     score: scoreOf(chatsFolder, tests),
-    match: match === null ? null : matchShownOf(chatsFolder, match, tests, stillGoing),
+    matches: matches.map((match) => matchShownOf(chatsFolder, match, tests, stillGoing)),
   };
 }
 
@@ -323,10 +329,12 @@ export function pickClassTest(chatsFolder: string, matchId: unknown, pick: unkno
   return [200, classroomOf(chatsFolder, doors, match.id)];
 }
 
-/** A run's rendered picture, or null: only ever <match>/<a|b>.png under the classroom's runs. */
-export function classImageOf(chatsFolder: string, path: string): Buffer | null {
-  const named = /^([\w-]{1,64})\/(a|b)\.png$/.exec(path);
+/** A run's picture or 3D object, or null: only ever <match>/<a|b>.<png|glb> under the classroom's runs. */
+export function classFileOf(chatsFolder: string, path: string): { bytes: Buffer; type: ".png" | ".glb" } | null {
+  const named = /^([\w-]{1,64})\/(a|b)(\.png|\.glb)$/.exec(path);
   if (named === null) return null;
-  const file = matchFiles(chatsFolder, named[1], named[2] as Side).image;
-  return existsSync(file) ? readFileSync(file) : null;
+  const files = matchFiles(chatsFolder, named[1], named[2] as Side);
+  const type = named[3] as ".png" | ".glb";
+  const file = type === ".png" ? files.image : files.object;
+  return existsSync(file) ? { bytes: readFileSync(file), type } : null;
 }

@@ -931,3 +931,16 @@ Template:
 - The member can read the Hall's latest topic, so Keani can bring it up in private. It doesn't work the other way.
 - When a member is on a project job, Talk still shows that project's chat. "Ask why" on one of their moves opens the private chat.
 - Lines already sent to someone through the Hall stay in the Hall.
+
+## One place for training: the Classroom (2026-12-22)
+
+**Built:** the School tab is gone. Tapping the Classroom shows the whole crew: each person's level, the goal they're closest to finishing, and who's in class right now. A tap on someone opens their goals, quizzes, old work vs new, dates and tests, with the button that sends them to class. A test waiting on Keani sits on top. Each person keeps Talk and Jobs.
+
+**Decided:**
+- One name for training, everywhere on screen: the Classroom. A "Lessons" tab next to it would have been the same thing twice.
+- Tests are worded as a question, "Which answer is better?". Which answer had the training stays hidden until the pick.
+- The panel keeps one height on every page, and the building stands above it. On a phone where the Classroom is only a name, the building comes up when it's opened.
+- A report card whose day is still ahead now says "Next", not "Last".
+- Sora's tests are judged as real 3D objects, not one still picture each. Swiping either one turns both, so they're always seen from the same side, lit like the stage. A tap makes one bigger. The picture stays as the stand-in while the object loads, and if it can't.
+- One test waiting per person, instead of one for the whole crew. Hexx's waiting test no longer holds up Sora's.
+- Sora's test runs, both of them, are asked for plain colours or picture textures. Colours made inside Blender don't carry over to the phone, so any that are left become their average.

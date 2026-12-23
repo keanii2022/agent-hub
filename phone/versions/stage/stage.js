@@ -430,7 +430,7 @@ function homeOf(piece, index, time, moving) {
 const OFF_SCREEN = { left: -1e6, right: -1e6, top: -1e6, bottom: -1e6 };
 const hallName = { kind: "hall", label: hallLabel, nameBox: { left: 0, right: 0, top: 0, bottom: 0 }, nameSize: { w: 0, h: 0, box: 0 }, bodyBox: OFF_SCREEN, nameDepth: 1, nameWant: 0, nameRoom: 1, nameShown: false };
 
-// ---- the classroom (step 168): a small building of its own on the crew's floor, where Keani judges blind tests.
+// ---- the classroom (step 168): a small building of its own on the crew's floor, where the crew learns and Keani judges their tests.
 /** Air between the classroom and the end of a loose crew, in the stage's units. */
 const CLASSROOM_GAP = 0.45;
 /** Beside the Hall it needs more: its name sits level with the Hall's, and the two names must not touch. */
@@ -465,8 +465,8 @@ function standClassroom(model, scale = null) {
   classroomLook.front = box.max.z;
 }
 standClassroom(standIn("classroom"));
-const classroomLabel = button("tag classroom-tag glass", "Classroom", (event) => focusOn(CLASSROOM, { byKeyboard: event.detail === 0 }), "Classroom, blind tests");
-classroomLabel.dataset.sub = "blind tests";
+const classroomLabel = button("tag classroom-tag glass", "Classroom", (event) => focusOn(CLASSROOM, { byKeyboard: event.detail === 0 }), "Classroom, training");
+classroomLabel.dataset.sub = "training";
 labels.append(classroomLabel);
 const CLASSROOM = { kind: "classroom", label: classroomLabel };
 const classroomNameSpot = new THREE.Object3D();
@@ -1303,7 +1303,7 @@ window.__stage = {
     ...pieces.map((piece) => ({ kind: "project", name: piece.label.textContent, ...screenBoxOf(piece.body), glowing: piece.halo.visible })),
     ...members.map((piece) => ({ kind: "member", name: piece.label.textContent, left: piece.bodyBox.left, top: piece.bodyBox.top, right: piece.bodyBox.right, bottom: piece.bodyBox.bottom, glowing: piece.glow.visible })),
     { kind: "hall", name: hallLabel.textContent, ...screenBoxOf(hallBuilding), glowing: false },
-    ...(classroomSpot.pill ? [] : [{ kind: "classroom", name: classroomLabel.textContent, ...screenBoxOf(classroomBuilding), glowing: false }]),
+    ...(!classroomBuilding.visible ? [] : [{ kind: "classroom", name: classroomLabel.textContent, ...screenBoxOf(classroomBuilding), glowing: false }]),
   ],
   /** The crew members standing as a made 3D body rather than their sprite. */
   bodies: () => members.filter((piece) => piece.model !== null).map((piece) => piece.agent),
@@ -1375,6 +1375,7 @@ function frame(now = 0) {
   if (focused?.kind === "project") frontSpot(ring, PIECE_HEIGHT);
   if (focused?.kind === "member") frontSpot(village, STANDEE_HEIGHT);
   if (focused === HALL) hallSpots();
+  if (focused === CLASSROOM) classroomFront();
   // With the crew up front, the projects sink out of the way; glass ignores opacity, so dimming alone leaves it showing.
   const sink = focused !== null && focused.kind !== "project" ? 1.4 * focusAmount : 0;
   for (const piece of pieces) {
@@ -1441,9 +1442,18 @@ function frame(now = 0) {
   hallBuilding.position.y = -0.6 * focusAmount;
   hallBuilding.visible = focusAmount < 0.9;
   hallBuilding.userData.shadow.material.opacity = 1 - focusAmount;
-  classroomBuilding.scale.setScalar(look.hall * (1 - 0.6 * focusAmount));
-  classroomBuilding.position.y = -0.6 * focusAmount;
-  classroomBuilding.visible = !classroomSpot.pill && focusAmount < 0.9;
+  if (focused === CLASSROOM) {
+    // Shown only as its tag, the building grows out of nothing; otherwise it comes forward from where it stands.
+    const resting = classroomSpot.pill ? 0 : look.hall;
+    classroomBuilding.position.lerpVectors(classroomHome, front.spot, eased);
+    classroomBuilding.scale.setScalar(Math.max(resting + (front.scale - resting) * eased, 0.001));
+    classroomBuilding.rotation.y += (moving ? Math.sin(time * 0.4) * 0.16 : 0) * eased;
+    classroomBuilding.visible = true;
+  } else {
+    classroomBuilding.position.set(classroomSpot.x, -0.6 * focusAmount, classroomSpot.z);
+    classroomBuilding.scale.setScalar(look.hall * (1 - 0.6 * focusAmount));
+    classroomBuilding.visible = !classroomSpot.pill && focusAmount < 0.9;
+  }
   placeLabels();
   drawWires(focused?.kind === "member" && focusTarget === 1 ? focused.bodyBox : null, focusBody, focusAmount);
   renderer.render(scene, camera);
@@ -1519,6 +1529,18 @@ function frontSpot(holder, height) {
   holder.worldToLocal(front.spot);
 }
 
+const classroomHome = new THREE.Vector3();
+/** The Classroom up front like a person, but it's wider than tall, so a narrow screen's width limits it too. */
+function classroomFront() {
+  classroomHome.set(classroomSpot.x, 0, classroomSpot.z);
+  frontSpot(village, classroomLook.top);
+  const reach = camera.position.length() * 0.55;
+  const visibleWidth = 2 * reach * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
+  front.scale = Math.min(front.scale * 0.92, (visibleWidth * 0.7) / (classroomLook.maxX - classroomLook.minX));
+  // Its steps reach out towards the camera, so they'd dip behind the panel with the walls on the floor line.
+  front.spot.y += classroomLook.top * front.scale * 0.09;
+}
+
 /** Where everyone stands when the hall gathers: a row facing Keani (two on a narrow screen), in the crew ring's space. */
 const gathering = [];
 let gatheringScale = 1;
@@ -1570,7 +1592,7 @@ function focusOn(piece, { byKeyboard = false } = {}) {
   document.body.classList.remove("letting-go");
   focusPanel.dataset.kind = piece.kind;
   focusName.textContent = piece.kind === "project" ? piece.project.replace(/-/g, " ") : piece.kind === "hall" ? "Hall" : piece.kind === "classroom" ? "Classroom" : nameOf(piece.agent);
-  focusRole.textContent = piece.kind === "member" ? roleWordsOf(piece.agent) : piece.kind === "hall" ? "The whole crew" : piece.kind === "classroom" ? "Blind tests you judge" : "";
+  focusRole.textContent = piece.kind === "member" ? roleWordsOf(piece.agent) : piece.kind === "hall" ? "The whole crew" : piece.kind === "classroom" ? "How the crew is learning" : "";
   focusBody.replaceChildren();
   closeRoom();
   closeClassroom();

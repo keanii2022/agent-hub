@@ -1,4 +1,4 @@
-/* The classroom (step 168): its name on the stage, and its panel of blind tests. Same glass as the Hall. */
+/* The Classroom (step 168): its name on the stage, and its panel, where the crew's learning lives. Same glass as the Hall. */
 .classroom-tag {
   color: rgba(214, 232, 244, 0.82);
 }
@@ -7,66 +7,303 @@
   color: rgba(214, 232, 244, 0.62);
 }
 
-.focus[data-kind="classroom"] {
-  max-height: min(82dvh, 820px);
-  overflow: auto;
+/* One height for all its pages, so the building above never jumps. The name and the close button stay put; the page scrolls under them. */
+.focus[data-kind="classroom"]:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  height: min(66dvh, 640px);
+  max-height: none;
+  overflow: hidden;
+}
+
+.focus[data-kind="classroom"] .focus-body {
+  flex: 1;
+  min-height: 0;
+  margin: 6px -20px -20px;
+  padding: 0 20px 20px;
+  overflow: hidden auto;
   overscroll-behavior: contain;
 }
 
-.class-board,
-.class-match,
-.class-tests {
-  margin-top: 14px;
+.class-page.arriving {
+  animation: class-arrive 0.26s ease-out;
+}
+
+.class-page.arriving .goal-fill {
+  animation: class-fill 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+  transform-origin: left;
+}
+
+@keyframes class-arrive {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+.class-page[data-page="home"].arriving {
+  animation-name: class-arrive-home;
+}
+
+@keyframes class-arrive-home {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+@keyframes class-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.class-page button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.class-back:focus-visible,
+.class-more:focus-visible,
+.class-person:focus-visible,
+.class-waiting:focus-visible,
+.study-now:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: -2px;
+}
+
+/* ---- the whole crew */
+
+.class-waiting,
+.class-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 15px/1.3 var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.class-waiting {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 217, 160, 0.35);
+  background: rgba(255, 217, 160, 0.09);
+}
+
+.class-waiting.running {
+  border-color: var(--edge);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.class-waiting-words {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.class-waiting-words strong {
+  font-weight: 600;
+}
+
+.class-waiting-words span {
+  color: var(--dim);
+  font-size: 13px;
+}
+
+.class-crew {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.class-crew li + li {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.class-person {
+  min-height: 66px;
+  padding: 10px 2px;
+  border-radius: 12px;
+}
+
+.class-person:active,
+.class-waiting:active {
+  background-color: rgba(255, 255, 255, 0.07);
+}
+
+.class-page .who-face {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  font-size: 15px;
+}
+
+.class-person-words {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.class-person-top,
+.class-goal-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.class-who {
+  font-weight: 600;
+}
+
+.class-level,
+.class-goal-line .goal-count {
+  flex: none;
+  color: var(--dim);
+  font-size: 12px;
+}
+
+.class-goal {
+  min-width: 0;
+  overflow: hidden;
+  color: rgba(238, 242, 243, 0.72);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.class-person .goal-bar {
+  display: block;
+  height: 3px;
+}
+
+.class-now {
+  color: #8ff0b4;
+  font-size: 13px;
+}
+
+.class-now::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 2px;
+  animation: class-breathe 1.8s ease-in-out infinite;
+}
+
+@keyframes class-breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.class-go {
+  flex: none;
+  color: var(--dim);
+  font-size: 20px;
+  line-height: 1;
+}
+
+/* ---- one person */
+
+.class-back,
+.class-more {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font: 500 14px/1 var(--font);
+  cursor: pointer;
+}
+
+.class-back::before {
+  content: "‹ ";
 }
 
 .class-head {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 0 0 8px;
-  color: var(--dim);
-  font: 500 11px/1 var(--font);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.class-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 6px;
-}
-
-.class-row {
-  display: flex;
-  justify-content: space-between;
+  align-items: center;
   gap: 12px;
-  font: 400 15px/1.3 var(--font);
+}
+
+.class-name {
+  margin: 0;
+  font: 600 19px/1.25 var(--font);
+}
+
+.class-send {
+  margin-top: 14px;
+}
+
+.class-page .study-now {
+  min-height: 46px;
+  cursor: pointer;
+}
+
+.class-page .study-now-line {
+  margin: 8px 0 0;
+}
+
+.class-page .focus-part h3 {
+  margin-top: 22px;
 }
 
 .class-count {
-  color: var(--dim);
+  margin: 10px 0;
+  font: 500 14px/1.35 var(--font);
   font-variant-numeric: tabular-nums;
 }
 
+.class-test {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.class-test .class-ask {
+  display: -webkit-box;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.class-run {
+  flex: none;
+}
+
+/* ---- one test */
+
 .class-ask,
 .class-question,
-.class-reveal,
-.class-running,
 .class-note {
-  margin: 0 0 8px;
+  margin: 8px 0 0;
   font: 400 15px/1.4 var(--font);
 }
 
-.class-question,
-.class-reveal {
-  color: var(--glow);
-}
-
-.class-running,
+.class-ask,
 .class-note {
   color: var(--dim);
+}
+
+.class-question {
+  margin-bottom: 14px;
+  color: var(--glow);
 }
 
 /* Side by side where there's room; stacked on a small phone. */
@@ -84,19 +321,28 @@
 
 .class-side {
   min-width: 0;
-  padding: 10px 12px;
-  border-radius: 16px;
+  padding: 12px 14px;
+  border-radius: 18px;
   border: 1px solid var(--edge);
   background: rgba(255, 255, 255, 0.03);
 }
 
-.class-side .focus-calm {
-  margin: 0;
+.class-side.picked {
+  border-color: rgba(255, 217, 160, 0.55);
+}
+
+.class-letter {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 6px;
+  font: 600 16px/1.2 var(--font);
 }
 
 .class-was {
   color: var(--glow);
-  letter-spacing: 0.06em;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .class-words {
@@ -106,36 +352,133 @@
   overflow-wrap: anywhere;
 }
 
+.class-words.clipped {
+  max-height: 11.6em;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 65%, transparent);
+  mask-image: linear-gradient(to bottom, #000 65%, transparent);
+}
+
+.class-thinking {
+  margin: 0;
+  color: var(--dim);
+  font: 400 15px/1.4 var(--font);
+  animation: class-breathe 1.8s ease-in-out infinite;
+}
+
 .class-picture {
   display: block;
   width: 100%;
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
+/* Two objects stay next to each other even on a phone: they turn together, so both have to be in sight. */
+.class-pair.objects {
+  grid-template-columns: 1fr 1fr;
+}
+
+.class-pair.objects .class-side {
+  padding: 8px;
+}
+
+.class-pair.objects .class-letter {
+  flex-wrap: wrap;
+  padding: 0 4px;
+}
+
+.class-side.bigger {
+  /* First, or a bigger B would open below A, out of sight. */
+  order: -1;
+  grid-column: 1 / -1;
+}
+
+.class-turn {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 60%, rgba(255, 255, 255, 0.07), transparent 70%);
+  cursor: grab;
+  /* Sideways turns the object; up and down still scrolls the page. */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* What the panel has left between its heading and the pick buttons, so a bigger object shows whole. */
+.class-side.bigger .class-turn {
+  aspect-ratio: auto;
+  height: max(180px, calc(min(66dvh, 640px) - 222px));
+}
+
+.class-turn:active {
+  cursor: grabbing;
+}
+
+.class-turn:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: -2px;
+}
+
+.class-turn .class-picture,
+.class-turn-object {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 0.35s ease;
+}
+
+.class-turn-object,
+.class-turn.ready .class-picture {
+  opacity: 0;
+}
+
+.class-turn.ready .class-turn-object {
+  opacity: 1;
+}
+
+.class-hint {
+  margin: 10px 0 0;
+  color: var(--dim);
+  font: 400 13px/1.35 var(--font);
+  text-align: center;
+}
+
+/* The picks stay in reach however long the answers are; the fade keeps the text from showing through them. */
 .class-picks {
+  position: sticky;
+  bottom: -20px;
   display: flex;
   gap: 8px;
-  margin-top: 12px;
+  margin: 0 -20px -20px;
+  padding: 28px 20px 20px;
+  background: linear-gradient(to bottom, transparent, rgb(17, 21, 26) 28px);
 }
 
 .class-pick {
   flex: 1;
   justify-content: center;
+  background-color: rgba(38, 44, 50, 0.94);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
 }
 
-.class-test {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-}
+@media (prefers-reduced-motion: reduce) {
+  .class-page.arriving,
+  .class-page.arriving .goal-fill,
+  .class-now::before,
+  .class-thinking {
+    animation: none;
+  }
 
-.class-test .class-ask {
-  margin: 0;
-  min-width: 0;
-}
-
-.class-run {
-  flex: none;
+  .class-turn .class-picture,
+  .class-turn-object {
+    transition: none;
+  }
 }

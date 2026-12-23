@@ -1,4 +1,4 @@
-// Study now (step 174): Keani taps a member's School tab to send them to class
+// Study now (step 174): Keani taps a button in the Classroom to send a member to class
 // right away. The tap goes through the clock's own state, so the clock sees the
 // crew busy and waits, and it counts as that member's study for their picks.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -22,7 +22,7 @@ export type StudyNowDoors = {
   start: (member: string) => number;
 };
 
-export type StudyNowView = { left: number; busy: string | null };
+export type StudyNowView = { left: number; busy: string | null; inClass: string | null };
 export type StudyNowAnswer = { started: true; left: number; words: string } | { started: false; reason: string };
 
 function tapsToday(state: ClockState, now: Date): number {
@@ -37,12 +37,14 @@ function busyWordsOf(running: ClockRunning): string {
   return `The crew is busy: ${jobWords(job)} is still running.`;
 }
 
-/** What the School tab needs before a tap: taps left today, and why it can't go now. */
+/** What the Classroom needs before a tap: taps left today, why it can't go now, and who's in class. */
 export function studyNowOf(doors: Omit<StudyNowDoors, "start" | "crew" | "movesFolder">): StudyNowView {
   const state = readClockState(doors.clockFile);
   const running = state.running;
-  const busy = doors.paused() ?? (running !== null && doors.stillRunning(running) ? busyWordsOf(running) : null);
-  return { left: Math.max(0, STUDY_NOW_PER_DAY - tapsToday(state, doors.now)), busy };
+  const job = running !== null && doors.stillRunning(running) ? running.job : null;
+  const busy = doors.paused() ?? (running !== null && job !== null ? busyWordsOf(running) : null);
+  const inClass = job?.kind === "script" && job.script === SCHOOL_SCRIPT ? (job.member ?? null) : null;
+  return { left: Math.max(0, STUDY_NOW_PER_DAY - tapsToday(state, doors.now)), busy, inClass };
 }
 
 export function startStudyNow(doors: StudyNowDoors, member: unknown): StudyNowAnswer {

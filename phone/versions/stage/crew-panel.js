@@ -1,21 +1,18 @@
-// What the glass panel shows under a crew member up close (Talk, School, Jobs),
+// What the glass panel shows under a crew member up close (Talk, Jobs),
 // and under the gathered crew (the hall chat). Everything comes from the old
 // hub's own APIs; nothing here has a backend of its own.
 
 import { agoOf, at, button, get, make, post } from "../home/api.js";
-import { localDayOf, pieceWordsOf, shortWhyOf } from "../home/classroom.js";
 import { nameOf, roleOf } from "../home/people.js";
 import { hallTurnsOf, isOnTheJob, onWordsOf, presenceOf } from "../home/presence.js";
-import { dayOf } from "../home/training.js";
 import { follow, hasWaiting, keepWaiting, nearBottom, sendInto, settle, stillThinking, tagLine, thinkingLineOf } from "./chat-motion.js";
-import { askWhyOf, checkpointWordsOf, studyNowWordsOf, moveStatusWordsOf, quietWordsOf, recentJobsOf, schoolLineOf, clockOf, dayFeedOf, dayRecapOf, recapSentenceOf, timesWordOf } from "./crew-words.js";
+import { askWhyOf, moveStatusWordsOf, quietWordsOf, recentJobsOf, clockOf, dayFeedOf, dayRecapOf, recapSentenceOf, timesWordOf } from "./crew-words.js";
 
 const TALK_LINES = 4;
-const TREND_WORDS = { better: "Getting better", same: "Holding steady", worse: "Slipped", "not enough yet": "Not enough quizzes yet" };
-const TABS = ["Talk", "School", "Jobs"];
+const TABS = ["Talk", "Jobs"];
 const HALL_SIDES = ["Crew", "Desk"];
 
-const state = { readAt: 0, houses: [], asks: [], hall: null, desk: null, privateChats: null, reads: new Map(), cards: new Map(), whiteboard: null, classroom: null, workshop: null, money: null, moves: null, studyNow: null };
+const state = { readAt: 0, houses: [], asks: [], hall: null, desk: null, privateChats: null, reads: new Map(), cards: new Map(), whiteboard: null, workshop: null, money: null, moves: null };
 let crew = [];
 let people = new Map();
 
@@ -23,16 +20,14 @@ let people = new Map();
 export async function readCrew(members) {
   crew = members;
   const readAt = Date.now();
-  const [houses, asks, hall, whiteboard, classroom, desk, moves, studyNow, privately] = await Promise.all(["houses", "asks", "hall", "whiteboard", "classroom", "hall/desk", "crew/moves", "crew/study-now", "hall/private"].map((path) => get(path).catch(() => null)));
+  const [houses, asks, hall, whiteboard, desk, moves, privately] = await Promise.all(["houses", "asks", "hall", "whiteboard", "hall/desk", "crew/moves", "hall/private"].map((path) => get(path).catch(() => null)));
   state.readAt = readAt;
   state.houses = Array.isArray(houses?.houses) ? houses.houses : [];
   state.asks = Array.isArray(asks?.asks) ? asks.asks : [];
   state.hall = hall;
   state.desk = desk;
   state.whiteboard = whiteboard;
-  state.classroom = classroom;
   state.moves = moves;
-  state.studyNow = studyNow;
   state.privateChats = privately?.chats ?? null;
   const wanted = state.houses.filter((house) => house.light === "needs-you" || isOnTheJob(house)).map((house) => house.project);
   const reads = await Promise.all(wanted.map(async (project) => [project, await get(`houses/${at(project)}`).catch(() => null)]));
@@ -227,86 +222,13 @@ function talkChatOf(agent, isPrivate) {
   return { chat: chatOf(lines, `Just you and ${name} here. The rest of the crew can't see it.`, room, name, thinking), job: null, thinker: name };
 }
 
-// ---- School: one line, and one tap deeper for goals, quiz, then vs now and their calendar.
+/** The project they're on right now, or null: the Classroom can't send them to class mid-job. */
+export const onJobOf = (agent) => people.get(agent)?.jobs?.[0]?.project ?? null;
 
-/** Keani's tap to send them to class now (step 174): greyed out, with the reason, when it can't go. */
-function studyNowOf(agent, redraw) {
-  const person = people.get(agent);
-  const onJob = person?.jobs?.[0]?.project ?? null;
-  const shown = studyNowWordsOf(nameOf(agent), state.studyNow, onJob);
-  const go = button("study-now", shown.label, async () => {
-    go.disabled = true;
-    note.textContent = "";
-    try {
-      const answer = await post("crew/study-now", { member: agent });
-      note.textContent = answer?.started ? answer.words : (answer?.reason ?? "That didn't go through.");
-      if (answer?.started) {
-        state.studyNow = { left: answer.left, busy: `${nameOf(agent)} is in class right now.` };
-        redraw();
-      } else go.disabled = false;
-    } catch {
-      note.textContent = "Couldn't reach the hub.";
-      go.disabled = false;
-    }
-  });
-  go.disabled = !shown.enabled;
-  const note = make("p", "say-note");
-  note.setAttribute("role", "status");
-  return part("Study now", go, make("p", "focus-line study-now-line", shown.line), note);
-}
-
-function schoolOf(agent, redraw) {
-  const member = (state.classroom?.crew ?? []).find((each) => each.name === agent);
-  const line = button("school-line", "", () => {
-    const open = line.getAttribute("aria-expanded") !== "true";
-    line.setAttribute("aria-expanded", String(open));
-    deeper.hidden = !open;
-  });
-  line.setAttribute("aria-expanded", "false");
-  line.append(make("span", "", schoolLineOf(nameOf(agent), member)), make("span", "chev-small"));
-  const deeper = make("div", "school-deeper");
-  deeper.hidden = true;
-  if (member === undefined) deeper.append(make("p", "focus-calm", state.classroom === null ? "Can't reach the classroom right now." : "No classes on record yet."));
-  else deeper.append(...schoolPartsOf(member));
-  return [studyNowOf(agent, redraw), line, deeper];
-}
-
-function part(title, ...content) {
+export function part(title, ...content) {
   const holder = make("div", "focus-part");
   holder.append(make("h3", "", title), ...content);
   return holder;
-}
-
-function schoolPartsOf(member) {
-  const parts = [];
-  const goals = member.goals ?? [];
-  if (goals.length > 0) {
-    const list = make("ul", "goal-list");
-    for (const goal of goals) {
-      const row = make("li", "goal-row");
-      const fill = make("span", "goal-fill");
-      fill.style.setProperty("--fill", `${Math.round((Math.min(goal.done, goal.steps) / Math.max(1, goal.steps)) * 100)}%`);
-      const bar = make("span", "goal-bar");
-      bar.setAttribute("role", "img");
-      bar.setAttribute("aria-label", `${goal.done} of ${goal.steps} steps`);
-      bar.append(fill);
-      row.append(make("span", "goal-words", goal.goal), make("span", "goal-count", `${goal.done}/${goal.steps}`), bar);
-      list.append(row);
-    }
-    parts.push(part("Goals", list));
-  }
-  if ((member.exams?.series ?? []).length > 0) parts.push(part("Quiz", make("p", "focus-line", TREND_WORDS[member.exams.verdict] ?? TREND_WORDS["not enough yet"])));
-  const latest = (member.thenVsNow ?? [])[0];
-  if (latest !== undefined) {
-    const unsure = member.judgeTrusted === false || Boolean(latest.judgeNote) || latest.winner === "unsure";
-    const verdict = unsure ? "Judge still unsure" : latest.winner === "tie" ? "About the same" : latest.winner === "newer" ? "Now wins" : "Then wins";
-    const why = unsure ? "" : shortWhyOf(latest.why);
-    parts.push(part("Then vs now", make("p", "focus-line", `${pieceWordsOf(latest.older)} → ${pieceWordsOf(latest.newer)}`), make("p", "focus-sub", why === "" ? verdict : `${verdict}. ${why}`)));
-  }
-  const calendar = [checkpointWordsOf(member.checkpoint, dayOf), member.stage?.name ? `${member.stage.band === "Career" ? "Career" : "Grade"}: ${member.stage.name}` : null, member.reportCard?.window?.end ? `Last report card ${localDayOf(member.reportCard.window.end)}` : null].filter(Boolean);
-  if (calendar.length > 0) parts.push(part("Calendar", ...calendar.map((words) => make("p", "focus-line", words))));
-  if (parts.length === 0) parts.push(make("p", "focus-calm", "No goals yet."));
-  return parts;
 }
 
 // ---- Jobs: the moves they picked today, what they're on now, then what they did lately.
@@ -534,7 +456,7 @@ function fillTab(body, page, agent, tab, after, draft = "") {
       polling = false;
     }
   };
-  page.replaceChildren(...(tab === "Talk" ? talkOf(body, agent, after, draft) : tab === "School" ? schoolOf(agent, () => fillTab(body, page, agent, "School", after)) : jobsOf(agent, ask, jobsAgain)));
+  page.replaceChildren(...(tab === "Talk" ? talkOf(body, agent, after, draft) : jobsOf(agent, ask, jobsAgain)));
 }
 
 /** The gathered crew: the hall's group chat, the whole topic, with its name on top; or the front desk beside it. */
@@ -671,13 +593,11 @@ function topicOf(body, composer, after) {
 
 /**
  * After a poll: draw the open panel again. Mid-message, only the chat lines are drawn again so the
- * reply box and the keyboard stay put; reading deeper in School, nothing is.
+ * reply box and the keyboard stay put.
  */
 export function redraw(body, after) {
   if (shown === null) return;
   const typing = [...body.querySelectorAll(".say-field")].some((field) => field.value !== "" || field === document.activeElement);
-  const opened = body.querySelector('.school-line[aria-expanded="true"]') !== null;
-  if (opened) return;
   const old = body.querySelector(".tab-page > .lines, .tab-page > .focus-calm");
   const oldList = old?.classList.contains("lines") ? old : null;
   const wasNear = nearBottom(oldList);
@@ -703,8 +623,8 @@ export function redraw(body, after) {
     holdScroll = false;
     polling = false;
   }
-  // Jobs and School read top-down: a poll keeps the reader where they were.
-  if (shown.tab === "Jobs" || shown.tab === "School") {
+  // Jobs reads top-down: a poll keeps the reader where they were.
+  if (shown.tab === "Jobs") {
     if (scroller !== null) scroller.scrollTop = panelTop;
     const page = body.querySelector(".tab-page");
     if (page !== null) page.scrollTop = pageTop;
