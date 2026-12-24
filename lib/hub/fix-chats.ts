@@ -1,5 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { FixProgress } from "./fix-progress";
 
 // Fix mode (step 179): what the owner says is wrong, the talk about it, and
 // where the fix stands. The report itself stays in issues.jsonl; this is one
@@ -42,7 +43,7 @@ export type FixRecord = {
 };
 
 /** What the phone gets. */
-export type Fix = Pick<FixRecord, "id" | "text" | "screen" | "at" | "updatedAt" | "state" | "note" | "waitsFor" | "messages"> & { pictures: Record<FixPicture, string | null> };
+export type Fix = Pick<FixRecord, "id" | "text" | "screen" | "at" | "updatedAt" | "state" | "note" | "waitsFor" | "messages"> & { progress: FixProgress | null; pictures: Record<FixPicture, string | null> };
 
 const FIX_ID = /^r[0-9a-z]{6,12}$/;
 const FINISHED: readonly FixState[] = ["live", "dropped"];

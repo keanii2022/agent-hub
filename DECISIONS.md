@@ -1014,6 +1014,10 @@ Template:
 
 **Not tried yet:** a fix made by the real Claude, and any of this on a real iPhone.
 
+**Added 2026-12-24, after Keani's first real fix:** the chat went quiet while Hexx worked, and a "Hello?" got no answer. Now a bar fills as the fix moves through Looking, Building, Checking and Ready, with the minutes so far and Hexx's newest line under it. An added line says at once that it was heard and when Hexx reads it. With the chat closed, the stage says when a fix is ready.
+- The bar moves only on what the run really did (H10): changing a file is Building, running a check after that is Checking. It never guesses from time, and it never goes back.
+- Added lines still wait for the round to end. Hexx can't be interrupted halfway.
+
 ## A closer, warmer landing page (2026-12-22)
 
 **Built:** the landing page fills the screen better. The Classroom and the Hall stand side by side in the middle, everything is bigger on a phone, the projects are bigger with their names tucked in close, and a soft light sits on the floor under a dusk blue sky.

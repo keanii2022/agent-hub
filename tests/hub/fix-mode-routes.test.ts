@@ -76,10 +76,13 @@ it("takes a line, lets the owner talk, shows the pictures and waits for the yes"
     note: "Hexx is on it.",
     waitsFor: null,
     messages: [{ who: "you", text: "The ring is red", at: expect.any(String) }],
+    progress: { step: "looking", doing: null, minutes: 0, unread: 0 },
     pictures: { before: null, after: null },
   });
   expect((await call("POST", `/api/fixes/${id}/yes`, {})).status).toBe(409);
-  expect((await call("POST", `/api/fixes/${id}/say`, { text: "Make it teal" })).body.messages).toHaveLength(2);
+  const added = (await call("POST", `/api/fixes/${id}/say`, { text: "Make it teal" })).body;
+  expect(added.messages).toHaveLength(2);
+  expect(added.progress.unread).toBe(1);
   hub.commit("ring.js", "teal\n", hub.worktreeOf(id));
   hub.endRun("FIXED: blue");
   expect((await call("GET", `/api/fixes/${id}`)).body.state).toBe("working");
@@ -90,7 +93,7 @@ it("takes a line, lets the owner talk, shows the pictures and waits for the yes"
   expect(list.body.live).toBe(hub.liveSha);
   expect(list.body.fixes).toHaveLength(1);
   const [ready] = list.body.fixes;
-  expect(ready).toMatchObject({ id, state: "ready", pictures: { before: null } });
+  expect(ready).toMatchObject({ id, state: "ready", progress: null, pictures: { before: null } });
   const picture = await call("GET", ready.pictures.after);
   expect(picture).toMatchObject({ status: 200, type: "image/png" });
   expect(picture.bytes).toEqual(PNG);

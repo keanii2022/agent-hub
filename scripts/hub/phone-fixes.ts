@@ -1,9 +1,11 @@
 import { fixFolderOf, fixesToShow, isFixId, readFix, type Fix, type FixRecord } from "../../lib/hub/fix-chats";
+import { fixProgressOf } from "../../lib/hub/fix-progress";
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { join } from "node:path";
 import { advanceFixes, approveFix, dropFix, fixModeDoorsOf, hubPlaceOf, openFix, sayToFix, type FixChange, type FixModeDoors } from "./fix-mode";
+import { fixModeRunFiles, type StartedFixModeRun } from "./fix-mode-run";
 import { pictureUrlOf, pngIn } from "./fix-pictures";
-import type { ChatDesk } from "./talk-to-house";
+import { readJson, readText, type ChatDesk } from "./talk-to-house";
 
 // Fix mode on the phone (step 179): /api/fixes and everything under it. Call
 // only after the pairing cookie is checked, like the hub's other calls.
@@ -22,7 +24,10 @@ export function phoneFixesOf(deskNow: () => ChatDesk, hubFolder: string, given: 
 
   function shown(dataFolder: string, fix: FixRecord): Fix {
     const { id, text, screen, at, updatedAt, state, note, waitsFor, messages } = fix;
-    return { id, text, screen, at, updatedAt, state, note, waitsFor, messages, pictures: { before: pictureUrlOf(dataFolder, id, "before"), after: pictureUrlOf(dataFolder, id, "after") } };
+    const { chatsFolder, now } = deskNow();
+    const run = fixModeRunFiles(chatsFolder);
+    const progress = fixProgressOf(fix, readJson<StartedFixModeRun>(run.started), () => readText(run.stream), now);
+    return { id, text, screen, at, updatedAt, state, note, waitsFor, messages, progress, pictures: { before: pictureUrlOf(dataFolder, id, "before"), after: pictureUrlOf(dataFolder, id, "after") } };
   }
 
   /** The fix as it stands after everything that can move has moved. */

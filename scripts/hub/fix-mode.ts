@@ -103,6 +103,7 @@ function plainWords(words: unknown): string {
 const RULES_FOR_THE_RUN = (branch: string): string[] => [
   `Commit on ${branch} with a short message starting "Fix report:". The repo is public: never put Keani's words, names or anything private in a commit, test or comment. Leave nothing the fix needs uncommitted. Never push, merge, rebase or switch branches. Never ask for approval: work with what you're allowed.`,
   `Pictures: save what the screen looked like before the fix as ${PICTURES_IN_WORKTREE}/before.png and after it as ${PICTURES_IN_WORKTREE}/after.png, both phone size (393 by 852), from a spec run with "npx playwright test" and stubbed routes the way e2e/versions does it. Never open the hub that's running. Don't commit them. If the problem isn't something you can see on screen, skip them.`,
+  "While you work, say one short plain line each time you start something new, like \"Found it, now building it\": Keani sees the newest one live. No file names or code in it.",
   "Your whole final reply goes to Keani's phone. Say in 1 to 3 plain sentences what was wrong and what changed: no file names, no code, no test counts, no USED or LESSON lines. Then end with exactly one line:",
   "FIXED: <what's different now, in plain words>",
   "or NEEDS YOU: <the one thing Keani has to decide, or what you tried and why it didn't work>",
