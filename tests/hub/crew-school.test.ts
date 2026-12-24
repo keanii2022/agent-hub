@@ -310,6 +310,9 @@ describe("rules are earned on real work", () => {
     expect(newRuleOf("Did it.\nRule: Test both sides of every edge.\nLEARNED: edges")).toBe("Test both sides of every edge.");
     expect(newRuleOf("Rule: `Say why.`")).toBe("Say why.");
     expect(newRuleOf("LEARNED: nothing")).toBeNull();
+    const first = "Count one line before a screen's text ships, and keep it to eighty characters or fewer so it reads easily.";
+    expect(newRuleOf(`Rule: ${first} ${"Then check the gaps ".repeat(10)}`)).toBe(first);
+    expect(newRuleOf(`Rule: ${"check the gaps and ".repeat(20)}`)).toMatch(/ (check|the|gaps|and)\.$/);
     expect(candidatesWith([{ lesson: "x", rule: "Same rule." }], { lesson: "y", rule: "same rule" })).toHaveLength(1);
   });
 

@@ -13,7 +13,7 @@ import { hubDataFolderOf, hubLogFileOf, type HubLogEntry } from "../../lib/hub/h
 import { hubDatabasePath } from "../../lib/hub/running";
 import { setStandingGoal } from "../crew/goals";
 import { appendLinesLocked, updateFileLocked, writeFileAtomic } from "../crew/safe-write.mjs";
-import { TRYING_HEADING, candidatesIn, rulesIn, saveCandidates, tryingLinesOf, usedLinesIn, usesOf, withShelfLock, wordsOf, type Candidate } from "../crew/school";
+import { RULE_LETTERS_AT_MOST, TRYING_HEADING, candidatesIn, rulesIn, saveCandidates, tryingLinesOf, usedLinesIn, usesOf, withShelfLock, wordsOf, type Candidate } from "../crew/school";
 import { answerOf, askClaude } from "./ask-claude";
 import { agentsFolderOf, crewOf } from "./crew";
 import { CARD_END, CARD_GOAL_FROM, CARD_START, GETTING_BETTER_LABEL, GROWTH_GOAL_KIND, GROWTH_GOAL_STEPS, LESSONS_END, LESSONS_START, hallSelfOf } from "./crew-card";
@@ -42,7 +42,6 @@ export const WINDOW_FULL_AT = 0.9;
 export const WEEK_FULL_AT = 0.8;
 /** Sonnet, not the haiku that picks moves: these words steer every later run. */
 const MODEL = "sonnet";
-const RULE_LETTERS_AT_MOST = 240;
 const BETTER_LETTERS_AT_MOST = 260;
 const SAID_LETTERS_AT_MOST = 700;
 const LESSON_LETTERS_SHOWN = 500;
@@ -155,7 +154,7 @@ export function debriefPromptOf(display: string, card: readonly string[], before
       "How to tidy:",
       "- Shorten rules that run long or got cut off mid-sentence, merge ones that say the same thing, drop ones that never help. Leave good ones alone.",
       "- Every rule you keep must come from the numbers above. Never add a new rule.",
-      "- One plain sentence per rule, under 150 letters. Never lose the number or check that makes it usable.",
+      "- One plain sentence per rule, under 150 letters. Never lose the number or check that makes it usable. Never lose a limit either: words like \"never\", \"don't\", \"at most\" or \"ask Keani first\" stay in.",
       `- Change "${GETTING_BETTER_LABEL}" only if what happened today shows it should move. One or two short sentences.`,
       "- Changing nothing is a fine answer.",
     ].join("\n"),
@@ -378,12 +377,13 @@ export type RunDoors = { now: () => Date; usage: () => Usage; ask: (prompt: stri
 /**
  * One debrief after another. Usage is read again before each, since every run
  * reports it: a stale first reading costs one small run at most.
- * `only` is Keani asking for one member now, whatever the time or their moves.
+ * `only` is Keani asking for one member now, whatever the time or their moves,
+ * and with the crew's switch off: that switch is for the runs nobody asked for.
  */
 export function runDebriefs(places: Places, crew: readonly { name: string; display: string }[], doors: RunDoors, only?: string): DebriefEntry[] {
   const folder = debriefFolderOf(places.dataFolder);
   const done: DebriefEntry[] = [];
-  if (!debriefsOn(folder) || alreadyRunning(folder, doors.now())) return done;
+  if ((only === undefined && !debriefsOn(folder)) || alreadyRunning(folder, doors.now())) return done;
   const first = doors.usage();
   const endsAt = first.resetsAt ?? (only === undefined ? null : Math.round((doors.now().getTime() + WINDOW_MS) / 1000));
   if (endsAt === null) return done;
@@ -486,7 +486,7 @@ function main(args: readonly string[]): void {
     switchDebriefs(folder, what === "on");
     return console.log(what === "on" ? "Debriefs are on. The next ones run in the last half hour of a 5-hour window." : "Debriefs are off.");
   }
-  if (!debriefsOn(folder)) return console.log("Debriefs are off. Turn them on with: npm run crew:debrief -- on");
+  if (what !== "now" && !debriefsOn(folder)) return console.log("Debriefs are off. Turn them on with: npm run crew:debrief -- on");
   const crew = crewOf(places.claudeHome);
   const only = what === "now" ? args[args.indexOf("--member") + 1] : undefined;
   if (what === "now" && !crew.some((member) => member.name === only)) {

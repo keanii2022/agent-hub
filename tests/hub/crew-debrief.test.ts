@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { candidatesIn, jobFileWithLessons, saveCandidates, type Candidate } from "../../scripts/crew/school";
+import { askArgsOf } from "../../scripts/hub/ask-claude";
 import { OLDER_RULES_FILE, WINDOW_MS, debriefFolderOf, debriefsDue, debriefsNowOf, dueIn, lockedPartsOf, putDebriefBack, runDebriefs, sheetWithSpots, switchDebriefs, tidiedOf, type Places, type RunDoors, type Usage } from "../../scripts/hub/crew-debrief";
 
 const NOW = new Date("2026-12-14T10:00:00Z");
@@ -114,6 +115,12 @@ describe("what a debrief may change", () => {
 });
 
 describe("when debriefs run", () => {
+  it("asks Claude with no tools at all, the connected apps' included", () => {
+    const args = askArgsOf("sonnet");
+    expect(args[args.indexOf("--tools") + 1]).toBe("");
+    expect(args).toContain("--strict-mcp-config");
+  });
+
   it("stays off until it's switched on", () => {
     const home = crewHome();
     switchDebriefs(debriefFolderOf(home.dataFolder), false);
@@ -121,6 +128,15 @@ describe("when debriefs run", () => {
     expect(debriefsDue(home, ["sora"], ROOMY, NOW)).toBe(false);
     expect(runDebriefs(home, CREW, claude)).toEqual([]);
     expect(claude.asked).toEqual([]);
+  });
+
+  it("runs the one member Keani asks for while the switch is off, and leaves it off", () => {
+    const home = crewHome();
+    switchDebriefs(debriefFolderOf(home.dataFolder), false);
+    const crew = [{ name: "hexx", display: "Hexx" }, ...CREW];
+    expect(runDebriefs(home, crew, doors(TIDY), "sora").map((entry) => entry.agent)).toEqual(["sora"]);
+    expect(debriefsDue(home, ["hexx", "sora"], ROOMY, NOW)).toBe(false);
+    expect(runDebriefs(home, crew, doors(TIDY))).toEqual([]);
   });
 
   it("runs only in the window's last half hour, with usage to spare", () => {

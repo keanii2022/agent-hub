@@ -39,6 +39,9 @@ const RENDER_TIMEOUT_MS = 5 * 60 * 1000;
 export const HELPS_LINE = "Helps the operation:";
 /** Rules a member carries into every job; past this the least-used one drops back to candidates. */
 export const RULES_AT_MOST = 5;
+/** What school asks for, and the longest rule that is kept. */
+const RULE_LETTERS_ASKED = 160;
+export const RULE_LETTERS_AT_MOST = 240;
 /** Separate real uses in used.jsonl before a candidate becomes a rule (Pre-K's bar; later bands ask more, see stages.ts). */
 export const USES_TO_EARN = 2;
 export const LESSONS_START = "<!-- lessons:start -->";
@@ -183,7 +186,7 @@ export function schoolPromptOf(member: CrewMember, folder: string, now: Date): s
     "Rules waiting to be proven (candidates.md):",
     candidates.length === 0 ? "(none yet)" : candidates.map((candidate) => `- ${candidate.rule} (lesson: ${candidate.lesson})`).join("\n"),
     "",
-    `Turn today's lesson into one rule you'd follow on real jobs: a short plain-words order, like \`Label every review note must-fix, nit, consider or FYI.\` Write it as one line in your reply: \`Rule: <the rule>\`. It waits in candidates.md under today's topic and becomes a real rule after it helps on ${USES_TO_EARN} real jobs of different kinds (or on different projects) with no fix from Keani, each logged in used.jsonl with that topic as "lesson". Don't edit rules.md or candidates.md yourself; the hub saves them.`,
+    `Turn today's lesson into one rule you'd follow on real jobs: a short plain-words order, ${RULE_LETTERS_ASKED} letters at most, like \`Label every review note must-fix, nit, consider or FYI.\` Write it as one line in your reply: \`Rule: <the rule>\`. It waits in candidates.md under today's topic and becomes a real rule after it helps on ${USES_TO_EARN} real jobs of different kinds (or on different projects) with no fix from Keani, each logged in used.jsonl with that topic as "lesson". Don't edit rules.md or candidates.md yourself; the hub saves them.`,
     liveGoals.length === 0 ? "" : "Add one line `Goal: <number>` if this session was real progress on that goal, or `Goal: none` if it wasn't. Be honest: it moves the goal on Keani's whiteboard only when today left proof, like a new creation.",
     "End your reply with one line: `LEARNED: <one short line for Keani, plain words>`, or `LEARNED: nothing` when you made nothing.",
   ].join("\n");
@@ -329,10 +332,14 @@ export function usedLinesIn(folder: string): UsedRecord[] {
     });
 }
 
-/** The `Rule:` line from what the member said at school. */
+/** The `Rule:` line from what the member said at school. One that runs long ends at its last whole thought, never mid-word. */
 export function newRuleOf(said: string): string | null {
-  const rule = /^Rule:\s*(.+)$/m.exec(said)?.[1]?.trim().replace(/^`|`$/g, "").slice(0, 200);
-  return rule === undefined || rule === "" ? null : rule;
+  const rule = /^Rule:\s*(.+)$/m.exec(said)?.[1]?.trim().replace(/^`|`$/g, "");
+  if (rule === undefined || rule === "") return null;
+  if (rule.length <= RULE_LETTERS_AT_MOST) return rule;
+  const kept = rule.slice(0, RULE_LETTERS_AT_MOST);
+  const end = [/^.*[.!?](?=\s)/, /^.*(?=[,;:]\s)/, /^.*(?=\s)/].map((stop) => stop.exec(kept)?.[0] ?? "").find((part) => part.length >= RULE_LETTERS_AT_MOST / 3) ?? kept;
+  return /[.!?]$/.test(end) ? end : `${end}.`;
 }
 
 /** Members write lesson names freely ("Recurring charges" for "recurring-charges"), so names are compared by their words only. */

@@ -972,7 +972,15 @@ Template:
 - The small run that picks moves now reports how full the window is, so the clock has a fresher number to go by. The hub still can't see Keani's own use since the last report.
 - The off switch is there because the crew clock runs from the working folder, so new code is live on its next tick.
 
-**Left for later:** what a round of debriefs really costs is a guess (1 to 3% of a window) until the first real one. There's no switch for it in Settings yet.
+**The first real one, and turning it on (2026-12-23):**
+- Sora went first, alone, with Keani's OK. It took about 12 seconds. Nine of the eleven rules Sora was trying got shorter, none were dropped, and nothing else on the sheet changed. Some small details went with the extra words; the old ones are kept.
+- It cost more than it should have: about 397,000 tokens, at most 4% of a window. Nearly all of that was the tools of every app connected to Claude, loaded for a run that only reads and writes words. Small runs (the debrief, and picking moves) now start with no connected apps, and what they send is about 98% smaller. Real jobs start another way and keep their apps.
+- Keani then turned it on for the whole crew. The first round ran the same night: seven members in about 90 seconds. 87 rules became 81, all by merging. The window went from 61% to 63%, and that includes other chats running at the same time. The exact token count wasn't saved.
+- Shortening lost one limit: Mars's rule for messaging strangers no longer said to never invent claims. It was put back by hand, and the debrief is now told to keep every limit ("never", "at most", "ask Keani first").
+- One person can now be debriefed by hand while the crew's switch is off, so a trial never means turning everyone on.
+- Rules from class were being cut off at 200 letters, mid-sentence. Class now asks for 160, and a longer one ends at its last whole sentence or phrase. The 13 already cut are left as they are.
+
+**Left for later:** there's no switch for it in Settings yet.
 
 ## A closer, warmer landing page (2026-12-22)
 
