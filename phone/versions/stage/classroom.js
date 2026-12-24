@@ -127,10 +127,38 @@ function barOf(goal) {
 function homeOf(now) {
   const parts = waitingOf(now).map((match) => waitingTestOf(now, match));
   const inClass = now.study?.inClass ?? null;
-  const list = make("ul", "class-crew");
-  for (const agent of [...CREW].sort((one, other) => Number(other === inClass) - Number(one === inClass))) list.append(rowOf(now, agent, agent === inClass));
-  parts.push(list);
+  const order = [...CREW].sort((one, other) => Number(other === inClass) - Number(one === inClass));
+  const learning = order.filter((agent) => agent === inClass || currentGoalOf(recordOf(now, agent)) !== null);
+  const seated = order.filter((agent) => !learning.includes(agent));
+  if (learning.length > 0) {
+    const list = make("ul", "class-crew");
+    for (const agent of learning) list.append(rowOf(now, agent, agent === inClass));
+    parts.push(list);
+  }
+  if (seated.length > 0) parts.push(...seatsOf(now, seated));
   return parts;
+}
+
+/** Everyone without a goal to show: a seat each, and one line over them saying why. */
+function seatsOf(now, agents) {
+  const nobodyYet = agents.every((agent) => recordOf(now, agent) === undefined);
+  const title = now.crew === null ? "Can't reach their records right now" : nobodyYet ? "Not in class yet" : "No goals yet";
+  const seats = make("ul", "class-crew class-seats");
+  for (const agent of agents) seats.append(seatOf(now, agent));
+  return [make("h3", "class-seats-title", title), make("p", "class-seats-sub", now.crew === null ? "It tries again on its own." : "Tap someone to send them."), seats];
+}
+
+function seatOf(now, agent) {
+  const record = recordOf(now, agent);
+  const seat = button("class-person", "", (event) => goTo(now, { name: "person", agent }, event.detail === 0));
+  seat.dataset.agent = agent;
+  const words = make("span", "class-person-words");
+  words.append(make("span", "class-who", nameOf(agent)), " ", make("span", "class-role", record === undefined ? roleOf(agent) : levelWordsOf(record)));
+  if (now.crew !== null && record === undefined) words.append(" ", make("span", "class-said", levelWordsOf(record)));
+  seat.append(faceOf(agent), words);
+  const item = make("li");
+  item.append(seat);
+  return item;
 }
 
 function waitingTestOf(now, match) {
@@ -155,7 +183,6 @@ function rowOf(now, agent, isInClass) {
   words.append(top);
   const goal = currentGoalOf(record);
   if (isInClass) words.append(make("span", "class-now", "In class now"));
-  else if (goal === null) words.append(make("span", "class-goal", now.crew === null ? "Can't reach their record right now" : "No goals yet"));
   else {
     const line = make("span", "class-goal-line");
     line.append(make("span", "class-goal", goal.goal), make("span", "goal-count", `${goal.done}/${goal.steps}`));

@@ -61,9 +61,18 @@ function chatOf(lines, empty, room, thinker, thinking) {
   list.append(...lines);
   const onTheirWay = keepWaiting(list, room, state.readAt);
   if (onTheirWay || thinking) list.append(thinkingLineOf(thinker));
-  if (list.children.length === 0) return make("p", "focus-calm", empty);
+  if (list.children.length === 0) return calmOf(state.readAt === 0 ? "Opening the chat…" : empty);
   arrivalsOf.set(list, settle(list, room, full));
   return list;
+}
+
+/** A chat with nothing in it yet: what it is in one bright line, the rest quietly under it. */
+function calmOf(words) {
+  const calm = make("p", "focus-calm");
+  const [lead, more] = words.split(/(?<=\.) /);
+  calm.append(make("span", more === undefined ? "calm-more" : "calm-lead", lead));
+  if (more !== undefined) calm.append(" ", make("span", "calm-more", more));
+  return calm;
 }
 
 const lastOf = (turns) => turns.at(-1) ?? null;

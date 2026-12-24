@@ -25,6 +25,12 @@
   bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--keyboard, 0px));
 }
 
+/* The size link's own clear edge is most of the space under it. */
+.focus[data-kind="hall"],
+.focus[data-kind="member"] {
+  padding-bottom: 8px;
+}
+
 .focus.full {
   top: auto;
   bottom: var(--keyboard, 0px);
@@ -32,7 +38,7 @@
   height: var(--visible, 100dvh);
   max-height: none;
   border-radius: 0;
-  padding: max(12px, env(safe-area-inset-top)) 18px max(14px, env(safe-area-inset-bottom));
+  padding: max(12px, env(safe-area-inset-top)) var(--pad) max(8px, env(safe-area-inset-bottom));
 }
 
 .focus[data-kind="hall"] .focus-body,
@@ -61,7 +67,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   gap: 10px;
-  padding: 4px 2px 8px;
+  padding: 4px 0 12px;
 }
 
 .focus[data-kind="hall"] .focus-calm,
@@ -72,29 +78,33 @@
 .focus[data-kind="hall"] .line,
 .focus.full .line {
   max-width: 84%;
-  padding: 10px 14px;
-  font-size: 16px;
-  line-height: 1.4;
+  padding: 10px 15px;
+  font-size: var(--size-body);
+  line-height: 1.42;
 }
 
 .line-who {
-  color: var(--glow);
-  font: 600 12px/1.2 var(--font);
-  letter-spacing: 0.01em;
+  color: rgba(238, 242, 243, 0.78);
+  font: 600 var(--size-small)/1.3 var(--font);
 }
 
+/* Your side of the chat already says it's you; the word stays for whoever listens to the page. */
 .line.you .line-who {
-  align-self: flex-end;
-  color: rgba(200, 225, 245, 0.85);
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .hall-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
   padding: 2px 0 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid var(--hair);
 }
 
 .hall-topic-words {
@@ -102,46 +112,49 @@
 }
 
 .hall-kicker {
-  margin: 0 0 4px;
+  margin: 0 0 2px;
   color: var(--dim);
-  font: 500 11px/1 var(--font);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font: 500 var(--size-small)/1.3 var(--font);
 }
 
 .hall-topic {
   display: -webkit-box;
   margin: 0;
   overflow: hidden;
-  font: 600 17px/1.25 var(--font);
+  font: 600 17px/1.3 var(--font);
+  text-wrap: pretty;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 
 .hall-new {
   flex: none;
-  min-height: 36px;
-  padding: 0 15px;
-  border: 1px solid var(--edge);
+  min-height: 44px;
+  margin-right: -4px;
+  padding: 0 14px;
+  /* 36px to look at, 44px to hit. */
+  border: 4px solid transparent;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--control) padding-box;
   color: var(--ink);
-  font: 500 14px/1 var(--font);
+  font: 600 14px/1 var(--font);
   cursor: pointer;
+  transition: scale 0.35s var(--press);
 }
 
 .hall-new:disabled {
   opacity: 0.5;
 }
 
-.hall-new:focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.7);
-  outline-offset: 2px;
+.hall-new:active {
+  scale: 0.96;
+  transition-duration: 0.08s;
 }
 
 .size-toggle {
   align-self: center;
-  padding: 4px 8px;
+  margin-top: 2px;
+  padding: 0 12px;
   border: 0;
   background: none;
   cursor: pointer;
@@ -162,8 +175,8 @@
     bottom: 24px;
     width: min(760px, calc(100% - 64px));
     height: auto;
-    border-radius: 28px;
-    padding: 12px 28px 22px;
+    border-radius: 30px;
+    padding: 14px var(--pad) 12px;
   }
 }
 
@@ -177,8 +190,7 @@ button.size-toggle::after {
 
 /* The Crew | Desk switch stays its own height while the chat under it scrolls. */
 .hall-sides {
-  flex: none;
-  margin-top: 4px;
+  margin-top: 14px;
 }
 
 /* Step 162: Keani's reaction under a crew member's line, sent back to their training. */
@@ -186,24 +198,43 @@ button.size-toggle::after {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 4px;
+  margin-top: 2px;
+  margin-left: -4px;
 }
 
 .line-react button {
-  min-height: 30px;
-  padding: 4px 11px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  min-width: 44px;
+  min-height: 40px;
+  padding: 0 11px;
+  /* 32px to look at; the rest is room for a thumb. */
+  border: 4px solid transparent;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--dim);
-  font: 500 12.5px/1 var(--font);
+  background: rgba(255, 255, 255, 0.08) padding-box;
+  color: rgba(238, 242, 243, 0.78);
+  font: 500 var(--size-small)/1 var(--font);
   cursor: pointer;
+  transition: scale 0.35s var(--press);
+}
+
+.line-react button {
+  position: relative;
+}
+
+.line-react button::after {
+  content: "";
+  position: absolute;
+  inset: -8px -4px;
+}
+
+.line-react button:active {
+  scale: 0.93;
+  transition-duration: 0.08s;
 }
 
 .line-react button:hover,
 .line-react button:focus-visible {
   color: inherit;
-  background: rgba(255, 255, 255, 0.1);
+  background-color: rgba(255, 255, 255, 0.15);
 }
 
 .line-react button:disabled {
@@ -218,14 +249,15 @@ button.size-toggle::after {
 
 .line-react-field {
   min-width: 0;
-  min-height: 30px;
-  padding: 4px 10px;
+  min-height: 36px;
+  padding: 0 14px;
   font-size: 16px;
 }
 
 .line-react-sent {
-  color: var(--dim);
-  font-size: 11.5px;
+  padding-left: 4px;
+  color: rgba(238, 242, 243, 0.7);
+  font-size: var(--size-small);
 }
 
 /* The lifted chat covers the crew, so their names don't peek out at its edges. */
@@ -252,6 +284,5 @@ body:has(.focus[data-kind="hall"].typing) .labels {
 }
 
 .focus.typing .hall-new {
-  min-height: 30px;
-  font-size: 13px;
+  margin-block: -4px;
 }

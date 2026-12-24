@@ -12,6 +12,8 @@ import { drawWires } from "./chat-wires.js";
 import { liftOverKeyboard } from "./keyboard-lift.js";
 import { startFixChat } from "./fix-chat.js";
 import { startUsageRing } from "./usage-ring.js";
+import { airOf } from "./stage-air.js";
+import { startPlay } from "./play.js";
 
 /** The Hall and its crew stand on their own floor this high above the projects; a tall phone screen has room to spread them apart. */
 const CREW_Y = 3.7;
@@ -64,17 +66,16 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
-scene.background = backdrop();
 const environment = new THREE.PMREMGenerator(renderer).fromScene(new THREE.RoomEnvironment(), 0.04).texture;
 scene.environment = environment;
-scene.environmentIntensity = 0.55;
 // Fog in the backdrop's own dark, so the back of each ring falls away instead of sitting flat.
 const DARK = 0x07090b;
 scene.fog = new THREE.Fog(DARK, 8, 20);
 
 // A longish lens: the back of each ring keeps its size instead of shrinking into a pile.
 const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
-// One warm key from high up front, a cool edge from behind, and a dim sky-and-ground fill: lit like a room, not haloed.
+// One key from high up front, a cool edge from behind, and a dim sky-and-ground fill: lit like a room, not haloed.
+// Their colour and strength follow the time of day (stage-air.js).
 const key = new THREE.DirectionalLight(0xffe4c4, 2);
 key.position.set(-3.5, 6, 5);
 const rim = new THREE.DirectionalLight(0x9db6cf, 0.9);
@@ -84,47 +85,10 @@ const side = new THREE.DirectionalLight(0xd8e2ea, 0.6);
 side.position.set(4, 3, 4);
 scene.add(key, rim, fill, side);
 
-/** The dark vignette, painted into the scene so the glass has something real to bend. */
-function backdrop() {
-  const paint = document.createElement("canvas");
-  paint.width = 512;
-  paint.height = 512;
-  const brush = paint.getContext("2d");
-  const fade = brush.createRadialGradient(256, 200, 0, 256, 256, 420);
-  fade.addColorStop(0, "#1d2530");
-  fade.addColorStop(0.5, "#10151c");
-  fade.addColorStop(1, "#07090d");
-  brush.fillStyle = fade;
-  brush.fillRect(0, 0, 512, 512);
-  const texture = new THREE.CanvasTexture(paint);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-/** A faint, slightly warm pool where the key light lands, fading to the dark instead of a hard floor edge. */
-function lightPool(y = -1.0, strength = 1) {
-  const size = 256;
-  const paint = document.createElement("canvas");
-  paint.width = size;
-  paint.height = size;
-  const brush = paint.getContext("2d");
-  const fade = brush.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  fade.addColorStop(0, `rgba(226, 176, 118, ${0.17 * strength})`);
-  fade.addColorStop(0.5, `rgba(206, 160, 110, ${0.12 * strength})`);
-  fade.addColorStop(0.8, `rgba(150, 126, 104, ${0.045 * strength})`);
-  fade.addColorStop(1, "rgba(0, 0, 0, 0)");
-  brush.fillStyle = fade;
-  brush.fillRect(0, 0, size, size);
-  const pool = new THREE.Mesh(
-    new THREE.PlaneGeometry(1, 1),
-    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(paint), transparent: true, depthWrite: false }),
-  );
-  pool.rotation.x = -Math.PI / 2;
-  pool.position.y = y;
-  return pool;
-}
-const floor = lightPool();
-scene.add(floor);
+/** Buildings whose lit windows burn warmer after dark; filled in as they're built. */
+const litBuildings = [];
+const air = airOf({ renderer, scene, lights: { key, rim, fill, side }, windows: () => litBuildings });
+const play = startPlay({ camera, canvas });
 
 const ring = new THREE.Group();
 scene.add(ring);
@@ -132,7 +96,6 @@ scene.add(ring);
 const village = new THREE.Group();
 village.position.y = CREW_Y;
 scene.add(village);
-const crewFloor = lightPool(CREW_Y, 1.35);
 const crewShape = { ...GATHER };
 const projectShape = { x: 2.2, z: 2.2 };
 /** With the Hall open, the crew lines up above its sheet; on a phone every other name drops this far so all ten fit. */
@@ -148,14 +111,26 @@ const SPREAD_AT_ENDS = 0.1;
 const PROJECT_SPREAD = -0.3;
 /** Three on a phone: the side two sit further back, so the front one's top stays clear of their names. */
 const PROJECT_SPREAD_FEW_TALL = 0.1;
-/** A wide screen has room at the sides already; drawing a big ring's seats there would pile them up. */
-const projectSpread = () => (camera.aspect < 0.8 || pieces.length <= 4 ? (pieces.length <= 3 && camera.aspect < 0.8 ? PROJECT_SPREAD_FEW_TALL : PROJECT_SPREAD) : 0.12);
+/**
+ * Five projects and up, by screen: how far the seats drift off even, and how wide and deep the oval opens for its
+ * radius. Measured over whole turns of the ring, so no name lands on the thing in front of it.
+ */
+function crowdedRing() {
+  if (camera.aspect < 0.8) return window.innerWidth < 600 ? { spread: 0, x: 1.6, z: 2.3 } : { spread: 0.15, x: 1.9, z: 1.5 };
+  const spread = pieces.length === 5 ? 0.15 : 0.3;
+  if (window.innerHeight < 500) return { spread, x: 5, z: 0.9 };
+  return pieces.length === 5 ? { spread, x: 2.5, z: 1.15 } : { spread, x: 3.1, z: 1.5 };
+}
+const CROWDED_CREW_SCALE = 1.35;
+const projectSpread = () => {
+  if (pieces.length > 4) return crowdedRing().spread;
+  return camera.aspect < 0.8 && pieces.length <= 3 ? PROJECT_SPREAD_FEW_TALL : PROJECT_SPREAD;
+};
 function onOval(home, seat, count, spin, shape, spread = SPREAD_AT_ENDS) {
   const even = (seat / count) * Math.PI * 2 + spin;
   const angle = even - spread * Math.sin(2 * even);
   home.set(Math.sin(angle) * shape.x, 0, Math.cos(angle) * shape.z);
 }
-scene.add(crewFloor);
 
 
 const glassMaterial = () =>
@@ -209,6 +184,13 @@ const PROJECT_NAME_PX = 46;
 const TOP_CLEAR_PX = 86;
 const BOTTOM_CLEAR_PX = 60;
 const ROWS_BOTTOM_CLEAR_PX = 48;
+/** How much further in a phone's notch and home bar push the buttons and the hint than on a plain screen. */
+function safeInsets() {
+  const plainButtonsBottom = 58;
+  const plainHintBottom = 19;
+  const buttons = document.querySelector("header.top .pill")?.getBoundingClientRect().bottom ?? 0;
+  return { top: Math.max(0, buttons - plainButtonsBottom), bottom: Math.max(0, parseFloat(getComputedStyle(hint).bottom) - plainHintBottom) || 0 };
+}
 
 /** The warm aura behind a project waiting on Keani; the only glow on the stage, so it reads as a call. */
 const haloLook = (() => {
@@ -231,6 +213,7 @@ const etchShape = new THREE.PlaneGeometry(0.62, 0.62);
 
 /** The floor each project hovers over, and the soft shadow it casts there, so it sits in the room instead of floating in a glow. */
 const PROJECT_FLOOR_Y = -1.0;
+air.floor.position.y = PROJECT_FLOOR_Y;
 /** About where a project's top stands, for keeping names clear of it. */
 const PROJECT_TOP_Y = 0.72;
 const groundShadowLook = (() => {
@@ -323,7 +306,11 @@ function fitted(model) {
   });
   model.position.sub(center);
   const holder = new THREE.Group();
-  holder.add(model);
+  // A group of its own on the object's middle: play spins and squashes this, the stage's own sway turns the holder.
+  const turn = new THREE.Group();
+  turn.add(model);
+  holder.add(turn);
+  holder.userData.turn = turn;
   holder.scale.setScalar(OBJECT_SIZE / Math.max(size.x, size.y, size.z, 0.001));
   return holder;
 }
@@ -337,10 +324,14 @@ function footprintOf(piece) {
   const size = box.getSize(new THREE.Vector3());
   piece.base = Math.max(0.3, -box.min.y);
   piece.front = Math.max(0.15, box.max.z);
-  piece.footY = -piece.base - PLINTH.height - 0.03;
+  // Every base stands on the one floor, which mirrors it; what stands on it rests a hair above.
+  piece.restY = PROJECT_FLOOR_Y + PLINTH.height + 0.03 + piece.base;
+  piece.home.y = piece.restY;
   const reach = Math.max(0.42, (Math.max(size.x, size.z) / 2) * 1.25);
   piece.plinth.scale.set(reach / PLINTH.radius, 1, reach / PLINTH.radius);
   piece.reach = reach;
+  // Seen a little from above, so its depth shows as height too.
+  piece.looksTall = size.y * 0.93 + size.z * 0.4;
 }
 
 function swapInModel(piece, address) {
@@ -352,6 +343,7 @@ function swapInModel(piece, address) {
       piece.body = fitted(gltf.scene);
       footprintOf(piece);
       piece.group.add(piece.body);
+      play.adopt(piece);
     },
     undefined,
     () => {},
@@ -372,6 +364,11 @@ function labelFor(project, purpose) {
   }
   labels.append(label);
   return label;
+}
+
+function seatOf(piece, spin) {
+  onOval(piece.home, piece.seat, pieces.length, spin, projectShape, projectSpread());
+  piece.home.y = piece.restY;
 }
 
 function layOut(entries) {
@@ -396,7 +393,7 @@ function layOut(entries) {
     const purpose = typeof entry.purpose === "string" ? entry.purpose : null;
     const plinth = plinthOf(purpose);
     ring.add(plinth, shadow, group);
-    const piece = { kind: "project", project: entry.project, group, home: group.position.clone(), body, label: labelFor(entry.project, purpose), waiting: false, bob: index * 1.7, seat: index, halo, shadow, plinth, base: SLAB.height / 2, front: SLAB.depth / 2, footY: 0, reach: PLINTH.radius };
+    const piece = { kind: "project", project: entry.project, group, home: group.position.clone(), body, label: labelFor(entry.project, purpose), waiting: false, bob: index * 1.7, seat: index, halo, shadow, plinth, base: SLAB.height / 2, front: SLAB.depth / 2, restY: 0, sway: 0, reach: PLINTH.radius };
     footprintOf(piece);
     if (entry.object !== null) swapInModel(piece, entry.object);
     return piece;
@@ -404,9 +401,9 @@ function layOut(entries) {
   empty.hidden = entries.length > 0;
   frameCamera();
   for (const piece of pieces) {
-    onOval(piece.home, piece.seat, pieces.length, projectTurn.spin, projectShape, projectSpread());
+    seatOf(piece, projectTurn.spin);
     piece.group.position.copy(piece.home);
-    piece.plinth.position.set(piece.home.x, piece.footY, piece.home.z);
+    piece.plinth.position.set(piece.home.x, PROJECT_FLOOR_Y, piece.home.z);
   }
   ring.updateMatrixWorld(true);
   placeLabels();
@@ -416,6 +413,7 @@ function layOut(entries) {
 let members = [];
 const hallBuilding = hallBuildingOf();
 village.add(hallBuilding);
+litBuildings.push(hallBuilding);
 const hallLabel = button("tag hall-tag glass", "Hall", (event) => focusOn(HALL, { byKeyboard: event.detail === 0 }), "Hall, the whole crew");
 // Like a project, the Hall says what it is under its name, so it never reads as one more person.
 hallLabel.dataset.sub = "the whole crew";
@@ -447,6 +445,7 @@ const PAIR_GAP = 1.0;
 const PAIR_GAP_ROWS = 0.6;
 const classroomBuilding = new THREE.Group();
 village.add(classroomBuilding);
+litBuildings.push(classroomBuilding);
 /** Its outline at its own size: how far it reaches either side, back and front, and how tall it stands. */
 const classroomLook = { minX: -0.5, maxX: 0.5, minZ: -0.25, maxZ: 0.25, top: 1, half: 0.5, front: 0.25 };
 /** The made classroom stands at this share of the made Hall's scale, so its doors and windows match the Hall's. */
@@ -775,6 +774,7 @@ async function startCrew() {
       bodies.classroom,
       (gltf) => {
         standClassroom(gltf.scene, hallBuilding.userData.stand.scale.x * CLASSROOM_OF_HALL);
+        air.relight();
         frameCamera();
       },
       undefined,
@@ -787,6 +787,7 @@ async function startCrew() {
       (gltf) => {
         swapInHall(hallBuilding, gltf.scene);
         hallBuilding.userData.stand.userData.made = true;
+        air.relight();
         placeHallName();
         hallSettled = true;
         loadClassroom();
@@ -936,8 +937,11 @@ function frameCamera() {
   // The stage uses all the height between the buttons and the hint (a phone browser's own bars already take plenty).
   // A short screen keeps just clear of the buttons and the hint; every pixel of height counts there.
   const cramped = height < 500;
-  const roof = 1 - (2 * (cramped ? 68 : TOP_CLEAR_PX)) / height;
-  const ground = -1 + (2 * ((cramped ? 44 : BOTTOM_CLEAR_PX) + PROJECT_NAME_PX)) / height;
+  const inset = safeInsets();
+  const topClear = (cramped ? 68 : TOP_CLEAR_PX) + inset.top;
+  const bottomClear = (cramped ? 44 : BOTTOM_CLEAR_PX) + inset.bottom;
+  const roof = 1 - (2 * topClear) / height;
+  const ground = -1 + (2 * (bottomClear + PROJECT_NAME_PX)) / height;
   const side = 1 - (2 * 14) / width;
   const between = (2 * 36) / height;
   Object.assign(crewShape, tall ? GATHER_TALL : wide ? GATHER_WIDE : GATHER);
@@ -952,11 +956,21 @@ function frameCamera() {
   // A narrow screen has no width to spare, so a bigger ring grows deeper instead of wider.
   projectShape.x = tall ? (pieces.length <= 3 ? Math.min(radius * 1.7, 3.1) : Math.min(radius * 1.25, 2.3)) : radius * (wide ? 3.8 : 1.9);
   projectShape.z = fewTall ? radius * 0.3 : tall ? radius * 1.1 + Math.max(0, radius - 2) * 3.4 : radius * (wide ? 0.9 : 1.15);
+  if (pieces.length > 4) {
+    const ring = crowdedRing();
+    projectShape.x = radius * ring.x;
+    projectShape.z = radius * ring.z;
+    // The deep ring pushes the camera back on a phone; the crew and the Hall are drawn bigger to make up for it.
+    if (tall && width < 600) {
+      look.crew *= CROWDED_CREW_SCALE;
+      look.hall *= CROWDED_CREW_SCALE;
+    }
+  }
   aim.crewY = tall ? CREW_Y_TALL : wide ? CREW_Y_WIDE : CREW_Y;
   aim.middle = (aim.crewY + -1) / 2;
   aim.distance = 10;
   // The rows' fit measures every name exactly, so it can come closer to the hint than the looser fit below.
-  if (fewTall) fitRows(cramped ? 68 : TOP_CLEAR_PX, height - (cramped ? 44 : ROWS_BOTTOM_CLEAR_PX));
+  if (fewTall) fitRows(topClear, height - (cramped ? 44 : ROWS_BOTTOM_CLEAR_PX) - inset.bottom);
   // Fit by looking: the Hall's roof, the side crew's heads, the front project's name and every side must land on screen.
   // The Hall's floor also climbs until the front crew's names clear the back projects by a name and some air.
   placeClassroom();
@@ -999,19 +1013,21 @@ function frameCamera() {
   // them. Settled with the camera held, so it only slides the front one down into the room under it.
   // Measured by the names' real words here, not the fit's roomy allowance, so it can use the slack that leaves.
   const projectWords = pieces.length === 3 ? Math.max(...pieces.map((piece) => wordsOf(piece.label).h)) : 0;
-  const realGround = -1 + (2 * (cramped ? 44 : BOTTOM_CLEAR_PX)) / height;
+  const realGround = -1 + (2 * bottomClear) / height;
   for (let nudge = 0; nudge < 30 && pieces.length === 3 && !fewTall; nudge += 1) {
     onOval(sideSeat, 1, pieces.length, 0, projectShape, projectSpread());
     const sideNamesFoot = ndcOf(sideSeat.x, PROJECT_FLOOR_Y, sideSeat.z + PLINTH.radius).y - (2 * (PROJECT_NAME_GAP_PX + projectWords)) / height;
-    const frontTop = ndcOf(0, OBJECT_SIZE / 2, projectShape.z).y;
+    const frontTop = ndcOf(0, PROJECT_TOP_Y, projectShape.z).y;
     const frontNameFoot = ndcOf(0, PROJECT_FLOOR_Y, projectShape.z + PLINTH.radius).y - (2 * (PROJECT_NAME_GAP_PX + projectWords)) / height;
     if (frontTop <= sideNamesFoot - (2 * 10) / height || frontNameFoot <= realGround) break;
     projectShape.z += 0.05;
   }
   placeClassroom();
-  crewFloor.position.y = aim.crewY;
-  crewFloor.scale.set((crewShape.x + 1.1) * 2, (crewShape.z + 1.1) * 2, 1);
-  floor.scale.set((Math.max(projectShape.x, 0.9) + 1.6) * 2, (Math.max(projectShape.z, 0.9) + 1.6) * 2, 1);
+  air.crewFloor.position.y = aim.crewY;
+  air.crewFloor.scale.set((crewShape.x + 1.9) * 2, (crewShape.z + 1.9) * 2, 1);
+  air.floor.scale.set((Math.max(projectShape.x, 0.9) + 2) * 2, (Math.max(projectShape.z, 0.9) + 2) * 2, 1);
+  air.spill.position.set(hallX, aim.crewY + 0.75 * look.hall, hallBuilding.userData.front * look.hall + 0.5);
+  air.fill(Math.max(crewShape.x, projectShape.x) + 1, PROJECT_FLOOR_Y, aim.crewY + 3, Math.max(crewShape.z, projectShape.z) + 1);
   placeCamera();
   village.position.y = aim.crewY;
   gatherSpots = gatherSpotsOf(members.length, crewShape, crewShape.wide);
@@ -1117,6 +1133,8 @@ const HALL_SETTLE_S = 2.5;
 let dragging = null;
 
 let press = null;
+/** The fingers messing with the object up close: they never open, close or start anything. */
+const playing = new Set();
 
 const between = new THREE.Vector3();
 /** A swipe on empty floor above the line between the two rings turns the Hall; below it, the projects. */
@@ -1136,9 +1154,12 @@ function turnUnder(x, y) {
 }
 
 canvas.addEventListener("pointerdown", (event) => {
-  press = { x: event.clientX, y: event.clientY, at: performance.now() };
+  press = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now() };
   canvas.setPointerCapture(event.pointerId);
-  if (focusTarget === 1) return;
+  if (focusTarget === 1) {
+    if (focused?.kind === "project" && play.down(event, focused)) playing.add(event.pointerId);
+    return;
+  }
   const turn = turnUnder(event.clientX, event.clientY);
   dragging = { x: event.clientX, at: performance.now(), turn };
   if (turn !== null) turn.speed = 0;
@@ -1187,20 +1208,29 @@ function turnBy(event) {
 }
 
 canvas.addEventListener("pointermove", (event) => {
+  if (playing.has(event.pointerId)) {
+    play.move(event);
+    return;
+  }
   if (dragging === null || swipedFromName !== null) return;
   turnBy(event);
 });
 canvas.addEventListener("pointerup", (event) => {
   dragging = null;
-  const pressed = press;
-  press = null;
+  const pressed = press?.id === event.pointerId ? press : null;
+  if (pressed !== null) press = null;
+  if (playing.delete(event.pointerId)) {
+    play.up(event);
+    return;
+  }
   if (pressed === null || performance.now() - pressed.at > TAP_MS || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > TAP_SLOP_PX) return;
   const hit = pieceAt(event.clientX, event.clientY);
   if (hit !== null && hit !== focused) {
     focusOn(hit);
   } else if (hit === null && focused !== null) closeFocus();
 });
-canvas.addEventListener("pointercancel", () => {
+canvas.addEventListener("pointercancel", (event) => {
+  if (playing.delete(event.pointerId)) play.cancel(event);
   dragging = null;
   press = null;
 });
@@ -1312,6 +1342,11 @@ function screenBoxOf(root) {
 
 // Test hook: where every drawn thing stands on screen right now, so the e2e specs can check nothing collides.
 window.__stage = {
+  /** Pins the light to an hour of the day (null: back to the clock), so a picture can be taken of any time. */
+  setHour: (hour) => air.setHour(hour),
+  spin: (turned) => {
+    projectTurn.spin = turned;
+  },
   boxes: () => [
     ...pieces.map((piece) => ({ kind: "project", name: piece.label.textContent, ...screenBoxOf(piece.body), glowing: piece.halo.visible })),
     ...members.map((piece) => ({ kind: "member", name: piece.label.textContent, left: piece.bodyBox.left, top: piece.bodyBox.top, right: piece.bodyBox.right, bottom: piece.bodyBox.bottom, glowing: piece.glow.visible })),
@@ -1379,21 +1414,23 @@ function frame(now = 0) {
     // Resting, the projects rock a little either way on their seats, never far enough to meet.
     // Three nearly in a row would rock into each other, so they barely stir.
     const rock = (moving ? 1 - focusAmount : 0) * Math.sin(time * 0.23) * (crewShape.tall && pieces.length <= 3 ? 0.025 : 0.09);
-    for (const piece of pieces) onOval(piece.home, piece.seat, pieces.length, projectTurn.spin + rock, projectShape, projectSpread());
+    for (const piece of pieces) seatOf(piece, projectTurn.spin + rock);
     for (let index = 0; index < members.length; index += 1) homeOf(members[index], index, time, moving);
   }
   scene.updateMatrixWorld();
   if (!stillness.matches) focusAmount += (focusTarget - focusAmount) * (1 - Math.pow(0.0025, seconds));
   const eased = easeInOut(focusAmount);
-  if (focused?.kind === "project") frontSpot(ring, PIECE_HEIGHT);
+  if (focused?.kind === "project") frontSpot(ring, focused.looksTall ?? PIECE_HEIGHT);
   if (focused?.kind === "member") frontSpot(village, STANDEE_HEIGHT);
   if (focused === HALL) hallSpots();
   if (focused === CLASSROOM) classroomFront();
   // With the crew up front, the projects sink out of the way; glass ignores opacity, so dimming alone leaves it showing.
   const sink = focused !== null && focused.kind !== "project" ? 1.4 * focusAmount : 0;
   for (const piece of pieces) {
+    // In someone's hands it holds still; its own clock, so it picks the sway up where it left off.
+    if (!play.holding(piece)) piece.sway += seconds;
     // Each piece faces the camera and sways a little, so none is ever seen edge-on.
-    piece.body.rotation.y = Math.atan2(camera.position.x - piece.group.position.x, camera.position.z - piece.group.position.z) + (moving ? Math.sin(time * 0.35 + piece.bob) * 0.45 : 0);
+    piece.body.rotation.y = Math.atan2(camera.position.x - piece.group.position.x, camera.position.z - piece.group.position.z) + (moving ? Math.sin(piece.sway * 0.35 + piece.bob) * 0.45 : 0);
     // A small float only: much more and the piece leaves its base.
     const bob = moving ? Math.sin(time * 0.8 + piece.bob) * 0.035 : 0;
     if (piece === focused) {
@@ -1403,7 +1440,7 @@ function frame(now = 0) {
       fadeBody(piece, 1);
     } else {
       piece.group.position.copy(piece.home).multiplyScalar(1 + 0.3 * focusAmount);
-      piece.group.position.y = bob - 0.25 * focusAmount - sink;
+      piece.group.position.y = piece.restY + bob - 0.25 * focusAmount - sink;
       piece.group.scale.setScalar(1 - 0.18 * focusAmount);
       fadeBody(piece, 1 - 0.75 * focusAmount);
     }
@@ -1417,7 +1454,7 @@ function frame(now = 0) {
     piece.shadow.scale.setScalar(piece.reach * 1.7 - bob * 1.5);
     piece.shadow.material.opacity = (0.85 - bob * 2) * (1 - focusAmount);
     // The base stays on the floor where the project rests, and fades with everything else when one comes forward.
-    piece.plinth.position.set(piece.home.x * (1 + 0.3 * focusAmount), piece.footY - 0.25 * focusAmount - sink, piece.home.z * (1 + 0.3 * focusAmount));
+    piece.plinth.position.set(piece.home.x * (1 + 0.3 * focusAmount), PROJECT_FLOOR_Y - 0.25 * focusAmount - sink, piece.home.z * (1 + 0.3 * focusAmount));
     piece.plinth.userData.stone.opacity = 1 - focusAmount;
     piece.plinth.userData.edge.opacity = 0.42 * (1 - focusAmount);
     const glow = piece.body.userData.glow;
@@ -1469,6 +1506,8 @@ function frame(now = 0) {
   }
   placeLabels();
   drawWires(focused?.kind === "member" && focusTarget === 1 ? focused.bodyBox : null, focusBody, focusAmount);
+  play.frame(seconds, time, moving);
+  air.frame({ camera, time, seconds, moving, away: focusAmount, ring, village, settled: !document.body.classList.contains("loading") });
   renderer.render(scene, camera);
   if (focusTarget === 0 && focusAmount < 0.002) {
     focusAmount = 0;
@@ -1535,8 +1574,9 @@ function frontSpot(holder, height) {
   const screenHeight = window.innerHeight;
   const reach = camera.position.length() * 0.55;
   const standing = holder === village;
-  const fills = (room.height * (standing ? 0.78 : 0.64)) / screenHeight;
-  front.scale = THREE.MathUtils.clamp((fills * 2 * reach * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / height, 0.8, standing ? 4 : 2.1);
+  // A project's object is there to be played with, so it gets nearly all the room there is.
+  const fills = (room.height * (standing ? 0.78 : 0.9)) / screenHeight;
+  front.scale = THREE.MathUtils.clamp((fills * 2 * reach * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / height, 0.8, standing ? 4 : 3.2);
   // Glass is centered on its middle; a standee stands on its feet, so its feet go at the bottom of the space it fills.
   const middle = room.top + room.height / 2 + (standing ? (room.height * 0.78) / 2 : 0);
   ahead.set(0, 1 - (2 * middle) / screenHeight, 0.5).unproject(camera).sub(camera.position).normalize();
@@ -1598,6 +1638,7 @@ function fadeStage() {
 function focusOn(piece, { byKeyboard = false } = {}) {
   if (focused?.kind === "member" && focused !== piece) backToIdle(focused);
   if (focused === HALL && piece !== HALL) members.forEach((each) => each !== piece && backToIdle(each));
+  if (focused?.kind === "project" && focused !== piece) play.letGo(focused);
   focused = piece;
   focusTarget = 1;
   projectTurn.speed = 0;
@@ -1636,6 +1677,7 @@ function focusOn(piece, { byKeyboard = false } = {}) {
 
 function closeFocus() {
   if (focused === null || focusTarget === 0) return;
+  if (focused.kind === "project") play.letGo(focused);
   const label = focused.label;
   focusTarget = 0;
   forget();
@@ -1655,6 +1697,7 @@ function closeFocus() {
 /** The ring was laid out again under the panel: drop the focus at once, nothing to ease back to. */
 function letGoOfFocus() {
   for (const piece of pieces) fadeBody(piece, 1);
+  if (focused?.kind === "project") play.letGo(focused);
   closeRoom();
   closeClassroom();
   focused = null;

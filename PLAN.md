@@ -1040,6 +1040,20 @@ Decided so far:
 - **Done when:** a line sent from the phone gets tracked, fixed and shown with pictures; nothing goes on the phone before Keani's yes; the app refreshes itself after; and the ring matches the hub's last usage reading.
 - **Out of scope:** bugs in other projects. Pushing to GitHub, which still needs Keani's "commit push".
 
+### 180. The premium pass: look, objects, a living stage, things to play with
+
+- **Status:** built on the branch `claude/stage-premium-4941a8` (2026-12-23), waiting on Keani's look at the pictures and the seven objects. Not merged and not on the phone; that's Keani's call
+- **Goal:** The whole app looks finished, the stage feels alive, and there's something to fidget with.
+- **Scope:** `phone/versions/stage/` (the scene, the screens' styles, the new `stage-air.js` and `play*.js`), the door pages, `scripts/blender/model-object.py`, the stage tests.
+  - [x] The stage: a dark polished floor with soft reflections, a little dust, and light that follows the real time of day.
+  - [x] Project names keep off the other objects, and the Hall clears the top buttons under an iPhone's notch.
+  - [x] New objects for big-bro-pager, demo-day, year-2029 and approval-desk; the box, safe and clapperboard rebuilt with parts that move.
+  - [x] Open a project and its object is there to play with.
+  - [x] The screens: loading, empty chats, sheets, settings, the door.
+- **Dependencies:** 178 and 179, which share the stage.
+- **Done when:** Keani has seen the before and after pictures and approved the objects, tests pass, and the stage still runs smoothly at phone size.
+- **Out of scope:** the crew's bodies, paid model makers, sounds, and anything where playing would start or send something real.
+
 ## Calls to review
 
 ### Whole-app review, 2026-12-20 (on the iPhone sim, most important first; nothing built)

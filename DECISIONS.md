@@ -1025,3 +1025,20 @@ Template:
 - An upright phone with more than three projects keeps its old layout: the Hall in the middle and the Classroom as a name under it.
 
 **Left for later:** the crew's arms are held out to the sides. Arms down would let them stand closer and bigger, but it means changing every body. With eight projects on an upright phone, some project names still sit on the project in front of them, same as before this change.
+
+## Step 180: The premium pass (2026-12-23)
+
+**Built:** the stage has a dark polished floor with soft reflections, a little dust in the air, and light that follows the real time of day, with warmer windows at night. Four projects that were only a letter tile got an object of their own: a 90s pager, a robot arm on a workbench, an old warehouse with eyes in the dark, and a rubber stamp on its ink pad. The box, the safe and the clapperboard were rebuilt so their parts move. Open a project and its object is there to mess with, above the chat. The loading screen, the empty chats, the sheets and the door got the same care.
+
+**Decided:**
+- Play never sends, saves or starts anything. The stamp leaves a star, not a word like "approved", so it can't be mistaken for an answer to something waiting.
+- The pager shows the real time and nothing else. It never shows a message, because that would look like real activity (H10).
+- A finger on the object plays with it. A finger anywhere else still turns the stage or closes the panel. Each finger is followed on its own, so lifting one of two leaves the other playing.
+- An open project's object fills the space above its panel, whatever its shape, and the panel sits a little lower on a tall phone to make that space bigger.
+- On a phone with a full ring the projects stand wider apart so no name sits on another object. The crew and the Hall are drawn bigger there to make up for the camera standing further back.
+- All seven objects are modelled in Blender with code (`scripts/blender/model-object.py`), so any of them can be changed and made again. No paid model maker was used.
+- The crew's bodies are untouched.
+
+**Checked:** at phone size it runs at 60 frames a second, the same as before. With the processor slowed four times and a finger swiping it stays around 57. The first load grew from about 23 to 25 MB, mostly the four new objects.
+
+**Left for later:** how it feels in the hand, the little buzzes and the smoothness are not checked on a real iPhone yet.

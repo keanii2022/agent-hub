@@ -16,7 +16,9 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Hub" />
+    <link rel="preload" as="image" href="/phone/icons/hall-night.webp" type="image/webp" />
     <link rel="stylesheet" href="./stage.css" />
+    <link rel="stylesheet" href="/phone/porch.css" />
     <script type="module" src="./stage.js"></script>
     <link rel="stylesheet" href="./settings.css" />
     <link rel="stylesheet" href="./hall.css" />
@@ -44,23 +46,29 @@
     </div>
     <p class="empty" id="empty" hidden>Nothing on the stage yet. Tap Projects to add one.</p>
     <p class="hint" id="hint">Swipe to turn · tap anyone</p>
+    <div class="opening" role="status">
+      <div class="porch" aria-hidden="true"><img src="/phone/icons/hall-night.webp" alt="" width="730" height="561" /></div>
+      <p>Opening the Hall…</p>
+    </div>
     <section class="sheet glass" id="sheet" hidden aria-label="Projects on the stage">
       <div class="sheet-head">
         <h2>Projects</h2>
         <button class="close" id="close" type="button" aria-label="Close">Done</button>
       </div>
-      <h3>On the stage</h3>
-      <ul class="rows" id="on"></ul>
-      <h3>Add</h3>
-      <ul class="rows" id="off"></ul>
-      <p class="note" id="note"></p>
+      <div class="sheet-scroll">
+        <h3>On the stage</h3>
+        <ul class="rows" id="on"></ul>
+        <h3>Add</h3>
+        <ul class="rows" id="off"></ul>
+        <p class="note" id="note"></p>
+      </div>
     </section>
     <section class="sheet glass settings" id="settings" hidden aria-labelledby="settings-title">
       <div class="sheet-head">
         <h2 id="settings-title">Settings</h2>
         <button class="close" id="settings-close" type="button" aria-label="Close settings">Done</button>
       </div>
-      <div id="settings-main">
+      <div class="sheet-scroll" id="settings-main">
         <ul class="set-rows">
           <li class="set-row">
             <div class="set-words">
@@ -91,7 +99,7 @@
         </ul>
         <p class="note" id="settings-note" role="status"></p>
       </div>
-      <div id="settings-workshop" hidden>
+      <div class="sheet-scroll" id="settings-workshop" hidden>
         <button class="back" id="workshop-back" type="button" aria-label="Back to settings">Settings</button>
         <h3>Broken right now</h3>
         <ul class="ws-list" id="ws-list" aria-label="What's broken now"></ul>
@@ -110,9 +118,10 @@
       </div>
       <div class="focus-body" id="focus-body"></div>
     </section>
-    <section class="gate glass" id="gate" hidden>
+    <section class="gate" id="gate" hidden>
+      <div class="porch" aria-hidden="true"><img src="/phone/icons/hall-night.webp" alt="" width="730" height="561" /></div>
       <p id="gate-words">This phone isn't paired.</p>
-      <a class="pill glass" id="gate-go" href="/pair">Pair this phone</a>
+      <a class="gate-go" id="gate-go" href="/pair">Pair this phone</a>
     </section>
   </body>
 </html>
