@@ -1028,7 +1028,7 @@ Decided so far:
 
 ### 179. Fix mode, and usage on the stage
 
-- **Status:** built (2026-12-23), not on the phone yet. The whole flow passed on a throwaway copy of the hub, with a stand-in for Claude. Left: Keani sees the ring, then one real fix with Keani at the Mac
+- **Status:** built and on the phone (2026-12-24), with a progress bar added after the first real report. The first real fix (sound on the stage) is made and waits for Keani's yes. Left: that yes, with Keani at the Mac, and a look at the ring
 - **Goal:** When something looks broken on the phone, Keani says so right there, talks it through if they want, and sees it get fixed. And Claude usage is visible at a glance.
 - **How it works:**
   - A small button in the stage's top left opens a small chat over whatever screen is up. The first line sent is saved and tracked straight away, so Keani can leave or stay and talk.
@@ -1042,7 +1042,7 @@ Decided so far:
 
 ### 180. The premium pass: look, objects, a living stage, things to play with
 
-- **Status:** built on the branch `claude/stage-premium-4941a8` (2026-12-23), waiting on Keani's look at the pictures and the seven objects. Not merged and not on the phone; that's Keani's call
+- **Status:** built and on the phone (2026-12-24). Left: Keani's word on the seven objects and how it feels in the hand
 - **Goal:** The whole app looks finished, the stage feels alive, and there's something to fidget with.
 - **Scope:** `phone/versions/stage/` (the scene, the screens' styles, the new `stage-air.js` and `play*.js`), the door pages, `scripts/blender/model-object.py`, the stage tests.
   - [x] The stage: a dark polished floor with soft reflections, a little dust, and light that follows the real time of day.
