@@ -16,6 +16,12 @@
   overflow: hidden;
 }
 
+/* --keyboard and --visible come from keyboard-lift.js while iOS's keyboard is up. The panel stops under the top buttons unless that leaves no room for the box. */
+.focus[data-kind="classroom"].typing {
+  height: min(66dvh, 640px, max(calc(var(--visible, 100dvh) - 84px), min(300px, calc(var(--visible, 100dvh) - 28px))));
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + var(--keyboard, 0px));
+}
+
 .focus[data-kind="classroom"] .focus-body {
   flex: 1;
   min-height: 0;
@@ -379,6 +385,89 @@
 
 .class-run {
   flex: none;
+  justify-content: center;
+}
+
+.class-test-words {
+  min-width: 0;
+}
+
+.class-test .class-remove {
+  min-width: 44px;
+  color: var(--dim);
+  font-size: var(--size-side);
+  text-align: left;
+}
+
+.class-add-open {
+  margin-top: 14px;
+}
+
+/* The page fades out over its last 28px: this keeps the buttons and the note clear of it. */
+.class-add,
+.class-tests ~ .class-note {
+  padding-bottom: 10px;
+  scroll-margin-bottom: 20px;
+}
+
+.class-add {
+  margin-top: 18px;
+}
+
+.class-add label {
+  display: block;
+  margin-bottom: 8px;
+  font: 600 var(--size-body)/1.35 var(--font);
+}
+
+.class-add textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 92px;
+  padding: 10px 14px;
+  resize: none;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--ink);
+  font: 400 16px/1.4 var(--font);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.class-add textarea:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.class-add textarea[aria-invalid="true"] {
+  border-color: #ffb4a8;
+}
+
+.class-add-why {
+  margin: 8px 0 0;
+  color: #ffb4a8;
+  font: 400 15px/1.4 var(--font);
+}
+
+.class-add-why:empty {
+  margin: 0;
+}
+
+.class-add-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.class-add-buttons .pill {
+  justify-content: center;
+  min-width: 88px;
+}
+
+.class-add-buttons .pill:disabled {
+  opacity: 0.5;
 }
 
 /* ---- one test */

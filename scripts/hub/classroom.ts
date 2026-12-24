@@ -9,7 +9,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { hubDataFolderOf, hubLogPlaceOf } from "../../lib/hub/hub-log";
-import { agentsFolderOf } from "./crew";
+import { agentsFolderOf, crewOf } from "./crew";
 import { folderGateSettingsOf } from "./folder-gate-settings";
 import { carrierTokenOf, chatEnvironment, isRunning, readJson, readText, writeWhole, type ChatDesk, type EndedChat } from "./talk-to-house";
 
@@ -17,6 +17,10 @@ export const CLASS_TESTS_FOLDER = join(import.meta.dirname, "..", "..", "lib", "
 export const CLASS_RENDER_SCRIPT = join(import.meta.dirname, "..", "blender", "classroom-render.py");
 const RUN_TIMEOUT_MS = 20 * 60 * 1000;
 const ANSWER_LETTERS_AT_MOST = 4000;
+const ASK_LETTERS_AT_MOST = 600;
+/** `from` on tests Keani typed in the app: the only ones the app may remove. */
+const ADDED_IN_APP = "Keani, added in the app";
+const ADDED_QUESTION = "Which answer is better?";
 const TEST_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const MATCH_ID = /^[\w-]{1,64}$/;
 /** A crew reply closes with lines the hub files on its shelf; they'd give the trained run away. */
@@ -24,8 +28,8 @@ const SHELF_LINE = /^\s*(USED|LESSON)\s*:/i;
 /** Never these, in either run: each works only with files in its own folder. */
 const RUN_DISALLOWED_TOOLS = ["Bash", "WebFetch", "WebSearch", "Task", "Agent", "NotebookEdit"];
 
-/** `at`: when Keani said it, on tests made from chats (step 171); seeded tests have none. */
-export type ClassTest = { id: string; agent: string; ask: string; question: string; output: "text" | "image"; from: string; at?: string };
+/** `at`: when Keani said it, on tests made from chats (step 171) or added in the app; seeded tests have none. `removedAt`: off the list, kept so its answers still show what was asked. */
+export type ClassTest = { id: string; agent: string; ask: string; question: string; output: "text" | "image"; from: string; at?: string; removedAt?: string };
 export type Side = "a" | "b";
 export type Pick = Side | "both-bad";
 type StartedRun = { runId: string; pid: number; carrier?: string };
@@ -34,7 +38,9 @@ type Match = { id: string; test: string; agent: string; startedAt: string; train
 export type SideShown = { done: boolean; text: string | null; image: string | null; object: string | null };
 export type MatchShown = { id: string; test: string; agent: string; ask: string; question: string; output: ClassTest["output"]; running: boolean; sides: Record<Side, SideShown>; pick?: Pick; trained?: Side };
 export type Score = { agent: string; trained: number; blank: number; bothBad: number };
-export type ClassroomShown = { tests: Omit<ClassTest, "from">[]; score: Score[]; matches: MatchShown[] };
+/** `added`: Keani typed it in the app, so it can be removed there. */
+export type TestShown = Omit<ClassTest, "from" | "at" | "removedAt"> & { added?: true };
+export type ClassroomShown = { tests: TestShown[]; score: Score[]; matches: MatchShown[] };
 
 export type ClassroomDoors = {
   testsFolder?: string;
@@ -58,7 +64,7 @@ export function chatTestsFolderOf(chatsFolder: string): string {
 
 function isTest(value: unknown): value is ClassTest {
   const test = value as Partial<ClassTest> | null;
-  return typeof test?.id === "string" && TEST_ID.test(test.id) && typeof test.agent === "string" && TEST_ID.test(test.agent) && typeof test.ask === "string" && typeof test.question === "string" && (test.output === "text" || test.output === "image") && (test.at === undefined || typeof test.at === "string");
+  return typeof test?.id === "string" && TEST_ID.test(test.id) && typeof test.agent === "string" && TEST_ID.test(test.agent) && typeof test.ask === "string" && typeof test.question === "string" && (test.output === "text" || test.output === "image") && (test.at === undefined || typeof test.at === "string") && (test.removedAt === undefined || typeof test.removedAt === "string");
 }
 
 function testsIn(testsFolder: string): unknown[] {
@@ -68,8 +74,13 @@ function testsIn(testsFolder: string): unknown[] {
     .flatMap((entry) => readdirSync(join(testsFolder, entry.name)).filter((name) => name.endsWith(".json")).map((name) => readJson<unknown>(join(testsFolder, entry.name, name))));
 }
 
-/** Every seeded test plus those made from chats, one JSON file each under <agent>/<id>.json; per agent newest first. A chat test can't take a seeded test's id. */
+/** Every seeded test plus those made from chats or added in the app, one JSON file each under <agent>/<id>.json; per agent newest first. A chat test can't take a seeded test's id. */
 export function classTestsOf(testsFolder: string = CLASS_TESTS_FOLDER, chatTestsFolder: string | null = null): ClassTest[] {
+  return testsEverOf(testsFolder, chatTestsFolder).filter((test) => test.removedAt === undefined);
+}
+
+/** The same, with the removed ones: a match names only its test's id, so its ask is read from here. */
+function testsEverOf(testsFolder: string = CLASS_TESTS_FOLDER, chatTestsFolder: string | null): ClassTest[] {
   const seeded = testsIn(testsFolder).filter(isTest);
   const taken = new Set(seeded.map((test) => test.id));
   const fromChats = chatTestsFolder === null ? [] : testsIn(chatTestsFolder).filter(isTest).filter((test) => !taken.has(test.id));
@@ -302,15 +313,56 @@ export function scoreOf(chatsFolder: string, tests: readonly ClassTest[]): Score
 
 /** What the classroom shows: the tests, the board, and every match waiting on Keani, newest first; `judged` adds the one just picked, revealed. */
 export function classroomOf(chatsFolder: string, doors: ClassroomDoors = {}, judged: string | null = null): ClassroomShown {
-  const tests = classTestsOf(doors.testsFolder, chatTestsFolderOf(chatsFolder));
+  const testsEver = testsEverOf(doors.testsFolder, chatTestsFolderOf(chatsFolder));
+  const tests = testsEver.filter((test) => test.removedAt === undefined);
   const stillGoing = doors.stillGoing ?? goingByCarrier;
   const justJudged = judged === null ? null : readMatch(chatsFolder, judged);
   const matches = [...(justJudged === null ? [] : [justJudged]), ...openMatchesOf(chatsFolder)];
   return {
-    tests: tests.map(({ id, agent, ask, question, output }) => ({ id, agent, ask, question, output })),
+    tests: tests.map(({ id, agent, ask, question, output, from }) => ({ id, agent, ask, question, output, ...(from === ADDED_IN_APP && { added: true as const }) })),
     score: scoreOf(chatsFolder, tests),
-    matches: matches.map((match) => matchShownOf(chatsFolder, match, tests, stillGoing)),
+    matches: matches.map((match) => matchShownOf(chatsFolder, match, testsEver, stillGoing)),
   };
+}
+
+/** Saves a test Keani typed for `member`. It only joins the list: nothing runs until Keani taps Run. */
+export function addClassTest(desk: ChatDesk, member: unknown, ask: unknown, doors: ClassroomDoors = {}): [number, unknown] {
+  const { chatsFolder } = desk;
+  if (typeof member !== "string" || !TEST_ID.test(member) || !crewOf(desk.claudeHome).some((agent) => agent.name === member)) return [404, { reason: "That person isn't on the crew." }];
+  const words = typeof ask === "string" ? ask.trim() : "";
+  if (words === "") return [400, { reason: "Type a question first." }];
+  if (words.length > ASK_LETTERS_AT_MOST) return [400, { reason: `That's ${words.length} letters. Keep it to ${ASK_LETTERS_AT_MOST}.` }];
+  // A double tap, or a second try after the answer got lost, finds the first one already saved.
+  const saved = classTestsOf(doors.testsFolder, chatTestsFolderOf(chatsFolder)).some((test) => test.from === ADDED_IN_APP && test.agent === member && test.ask === words);
+  if (!saved) {
+    const test: ClassTest = { id: `added-${(doors.makeId ?? randomUUID)()}`, agent: member, ask: words, question: ADDED_QUESTION, output: "text", from: ADDED_IN_APP, at: desk.now.toISOString() };
+    try {
+      saveChatTest(chatsFolder, test);
+    } catch {
+      return [500, { reason: "The test couldn't be saved. Try again." }];
+    }
+  }
+  return [200, classroomOf(chatsFolder, doors)];
+}
+
+/** Takes a test Keani added off the list. Its file stays, marked, so its answers and picks keep their question. */
+export function removeClassTest(chatsFolder: string, testId: unknown, now: Date, doors: ClassroomDoors = {}): [number, unknown] {
+  const test = classTestsOf(doors.testsFolder, chatTestsFolderOf(chatsFolder)).find((each) => each.id === testId);
+  if (test === undefined) return [404, { reason: "That test isn't here anymore." }];
+  if (test.from !== ADDED_IN_APP) return [403, { reason: "Only tests you added can be removed." }];
+  if (classroomOf(chatsFolder, doors).matches.some((match) => match.test === test.id && match.running)) return [409, { reason: "It's running. Wait for both answers first." }];
+  try {
+    saveChatTest(chatsFolder, { ...test, removedAt: now.toISOString() });
+  } catch {
+    return [500, { reason: "The test couldn't be removed. Try again." }];
+  }
+  return [200, classroomOf(chatsFolder, doors)];
+}
+
+function saveChatTest(chatsFolder: string, test: ClassTest): void {
+  const folder = join(chatTestsFolderOf(chatsFolder), test.agent);
+  mkdirSync(folder, { recursive: true });
+  writeWhole(join(folder, `${test.id}.json`), test);
 }
 
 /** Keani's pick for a finished match: saved once, then the reveal. */
@@ -319,7 +371,7 @@ export function pickClassTest(chatsFolder: string, matchId: unknown, pick: unkno
   const match = readMatch(chatsFolder, matchId);
   if (match === null) return [404, { reason: "That test isn't here anymore." }];
   if (match.picked !== undefined) return [409, { reason: "This one's already judged." }];
-  const tests = classTestsOf(doors.testsFolder, chatTestsFolderOf(chatsFolder));
+  const tests = testsEverOf(doors.testsFolder, chatTestsFolderOf(chatsFolder));
   if (matchShownOf(chatsFolder, match, tests, doors.stillGoing ?? goingByCarrier).running) return [409, { reason: "Wait for both runs to finish." }];
   const at = now.toISOString();
   writeWhole(matchFiles(chatsFolder, match.id, "a").match, { ...match, picked: { pick, at } } satisfies Match);

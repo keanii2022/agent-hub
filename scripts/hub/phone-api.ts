@@ -62,7 +62,7 @@ import { moneyFolderFrom } from "../../lib/money/lanes";
 import { unpinLink } from "./pinned-link";
 import { phoneMailCall } from "./phone-mail";
 import { phoneLockOf, type PhoneLock } from "./phone-lock";
-import { classFileOf, classroomOf, pickClassTest, startClassTest } from "./classroom";
+import { addClassTest, classFileOf, classroomOf, pickClassTest, removeClassTest, startClassTest } from "./classroom";
 import { crewPausedWords, restingNow } from "./window-budget";
 import { crewMovesTodayOf, movesFolderOf } from "./crew-moves";
 import { debriefsNowOf, putDebriefBack } from "./crew-debrief";
@@ -1143,6 +1143,16 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       const body = await readBody(request);
       if (body === null) return send(response, 400, NOT_UNDERSTOOD);
       return send(response, ...pickClassTest(deskNow().chatsFolder, body.match, body.pick, new Date()));
+    }
+    if (method === "POST" && path === "/api/class-tests/add") {
+      const body = await readBody(request);
+      if (body === null) return send(response, 400, NOT_UNDERSTOOD);
+      return send(response, ...addClassTest(deskNow(), body.member, body.ask));
+    }
+    if (method === "POST" && path === "/api/class-tests/remove") {
+      const body = await readBody(request);
+      if (body === null) return send(response, 400, NOT_UNDERSTOOD);
+      return send(response, ...removeClassTest(deskNow().chatsFolder, body.test, new Date()));
     }
     if (method === "GET" && path.startsWith("/api/class-tests/")) {
       const file = classFileOf(deskNow().chatsFolder, path.slice("/api/class-tests/".length));

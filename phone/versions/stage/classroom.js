@@ -17,12 +17,14 @@ const TESTS_SHOWN_FIRST = 3;
 const LONG_ANSWER_LETTERS = 420;
 const TREND_WORDS = { better: "Getting better", same: "Holding steady", worse: "Slipped", "not enough yet": "Not enough quizzes yet" };
 const HOME = { name: "home" };
+/** Open "Add a test" boxes by person, kept outside the panel so a redraw or closing it never loses what Keani typed. */
+const addBoxes = new Map();
 
 let shown = null;
 
 export function openClassroom(holder) {
   closeClassroom();
-  shown = { holder, timer: 0, note: "", page: HOME, homeTop: 0, tests: null, crew: null, study: null, seen: "", opened: new Set(), judged: null, turntable: null, bigger: null };
+  shown = { holder, timer: 0, note: "", page: HOME, homeTop: 0, tests: null, crew: null, study: null, seen: "", opened: new Set(), changes: 0, judged: null, turntable: null, bigger: null };
   holder.replaceChildren(make("p", "focus-calm", "Opening the classroom…"));
   read();
 }
@@ -43,26 +45,36 @@ function putAway(now) {
 /** The tests waiting on Keani, newest first. */
 const waitingOf = (now) => now.tests?.matches ?? [];
 
-async function read() {
+async function read({ polled = false } = {}) {
   const now = shown;
   if (now === null) return;
   clearTimeout(now.timer);
+  const { changes } = now;
   const [tests, crew, study] = await Promise.all(["class-tests", "classroom", "crew/study-now"].map((path) => get(path).catch(() => null)));
   if (shown !== now) return;
   // Offline: whatever's showing stays.
-  now.tests = tests ?? now.tests;
+  // A read that left before a test was added or removed comes back without that change.
+  if (changes === now.changes) now.tests = tests ?? now.tests;
   now.crew = Array.isArray(crew?.crew) ? crew.crew : now.crew;
   now.study = study ?? now.study;
-  const seen = JSON.stringify([now.tests, now.crew, now.study]);
+  const seen = seenOf(now);
   if (now.tests === null && now.crew === null) now.holder.replaceChildren(make("p", "focus-calm", "Couldn't reach the hub."));
-  else if (seen !== now.seen) {
+  // A redraw would drop the phone's keyboard mid-word; the next check draws it.
+  else if (seen !== now.seen && !(polled && typingFieldOf(now) !== null)) {
     now.seen = seen;
     draw(now);
   }
   // A run keeps going on the Mac with the phone closed; this only keeps checking while the panel is open.
   clearTimeout(now.timer);
   const soon = tests === null || waitingOf(now).some((match) => match.running);
-  now.timer = setTimeout(read, soon ? READ_WHILE_RUNNING_MS : READ_WHILE_OPEN_MS);
+  now.timer = setTimeout(() => read({ polled: true }), soon ? READ_WHILE_RUNNING_MS : READ_WHILE_OPEN_MS);
+}
+
+const seenOf = (now) => JSON.stringify([now.tests, now.crew, now.study]);
+
+function typingFieldOf(now) {
+  const field = document.activeElement;
+  return now.holder.contains(field) && field.matches(".class-add textarea") ? field : null;
 }
 
 function goTo(now, page, byKeyboard = false) {
@@ -81,6 +93,7 @@ function goTo(now, page, byKeyboard = false) {
 function draw(now, arriving = now.holder.querySelector(".class-page") === null) {
   const scroller = now.holder;
   const top = scroller.scrollTop;
+  const typingIn = typingFieldOf(now);
   // The hub lists only tests still to judge; the one just judged stays up here until Keani leaves its page.
   const match = now.page.name !== "test" ? null : now.judged?.id === now.page.match ? now.judged : (waitingOf(now).find((each) => each.id === now.page.match) ?? null);
   if (now.page.name === "test" && match === null) {
@@ -97,6 +110,7 @@ function draw(now, arriving = now.holder.querySelector(".class-page") === null) 
   }
   now.holder.replaceChildren(page);
   scroller.scrollTop = top;
+  if (typingIn?.isConnected) typingIn.focus({ preventScroll: true });
 }
 
 const recordOf = (now, agent) => now.crew?.find((each) => each.name === agent);
@@ -266,25 +280,19 @@ function testsOf(now, agent) {
     holder.append(make("p", "focus-sub", "Can't reach the tests right now."));
     return holder;
   }
-  if (tests.length === 0) {
-    holder.append(make("p", "focus-sub", `No tests for ${name} yet. They come from what you ask ${name} for in chats.`));
-    return holder;
-  }
   const score = (now.tests.score ?? []).find((row) => row.agent === agent);
-  holder.append(make("p", "focus-sub", `${name} answers twice: once with training, once without. You pick the better one without knowing which is which.`), make("p", "class-count", testScoreWordsOf(score)));
+  const judged = score !== undefined && score.trained + score.blank + score.bothBad > 0;
+  const about = tests.length === 0 ? `No tests for ${name} right now. They come from what you ask ${name} for in chats, or you can add one.` : `${name} answers twice: once with training, once without. You pick the better one without knowing which is which.`;
+  holder.append(make("p", "focus-sub", about));
+  if (tests.length > 0 || judged) holder.append(make("p", "class-count", testScoreWordsOf(score)));
   const match = waitingOf(now).find((each) => each.agent === agent);
   if (match !== undefined) {
     const words = match.running ? `${name}'s test is running` : "Judge the last test first";
     holder.append(button("study-now class-first", words, (event) => goTo(now, { name: "test", match: match.id, from: now.page }, event.detail === 0)));
-    return holder;
   }
   // The hub sends tests newest first; chats keep adding more, so only the newest few show until asked.
   const all = now.opened.has(agent);
-  for (const test of all ? tests : tests.slice(0, TESTS_SHOWN_FIRST)) {
-    const row = make("div", "class-test");
-    row.append(make("p", "class-ask", `“${test.ask}”`), button("pill glass class-run", "Run", () => run(now, test.id), `Run ${name}'s test`));
-    holder.append(row);
-  }
+  for (const test of all ? tests : tests.slice(0, TESTS_SHOWN_FIRST)) holder.append(testRowOf(now, test, match));
   const hidden = tests.length - TESTS_SHOWN_FIRST;
   if (hidden > 0 && !all) {
     holder.append(
@@ -294,8 +302,140 @@ function testsOf(now, agent) {
       }),
     );
   }
-  holder.append(make("p", "study-now-line", "Each test is two Claude runs on your plan."));
+  if (tests.length > 0) holder.append(make("p", "study-now-line", "Each test is two Claude runs on your plan."));
+  holder.append(addBoxes.get(agent) ?? button("pill glass class-add-open", "Add a test", () => openAddBox(now, agent)));
   return holder;
+}
+
+/** `match`: the test of theirs that's still out; until it's judged, no other can run. */
+function testRowOf(now, test, match) {
+  const row = make("div", "class-test");
+  row.dataset.test = test.id;
+  const words = make("div", "class-test-words");
+  words.append(make("p", "class-ask", `“${test.ask}”`));
+  const isRunning = match?.running === true && match.test === test.id;
+  if (test.added && !isRunning) words.append(button("class-more class-remove", "Remove", () => removeTest(now, test), `Remove “${test.ask}”`));
+  row.append(words);
+  if (match === undefined) row.append(button("pill glass class-run", "Run", () => run(now, test.id), `Run ${nameOf(test.agent)}'s test`));
+  return row;
+}
+
+// ---- adding and removing a test
+
+function openAddBox(now, agent) {
+  addBoxes.set(agent, addBoxOf(agent));
+  now.note = "";
+  draw(now);
+  focusOnAdding(now);
+}
+
+/** The open box if there is one, else the button that opens it. */
+function focusOnAdding(now) {
+  now.holder.querySelector(".class-add textarea, .class-add-open")?.focus();
+  showWhole(now);
+}
+
+/** Scrolls just enough to show the open box down to its buttons, or the note under the list. */
+function showWhole(now) {
+  (now.holder.querySelector(".class-add") ?? now.holder.querySelector(".class-note"))?.scrollIntoView({ block: "nearest" });
+}
+
+// The phone's keyboard shrinks the panel after the box is focused, which would leave the box below the edge.
+// A frame later, once keyboard-lift.js has set the panel's new height.
+window.visualViewport?.addEventListener("resize", () =>
+  requestAnimationFrame(() => {
+    if (shown !== null && typingFieldOf(shown) !== null) showWhole(shown);
+  }),
+);
+
+function addBoxOf(agent) {
+  const box = make("div", "class-add");
+  const label = make("label", "", `What would you ask ${nameOf(agent)}?`);
+  const field = make("textarea");
+  field.id = `class-add-${agent}`;
+  field.rows = 3;
+  label.htmlFor = field.id;
+  const why = make("p", "class-add-why");
+  why.id = `${field.id}-why`;
+  why.setAttribute("role", "alert");
+  field.setAttribute("aria-describedby", why.id);
+  const save = button("pill glass", "Save", () => saveTest(agent, { field, why, buttons: [save, cancel] }));
+  const cancel = button("pill glass", "Cancel", () => {
+    addBoxes.delete(agent);
+    draw(shown);
+    focusOnAdding(shown);
+  });
+  const buttons = make("div", "class-add-buttons");
+  buttons.append(save, cancel);
+  box.append(label, field, why, buttons);
+  return box;
+}
+
+const isShowing = (agent) => shown !== null && shown.page.name === "person" && shown.page.agent === agent;
+
+async function saveTest(agent, { field, why, buttons }) {
+  const hold = (held) => {
+    for (const each of buttons) each.disabled = held;
+    field.readOnly = held;
+  };
+  hold(true);
+  why.textContent = "";
+  field.removeAttribute("aria-invalid");
+  let answer = null;
+  let reason = "That didn't save. Try again.";
+  try {
+    answer = await post("class-tests/add", { member: agent, ask: field.value });
+    reason = answer?.reason ?? reason;
+  } catch {
+    reason = "Couldn't reach the hub. Try again.";
+  }
+  hold(false);
+  if (!Array.isArray(answer?.tests)) {
+    why.textContent = reason;
+    field.setAttribute("aria-invalid", "true");
+    if (isShowing(agent)) focusOnAdding(shown);
+    return;
+  }
+  addBoxes.delete(agent);
+  if (shown === null) return;
+  const waits = answer.matches.some((match) => match.agent === agent);
+  showChanged(shown, answer, agent, waits ? "Saved. You can run it once the last test is judged." : "Saved. It runs only when you tap Run.");
+}
+
+async function removeTest(now, test) {
+  if (shown !== now) return;
+  for (const each of now.holder.querySelectorAll(".class-remove, .class-run")) each.disabled = true;
+  let answer = null;
+  let reason = "That didn't go through. Try again.";
+  try {
+    answer = await post("class-tests/remove", { test: test.id });
+    reason = answer?.reason ?? reason;
+  } catch {
+    reason = "Couldn't reach the hub. Try again.";
+  }
+  if (shown !== now) return;
+  if (Array.isArray(answer?.tests)) return showChanged(now, answer, test.agent, "Removed.");
+  if (isShowing(test.agent)) now.note = reason;
+  now.seen = "";
+  await read();
+  if (shown !== now || !isShowing(test.agent)) return;
+  const again = now.holder.querySelector(`[data-test="${test.id}"] .class-remove`);
+  if (again === null) focusOnAdding(now);
+  else again.focus();
+}
+
+/** The hub's answer to an added or removed test already holds the new list, so it shows without another read. */
+function showChanged(now, tests, agent, note) {
+  now.tests = tests;
+  now.changes += 1;
+  if (!isShowing(agent)) {
+    now.seen = "";
+    return;
+  }
+  now.note = note;
+  now.seen = seenOf(now);
+  draw(now);
+  focusOnAdding(now);
 }
 
 // ---- one test, judged blind

@@ -1025,7 +1025,8 @@ Decided so far:
   - [x] Small screens (2026-12-24): names no longer overlap, projects don't cross with the phone on its side, no black strip at the bottom, a project's earnings show in full, the usage ring isn't amber, and an unpaired phone gets plain words.
 - **Dependencies:** none.
 - **Done when:** each item is fixed or Keani has said to leave it, and Keani has seen it on the phone.
-- **Out of scope:** adding a test from the app (review item 4), search by meaning (177), the old desktop widget's failing tests.
+- **Out of scope:** search by meaning (177).
+- **Also done 2026-12-24:** adding a test from the app (review item 4), and the desktop widget's failing tests.
 
 ### 179. Fix mode, and usage on the stage
 
@@ -1061,7 +1062,7 @@ Decided so far:
 1. **A tap right after closing a panel does nothing.** Closed the Hall, tapped the Classroom: nothing happened, and it took a second tap. The classroom e2e test fails 2–3 times out of 4 for the same reason (before and after the swipe fix). It feels broken. Fix: let taps through as soon as the close starts. **Done 2026-12-22.**
 2. **School vs Classroom.** Each person has a "School" tab ("Hexx · not at school yet"), and there's also a Classroom building. Two names for training. Pick one: the building is the Classroom, and the tab becomes "Lessons", or it goes away and links to the Classroom. **Done 2026-12-22:** the tab is gone; all training is in the Classroom.
 3. **Hall crowds the top buttons.** With the Hall open, the crew row slides under Projects and Settings: Hexx, Jig, Mars, Maya and Mello's heads are hidden behind the pills. **Done 2026-12-22.**
-4. **Classroom words are inside-baseball.** "Blind tests", "trained 0 · blank 0 · both bad 0". Plainer: "Which answer is better?", with a score like "trained won 0 · plain won 0 · both bad 0". And there's no way to add a test from the app; only Hexx and Sora have one. **Words done 2026-12-22.** Adding a test from the app is still open.
+4. **Classroom words are inside-baseball.** "Blind tests", "trained 0 · blank 0 · both bad 0". Plainer: "Which answer is better?", with a score like "trained won 0 · plain won 0 · both bad 0". And there's no way to add a test from the app; only Hexx and Sora have one. **Words done 2026-12-22.** Adding and removing a test from the app: **built 2026-12-24.**
 5. **Opening the Classroom hides the Classroom.** The camera moves to an empty spot, so the building isn't on screen above the panel. The Hall and the people stay in view when opened; this should too. **Done 2026-12-22.**
 6. **Panels jump between tabs.** Talk and Jobs are all different heights, so the person on stage bounces up and down on every tab switch. Use one fixed height. **Done 2026-12-22.**
 7. **Hall "Topic: New topic" next to a "New topic" button.** Reads like a typo. With no topic yet, show "No topic yet". **Done 2026-12-23.**

@@ -1047,6 +1047,19 @@ Template:
 **Checked:** at phone size it runs at 60 frames a second, the same as before. With the processor slowed four times and a finger swiping it stays around 57. The first load grew from about 23 to 25 MB, mostly the four new objects.
 
 **Left for later:** how it feels in the hand, the little buzzes and the smoothness are not checked on a real iPhone yet.
+## Adding a Classroom test from the app (2026-12-24)
+
+**Built:** "Add a test" sits under each person's tests in the Classroom. It opens one box, "What would you ask Sora?", and saving puts the test at the top of the list. A test added this way can be removed again.
+
+**Decided:**
+- Saving never starts anything. A test runs only on Run, and each one is two Claude runs on Keani's plan.
+- Up to 600 letters. A refusal says why, right under the box, and the words stay in it.
+- Remove takes a test off the list but keeps its file, because an answer only stores the test's id. The score stays, and answers still waiting can be judged.
+- Only tests added here can be removed: not the built-in ones, not the ones made from chats, and not one that's running.
+- While someone's test is out, their list stays on screen without Run buttons, so a new test doesn't seem to vanish.
+
+**Not tried yet:** typing in the box on a real iPhone. The keyboard was only simulated.
+
 ## Rules in training count again (2026-12-24)
 
 **What was wrong:** a rule earns its place when the crew names it on real jobs, but most of those mentions never counted. People wrote the rule's opening words or its old words from before a debrief, and the count only knew the exact text. The sheet also showed six rules at most, so the rest couldn't be named at all.

@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { answerWordsOf, classFileOf, classroomOf, classTestsOf, pickClassTest, startClassTest, withRender, type ClassroomDoors } from "../../scripts/hub/classroom";
+import { addClassTest, answerWordsOf, classFileOf, classroomOf, classTestsOf, pickClassTest, removeClassTest, startClassTest, withRender, type ClassroomDoors } from "../../scripts/hub/classroom";
 import type { ChatDesk, ChatToLaunch } from "../../scripts/hub/talk-to-house";
 
 // Fake runs only: the launcher records what it was asked and never starts claude or Blender.
@@ -19,7 +19,7 @@ function world() {
   const claudeHome = join(root, "claude-home");
   mkdirSync(join(claudeHome, "agents"), { recursive: true });
   mkdirSync(join(root, "data", "crew-school", "hexx"), { recursive: true });
-  writeFileSync(join(claudeHome, "agents", "hexx.md"), "---\nname: hexx\nmodel: opus\n---\nYou are Hexx.\n");
+  writeFileSync(join(claudeHome, "agents", "hexx.md"), "---\nname: hexx\ndescription: The builder.\nmodel: opus\n---\nYou are Hexx.\n");
   const launched: ChatToLaunch[] = [];
   let pid = 100;
   const desk = { chatsFolder, claudeHome, environment: {}, launch: (chat: ChatToLaunch) => (launched.push(chat), (pid += 1)), now: new Date("2026-12-20T10:00:00Z"), street: [], houses: [] } as unknown as ChatDesk;
@@ -154,6 +154,77 @@ describe("a blind A/B run", () => {
     expect(classFileOf(chatsFolder, "id-1/a.json")).toBeNull();
     expect(classFileOf(chatsFolder, "../id-1/a.png")).toBeNull();
     expect(classFileOf(chatsFolder, "id-1/b.png")).toBeNull();
+  });
+});
+
+type Answer = [number, ReturnType<typeof classroomOf> & { reason?: string }];
+
+describe("a test Keani adds in the app", () => {
+  const filesOf = (root: string) => join(root, "data", "training", "tests", "hexx");
+  const add = (desk: ChatDesk, member: unknown, ask: unknown, doors: ClassroomDoors) => addClassTest(desk, member, ask, doors) as Answer;
+  const remove = (chatsFolder: string, id: unknown, doors: ClassroomDoors) => removeClassTest(chatsFolder, id, new Date("2026-12-20T12:00:00Z"), doors) as Answer;
+  const askedOf = (shown: ReturnType<typeof classroomOf>) => shown.tests.filter((test) => test.agent === "hexx").map((test) => test.ask);
+
+  it("joins the list as a text test with the default question, on top, and starts nothing", () => {
+    const { desk, launched, doors, chatsFolder } = world();
+    const [status, shown] = add(desk, "hexx", "  why is the kite list slow?\n", doors);
+    expect(status).toBe(200);
+    expect(shown.tests.find((test) => test.added)).toEqual({ id: "added-id-1", agent: "hexx", ask: "why is the kite list slow?", question: "Which answer is better?", output: "text", added: true });
+    expect(askedOf(classroomOf(chatsFolder, doors))).toEqual(["why is the kite list slow?", "the hall is also glitching out"]);
+    expect(launched).toEqual([]);
+    expect(startClassTest(desk, "added-id-1", doors).started).toBe(true);
+    expect(launched).toHaveLength(2);
+    expect(launched[0].command.at(-1)).toContain("why is the kite list slow?");
+  });
+
+  it("is saved once however many times the same save arrives", () => {
+    const { desk, doors, root } = world();
+    add(desk, "hexx", "why is it slow?", doors);
+    expect(add(desk, "hexx", "why is it slow? ", doors)[0]).toBe(200);
+    expect(readdirSync(filesOf(root))).toEqual(["added-id-1.json"]);
+  });
+
+  it("refuses someone who isn't on the crew, no words, and too many, saving nothing", () => {
+    const { desk, doors, root } = world();
+    for (const member of ["nobody", "../hexx", "", 7, undefined]) expect(add(desk, member, "hi", doors)).toEqual([404, { reason: "That person isn't on the crew." }]);
+    for (const ask of ["", "  \n ", undefined, 7]) expect(add(desk, "hexx", ask, doors)).toEqual([400, { reason: "Type a question first." }]);
+    expect(add(desk, "hexx", "a".repeat(601), doors)).toEqual([400, { reason: "That's 601 letters. Keep it to 600." }]);
+    expect(existsSync(join(root, "data", "training"))).toBe(false);
+    expect(add(desk, "hexx", "a".repeat(600), doors)[0]).toBe(200);
+  });
+
+  it("can be removed; built-in tests, tests from chats and paths can't", () => {
+    const { desk, doors, root, chatsFolder } = world();
+    add(desk, "hexx", "why is it slow?", doors);
+    const chatFile = join(filesOf(root), "chat-1.json");
+    writeFileSync(chatFile, JSON.stringify({ id: "chat-1", agent: "hexx", ask: "from a chat", question: "Good?", output: "text", from: "Keani's chat" }));
+    for (const id of ["hall-glitching", "chat-1"]) expect(remove(chatsFolder, id, doors)).toEqual([403, { reason: "Only tests you added can be removed." }]);
+    for (const id of ["../hexx/added-id-1", "hexx/added-id-1", "added-id-1.json", "", null, 7]) expect(remove(chatsFolder, id, doors)[0]).toBe(404);
+    expect(askedOf(classroomOf(chatsFolder, doors))).toHaveLength(3);
+    const [status, shown] = remove(chatsFolder, "added-id-1", doors);
+    expect(status).toBe(200);
+    expect(askedOf(shown).sort()).toEqual(["from a chat", "the hall is also glitching out"]);
+    expect(startClassTest(desk, "added-id-1", doors)).toEqual({ started: false, reason: "That test isn't in the classroom." });
+    expect(remove(chatsFolder, "added-id-1", doors)[0]).toBe(404);
+    // Asked again after a remove, it's a new test.
+    expect(askedOf(add(desk, "hexx", "why is it slow?", doors)[1])).toContain("why is it slow?");
+  });
+
+  it("stays while it runs; removed after, its answers keep their question and the pick still counts", () => {
+    const { desk, launched, doors, going, chatsFolder } = world();
+    add(desk, "hexx", "why is it slow?", doors);
+    const started = startClassTest(desk, "added-id-1", doors) as { match: string };
+    // One answer in, one still going: that's running too.
+    finish(launched[0], "one");
+    going.add(launched[1].runId);
+    expect(remove(chatsFolder, "added-id-1", doors)).toEqual([409, { reason: "It's running. Wait for both answers first." }]);
+    finish(launched[1], "two");
+    const [status, shown] = remove(chatsFolder, "added-id-1", doors);
+    expect(status).toBe(200);
+    expect(shown.matches[0]).toMatchObject({ ask: "why is it slow?", question: "Which answer is better?", sides: { a: { text: "one" }, b: { text: "two" } } });
+    const [, reveal] = pickClassTest(chatsFolder, started.match, "a", desk.now, doors) as Answer;
+    expect(reveal.matches[0]).toMatchObject({ ask: "why is it slow?", pick: "a", trained: "a" });
+    expect(classroomOf(chatsFolder, doors).score.find((row) => row.agent === "hexx")).toMatchObject({ trained: 1 });
   });
 });
 

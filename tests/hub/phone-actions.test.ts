@@ -157,6 +157,8 @@ describe("the phone's actions need the paired cookie", () => {
       ["POST", `/api/houses/${PROJECT}/attach`, { message: "look", image: PNG.toString("base64") }],
       ["POST", "/api/crew-window/push"],
       ["POST", "/api/crew-window/unpush"],
+      ["POST", "/api/class-tests/add", { member: "hexx", ask: "why is it slow?" }],
+      ["POST", "/api/class-tests/remove", { test: "added-1" }],
     ] as const) {
       expect((await hub.call(method, path, body)).status, path).toBe(401);
     }
@@ -367,5 +369,32 @@ describe("a screenshot sent from the phone", () => {
     expect((await hub.call("POST", "/api/houses/elsewhere/attach", { message: "x", image: PNG.toString("base64") })).status).toBe(404);
     expect(existsSync(screenshotsFolderOf(join(hub.root, "chats"), PROJECT))).toBe(false);
     expect(hub.chatLaunch).not.toHaveBeenCalled();
+  });
+});
+
+describe("adding a Classroom test from the phone", () => {
+  type Shown = { tests: { id: string; ask: string; added?: boolean }[]; reason?: string };
+
+  it("adds it, starts no run, and removes only what was added", async () => {
+    const { call, chatLaunch } = await actionHub();
+    const added = await call("POST", "/api/class-tests/add", { member: "hexx", ask: "why is the kite list slow?" });
+    expect(added.status).toBe(200);
+    const mine = (added.body as Shown).tests.find((test) => test.added);
+    expect(mine?.ask).toBe("why is the kite list slow?");
+    expect(((await call("GET", "/api/class-tests")).body as Shown).tests).toContainEqual(mine);
+    expect((await call("POST", "/api/class-tests/remove", { test: "hall-glitching" })).status).toBe(403);
+    const removed = await call("POST", "/api/class-tests/remove", { test: mine?.id });
+    expect(removed.status).toBe(200);
+    expect((removed.body as Shown).tests.some((test) => test.added)).toBe(false);
+    expect(chatLaunch).not.toHaveBeenCalled();
+  });
+
+  it("answers a refusal in plain words, and turns away a broken or oversized body", async () => {
+    const { call } = await actionHub();
+    expect(await call("POST", "/api/class-tests/add", { member: "hexx", ask: " " })).toMatchObject({ status: 400, body: { reason: "Type a question first." } });
+    for (const path of ["/api/class-tests/add", "/api/class-tests/remove"]) {
+      expect((await call("POST", path, "{nope")).status).toBe(400);
+      expect((await call("POST", path, { ask: "a".repeat(200 * 1024) })).status).toBe(413);
+    }
   });
 });
