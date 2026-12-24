@@ -1011,6 +1011,21 @@ Decided so far:
 - **Done when:** a search finds a note that shares no words with the question but means the same thing; adding, editing or deleting a note file updates the meaning index on the next read; runs still start fast with a few hundred notes.
 - **Out of scope:** pruning (Keani wants the notebook to grow), paid embedding services, and syncing across machines.
 
+### 178. Small fixes from the whole-app review
+
+- **Status:** current (everything is built, 2026-12-23. Left: Keani sees it on the phone)
+- **Goal:** Clear the small things left on the whole-app review list below, so the app reads right to someone new.
+- **Scope:** `phone/versions/stage/` (the Hall's topic, the Projects sheet, the hint, a project's panel), the matching words in `lib/hub/ring.ts` and `scripts/hub/phone-api.ts`, and the stage tests. The numbers are the review's own.
+  - [x] 7: with no topic, the Hall says "No topic yet".
+  - [x] 12: "On the stage", a hint you can read, and Remove asks first.
+  - [x] 8, the overlap: an open project stands clear of the top buttons and its panel.
+  - [x] 8, the rest: three lines above a project's chat, from its own plan and history. **Now** (the step being built and who's on it, or "Nobody's on it right now"), **Next** (the step after), **Last done** (the latest finished step and when). They fold away while typing. A project with no plan says so.
+  - [x] 10: the pager row in Settings is cut (Keani, 2026-12-23).
+  - [x] 11: a quicker way to "Something's off", which grew into step 179.
+- **Dependencies:** none.
+- **Done when:** each item is fixed or Keani has said to leave it, and Keani has seen it on the phone.
+- **Out of scope:** adding a test from the app (review item 4), search by meaning (177), the old desktop widget's failing tests.
+
 ## Calls to review
 
 ### Whole-app review, 2026-12-20 (on the iPhone sim, most important first; nothing built)
@@ -1020,12 +1035,12 @@ Decided so far:
 4. **Classroom words are inside-baseball.** "Blind tests", "trained 0 · blank 0 · both bad 0". Plainer: "Which answer is better?", with a score like "trained won 0 · plain won 0 · both bad 0". And there's no way to add a test from the app; only Hexx and Sora have one. **Words done 2026-12-22.** Adding a test from the app is still open.
 5. **Opening the Classroom hides the Classroom.** The camera moves to an empty spot, so the building isn't on screen above the panel. The Hall and the people stay in view when opened; this should too. **Done 2026-12-22.**
 6. **Panels jump between tabs.** Talk and Jobs are all different heights, so the person on stage bounces up and down on every tab switch. Use one fixed height. **Done 2026-12-22.**
-7. **Hall "Topic: New topic" next to a "New topic" button.** Reads like a typo. With no topic yet, show "No topic yet".
-8. **Project rooms are just a chat.** Boxcutter shows "Nothing needs you" and an empty chat. There's no sign of what the crew is doing there (steps, what's next). The box also sits half under the top buttons.
+7. **Hall "Topic: New topic" next to a "New topic" button.** Reads like a typo. With no topic yet, show "No topic yet". **Done 2026-12-23.**
+8. **Project rooms are just a chat.** Boxcutter shows "Nothing needs you" and an empty chat. There's no sign of what the crew is doing there (steps, what's next). The box also sits half under the top buttons. **Overlap done 2026-12-23.** The three lines are built too.
 9. **Person Talk says "Ask Hexx in the hall".** You're talking to Hexx, not in the Hall. Make it "Message Hexx". **Done 2026-12-22:** each person's Talk is now a private chat that never shows in the Hall.
-10. **Settings has a dead row.** "Big Bro pager" is a paragraph about Google Apps Script triggers, with nothing to tap. Either a real on/off or cut it.
+10. **Settings has a dead row.** "Big Bro pager" is a paragraph about Google Apps Script triggers, with nothing to tap. Either a real on/off or cut it. **Cut 2026-12-23.**
 11. **"Something's off" is buried.** Reporting a bug is the fourth row inside Settings. It could be a small button on the stage, or a long-press anywhere.
-12. **Small words.** "On the ring" in Projects means nothing to a new person ("On the stage"). The hint "Swipe to turn · tap anyone" is almost invisible. "Remove" on a project has no undo or confirm.
+12. **Small words.** "On the ring" in Projects means nothing to a new person ("On the stage"). The hint "Swipe to turn · tap anyone" is almost invisible. "Remove" on a project has no undo or confirm. **Done 2026-12-23.**
 
 - **172:** Desk crew hand-offs are read-only (they can plan and research, not build). Tools: Agent plus the hub's read-only MCP tools. A Desk reply can run up to 15 min. Plain go-aheads and skip-word messages aren't saved as training notes. The Desk has one long session with no "New topic" yet.
 - **171:** Skip words drop the whole chat. Lessons land in each agent's candidates.md under "From Keani's chats". Orchestrator rules land in data/training/orchestration.md. The first real sort waits on Keani's skip-words list.

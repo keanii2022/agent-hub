@@ -45,7 +45,8 @@ async function openSettings(page: Page): Promise<{ problems: string[]; switched:
   });
   await page.goto(`${hub.origin}${PAGE}`);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(page.locator("#pager-words")).toContainText("Google Apps Script");
+  await expect(page.locator("#clock-sub")).not.toHaveText("Checking…");
+  await expect(page.locator("#settings")).not.toContainText("pager");
   return { problems, switched };
 }
 

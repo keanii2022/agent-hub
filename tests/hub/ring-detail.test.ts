@@ -1,19 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { agentIdOf, CREW_SHOWN_AT_MOST, firstLineOf, needOpensAt, ringDetailOf, type RingDetailInput } from "../../lib/hub/ring-detail";
 
-const quiet: RingDetailInput = { project: "boxcutter", house: null, lastCrewWords: null, lastDone: null, asks: [], approvals: [], money: null };
+const quiet: RingDetailInput = { project: "boxcutter", house: null, lastCrewWords: null, plan: null, asks: [], approvals: [], money: null };
 const hexx = { agent: "hexx", display: "Hexx" };
 
 describe("a ring project up close", () => {
   it("has nothing to say for a quiet project", () => {
-    expect(ringDetailOf(quiet)).toEqual({ project: "boxcutter", happening: null, crew: [], needs: [], earnings: null });
+    expect(ringDetailOf(quiet)).toEqual({ project: "boxcutter", plan: null, happening: null, crew: [], needs: [], earnings: null });
   });
 
-  it("says what's happening, newest kind first", () => {
-    expect(ringDetailOf({ ...quiet, house: { answering: hexx, lastAgent: hexx, doing: "building step 5" } }).happening).toBe("Building step 5.");
-    expect(ringDetailOf({ ...quiet, house: { answering: hexx, lastAgent: hexx } }).happening).toBe("Hexx is on it now.");
-    expect(ringDetailOf({ ...quiet, lastCrewWords: { agent: "hexx", text: "\n**Built** the panel.\nMore below." }, lastDone: { number: "4", name: "Ring" } }).happening).toBe("Built the panel.");
-    expect(ringDetailOf({ ...quiet, lastDone: { number: "4", name: "Ring" } }).happening).toBe("Finished step 4: Ring.");
+  it("says what's happening only where the plan's lines don't", () => {
+    const now = { step: "5", name: "Ring", who: "Hexx", words: "Hexx is on it." };
+    const plan = { now, next: null, lastDone: { step: "4", name: "Desk", at: null } };
+    const busy = { answering: hexx, lastAgent: hexx, doing: "building step 5" };
+    expect(ringDetailOf({ ...quiet, plan, house: busy }).happening).toBeNull();
+    expect(ringDetailOf({ ...quiet, plan }).plan).toEqual(plan);
+    const said = { agent: "hexx", text: "\n**Built** the panel.\nMore below." };
+    expect(ringDetailOf({ ...quiet, plan, house: busy, lastCrewWords: said }).happening).toBe("Built the panel.");
+  });
+
+  it("still says who's on it when there's no plan to say it", () => {
+    const plan = { none: true } as const;
+    expect(ringDetailOf({ ...quiet, plan, house: { answering: hexx, lastAgent: hexx, doing: "building step 5" } }).happening).toBe("Building step 5.");
+    expect(ringDetailOf({ ...quiet, plan, house: { answering: hexx, lastAgent: hexx } }).happening).toBe("Hexx is on it now.");
   });
 
   it("lists who's on it once each, working first, never Keani, at most a few", () => {

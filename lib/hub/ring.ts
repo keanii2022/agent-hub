@@ -82,7 +82,7 @@ export function ringCandidatesOf(dataFolder: string, projectsFolders: readonly s
 
 export function addToRing(dataFolder: string, project: string, projectsFolders: readonly string[]): RingChange {
   if (!ringCandidatesOf(dataFolder, projectsFolders).includes(project)) {
-    return { changed: false, reason: `${project} isn't a project that can go on the ring.` };
+    return { changed: false, reason: `${project} isn't a project that can go on the stage.` };
   }
   const ring = [...readRing(dataFolder), project];
   writeRing(dataFolder, ring);
@@ -92,7 +92,7 @@ export function addToRing(dataFolder: string, project: string, projectsFolders: 
 /** Takes a project off the ring. Only the list changes; the project's own folder is never touched. */
 export function removeFromRing(dataFolder: string, project: string): RingChange {
   const ring = readRing(dataFolder);
-  if (!ring.includes(project)) return { changed: false, reason: `${project} isn't on the ring.` };
+  if (!ring.includes(project)) return { changed: false, reason: `${project} isn't on the stage.` };
   const left = ring.filter((name) => name !== project);
   writeRing(dataFolder, left);
   return { changed: true, ring: left };

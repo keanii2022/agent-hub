@@ -67,12 +67,14 @@ import { leadsTodayOf } from "../crew/lead-log";
 import { HEAR_BYTES_AT_MOST, VoiceNotReady, voiceOf, type HearRound, type Voice } from "./voice";
 import type { Previews } from "./phone-preview";
 import { addToRing, readRing, removeFromRing, ringCandidatesOf, ringProjectsOf } from "../../lib/hub/ring";
+import { projectLinesOf, type ProjectLines } from "../../lib/hub/project-lines";
 import { ringDetailOf } from "../../lib/hub/ring-detail";
+import { finishedStepOf } from "./plan-history";
 import { crewBodiesOf, frameFileOf, isCrewAgent, isObjectName, objectFileOf, queueObjectBuild } from "../../lib/hub/object-build";
 import { startObjectBuilds } from "./object-builder";
 import { settingsOf, switchCrewClock, switchCrewRule, type CrewClockDoors } from "../../lib/hub/settings";
 import { commandRun, launchAgentsFolderOf } from "./hub-agent";
-import { FROZEN_PROJECTS_VARIABLE } from "./improve-round";
+import { FROZEN_PROJECTS_VARIABLE, frozenProjects } from "./improve-round";
 import { approvalNudger, pushKeeperOf, subscriptionFrom, type PushKeeper, type PushPayload, type WaitingApproval } from "./push";
 
 export const PHONE_PORT = 4180;
@@ -729,8 +731,18 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     response.end(readFileSync(found.file));
   }
 
+  /** The three lines over the project's chat (step 178); null when its plan is there but can't be read. */
+  async function planLinesOf(desk: ChatDesk, project: string, folder: string, house: HouseCard | null): Promise<ProjectLines | null> {
+    const { plan } = projectPlanOf(project, folder);
+    if (plan === "unreadable") return null;
+    if (plan === "missing") return { none: true };
+    // A frozen project's history stays unread: its plan is all the hub looks at.
+    const finished = frozenProjects(desk.environment).has(project) ? null : await finishedStepOf({ folder, path: plan.path, steps: plan.steps });
+    return projectLinesOf({ steps: plan.steps, answering: house?.answering?.display ?? null, doing: house?.doing ?? null, finished });
+  }
+
   /** GET /api/ring/<project>: one ring project up close, in one call so the stage's panel opens at once. */
-  function ringDetailRead(named: string): [number, unknown] {
+  async function ringDetailRead(named: string): Promise<[number, unknown]> {
     let project = "";
     try {
       project = decodeURIComponent(named);
@@ -738,11 +750,12 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       return [404, NOT_UNDERSTOOD];
     }
     const desk = deskNow();
-    if (!readRing(hubDataFolderOf(desk.chatsFolder)).includes(project)) return [404, { reason: `${project} isn't on the ring.` }];
+    if (!readRing(hubDataFolderOf(desk.chatsFolder)).includes(project)) return [404, { reason: `${project} isn't on the stage.` }];
     const folder = desk.street.find((house) => house.project === project)?.folder;
     const onStreet = folder !== undefined && isFolder(folder);
     const chat = onStreet ? chatOfHouse(desk, project) : null;
     const lastCrewTurn = chat?.turns.findLast((turn) => turn.who === "agent" && turn.text.trim() !== "");
+    const house = housesOf(desk).find((card) => card.project === project) ?? null;
     const money = project === basename(moneyFolder) && existsSync(moneyFolder) ? phoneMoneyOf(moneyFolder) : null;
     // `talk`: whether its house chat exists, so the stage's room (step 169) only reads a chat that's there.
     return [
@@ -751,9 +764,9 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
         talk: onStreet,
         ...ringDetailOf({
           project,
-          house: housesOf(desk).find((card) => card.project === project) ?? null,
+          house,
           lastCrewWords: lastCrewTurn?.who === "agent" ? lastCrewTurn : null,
-          lastDone: onStreet ? lastDoneStepOf(project, folder) : null,
+          plan: onStreet ? await planLinesOf(desk, project, folder, house) : null,
           asks: actionDoors.asksNow(desk).filter((ask) => ask.project === project),
           approvals: chat?.approvals ?? [],
           money,
@@ -1052,7 +1065,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       const ring = ringProjectsOf(dataFolder).map((entry) => ({ ...entry, waiting: waiting.has(entry.project) }));
       return send(response, 200, { ring, candidates: ringCandidatesOf(dataFolder, liveStreet(desk.environment).projectsFolders) });
     }
-    if (method === "GET" && /^\/api\/ring\/[^/]+$/.test(path)) return send(response, ...ringDetailRead(path.slice("/api/ring/".length)));
+    if (method === "GET" && /^\/api\/ring\/[^/]+$/.test(path)) return send(response, ...(await ringDetailRead(path.slice("/api/ring/".length))));
     if (method === "POST" && (path === "/api/ring/add" || path === "/api/ring/remove")) {
       const body = await readBody(request);
       if (typeof body?.project !== "string") return send(response, 400, NOT_UNDERSTOOD);
@@ -1140,7 +1153,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       const started = startStudyNow(studyNowDoorsOf(deskNow()), body.member);
       return send(response, started.started ? 200 : 409, started);
     }
-    // Settings (step 156): the crew clock's switch, what the crew may do, the pager.
+    // Settings (step 156): the crew clock's switch and what the crew may do.
     if (method === "GET" && path === "/api/settings") return send(response, 200, settingsOf(clockDoors, hubDataFolderOf(deskNow().chatsFolder)));
     if (method === "POST" && path === "/api/settings/crew") {
       const body = await readBody(request);

@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bootHub, iPhone15, type BootedHub } from "../break-phone/boot";
+import { drawnBoxes, roomOf, settle } from "./stage-kit";
 
 // A project's room on the 3D home (step 169): tap a project, talk to its crew right there.
 // Sends go to the test hub's fake claude ("You said: …") or are answered here: no real reply ever starts.
@@ -15,8 +17,28 @@ test.beforeAll(async () => {
   hub = await bootHub(["boxcutter", "money-crew", "content-pipeline", "demo-day"]);
   // The Projects sheet offers folders with a plan.
   writeFileSync(join(hub.root, "Projects", "demo-day", "PLAN.md"), "a project\n");
+  writePlanHistory(join(hub.root, "Projects", "boxcutter"));
 });
 test.afterAll(async () => hub?.close());
+
+const LONG_STEP = "The booking page with every opening, a deposit and a reminder the day before";
+
+/** A plan whose step 11 was marked done in a commit from yesterday. */
+function writePlanHistory(folder: string): void {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const at = yesterday.toISOString();
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: folder, stdio: "ignore", env: { ...process.env, GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at } });
+  const commitPlan = (eleven: string, twelve: string) => {
+    writeFileSync(join(folder, "PLAN.md"), `### 11. Inbox rules\n- **Status:** ${eleven}\n\n### 12. The desk screen\n- **Status:** ${twelve}\n\n### 13. ${LONG_STEP}\n- **Status:** not started\n`);
+    git("add", "PLAN.md");
+    git("commit", "-m", "plan");
+  };
+  git("init");
+  commitPlan("current", "not started");
+  commitPlan("done", "current");
+}
 
 test.use({ ...iPhone15 });
 
@@ -103,6 +125,49 @@ async function fakeRead(page: Page, project: string, read: Record<string, unknow
   );
 }
 
+const planLines = (page: Page) => panel(page).locator(".plan-lines");
+const planLine = (page: Page, label: string) => planLines(page).locator(".plan-line").filter({ has: page.locator(".plan-label", { hasText: new RegExp(`^${label}$`) }) });
+
+test("over the chat: the step being built and who's on it, the next one, and the last one done", async ({ page }) => {
+  const problems = await openStage(page);
+  await openProject(page, "boxcutter");
+  await expect(planLine(page, "Now").locator(".plan-words > *")).toHaveText(["Step 12, The desk screen.", "Nobody's on it right now."]);
+  await expect(planLine(page, "Next")).toContainText(`Step 13, ${LONG_STEP}`);
+  await expect(planLine(page, "Last done").locator(".plan-words > *")).toHaveText(["Step 11, Inbox rules,", "yesterday"]);
+  // A long name is cut on its own line, never wider than the panel.
+  const step = planLine(page, "Next").locator(".plan-step");
+  const cut = await step.evaluate((name) => ({ whole: name.scrollWidth, shown: name.clientWidth, lines: name.getClientRects().length }));
+  expect(cut.whole).toBeGreaterThan(cut.shown);
+  expect(cut.lines).toBe(1);
+  const heights = await panel(page).evaluate((sheet) => ({ panel: sheet.clientHeight, room: sheet.querySelector(".room")!.clientHeight }));
+  expect(heights.room).toBeGreaterThan(heights.panel / 2);
+  await panel(page).getByRole("button", { name: "Close" }).click();
+  await openProject(page, "content pipeline");
+  await expect(planLines(page)).toHaveText("No plan written for this one yet.");
+  expect(problems).toEqual([]);
+});
+
+test("the plan's lines fold away while Keani types and come back after, with the chat still on its newest line", async ({ page }) => {
+  await fakeRead(page, "boxcutter", { turns: turnsOf(40) });
+  const problems = await openStage(page);
+  await openProject(page, "boxcutter");
+  const newest = panel(page).locator(".room-lines .line").last();
+  const linesTall = () => planLines(page).evaluate((lines) => lines.clientHeight);
+  await expect(planLine(page, "Now")).toBeVisible();
+  await expect(newest).toBeInViewport({ ratio: 0.9 });
+  await shoot(page, "room-plan-lines");
+  const tall = await linesTall();
+  await box(page).fill("How's the desk screen going?");
+  await expect(planLine(page, "Now")).toBeHidden();
+  await expect.poll(linesTall).toBe(0);
+  await shoot(page, "room-plan-lines-typing");
+  await box(page).blur();
+  await expect(planLine(page, "Now")).toBeVisible();
+  await expect.poll(linesTall).toBe(tall);
+  await expect(newest).toBeInViewport({ ratio: 0.9 });
+  expect(problems).toEqual([]);
+});
+
 test("a long chat opens on the newest and scrolls back", async ({ page }) => {
   await fakeRead(page, "boxcutter", { turns: turnsOf(40) });
   const problems = await openStage(page);
@@ -170,3 +235,28 @@ test("?open= goes straight to a project's room, and it closes by swiping down", 
   await expect(panel(page)).toBeHidden();
   expect(problems).toEqual([]);
 });
+
+// The home-screen app on a phone with a notch: the buttons sit lower than in the browser.
+for (const { width, height, top, bottom } of [
+  { width: 393, height: 852, top: 59, bottom: 34 },
+  { width: 402, height: 714, top: 0, bottom: 0 },
+  { width: 375, height: 667, top: 20, bottom: 0 },
+]) {
+  test(`an open project stands clear of the top buttons at ${width}x${height}, notch ${top}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const devtools = await page.context().newCDPSession(page);
+    await devtools.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, bottom } });
+    await openStage(page);
+    await settle(page);
+    await openProject(page, "boxcutter");
+    await page.waitForTimeout(900);
+    await shoot(page, `room-clear-${width}x${height}`);
+    const { topBottom } = await roomOf(page);
+    const sheetTop = (await panel(page).boundingBox())!.y;
+    const stands = (await drawnBoxes(page)).find((each) => each.kind === "project" && each.name === "boxcutter")!;
+    expect(topBottom).toBeGreaterThanOrEqual(top + 44);
+    expect(stands.top).toBeGreaterThanOrEqual(topBottom);
+    expect(stands.bottom).toBeLessThanOrEqual(sheetTop);
+  });
+}

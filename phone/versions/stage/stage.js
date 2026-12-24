@@ -1691,6 +1691,54 @@ function faceOf(agent) {
   return face;
 }
 
+const DAY_MS = 86_400_000;
+
+/** When a step was finished, in the phone's own time: today, yesterday, a weekday within the week, then the date. */
+function dayWordsOf(iso) {
+  const day = new Date(iso);
+  if (Number.isNaN(day.getTime())) return "";
+  const now = new Date();
+  const midnightOf = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const daysAgo = Math.round((midnightOf(now) - midnightOf(day)) / DAY_MS);
+  if (daysAgo <= 0) return "today";
+  if (daysAgo === 1) return "yesterday";
+  if (daysAgo < 7) return day.toLocaleDateString("en-US", { weekday: "long" });
+  const sameYear = day.getFullYear() === now.getFullYear();
+  return day.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
+function planLine(label, step, tail) {
+  const line = make("p", "plan-line");
+  const words = make("span", "plan-words");
+  if (step !== "") words.append(make("span", "plan-step", step));
+  if (tail !== "") words.append(make("span", "plan-tail", tail));
+  line.append(make("span", "plan-label", label), words);
+  return line;
+}
+
+/** Now, Next and Last done, over the project's chat (step 178). They fold while its box is typed in (stage.css). */
+function planLinesOf(plan) {
+  const lines = make("div", "plan-lines-inner");
+  if (plan.none) {
+    lines.append(make("p", "plan-line plan-none", "No plan written for this one yet."));
+  } else {
+    const { now, next, lastDone } = plan;
+    const stepWords = ({ step, name }) => `Step ${step}, ${name}`;
+    const ended = (words) => (/[.!?]$/.test(words) ? words : `${words}.`);
+    lines.append(planLine("Now", now.step === null ? "" : ended(stepWords(now)), now.words));
+    if (next !== null) lines.append(planLine("Next", stepWords(next), ""));
+    if (lastDone !== null) {
+      const day = lastDone.at === null ? "" : dayWordsOf(lastDone.at);
+      const line = planLine("Last done", stepWords(lastDone) + (day === "" ? "" : ","), day);
+      line.classList.add("plan-last");
+      lines.append(line);
+    }
+  }
+  const fold = make("div", "plan-lines");
+  fold.append(lines);
+  return fold;
+}
+
 /** The project's status, compact over its room: the room below keeps its chat across the ring's polls. */
 function renderDetail(detail) {
   const status = focusBody.querySelector(".room-status");
@@ -1699,16 +1747,8 @@ function renderDetail(detail) {
   // With a chat here, its requests are answered in the room, not sent off to the old hub.
   const needs = detail.talk === false ? detail.needs : detail.needs.filter((need) => need.kind !== "permission");
   const parts = [];
-  if (detail.happening) parts.push(part("What's happening", make("p", "focus-line", detail.happening)));
-  if (detail.crew.length > 0) {
-    const crew = make("ul", "who-list");
-    for (const member of detail.crew) {
-      const item = make("li", member.now ? "who now" : "who");
-      item.append(faceOf(member.agent), make("span", "", nameOf(member.agent)));
-      crew.append(item);
-    }
-    parts.push(part("Who's on it", crew));
-  }
+  if (detail.plan) parts.push(planLinesOf(detail.plan));
+  // Ahead of the rest, so what needs Keani is never the part that has to be scrolled to.
   if (needs.length > 0) {
     const list = make("ul", "need-list");
     for (const need of needs) {
@@ -1720,9 +1760,18 @@ function renderDetail(detail) {
       list.append(item);
     }
     parts.push(part("Needs you", list));
-  } else {
-    parts.push(make("p", "focus-calm", "Nothing needs you."));
   }
+  if (detail.happening) parts.push(part("What's happening", make("p", "focus-line", detail.happening)));
+  if (detail.crew.length > 0) {
+    const crew = make("ul", "who-list");
+    for (const member of detail.crew) {
+      const item = make("li", member.now ? "who now" : "who");
+      item.append(faceOf(member.agent), make("span", "", nameOf(member.agent)));
+      crew.append(item);
+    }
+    parts.push(part("Who's on it", crew));
+  }
+  if (needs.length === 0) parts.push(make("p", "focus-calm", "Nothing needs you."));
   if (detail.earnings !== null) {
     const earned = make("p", "earned");
     earned.append(make("span", "earned-big", dollars.format(detail.earnings.sales)), make("span", "earned-what", " in sales"));
@@ -1778,7 +1827,7 @@ focusPanel.addEventListener(
   true,
 );
 
-// The sheet: what's on the ring and what can join it.
+// The sheet: what's on the stage and what can join it.
 const sheet = document.getElementById("sheet");
 const onList = document.getElementById("on");
 const offList = document.getElementById("off");
@@ -1790,9 +1839,39 @@ function row(project, words, className, onPress) {
   return item;
 }
 
+/** The project whose Remove was tapped and waits for a second yes. Polls redraw the list, so it's kept here. */
+let leaving = null;
+
+function askToRemove(project) {
+  leaving = project;
+  renderSheet(lastRing);
+  onList.querySelector(".keep")?.focus();
+}
+
+function leavingRow(project) {
+  const item = make("li", "leaving");
+  const name = project.replace(/-/g, " ");
+  const answers = make("span", "leaving-answers");
+  answers.append(
+    button("keep", "Keep", () => {
+      leaving = null;
+      renderSheet(lastRing);
+    }, `Keep ${name} on the stage`),
+    button("out", "Take off", () => {
+      leaving = null;
+      change("remove", project);
+    }, `Take ${name} off the stage`),
+  );
+  item.append(make("span", "", `Take ${name} off the stage? Its files stay.`), answers);
+  return item;
+}
+
+let lastRing = { ring: [], candidates: [] };
+
 function renderSheet(answer) {
+  lastRing = answer;
   onList.replaceChildren(
-    ...(answer.ring.length === 0 ? [make("li", "none", "Nothing yet.")] : answer.ring.map((entry) => row(entry.project, "Remove", "out", () => change("remove", entry.project)))),
+    ...(answer.ring.length === 0 ? [make("li", "none", "Nothing yet.")] : answer.ring.map(({ project }) => (project === leaving ? leavingRow(project) : row(project, "Remove", "out", () => askToRemove(project))))),
   );
   offList.replaceChildren(
     ...(answer.candidates.length === 0 ? [make("li", "none", "No other project folders.")] : answer.candidates.map((project) => row(project, "Add", "in", () => change("add", project)))),
@@ -1815,6 +1894,9 @@ document.getElementById("edit").addEventListener("click", () => {
 });
 document.getElementById("close").addEventListener("click", () => {
   sheet.hidden = true;
+  if (leaving === null) return;
+  leaving = null;
+  renderSheet(lastRing);
 });
 
 whenUnpaired((locked, reason) => {

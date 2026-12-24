@@ -246,10 +246,12 @@ body {
 }
 
 .hint {
-  bottom: max(22px, env(safe-area-inset-bottom));
-  font-size: 13px;
-  letter-spacing: 0.06em;
-  color: rgba(238, 242, 243, 0.7);
+  bottom: max(19px, env(safe-area-inset-bottom));
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  text-shadow: 0 0 10px #05080c, 0 1px 3px #05080c;
   transition: opacity 1.2s ease;
 }
 
@@ -343,6 +345,17 @@ body {
 
 .rows button.out {
   color: #ffb4a8;
+}
+
+.rows .leaving {
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.leaving-answers {
+  display: flex;
+  flex: none;
+  gap: 8px;
 }
 
 .note {
@@ -993,6 +1006,14 @@ body.loading::after {
   max-height: none;
 }
 
+/* Upright on a phone, the panel leaves the project a strip of its own under the top buttons, like the Hall does. */
+@media (max-width: 899px) and (orientation: portrait) {
+  .focus[data-kind="project"] {
+    --edges: calc(max(14px, env(safe-area-inset-top)) + max(14px, env(safe-area-inset-bottom)));
+    height: min(78dvh, 760px, calc(100dvh - var(--edges) - 164px), calc(var(--visible, 100dvh) - 28px));
+  }
+}
+
 .focus[data-kind="project"] .focus-body {
   flex: 1;
   min-height: 0;
@@ -1002,9 +1023,80 @@ body.loading::after {
 
 .room-status {
   flex: none;
-  max-height: 30%;
+  max-height: 45%;
   overflow: auto;
   overscroll-behavior: contain;
+  /* More than fits scrolls, and fades out at the bottom instead of cutting a line in half. */
+  padding-bottom: 14px;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
+}
+
+/* The plan's three lines fold away while the chat's box is typed in, so the chat gets their height. */
+.plan-lines {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.22s ease, opacity 0.18s ease;
+}
+
+.focus-body:has(.room-say .say-field:focus) .plan-lines {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.plan-lines-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* A margin, not padding on the holder: padding would keep the fold from closing all the way. */
+.plan-line:first-child {
+  margin-top: 8px;
+}
+
+.plan-line {
+  display: flex;
+  gap: 10px;
+  margin: 0 0 4px;
+  font: 400 14px/1.35 var(--font);
+}
+
+.plan-label {
+  flex: 0 0 62px;
+  color: var(--dim);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+/* Who's on it sits beside a short step and drops under a long one, so only the step's name is ever cut. */
+.plan-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 4px;
+}
+
+.plan-last .plan-words {
+  flex-wrap: nowrap;
+}
+
+.plan-step {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-tail {
+  flex: none;
+  max-width: 100%;
+  color: var(--dim);
+}
+
+.plan-none {
+  color: var(--dim);
 }
 
 .room-status .focus-part h3 {
@@ -1045,7 +1137,6 @@ body.loading::after {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  margin-top: 12px;
   border-top: 1px solid var(--edge);
 }
 
@@ -1194,5 +1285,9 @@ body.loading::after {
 @media (prefers-reduced-motion: reduce) {
   .line.typing .line-words {
     animation: none;
+  }
+
+  .plan-lines {
+    transition: none;
   }
 }

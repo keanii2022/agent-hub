@@ -1,5 +1,5 @@
 // The stage's Settings (step 156): the crew clock's switch, what the crew may do
-// without asking, the Big Bro pager, and "something's off" (the workshop, as a
+// without asking, and "something's off" (the workshop, as a
 // second step of the same sheet). A 401 shows stage.js's gate through api.js.
 
 import { agoOf, button, get, make, post } from "../home/api.js";
@@ -13,7 +13,6 @@ const clockSwitch = document.getElementById("clock-switch");
 const clockSub = document.getElementById("clock-sub");
 const crewOpen = document.getElementById("crew-open");
 const crewLines = document.getElementById("crew-lines");
-const pagerWords = document.getElementById("pager-words");
 const workshop = document.getElementById("settings-workshop");
 const wsList = document.getElementById("ws-list");
 const wsForm = document.getElementById("ws-off");
@@ -85,7 +84,6 @@ async function load() {
     if (settings?.clock === undefined) throw new Error("no settings");
     showClock(settings.clock);
     showCrew(settings.crew);
-    pagerWords.textContent = settings.pager.words;
   } catch {
     clockSub.textContent = "";
     note.textContent = CANT_REACH;

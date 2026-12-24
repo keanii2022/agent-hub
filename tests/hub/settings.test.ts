@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CREW_RULES_FILE, crewRuleWithout, defaultChatRule } from "../../config/houses";
 import { crewChatRuleIn } from "../../lib/hub/crew-rules";
-import { crewAllowedOf, crewClockOf, OFF_WORDS, PAGER_WORDS, plainToolLinesOf, settingsOf, switchCrewClock, switchCrewRule, type CrewClockDoors } from "../../lib/hub/settings";
+import { crewAllowedOf, crewClockOf, OFF_WORDS, plainToolLinesOf, settingsOf, switchCrewClock, switchCrewRule, type CrewClockDoors } from "../../lib/hub/settings";
 import { CLOCK_AGENT_LABEL, clockAgentFileOf } from "../../scripts/hub/crew-clock-agent";
 import type { CommandRun } from "../../scripts/hub/hub-agent";
 
@@ -134,6 +134,6 @@ describe("the crew's real rule follows the file", () => {
   });
 });
 
-it("puts the pager's one line with the rest", () => {
-  expect(settingsOf(doors(), folder).pager.words).toBe(PAGER_WORDS);
+it("holds the clock and what the crew may do, and no row with nothing to tap", () => {
+  expect(Object.keys(settingsOf(doors(), folder))).toEqual(["clock", "crew"]);
 });

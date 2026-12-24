@@ -172,7 +172,7 @@ test.describe("on a phone", () => {
     const { problems, newTopics } = await openStage(page);
     await openHall(page);
     await panel(page).getByRole("button", { name: "New topic" }).click();
-    await expect(panel(page).locator(".hall-topic")).toHaveText("New topic");
+    await expect(panel(page).locator(".hall-topic")).toHaveText("No topic yet");
     await expect(panel(page)).toContainText("Say hi. The whole crew hears it.");
     expect(newTopics).toHaveLength(1);
     expect(problems).toEqual([]);

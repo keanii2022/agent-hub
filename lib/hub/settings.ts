@@ -1,8 +1,7 @@
-// The stage's Settings (step 156): four small rows. The crew clock's switch
+// The stage's Settings (step 156): three small rows. The crew clock's switch
 // loads and unloads the same launchd agent `npm run crew:clock:install` does;
 // what the crew may do without asking is the house rule as plain lines, each
-// Can line a switch (step 160); the Big Bro pager lives in Google Apps Script,
-// so the hub only says that.
+// Can line a switch (step 160).
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -84,10 +83,8 @@ export function switchCrewRule(dataFolder: string, name: unknown, on: unknown): 
   return crewAllowedOf(crewRulesOffIn(dataFolder));
 }
 
-export const PAGER_WORDS = "It runs in Google Apps Script, outside the hub, and its triggers are turned off there. The hub hears nothing from it.";
-
-export type SettingsNow = { clock: CrewClockNow; crew: CrewAllowed; pager: { words: string } };
+export type SettingsNow = { clock: CrewClockNow; crew: CrewAllowed };
 
 export function settingsOf(doors: CrewClockDoors, dataFolder: string): SettingsNow {
-  return { clock: crewClockOf(doors), crew: crewAllowedOf(crewRulesOffIn(dataFolder)), pager: { words: PAGER_WORDS } };
+  return { clock: crewClockOf(doors), crew: crewAllowedOf(crewRulesOffIn(dataFolder)) };
 }

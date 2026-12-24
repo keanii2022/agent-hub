@@ -92,7 +92,14 @@ test.describe("on a phone", () => {
     await expect(demo).toHaveText("demo day");
     await expect(demo).not.toHaveAttribute("data-sub", /./);
     await shoot(page, "phone-sheet");
+    // One tap only asks; Keep leaves it where it is.
     await sheet.getByRole("button", { name: "Remove boxcutter" }).click();
+    await expect(sheet.locator("#on")).toContainText("Take boxcutter off the stage? Its files stay.");
+    await shoot(page, "phone-sheet-remove");
+    await sheet.getByRole("button", { name: "Keep boxcutter on the stage" }).click();
+    await expect(labels(page)).toHaveCount(4);
+    await sheet.getByRole("button", { name: "Remove boxcutter" }).click();
+    await sheet.getByRole("button", { name: "Take boxcutter off the stage" }).click();
     await expect(labels(page)).toHaveText(["money crew", "content pipeline", "demo day"]);
     // Removing one keeps the others' purposes.
     expect(await labels(page).evaluateAll((all) => all.map((label) => (label as HTMLElement).dataset.sub ?? ""))).toEqual(["money", "portfolio", ""]);

@@ -97,7 +97,6 @@ it("reads the settings and switches the crew clock through the runner it was giv
   expect(read.status).toBe(200);
   expect(read.body.clock).toEqual({ on: false, canSwitch: true, everyMinutes: 15 });
   expect(read.body.crew.may.length).toBeGreaterThan(0);
-  expect(typeof read.body.pager.words).toBe("string");
 
   const on = await call("POST", "/api/settings/clock", { on: true });
   expect(on.body).toMatchObject({ on: true, done: true });

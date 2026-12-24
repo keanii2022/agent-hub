@@ -982,6 +982,21 @@ Template:
 
 **Left for later:** there's no switch for it in Settings yet.
 
+## Step 178: Small fixes from the whole-app review (2026-12-23)
+
+**Built:** the Hall says "No topic yet" when there isn't one. Projects says "On the stage". The hint at the bottom is brighter. Removing a project asks first. An open project no longer hides behind its own panel on a phone with a notch.
+
+**Decided:**
+- Remove asks in the same row ("Take boxcutter off the stage? Its files stay.") instead of offering an undo after. The project only leaves the stage, so one extra tap is enough.
+- The overlap only showed on phones with a notch, because the notch pushes the buttons down and the panel didn't make room. A project's panel now keeps the same strip free as the Hall's. The test pretends to have a notch, which the old ones didn't.
+
+- The pager row in Settings is cut (Keani's call). It had nothing to tap, and the hub hears nothing from the pager.
+
+**Keani's answers, for what's next:**
+- A project's room gets three lines: Now, Next and Last done.
+- "Something's off" becomes a small button on the stage that opens a chat right there, with fixes that start at once and wait for Keani's yes before going on the phone (step 179).
+- Claude usage shows as a small ring on the stage, not in Settings.
+
 ## A closer, warmer landing page (2026-12-22)
 
 **Built:** the landing page fills the screen better. The Classroom and the Hall stand side by side in the middle, everything is bigger on a phone, the projects are bigger with their names tucked in close, and a soft light sits on the floor under a dusk blue sky.

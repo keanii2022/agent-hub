@@ -35,7 +35,7 @@ export function openRoom(holder, project, canTalk) {
   note.setAttribute("role", "status");
   form.append(field, go, stop, note);
   holder.replaceChildren(lines, waiting, form);
-  room = { project, holder, lines, waiting, field, go, stop, note, timer: 0, drawn: "", running: false };
+  room = { project, holder, lines, waiting, field, go, stop, note, timer: 0, drawn: "", running: false, sizes: keepNewestInView(lines) };
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     send();
@@ -52,7 +52,24 @@ export function openRoom(holder, project, canTalk) {
 export function closeRoom() {
   if (room === null) return;
   clearTimeout(room.timer);
+  room.sizes.disconnect();
   room = null;
+}
+
+/** The lines above the chat fold and come back, which resizes it: a chat on its newest line stays there. */
+function keepNewestInView(lines) {
+  let atNewest = true;
+  let height = 0;
+  lines.addEventListener("scroll", () => {
+    // A scroll the resize itself causes says nothing about where the reader was.
+    if (lines.clientHeight === height) atNewest = lines.scrollHeight - lines.scrollTop - lines.clientHeight < NEAR_BOTTOM_PX;
+  });
+  const sizes = new ResizeObserver(() => {
+    height = lines.clientHeight;
+    if (atNewest) lines.scrollTop = lines.scrollHeight;
+  });
+  sizes.observe(lines);
+  return sizes;
 }
 
 export const roomOpenFor = (project) => room?.project === project;

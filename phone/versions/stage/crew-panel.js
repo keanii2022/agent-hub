@@ -660,10 +660,17 @@ function drawCrewHall(body, after) {
   toNewest(said);
 }
 
+/** The hub calls a topic nobody has written in yet "New topic", which reads like the button beside it. */
+const UNNAMED_TOPIC = "New topic";
+
+function topicNameOf(topic) {
+  return topic?.title === undefined || topic.title === UNNAMED_TOPIC ? "No topic yet" : topic.title;
+}
+
 function topicOf(body, composer, after) {
   const top = make("div", "hall-top");
   const words = make("div", "hall-topic-words");
-  words.append(make("p", "hall-kicker", "Topic"), make("h3", "hall-topic", state.hall?.topic?.title ?? "New topic"));
+  words.append(make("p", "hall-kicker", "Topic"), make("h3", "hall-topic", topicNameOf(state.hall?.topic)));
   const fresh = button("hall-new", "New topic", async () => {
     const note = composer.querySelector(".say-note");
     fresh.disabled = true;

@@ -1,4 +1,6 @@
-/** One ring project up close on the 3D home (step 155): what's happening, who's on it, what needs Keani, and the money crew's earnings. */
+import type { ProjectLines } from "./project-lines";
+
+/** One ring project up close on the 3D home (step 155): its plan's three lines, what's happening, who's on it, what needs Keani, and the money crew's earnings. */
 
 export const CREW_SHOWN_AT_MOST = 4;
 export const NEEDS_SHOWN_AT_MOST = 5;
@@ -10,7 +12,8 @@ export type RingDetailInput = {
   project: string;
   house: { answering: Agent | null; lastAgent: Agent | null; doing?: string | null } | null;
   lastCrewWords: { agent: string; text: string } | null;
-  lastDone: { number: string; name: string } | null;
+  /** Null when the hub can't read the project's plan at all. */
+  plan: ProjectLines | null;
   asks: readonly { lineId: string; from: string; title: string | null; preview: string }[];
   approvals: readonly { id: string; plain: string }[];
   money: { lanes: readonly { sales: number | null; profit: number | null; next: { who: string } | null }[]; moves: readonly { who: string; moved: string }[] } | null;
@@ -20,6 +23,7 @@ export type RingNeed = { kind: "ask" | "permission"; words: string; from: string
 
 export type RingDetail = {
   project: string;
+  plan: ProjectLines | null;
   happening: string | null;
   crew: { agent: string; now: boolean }[];
   needs: RingNeed[];
@@ -48,17 +52,19 @@ export function firstLineOf(text: string, most: number = HAPPENING_LETTERS_AT_MO
   return line.length > most ? `${line.slice(0, most - 1).trimEnd()}…` : line;
 }
 
+/** Only what the plan's lines don't already say: they name who's on it, so that is said here only without them. */
 function happeningOf(input: RingDetailInput): string | null {
-  const { house, lastCrewWords, lastDone, money } = input;
-  if (house?.doing) return `${capitalized(house.doing)}.`;
-  if (house?.answering) return `${house.answering.display} is on it now.`;
+  const { house, lastCrewWords, plan, money } = input;
+  if (plan === null || "none" in plan) {
+    if (house?.doing) return `${capitalized(house.doing)}.`;
+    if (house?.answering) return `${house.answering.display} is on it now.`;
+  }
   const move = money?.moves[0];
   if (move !== undefined) return firstLineOf(`${capitalized(move.who)}: ${move.moved}`);
   if (lastCrewWords !== null) {
     const said = firstLineOf(lastCrewWords.text);
     if (said !== "") return said;
   }
-  if (lastDone !== null) return firstLineOf(`Finished step ${lastDone.number}: ${lastDone.name}.`);
   return null;
 }
 
@@ -95,5 +101,5 @@ export function ringDetailOf(input: RingDetailInput): RingDetail {
     ...input.approvals.map((approval) => ({ kind: "permission" as const, words: approval.plain, from: input.house?.answering ? agentIdOf(input.house.answering.agent) : null, open: needOpensAt(input.project) })),
     ...input.asks.map((ask) => ({ kind: "ask" as const, words: firstLineOf(ask.title ?? ask.preview), from: agentIdOf(ask.from), open: needOpensAt(input.project) })),
   ];
-  return { project: input.project, happening: happeningOf(input), crew: crewOf(input), needs: needs.slice(0, NEEDS_SHOWN_AT_MOST), earnings: earningsOf(input.money) };
+  return { project: input.project, plan: input.plan, happening: happeningOf(input), crew: crewOf(input), needs: needs.slice(0, NEEDS_SHOWN_AT_MOST), earnings: earningsOf(input.money) };
 }
