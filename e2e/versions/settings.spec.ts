@@ -115,7 +115,7 @@ for (const [name, look] of [
       expect(problems).toEqual([]);
     });
 
-    test("something's off opens the workshop: tick a report off, send the crew a note", async ({ page }) => {
+    test("something's off opens the workshop: tick a report off, say what's off", async ({ page }) => {
       const { problems } = await openSettings(page);
       const sheet = page.locator("#settings");
       await sheet.getByRole("button", { name: /Something's off/ }).click();
@@ -126,12 +126,9 @@ for (const [name, look] of [
       await sheet.getByRole("button", { name: `Tick off as fixed: You reported: The ${name} ring looks blank` }).click();
       await expect(sheet.locator("#ws-list")).not.toContainText(`The ${name} ring looks blank`);
 
-      // The send itself is answered here, so no crew chat starts in the repo.
-      await page.route("**/api/workshop/fix", (route) => route.fulfill({ json: { sent: true, house: "agent-hub" } }));
-      await sheet.locator("#ws-text").fill("The ring spins backwards");
-      await sheet.getByRole("button", { name: "Send to the crew" }).click();
-      await expect(sheet.locator("#ws-note")).toContainText("Sent to agent-hub's crew");
-      await expect(sheet.locator("#ws-text")).toHaveValue("");
+      await sheet.getByRole("button", { name: "Say what's off" }).click();
+      await expect(page.locator("#fix-chat").getByRole("heading")).toHaveText("What's off?");
+      await page.locator("#fix-chat").getByRole("button", { name: "Close" }).click();
 
       await sheet.getByRole("button", { name: "Back to settings" }).click();
       await expect(sheet.getByRole("switch", { name: "Crew clock" })).toBeVisible();

@@ -11,6 +11,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { liveFixMissingFrom } from "../../lib/hub/fix-chats";
 import { PHONE_HOST, PHONE_PORT, servedNameRefusal } from "./phone-api";
 import { PREVIEW_PORT } from "./phone-preview";
 
@@ -234,6 +235,10 @@ export function installHubAgent(place: HubAgentPlace, doors: HubAgentDoors): Hub
   mkdirSync(join(place.repo, "data"), { recursive: true });
   const live = place.live ?? liveFolderOf(place.repo);
   const ref = place.ref ?? "HEAD";
+  const missing = liveFixMissingFrom(join(place.repo, "data"), (commit) => doors.run("git", ["-C", place.repo, "merge-base", "--is-ancestor", commit, ref]).ok);
+  if (missing !== null) {
+    return { done: false, said: [`Your phone runs a fix that isn't in what you're installing ("${missing.text.replace(/\s+/g, " ").slice(0, 80)}"), so installing now would undo it. Bring it in with "git merge ${missing.commit?.slice(0, 12)}", then install again.`], ran: [] };
+  }
   let pinned: PinnedCopy;
   try {
     pinned = pinLiveCopy(place.repo, ref, live);

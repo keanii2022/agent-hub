@@ -43,6 +43,9 @@ import {
 import { answerHallHandoff } from "./hall-handoff";
 import { hallNotesOf } from "./hall-notes";
 import { startWorkshopFix, withWorkshopHouse, workshopOf } from "./workshop";
+import { phoneFixesOf } from "./phone-fixes";
+import { fixesWaitingSince, fixWaitingPushOf } from "../../lib/hub/fix-chats";
+import type { FixModeDoors } from "./fix-mode";
 import { deskNowOf, sendToDesk, stopDesk } from "./desk";
 import { privateChatsOf, sendPrivately } from "./private-chat";
 import { addHallIdea, addHallPicture, hallNameOf, hallNowOf, hallPictureOf, keepHallTopic, newHallTopic, openHallFullView, openHallTopic, reactToHallLine, sendToHall, stopHall, type HallOptions, type HallSwitchOutcome } from "./hall";
@@ -70,6 +73,7 @@ import { addToRing, readRing, removeFromRing, ringCandidatesOf, ringProjectsOf }
 import { projectLinesOf, type ProjectLines } from "../../lib/hub/project-lines";
 import { ringDetailOf } from "../../lib/hub/ring-detail";
 import { finishedStepOf } from "./plan-history";
+import { phoneUsageOf } from "./phone-usage";
 import { crewBodiesOf, frameFileOf, isCrewAgent, isObjectName, objectFileOf, queueObjectBuild } from "../../lib/hub/object-build";
 import { startObjectBuilds } from "./object-builder";
 import { settingsOf, switchCrewClock, switchCrewRule, type CrewClockDoors } from "../../lib/hub/settings";
@@ -549,6 +553,8 @@ export type PhoneServerOptions = {
   lock?: PhoneLock;
   /** The community hall (step 77): the hub's folder and ids by default, and Terminal for its full view. */
   hall?: HallOptions & { openTerminal?: FullViewOpener };
+  /** How fix mode (step 179) reaches git, its runs and the switch to a fix; the hub's own by default. */
+  fixes?: Partial<FixModeDoors>;
   /** Voice in the hall (step 78): the Kokoro/Whisper models on this Mac. */
   voice?: Voice;
   /** The money crew's private folder (step 79); HUB_MONEY_FOLDER or ~/Projects/money-crew when missing. */
@@ -670,8 +676,9 @@ const MADE_FILE_PREFIX = "/api/whiteboard/made/";
 
 const NOT_UNDERSTOOD = { sent: false, reason: "The phone sent something the hub didn't understand." };
 
-export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions, previews, lock, hall = {}, voice = voiceOf(hall), moneyFolder = moneyFolderFrom(), clock }: PhoneServerOptions): Server {
+export function createPhoneServer({ host, port, tokenFile, deskNow, files, servedName = null, push, pushCheckEveryMs = PUSH_CHECK_EVERY_MS, actions, previews, lock, hall = {}, voice = voiceOf(hall), moneyFolder = moneyFolderFrom(), clock, fixes }: PhoneServerOptions): Server {
   const workshopFolder = hall.hubFolder ?? process.cwd();
+  const fixMode = phoneFixesOf(deskNow, workshopFolder, fixes);
   const clockDoors: CrewClockDoors = clock ?? { folder: launchAgentsFolderOf(), uid: process.getuid?.() ?? null, run: commandRun };
   const allowedHosts = allowedHostsOf(host, port);
   const phoneLock = servedName === null ? null : (lock ?? phoneLockOf({ servedName, tokenFile }));
@@ -779,6 +786,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
   let pulsePushedAt = readPulses(pulsesFileOf(deskNow().chatsFolder))[0]?.at ?? "";
   // Only reports fixed after the hub started buzz the phone.
   let reportsPushedAt = new Date().toISOString();
+  let fixesPushedAt = reportsPushedAt;
   // The runs already over when the hub started are noted on the first look, not buzzed.
   const endedRuns = new Map<string, string>();
   let lookedOnce = false;
@@ -800,9 +808,13 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       pulsePushedAt = newest.at;
       void pushes.sendToAll(pulsePushOf(newest));
     }
-    const fixed = reportsOf(hubDataFolderOf(desk.chatsFolder)).filter((report) => report.status === "fixed" && (report.markedAt ?? "") > reportsPushedAt);
+    const fixed = reportsOf(hubDataFolderOf(desk.chatsFolder)).filter((report) => report.status === "fixed" && report.commit !== undefined && (report.markedAt ?? "") > reportsPushedAt);
     for (const report of fixed) void pushes.sendToAll(fixedPushOf(report));
     reportsPushedAt = fixed.reduce((latest, report) => ((report.markedAt ?? "") > latest ? (report.markedAt as string) : latest), reportsPushedAt);
+    for (const fix of fixesWaitingSince(hubDataFolderOf(desk.chatsFolder), fixesPushedAt)) {
+      void pushes.sendToAll(fixWaitingPushOf(fix));
+      fixesPushedAt = fix.updatedAt;
+    }
   }
 
   async function pushCall(method: string, what: string, request: IncomingMessage): Promise<[number, unknown]> {
@@ -1145,6 +1157,13 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       const desk = deskNow();
       return send(response, 200, startWorkshopFix(desk, hubDataFolderOf(desk.chatsFolder), workshopFolder, body));
     }
+    // Fix mode (step 179): what Keani says is wrong, the talk about it, and their yes.
+    const fixAnswer = await fixMode.call(method, path, () => readBody(request));
+    if (fixAnswer !== null) {
+      if (!("picture" in fixAnswer)) return send(response, fixAnswer.status, fixAnswer.body);
+      response.writeHead(200, { ...SECURITY_HEADERS, "content-type": STATIC_TYPES[".png"], "cache-control": "no-store" });
+      return void response.end(fixAnswer.picture);
+    }
     // Study now (step 174): Keani sends one member to class, through the clock's own state.
     if (method === "GET" && path === "/api/crew/study-now") return send(response, 200, studyNowOf(studyNowDoorsOf(deskNow())));
     if (method === "POST" && path === "/api/crew/study-now") {
@@ -1153,6 +1172,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       const started = startStudyNow(studyNowDoorsOf(deskNow()), body.member);
       return send(response, started.started ? 200 : 409, started);
     }
+    if (method === "GET" && path === "/api/usage") return send(response, 200, phoneUsageOf(deskNow().chatsFolder, new Date()));
     // Settings (step 156): the crew clock's switch and what the crew may do.
     if (method === "GET" && path === "/api/settings") return send(response, 200, settingsOf(clockDoors, hubDataFolderOf(deskNow().chatsFolder)));
     if (method === "POST" && path === "/api/settings/crew") {
@@ -1241,10 +1261,12 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (servedName === null) return;
     startObjectBuilds(hubDataFolderOf(deskNow().chatsFolder));
     pushTimer = setInterval(() => {
-      try {
-        checkForPushes();
-      } catch (problem) {
-        console.error(problem instanceof Error ? problem.message : String(problem));
+      for (const look of [fixMode.advance, checkForPushes]) {
+        try {
+          look();
+        } catch (problem) {
+          console.error(problem instanceof Error ? problem.message : String(problem));
+        }
       }
     }, pushCheckEveryMs);
     pushTimer.unref();

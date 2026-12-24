@@ -363,47 +363,9 @@
   opacity: 0.5;
 }
 
-.ws-off {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-}
-
-.ws-label {
-  color: var(--dim);
-  font: 500 12px/1 var(--font);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.ws-off textarea {
-  width: 100%;
-  min-height: 64px;
-  padding: 12px 14px;
-  border-radius: 16px;
-  border: 1px solid var(--edge);
-  background: rgba(0, 0, 0, 0.28);
-  color: var(--ink);
-  font: 400 16px/1.35 var(--font);
-  resize: vertical;
-  user-select: text;
-  -webkit-user-select: text;
-}
-
-.ws-off textarea::placeholder {
-  color: rgba(238, 242, 243, 0.35);
-}
-
-.ws-off textarea:focus {
-  outline: none;
-  border-color: rgba(255, 217, 160, 0.55);
-}
-
 .ws-send {
-  align-self: flex-end;
+  min-height: 44px;
+  margin: 16px 0 4px;
 }
 
 .note a {

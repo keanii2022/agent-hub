@@ -1,0 +1,190 @@
+/* The usage ring and its card (step 179). It sits in fix-chat.css's .corner. */
+
+#usage-open,
+.usage-part {
+  --level: #b9d3df;
+}
+
+#usage-open[data-level="near"],
+.usage-part[data-level="near"] {
+  --level: #ffd9a0;
+}
+
+#usage-open[data-level="full"],
+.usage-part[data-level="full"] {
+  --level: #ffab98;
+}
+
+#usage-open svg {
+  position: absolute;
+  inset: -1px;
+  width: 44px;
+  height: 44px;
+  transform: rotate(-90deg);
+}
+
+.usage-ring-track,
+.usage-ring-fill {
+  fill: none;
+  stroke-width: 3;
+}
+
+.usage-ring-track {
+  stroke: rgba(255, 255, 255, 0.16);
+}
+
+.usage-ring-fill {
+  stroke: var(--level);
+  transition: stroke 0.6s ease, stroke-dasharray 0.6s ease;
+}
+
+/* No amount to show: a broken line, so it can't be read as an empty ring. */
+#usage-open:not([data-kind="read"]) .usage-ring-track {
+  stroke: rgba(255, 255, 255, 0.42);
+  stroke-dasharray: 3 5.333;
+}
+
+#usage-open:not([data-kind="read"]) .usage-ring-fill {
+  display: none;
+}
+
+#usage-open.old .usage-ring-fill {
+  opacity: 0.5;
+}
+
+.usage-number {
+  font: 600 11px/1 var(--font);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.usage-card {
+  position: fixed;
+  top: calc(max(14px, env(safe-area-inset-top)) + 54px);
+  left: max(12px, env(safe-area-inset-left));
+  z-index: 6;
+  width: min(340px, calc(100% - 24px));
+  max-height: calc(100dvh - max(14px, env(safe-area-inset-top)) - 70px);
+  overflow: auto;
+  padding: 16px 18px 20px;
+  border-radius: 26px;
+  background: linear-gradient(180deg, rgba(46, 45, 44, 0.9) 0%, rgba(24, 25, 27, 0.94) 38%, rgba(14, 15, 17, 0.96) 100%);
+  box-shadow: var(--glass-light), var(--glass-drop);
+  transform-origin: 78px -10px;
+  animation: fix-open 0.24s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.usage-card[hidden] {
+  display: none;
+}
+
+.usage-top,
+.usage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.usage-card h2 {
+  margin: 0;
+  outline: none;
+  font: 600 20px/1.7 var(--font);
+  letter-spacing: -0.01em;
+}
+
+.usage-part {
+  margin-top: 16px;
+}
+
+.usage-part + .usage-part {
+  margin-top: 26px;
+}
+
+.usage-top {
+  align-items: flex-start;
+}
+
+.usage-head {
+  align-items: baseline;
+}
+
+.usage-card h3 {
+  margin: 0;
+  font: 500 15px/1.4 var(--font);
+}
+
+.usage-share {
+  font: 600 15px/1.4 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-none {
+  color: rgba(238, 242, 243, 0.74);
+  font: 400 15px/1.4 var(--font);
+}
+
+.usage-bar {
+  position: relative;
+  height: 8px;
+  margin-top: 10px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.usage-bar:not(.read) {
+  background: none;
+  border: 1px dashed rgba(255, 255, 255, 0.36);
+}
+
+.usage-fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--level);
+}
+
+.usage-mark {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px #1b1d1f;
+}
+
+.usage-stop,
+.usage-when,
+.usage-level {
+  margin: 8px 0 0;
+  color: rgba(238, 242, 243, 0.74);
+  font: 400 14px/1.45 var(--font);
+}
+
+.usage-stop {
+  font-size: 13px;
+}
+
+.usage-stop.ends {
+  text-align: right;
+}
+
+.usage-level {
+  color: var(--level);
+}
+
+.usage-when::first-letter {
+  text-transform: uppercase;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .usage-card {
+    animation: none;
+  }
+
+  .usage-ring-fill {
+    transition: none;
+  }
+}

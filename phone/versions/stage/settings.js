@@ -3,6 +3,7 @@
 // second step of the same sheet). A 401 shows stage.js's gate through api.js.
 
 import { agoOf, button, get, make, post } from "../home/api.js";
+import { openFixChat } from "./fix-chat.js";
 
 const CANT_REACH = "Couldn't reach the hub.";
 
@@ -15,9 +16,6 @@ const crewOpen = document.getElementById("crew-open");
 const crewLines = document.getElementById("crew-lines");
 const workshop = document.getElementById("settings-workshop");
 const wsList = document.getElementById("ws-list");
-const wsForm = document.getElementById("ws-off");
-const wsText = document.getElementById("ws-text");
-const wsSend = document.getElementById("ws-send");
 const wsNote = document.getElementById("ws-note");
 
 function showClock(clock) {
@@ -143,7 +141,6 @@ async function startFix(what, pressed) {
     wsNote.textContent = outcome?.reason ?? CANT_REACH;
     return;
   }
-  wsText.value = "";
   wsNote.textContent = `Sent to ${outcome.house ?? "agent-hub"}'s crew.`;
 }
 
@@ -189,9 +186,8 @@ document.getElementById("workshop-open").addEventListener("click", () => {
   loadWorkshop();
 });
 document.getElementById("workshop-back").addEventListener("click", () => showStep(false));
-wsForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-  startFix({ text: wsText.value }, wsSend);
+document.getElementById("ws-say").addEventListener("click", () => {
+  if (!openFixChat()) wsNote.textContent = CANT_REACH;
 });
 
 // ---- open and close; one sheet up at a time

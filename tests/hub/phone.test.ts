@@ -1,3 +1,4 @@
+import { claimFixFolder, saveFix, type FixRecord } from "../../lib/hub/fix-chats";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { request as httpRequest, type Server } from "node:http";
 import { createServer as createNetServer } from "node:net";
@@ -338,6 +339,20 @@ describe("alerts to the phone (step 72)", () => {
     for (let tries = 0; tries < 100 && pushes.sent.length === 0; tries += 1) await wait(20);
     expect(pushes.sent).toEqual([{ title: `${PHONE_PROJECT} needs you`, body: "An approval is waiting.", house: PHONE_PROJECT }]);
     expect(JSON.stringify(pushes.sent)).not.toMatch(/PLAN|plan|Read|jig|Jig/);
+  });
+
+  it("buzzes once when a fix waits for the owner's yes", async () => {
+    const pushes = fakePushes();
+    pushes.kept.push(subscription);
+    const hub = await phoneHub({ push: pushes, pushCheckEveryMs: 20, servedName: "hub-test.example.ts.net" });
+    const at = new Date(Date.now() + 1000).toISOString();
+    const dataFolder = join(hub.root, "data");
+    const waiting: FixRecord = { id: "rabcdef1", text: "The ring is red", screen: "the stage", at, updatedAt: at, state: "ready", note: "Ready. Say yes to put it on your phone.", waitsFor: null, messages: [], unheard: [], nudge: null, retries: 0, sessionId: null, runId: null, base: null, commit: null, heldUntil: null, goingLiveAt: null, inBranch: null };
+    claimFixFolder(dataFolder, waiting.id);
+    saveFix(dataFolder, waiting);
+    for (let tries = 0; tries < 100 && pushes.sent.length === 0; tries += 1) await wait(20);
+    await wait(100);
+    expect(pushes.sent).toEqual([{ title: "A fix is ready for your yes", body: '"The ring is red": Ready. Say yes to put it on your phone.', house: "" }]);
   });
 
   it("serves the service worker from the root as JavaScript, never cached stale", async () => {

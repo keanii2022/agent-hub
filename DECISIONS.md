@@ -997,6 +997,23 @@ Template:
 - "Something's off" becomes a small button on the stage that opens a chat right there, with fixes that start at once and wait for Keani's yes before going on the phone (step 179).
 - Claude usage shows as a small ring on the stage, not in Settings.
 
+## Step 179: Fix mode, and usage on the stage (2026-12-23)
+
+**Built:** a small button in the stage's top left opens a chat for anything that looks off. The first line is saved and a fix starts at once on a separate copy. The chat then says what was wrong, shows before and after, and waits for Keani's yes. Next to it, a ring fills with Claude's 5-hour window, and a tap shows the week too. "Something's off" in Settings now opens the same chat. A project's room also got its three lines, Now, Next and Last done (the rest of step 178).
+
+**Decided:**
+- After the yes, the hub switches to the fixed version by itself. If the app doesn't answer within about 40 seconds, it goes back to the version before and the chat says so.
+- The program that does the switch runs on its own, because the hub it restarts can't watch itself come back.
+- A fix is made from the version the phone runs, not from half-finished work in the folder. After the yes it's also joined into the working branch when that's safe. It's never pushed.
+- Installing a new version is refused when a fix already on the phone is missing from it, so an update can't quietly undo a fix.
+- Fix runs may also use the browser tests, because that's how the before and after pictures get made. Only fix runs, and only while "Run the project's tests" is on in Settings.
+- The phone buzzes once when a fix is ready for a yes, and once if it needs Keani.
+- With no usage reading, the ring shows a dash. It never shows an empty ring as if nothing was used.
+
+**Tried on a throwaway hub:** a good fix was on screen about 4 seconds after the yes. A fix that stopped the app from starting was taken back in under a minute.
+
+**Not tried yet:** a fix made by the real Claude, and any of this on a real iPhone.
+
 ## A closer, warmer landing page (2026-12-22)
 
 **Built:** the landing page fills the screen better. The Classroom and the Hall stand side by side in the middle, everything is bigger on a phone, the projects are bigger with their names tucked in close, and a soft light sits on the floor under a dusk blue sky.

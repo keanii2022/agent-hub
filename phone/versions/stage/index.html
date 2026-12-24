@@ -24,6 +24,8 @@
     <link rel="stylesheet" href="./chat-motion.css" />
     <link rel="stylesheet" href="./chat-wires.css" />
     <link rel="stylesheet" href="./jobs-today.css" />
+    <link rel="stylesheet" href="./fix-chat.css" />
+    <link rel="stylesheet" href="./usage-ring.css" />
     <script type="module" src="./settings.js"></script>
   </head>
   <body class="loading">
@@ -36,6 +38,10 @@
         <button class="glass pill" id="settings-open" type="button">Settings</button>
       </div>
     </header>
+    <div class="corner">
+      <div id="fix-mount"></div>
+      <div id="usage-mount"></div>
+    </div>
     <p class="empty" id="empty" hidden>Nothing on the stage yet. Tap Projects to add one.</p>
     <p class="hint" id="hint">Swipe to turn · tap anyone</p>
     <section class="sheet glass" id="sheet" hidden aria-label="Projects on the stage">
@@ -77,7 +83,7 @@
             <button class="set-open" id="workshop-open" type="button">
               <span class="set-words">
                 <span class="set-title">Something's off</span>
-                <span class="set-sub">The workshop: what's broken, and a fix</span>
+                <span class="set-sub">What's broken, and a way to say so</span>
               </span>
               <span class="chev" aria-hidden="true"></span>
             </button>
@@ -89,11 +95,7 @@
         <button class="back" id="workshop-back" type="button" aria-label="Back to settings">Settings</button>
         <h3>Broken right now</h3>
         <ul class="ws-list" id="ws-list" aria-label="What's broken now"></ul>
-        <form class="ws-off" id="ws-off">
-          <label class="ws-label" for="ws-text">Tell the crew</label>
-          <textarea id="ws-text" rows="2" maxlength="1000" placeholder="Say what looks wrong"></textarea>
-          <button class="ws-send" id="ws-send" type="submit">Send to the crew</button>
-        </form>
+        <button class="ws-send" id="ws-say" type="button">Say what's off</button>
         <p class="note" id="ws-note" role="status"></p>
       </div>
     </section>

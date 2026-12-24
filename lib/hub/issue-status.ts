@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { jsonLinesOf } from "./capped-log";
 import { issueLogFileOf, type IssueReport } from "./call-log";
+import { fixModeReportsIn } from "./fix-chats";
 
 // Problem reports get looked at (step 123). issues.jsonl stays the record of
 // what the owner sent; each report's progress sits beside it in
@@ -67,10 +68,11 @@ export function reportsOf(dataFolder: string): ReportView[] {
     .sort((one, other) => other.at.localeCompare(one.at));
 }
 
-/** The report the crew should pick up next: the oldest one nobody has looked at. */
+/** The report the crew clock should pick up next: the oldest one nobody has looked at. Fix mode's own reports are never the clock's. */
 export function nextNewReportOf(dataFolder: string): ReportView | undefined {
+  const inFixMode = fixModeReportsIn(dataFolder);
   return reportsOf(dataFolder)
-    .filter((report) => report.status === "new")
+    .filter((report) => report.status === "new" && !inFixMode.has(report.id))
     .at(-1);
 }
 

@@ -1026,6 +1026,20 @@ Decided so far:
 - **Done when:** each item is fixed or Keani has said to leave it, and Keani has seen it on the phone.
 - **Out of scope:** adding a test from the app (review item 4), search by meaning (177), the old desktop widget's failing tests.
 
+### 179. Fix mode, and usage on the stage
+
+- **Status:** built (2026-12-23), not on the phone yet. The whole flow passed on a throwaway copy of the hub, with a stand-in for Claude. Left: Keani sees the ring, then one real fix with Keani at the Mac
+- **Goal:** When something looks broken on the phone, Keani says so right there, talks it through if they want, and sees it get fixed. And Claude usage is visible at a glance.
+- **How it works:**
+  - A small button in the stage's top left opens a small chat over whatever screen is up. The first line sent is saved and tracked straight away, so Keani can leave or stay and talk.
+  - The fix starts right away, on a separate copy (`scripts/hub/fix-report.ts`). It doesn't wait for the clock's next check, the crew's share of the window or a power cable, because a bug Keani reports is Keani's own use. The clock is told, so it doesn't start other crew work on top. Only the Mac being asleep or Claude's own limit can hold it up; then the line stays saved and starts when the limit resets.
+  - The chat says what was wrong and shows a before and after picture. **It waits for Keani's yes** before going on the phone. After the yes, the app refreshes itself and lands back where Keani was.
+  - "Needs you" only comes up when it's Keani's call, or when they tried and couldn't fix it.
+  - A small ring next to the button fills with the 5-hour window. A tap opens two bars, the window and the week, with when each resets, where the crew stops, and how old the numbers are.
+- **Dependencies:** 178.
+- **Done when:** a line sent from the phone gets tracked, fixed and shown with pictures; nothing goes on the phone before Keani's yes; the app refreshes itself after; and the ring matches the hub's last usage reading.
+- **Out of scope:** bugs in other projects. Pushing to GitHub, which still needs Keani's "commit push".
+
 ## Calls to review
 
 ### Whole-app review, 2026-12-20 (on the iPhone sim, most important first; nothing built)

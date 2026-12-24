@@ -4,7 +4,7 @@
 // reading. Past the share, no new crew work starts until the window resets,
 // so the rest stays free for the owner's own Claude use.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { jsonLinesOf } from "../../lib/hub/capped-log";
 import { hubLogFileOf, type HubLogEntry } from "../../lib/hub/hub-log";
@@ -13,8 +13,8 @@ import { hubDatabasePath } from "../../lib/hub/running";
 /** How much of each 5-hour window the crew may use. Tweak once it's been lived with. */
 export const CREW_SHARE_OF_WINDOW = 0.6;
 
-/** `used` runs 0 to 1; `resetsAt` is when the window starts over, in seconds since 1970. */
-export type WindowUse = { used: number; resetsAt: number };
+/** `used` runs 0 to 1; `resetsAt` is when the window starts over, in seconds since 1970; `readAt` is when a run said so. */
+export type WindowUse = { used: number; resetsAt: number; readAt?: string };
 
 /** `pushed` is the owner letting the crew past its share for this window only; the account's own limit still stops it. */
 export type CrewWindow = { used: number; share: number; resetsAt: number | null; paused: boolean; pushed: boolean };
@@ -79,7 +79,11 @@ export function rememberWindowUse(chatsFolder: string, streamText: string): void
   for (const [file, name] of [[SAVED_FILE, "five_hour"], [SAVED_WEEK_FILE, "seven_day"]] as const) {
     const saved = savedUse(chatsFolder, file);
     const newest = newerUse(saved, windowUseInStream(streamText, name));
-    if (newest !== null && newest !== saved && existsSync(chatsFolder)) writeFileSync(join(chatsFolder, file), JSON.stringify(newest));
+    if (newest === null || newest === saved || !existsSync(chatsFolder)) continue;
+    // The stream may be hours old by now, so its own file says when the reading was taken.
+    const stream = streamsOf(chatsFolder).find((path) => readText(path) === streamText);
+    const readAt = stream === undefined ? undefined : changedAtOf(stream);
+    writeFileSync(join(chatsFolder, file), JSON.stringify({ ...newest, readAt }));
   }
 }
 
@@ -90,6 +94,25 @@ function streamsOf(chatsFolder: string): string[] {
   } catch {
     return [hallStream];
   }
+}
+
+function changedAtOf(path: string): string | undefined {
+  return statSync(path, { throwIfNoEntry: false })?.mtime.toISOString();
+}
+
+/** The newest reading the hub has and when it was taken, even from a window that has since reset; null when no run has said. */
+export function newestReadingOf(chatsFolder: string, name: WindowName): WindowUse | null {
+  const file = name === "five_hour" ? SAVED_FILE : SAVED_WEEK_FILE;
+  const saved = savedUse(chatsFolder, file);
+  let newest = saved === null ? null : { ...saved, readAt: saved.readAt ?? changedAtOf(join(chatsFolder, file)) };
+  for (const stream of streamsOf(chatsFolder)) {
+    const use = windowUseInStream(readText(stream), name);
+    if (use === null) continue;
+    const reading = { ...use, readAt: changedAtOf(stream) };
+    const isSameUse = newest?.used === reading.used && newest.resetsAt === reading.resetsAt;
+    if (isSameUse ? (reading.readAt ?? "") > (newest?.readAt ?? "") : newerUse(newest, reading) === reading) newest = reading;
+  }
+  return newest;
 }
 
 /** The newest reading from the saved one and every reply stream; a window that has reset reads as unused. */

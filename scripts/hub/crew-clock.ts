@@ -25,6 +25,7 @@ import { calendarIn, dueMembersIn, lastClosedWindowOn, localDayOf, reportedWindo
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { nextNewReportOf } from "../../lib/hub/issue-status";
 import { finishFix, isFixRunning, startFix } from "./fix-report";
+import { FIX_MODE_BUSY_WORDS, isFixModeRunning } from "./fix-mode-run";
 import { trimInPlace } from "../../lib/hub/capped-log";
 import { goalsIn } from "../crew/goals";
 import { crewOf } from "./crew";
@@ -528,6 +529,8 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   let world: ClockWorld | null = null;
   const worldNow = (): ClockWorld =>
     (world ??= { buildable: buildable(), roundable: roundableHouses(desk), scripts: scriptNamesOf(repo), crewCount: crewMembersIn().length, schoolOwed: owedTodayOf(crewMembersIn(), schoolStateOf(SCHOOL_FOLDER), now).length, newReport: nextNewReportOf(hubDataFolderOf(chatsFolder))?.id, ...calendarWorldOf(SCHOOL_FOLDER, now) });
+  // A fix the owner asked for from the phone goes ahead of all crew work.
+  const crewWaitsFor = () => (isFixModeRunning(chatsFolder) ? FIX_MODE_BUSY_WORDS : crewPausedWords(chatsFolder, now));
   const movesFolder = movesFolderOf(hubDataFolderOf(chatsFolder));
   const crewNames: string[] = [];
   let moves: MovesState | null = null;
@@ -542,7 +545,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
     let current = readMovesState(movesFolder);
     const sheets = crew.map((agent) => sheetOf(agent.name, agent.display, selves.get(agent.name)?.card ?? [], goalsIn(join(SCHOOL_FOLDER, agent.name)), selves.get(agent.name)?.notes ?? [], worldNow(), current, now));
     // Choosing is a Claude run on the owner's plan, so it waits whenever the crew is resting.
-    if (crewPausedWords(chatsFolder, now) === null) {
+    if (crewWaitsFor() === null) {
       const chosen = chooseMoves(sheets, current, now, (prompt) => askClaudeToChoose(prompt, chatsFolder));
       current = chosen.state;
       moveEntries.push(...chosen.entries);
@@ -564,7 +567,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
         // An account limit is told once per reset, so the owner hears why the crew went quiet.
         const limit = restingNow(hubDataFolderOf(chatsFolder), now);
         if (limit !== null) told("agent-hub", limit.reason);
-        return crewPausedWords(chatsFolder, now);
+        return crewWaitsFor();
       },
       stillRunning: (running, at) => clockJobStillRunning(chatsFolder, running, at),
       stuckWords: (running, at) => stuckWordsOf(running, at, (project) => chatOfHouse(desk, project).approvals.map((ask) => ask.plain)),
@@ -622,7 +625,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   // Debriefs (step 173) use what's left of a window, so they don't wait on the crew's own share of it or on a job that's running.
   try {
     const places = { dataFolder: hubDataFolderOf(chatsFolder), claudeHome: claudeHomeFrom() };
-    if (debriefsDue(places, crewNames, usageOf(chatsFolder, now), now)) startDetached(repo, stateFile, DEBRIEF_SCRIPT, []);
+    if (!isFixModeRunning(chatsFolder) && debriefsDue(places, crewNames, usageOf(chatsFolder, now), now)) startDetached(repo, stateFile, DEBRIEF_SCRIPT, []);
   } catch (problem) {
     console.error(`${now.toISOString()} Debriefs skipped: ${problem instanceof Error ? problem.message : String(problem)}`);
   }

@@ -10,6 +10,8 @@ import { closeRoom, openRoom, roomOpenFor } from "./project-room.js";
 import { closeClassroom, openClassroom } from "./classroom.js";
 import { drawWires } from "./chat-wires.js";
 import { liftOverKeyboard } from "./keyboard-lift.js";
+import { startFixChat } from "./fix-chat.js";
+import { startUsageRing } from "./usage-ring.js";
 
 /** The Hall and its crew stand on their own floor this high above the projects; a tall phone screen has room to spread them apart. */
 const CREW_Y = 3.7;
@@ -1904,6 +1906,19 @@ whenUnpaired((locked, reason) => {
   document.getElementById("gate-go").textContent = locked ? "Unlock" : "Pair this phone";
   document.getElementById("gate").hidden = false;
 });
+
+startFixChat({
+  openNow: () => (focused !== null && focusTarget === 1 ? { kind: focused.kind, name: focused.project ?? focused.agent ?? "" } : null),
+  open({ kind, name }) {
+    // The first ring lays the stage out and lets go of whatever is up close, so nothing opens before it.
+    if (lastOrder === "") return false;
+    const piece = kind === "hall" ? HALL : kind === "classroom" ? CLASSROOM : [...pieces, ...members].find((each) => each.kind === kind && (each.project ?? each.agent) === name);
+    if (piece === undefined) return false;
+    focusOn(piece);
+    return true;
+  },
+});
+startUsageRing();
 
 window.addEventListener("resize", frameCamera);
 document.addEventListener("visibilitychange", () => {

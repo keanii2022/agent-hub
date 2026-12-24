@@ -82,7 +82,7 @@ export function fixVerdictOf(closingWords: string): { fixed: boolean; note: stri
   return { fixed: last[1].toUpperCase() === "FIXED", note: last[2].replace(/\*\*|`/g, "").trim() };
 }
 
-function closingWordsOf(streamText: string): string {
+export function closingWordsOf(streamText: string): string {
   for (const line of streamText.split("\n").reverse()) {
     if (!line.includes('"type":"result"')) continue;
     try {
@@ -95,14 +95,15 @@ function closingWordsOf(streamText: string): string {
   return "";
 }
 
-function ensureFixWorktree(git: GitRunner, repo: string, id: string): { worktree: string; base: string } | { reason: string } {
+/** The report's worktree on its own branch, made from commit `from` when missing. */
+export function ensureFixWorktree(git: GitRunner, repo: string, id: string, from = "HEAD"): { worktree: string; base: string } | { reason: string } {
   const worktree = fixWorktreeOf(repo, id);
   const branch = fixBranchOf(id);
   try {
     if (!existsSync(worktree)) {
       mkdirSync(join(repo, ".claude", "worktrees"), { recursive: true });
       const hasBranch = git(["branch", "--list", branch], repo).trim() !== "";
-      git(hasBranch ? ["worktree", "add", worktree, branch] : ["worktree", "add", "-b", branch, worktree, "HEAD"], repo);
+      git(hasBranch ? ["worktree", "add", worktree, branch] : ["worktree", "add", "-b", branch, worktree, from], repo);
     }
     // Shares the running copy's installed packages, so the run can test without a second install.
     if (!existsSync(join(worktree, "node_modules")) && existsSync(join(repo, "node_modules"))) symlinkSync(join(repo, "node_modules"), join(worktree, "node_modules"));

@@ -1,0 +1,568 @@
+/* Fix mode (step 179). The stage's top left corner: the fix button, and the usage ring beside it (usage-ring.css).
+   Everything here sits above the panels (z-index 3) and the chat wires (4), so it's reachable over any of them. */
+
+.corner {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
+  z-index: 7;
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.corner button {
+  pointer-events: auto;
+}
+
+.corner-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  color: rgba(238, 242, 243, 0.88);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.corner-button[hidden],
+.corner-scrim[hidden],
+.fix-chat[hidden],
+.fix-chat [hidden],
+.fix-viewer[hidden],
+.fix-viewer [hidden],
+.fix-toast [hidden] {
+  display: none;
+}
+
+.corner-button[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+#fix-open svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+/* The crew's on it: the wrench itself breathes. Nothing spins, nothing blinks. */
+#fix-open.working svg {
+  color: var(--glow);
+  animation: fix-breathe 2.8s ease-in-out infinite;
+}
+
+@keyframes fix-breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+#fix-open.waiting::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid #14181b;
+  background: var(--glow);
+  box-shadow: 0 0 10px rgba(255, 190, 110, 0.7);
+}
+
+/* When a panel reaches the top of a phone (a full chat, or any chat with the keyboard up), its name steps aside. */
+@media (max-width: 899px) {
+  body:has(.corner-button:not([hidden])) .focus:is(.full, .typing) .focus-head {
+    padding-left: 56px;
+  }
+
+  body:has(#fix-open:not([hidden])):has(#usage-open:not([hidden])) .focus:is(.full, .typing) .focus-head {
+    padding-left: 106px;
+  }
+
+  /* With the keyboard up a panel reaches the very top: its first line stays level with the corner, the rest below it. */
+  body:has(.corner-button:not([hidden])) .focus.typing:not(.full) .focus-head {
+    min-height: calc(max(14px, env(safe-area-inset-top)) + 40px);
+    padding-top: calc(env(safe-area-inset-top, 0px) + 6px);
+  }
+}
+
+/* Catches a tap outside, so closing never also opens or closes something on the stage. */
+.corner-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: rgba(3, 4, 5, 0.28);
+}
+
+.fix-chat {
+  --top: calc(max(14px, env(safe-area-inset-top)) + 54px);
+  position: fixed;
+  top: var(--top);
+  left: max(12px, env(safe-area-inset-left));
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  width: min(400px, calc(100% - 24px));
+  max-height: min(660px, 82dvh, calc(var(--visible, 100dvh) - var(--top) - 10px));
+  padding: 16px 18px 18px;
+  border-radius: 26px;
+  background: linear-gradient(180deg, rgba(46, 45, 44, 0.9) 0%, rgba(24, 25, 27, 0.94) 38%, rgba(14, 15, 17, 0.96) 100%);
+  box-shadow: var(--glass-light), var(--glass-drop);
+  transform-origin: 26px -10px;
+  animation: fix-open 0.24s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.fix-chat.typing {
+  max-height: calc(var(--visible, 100dvh) - var(--top) - 10px);
+}
+
+@media (max-width: 350px) {
+  .fix-chat .fix-yes,
+  .fix-chat .fix-quiet {
+    padding: 0 12px;
+  }
+
+  .fix-chat .fix-field {
+    padding-inline: 12px;
+    font-size: 16px;
+    letter-spacing: -0.02em;
+  }
+}
+
+/* A phone on its side has no height for a scrolling thread between fixed parts, so the whole chat scrolls. */
+@media (max-height: 500px) {
+  .fix-chat {
+    max-height: calc(var(--visible, 100dvh) - var(--top) - 10px);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .fix-chat > .fix-thread.fix-thread {
+    flex: none;
+  }
+}
+
+.fix-chat.typing .fix-other {
+  display: none;
+}
+
+@keyframes fix-open {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+.fix-chat > * {
+  flex: none;
+}
+
+.fix-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fix-head-words {
+  min-width: 0;
+}
+
+.fix-chat h2,
+.fix-viewer h2 {
+  margin: 0;
+  outline: none;
+  font: 600 20px/1.7 var(--font);
+  letter-spacing: -0.01em;
+}
+
+:is(.fix-chat, .usage-card, .fix-viewer) .shut {
+  /* 34px to look at, 44px to hit. */
+  width: 44px;
+  height: 44px;
+  margin: -5px -5px 0 0;
+  border: 5px solid transparent;
+  background-clip: padding-box;
+  touch-action: manipulation;
+}
+
+.fix-back,
+.fix-other {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgba(238, 242, 243, 0.7);
+  font: 500 14px/1 var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fix-back {
+  display: block;
+  margin: -10px 0 -8px;
+}
+
+.fix-back::before {
+  content: "‹ ";
+}
+
+.fix-other {
+  align-self: flex-start;
+  margin-bottom: -12px;
+}
+
+.fix-status {
+  color: rgba(238, 242, 243, 0.74);
+  font: 400 15px/1.45 var(--font);
+}
+
+.fix-status p {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.fix-status p + p {
+  margin-top: 6px;
+}
+
+.fix-chat .fix-thread {
+  flex: 0 1 auto;
+  margin-top: 6px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  /* Lines fade out under the words above instead of being cut. */
+  -webkit-mask-image: linear-gradient(transparent, #000 20px);
+  mask-image: linear-gradient(transparent, #000 20px);
+}
+
+.fix-lines,
+.fix-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fix-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fix-lines:not(:empty) {
+  padding-top: 14px;
+}
+
+.fix-line {
+  display: flex;
+  flex-direction: column;
+  align-self: flex-start;
+  gap: 2px;
+  max-width: 88%;
+  padding: 9px 13px;
+  border-radius: 18px 18px 18px 6px;
+  background: rgba(255, 255, 255, 0.08);
+  font: 400 16px/1.42 var(--font);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.fix-line.mine {
+  align-self: flex-end;
+  border-radius: 18px 18px 6px 18px;
+  background: rgba(160, 200, 230, 0.2);
+}
+
+.fix-who {
+  color: var(--glow);
+  font: 600 12px/1.3 var(--font);
+}
+
+.fix-line.mine .fix-who {
+  align-self: flex-end;
+  color: rgba(200, 225, 245, 0.85);
+}
+
+.fix-pictures {
+  display: flex;
+  gap: 10px;
+}
+
+.fix-pictures:not(:empty) {
+  padding: 14px 0 2px;
+}
+
+.fix-picture {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: calc(50% - 5px);
+  margin: 0;
+}
+
+.fix-picture figcaption {
+  margin-top: 6px;
+  color: rgba(238, 242, 243, 0.74);
+  font: 500 13px/1.3 var(--font);
+  text-align: center;
+}
+
+.fix-picture-open,
+.fix-picture-gone {
+  display: block;
+  width: 100%;
+  height: clamp(110px, 17dvh, 170px);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.35);
+  cursor: zoom-in;
+}
+
+.fix-picture-gone {
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  color: rgba(238, 242, 243, 0.74);
+  font: 400 13px/1.4 var(--font);
+  text-align: center;
+  cursor: default;
+}
+
+.fix-picture-open img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.fix-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.fix-actions:not(:empty) {
+  padding-top: 14px;
+}
+
+.fix-yes,
+.fix-quiet {
+  min-height: 46px;
+  padding: 0 18px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+  font: 500 15px/1 var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fix-yes {
+  flex: 1;
+  border-color: transparent;
+  background: linear-gradient(180deg, #ffe3b8, #ffcf8c);
+  color: #1d1408;
+  font-weight: 600;
+}
+
+.fix-drop {
+  color: #ffb4a8;
+}
+
+.fix-actions button:disabled {
+  opacity: 0.5;
+}
+
+.fix-say {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.fix-field {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 16px;
+  resize: none;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 22px;
+  outline: none;
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--ink);
+  font: 400 16px/1.4 var(--font);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.fix-field::placeholder {
+  overflow: hidden;
+  color: rgba(238, 242, 243, 0.6);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fix-field:focus {
+  border-color: rgba(255, 217, 160, 0.6);
+}
+
+.fix-send {
+  min-width: 68px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--ink);
+  font: 600 15px/1 var(--font);
+  cursor: pointer;
+}
+
+.fix-send:disabled {
+  opacity: 0.6;
+}
+
+.fix-said {
+  margin: 8px 0 0;
+  color: #ffc9b8;
+  font: 400 14px/1.4 var(--font);
+}
+
+.fix-said:empty {
+  display: none;
+}
+
+.fix-list:not(:empty) {
+  padding-top: 8px;
+}
+
+.fix-list li + li {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.fix-pick {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fix-pick-words {
+  max-width: 100%;
+  overflow: hidden;
+  font: 500 16px/1.35 var(--font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fix-pick-state {
+  color: rgba(238, 242, 243, 0.7);
+  font: 400 14px/1.35 var(--font);
+}
+
+.fix-pick.waiting .fix-pick-state {
+  color: var(--glow);
+}
+
+.fix-pick.waiting .fix-pick-state::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--glow);
+  vertical-align: 1px;
+}
+
+.fix-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: max(14px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom));
+  background: rgba(4, 5, 6, 0.94);
+}
+
+.fix-viewer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+}
+
+.fix-viewer img {
+  flex: 1;
+  min-height: 0;
+  max-width: 100%;
+  border-radius: 14px;
+  object-fit: contain;
+}
+
+.fix-toast {
+  position: fixed;
+  top: calc(max(14px, env(safe-area-inset-top)) + 54px);
+  left: max(12px, env(safe-area-inset-left));
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(400px, calc(100% - 24px));
+  padding: 12px 18px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(58, 50, 40, 0.94), rgba(26, 24, 22, 0.96));
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.3s ease, visibility 0.3s;
+}
+
+.fix-toast.shown {
+  visibility: visible;
+  opacity: 1;
+}
+
+.fix-toast p {
+  margin: 0;
+  color: #ffe6c2;
+  font: 500 15px/1.4 var(--font);
+}
+
+:is(.corner, .fix-chat, .fix-viewer, .fix-toast) button:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.75);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #fix-open.working svg,
+  .fix-chat {
+    animation: none;
+  }
+
+  .fix-toast {
+    transition: none;
+  }
+}

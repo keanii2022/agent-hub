@@ -825,7 +825,7 @@ describe("the crew's share of the 5-hour window (step 68)", () => {
     const recorded = { ...desk, launch: () => process.pid };
     expect(sendToHouse(recorded, PROJECT, "under the share")).toMatchObject({ sent: true });
     expect(readFileSync(join(desk.chatsFolder, `${PROJECT}.stream.jsonl`), "utf8")).toBe("");
-    expect(JSON.parse(readFileSync(join(desk.chatsFolder, "window-use.json"), "utf8"))).toEqual({ used: 0.4, resetsAt });
+    expect(JSON.parse(readFileSync(join(desk.chatsFolder, "window-use.json"), "utf8"))).toMatchObject({ used: 0.4, resetsAt });
     writeFileSync(join(desk.chatsFolder, "window-use.json"), JSON.stringify({ used: 0.6, resetsAt }));
     expect(sendToHouse(desk, "another-house", "crew work over the share", { unattended: true })).toMatchObject({ sent: false, reason: expect.stringMatching(/resting\. It picks back up at/) });
   });
