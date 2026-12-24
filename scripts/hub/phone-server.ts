@@ -12,6 +12,7 @@ import { hubDatabasePath } from "../../lib/hub";
 import { PHONE_PACKAGE_FOLDER, buildWidgetPackage } from "../widget-build/package";
 import { deskNow } from "./chat-read";
 import { HUB_AGENT_LABEL } from "./hub-agent";
+import { neverWaitForMeaning } from "./note-meaning";
 import {
   PAIR_CODE_MINUTES,
   PHONE_HOST,
@@ -107,6 +108,7 @@ async function main(): Promise<void> {
   const hubPorts = asked.previewPort === null ? [asked.port] : [asked.port, asked.previewPort];
   const previews = asked.servedName === null ? undefined : previewsOf({ hubPorts });
   const lock = asked.servedName === null ? undefined : phoneLockOf({ servedName: asked.servedName, tokenFile });
+  neverWaitForMeaning();
   const server = createPhoneServer({
     host: asked.host,
     port: asked.port,

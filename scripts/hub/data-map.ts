@@ -31,6 +31,7 @@ export const KNOWN_DATA: Record<string, Known> = {
   "issues.jsonl": { what: "Problem reports sent from the phone (capped at 4 MB)", writer: "lib/hub/call-log.ts" },
   "local.agent-hub.crew-clock.plist": { what: "The launchd file that runs the crew clock", writer: "npm run crew:clock:install" },
   mail: { what: "Mail the hub fetched for the phone", writer: "scripts/hub/phone-mail.ts" },
+  models: { what: "The small model that lets the crew notebook search by meaning", writer: "npm run hub:notebook-model" },
   "notion-log-marks.json": { what: "How far each log has been sent to the Notion Crew Log", writer: "scripts/hub/notion-logs.ts" },
   outreach: { what: "Outreach drafts and what was sent to Notion lead boards", writer: "scripts/crew/outreach.ts" },
   "owner-log.jsonl": { what: "What Keani typed and tapped, so the hub learns habits (capped at 4 MB)", writer: "lib/hub/owner-log.ts" },

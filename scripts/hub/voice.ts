@@ -12,6 +12,8 @@ import { logCallEvent } from "../../lib/hub/call-log";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { hubDataFolderOf } from "../../lib/hub/hub-log";
+import { readAheadForSearch } from "./crew-notebook";
 import type { ChatDesk } from "./talk-to-house";
 import { hallRosterOf, isTalking, sendToHall, stopHall, type HallOptions } from "./hall";
 
@@ -435,6 +437,8 @@ export function voiceOf({ voiceFolder = process.cwd(), loadEngine = sherpaEngine
         return round === "watch" ? { heard, owner: false, lock: true } : { heard, owner: false, roast: roastRound(desk) };
       }
       if (round === "call") await cutIn(desk);
+      // On a call the answer has to come fast, so the notebook goes by words there.
+      if (round !== "call") await readAheadForSearch(hubDataFolderOf(desk.chatsFolder), heard);
       const outcome = sendToHall(desk, heard, { ...hall, onCall: round === "call" });
       note("heard", { raw, heard, sent: outcome.sent, reason: outcome.sent ? null : outcome.reason });
       if (!outcome.sent) return { heard, owner: true, sent: false, reason: outcome.reason };

@@ -1047,6 +1047,25 @@ Template:
 **Checked:** at phone size it runs at 60 frames a second, the same as before. With the processor slowed four times and a finger swiping it stays around 57. The first load grew from about 23 to 25 MB, mostly the four new objects.
 
 **Left for later:** how it feels in the hand, the little buzzes and the smoothness are not checked on a real iPhone yet.
+
+## Step 177: The notebook is searched by meaning (2026-12-24)
+
+**Built:** a run or a chat now finds the notes that mean the same thing, even when they share no words. Asking about "text too small to read at night" finds Sora's note on line length and contrast. A small model on the Mac turns every note into numbers that stand for its meaning, once, and does the same for each search.
+
+**Decided:**
+- Two small models were tried on 36 plain questions, each with one right note among 166. Word search put the right note first 4 times and in the top five 9 times. bge-small managed 13 and 23, and EmbeddingGemma 22 and 32. EmbeddingGemma won. I wrote the questions myself, so they show which is better, not a true score.
+- Meaning decides, and shared words only nudge. For a search of one or two words the nudge is bigger, because rare words such as a name are where meaning is weakest. Keani's 👍 still lifts a note a little.
+- A note too far from the question is left out, so a search about nothing in the notebook finds nothing.
+- The model runs in a short program of its own and is gone from memory after each search. It takes about 500 MB while it runs.
+- The phone hub answers everyone from one program, so it never waits for the model. It reads the message ahead on the side for about a second and a half (4 at most) and then sends it. On a voice call it skips that and goes by words.
+- A private message's meaning is only ever held in memory. It isn't in the search log or the index.
+- Without the model, or when it fails, the notebook goes by words like before.
+- `npm run hub:notebook-model` downloads the model once and checks each file's fingerprint. That is the only time this uses the network. Searching never does, and it costs nothing.
+
+**Not as good yet:** a search with a whole role description in it, the kind school runs use, gets mixed results: better for some members, worse for others. The nudge and the cut-off were set on the same 36 questions, so they may want another look once `searches.jsonl` has more real searches.
+
+**Still open:** what else should be searchable this way: school diaries, chat history, the plans.
+
 ## Adding a Classroom test from the app (2026-12-24)
 
 **Built:** "Add a test" sits under each person's tests in the Classroom. It opens one box, "What would you ask Sora?", and saving puts the test at the top of the list. A test added this way can be removed again.

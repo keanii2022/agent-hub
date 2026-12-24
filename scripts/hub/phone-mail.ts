@@ -10,7 +10,9 @@ import { setTimeout as wait } from "node:timers/promises";
 import { mailFolderOf, readMailboxes } from "../../lib/hub/mailboxes";
 import { PARALLEL_MESSAGE } from "../../lib/village/chat";
 import type { MailLetter } from "../../lib/village/mail";
+import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { crewOf } from "./crew";
+import { readAheadForSearch } from "./crew-notebook";
 import { chatOfHouse, sendToHouse, stopHouseChat, type ChatDesk, type ChatOutcome } from "./talk-to-house";
 
 export const MAIL_ACTIONS = ["send-bots"] as const;
@@ -148,7 +150,9 @@ export async function sendToAgent(desk: ChatDesk, project: string, agent: string
     while (chatOfHouse(desk, project).running && Date.now() < until) await wait(STOP_CHECK_MS);
   }
   // The widget's resentMessageFor words: the name first is how the crew router picks who answers.
-  const outcome: ChatOutcome = sendToHouse(desk, project, `${member.display}, ${message}`);
+  const words = `${member.display}, ${message}`;
+  await readAheadForSearch(hubDataFolderOf(desk.chatsFolder), words);
+  const outcome: ChatOutcome = sendToHouse(desk, project, words);
   return [outcome.sent ? 200 : 409, outcome];
 }
 

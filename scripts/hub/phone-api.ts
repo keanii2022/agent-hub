@@ -12,6 +12,7 @@ import { runShowOf } from "./run-show";
 import { projectCardOf } from "./project-card";
 import { phonePulseReadOf, pulsePushOf, pulsesFileOf, readPulses } from "./pulse";
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
+import { readAheadForSearch } from "./crew-notebook";
 import { fixedPushOf, reportsOf } from "../../lib/hub/issue-status";
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -889,7 +890,11 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (method !== "POST" || extra !== undefined) return [404, NOT_UNDERSTOOD];
     const body = await readBody(request);
     if (body === null) return [400, NOT_UNDERSTOOD];
-    if (what === "send") return typeof body.message === "string" ? [200, sendToHouse(desk, project, body.message)] : [400, NOT_UNDERSTOOD];
+    if (what === "send") {
+      if (typeof body.message !== "string") return [400, NOT_UNDERSTOOD];
+      await readAheadForSearch(hubDataFolderOf(desk.chatsFolder), body.message);
+      return [200, sendToHouse(deskNow(), project, body.message)];
+    }
     if (what === "stop") return [200, stopHouseChat(desk, project)];
     if (what === "unpin") return [200, unpinLink(desk.chatsFolder, project)];
     if (what === "picture") return typeof body.file === "string" ? [200, screenshotOf(desk.chatsFolder, project, body.file)] : [400, NOT_UNDERSTOOD];
@@ -928,7 +933,11 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (method !== "POST" || what === undefined) return [404, NOT_UNDERSTOOD];
     const body = await readBody(request, what === "attach" ? HALL_ATTACH_BODY_BYTES_AT_MOST : BODY_BYTES_AT_MOST);
     if (body === null) return [400, NOT_UNDERSTOOD];
-    if (what === "send") return typeof body.text === "string" ? [200, sendToHall(desk, body.text, hall)] : [400, NOT_UNDERSTOOD];
+    if (what === "send") {
+      if (typeof body.text !== "string") return [400, NOT_UNDERSTOOD];
+      await readAheadForSearch(hubDataFolderOf(desk.chatsFolder), body.text);
+      return [200, sendToHall(deskNow(), body.text, hall)];
+    }
     if (what === "attach") {
       // A page from before several pictures could go sends one `image`.
       const images: unknown = body.images ?? (body.image === undefined ? undefined : [body.image]);
@@ -940,12 +949,17 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
         if ("reason" in added) return [400, { sent: false, reason: added.reason }];
         paths.push(added.path);
       }
-      return [200, sendToHall(desk, body.text, { ...hall, pictures: paths })];
+      await readAheadForSearch(hubDataFolderOf(desk.chatsFolder), body.text);
+      return [200, sendToHall(deskNow(), body.text, { ...hall, pictures: paths })];
     }
     if (what === "picture") return typeof body.file === "string" ? [200, hallPictureOf(desk, body.file)] : [400, NOT_UNDERSTOOD];
     if (what === "stop") return [200, stopHall(desk)];
     if (what === "desk-send") return typeof body.text === "string" ? [200, sendToDesk(desk, body.text, hall)] : [400, NOT_UNDERSTOOD];
-    if (what === "private-send") return typeof body.agent === "string" && typeof body.text === "string" ? [200, sendPrivately(desk, body.agent, body.text, hall)] : [400, NOT_UNDERSTOOD];
+    if (what === "private-send") {
+      if (typeof body.agent !== "string" || typeof body.text !== "string") return [400, NOT_UNDERSTOOD];
+      await readAheadForSearch(hubDataFolderOf(desk.chatsFolder), body.text);
+      return [200, sendPrivately(deskNow(), body.agent, body.text, hall)];
+    }
     if (what === "desk-stop") return [200, stopDesk(desk)];
     if (what === "new") return switched(newHallTopic(desk, hall));
     if (what === "open") return typeof body.id === "string" ? switched(openHallTopic(desk, body.id, hall)) : [400, NOT_UNDERSTOOD];

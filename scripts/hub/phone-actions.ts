@@ -14,6 +14,8 @@ import { NOTE_MAX_LENGTH, type DecisionOutcome } from "../../lib/decisions/words
 import { configuredRealFeeds, hubDatabasePath, hubFrozenAt, lookAtRealFeeds, villageNow } from "../../lib/hub";
 import { openHubStore } from "../../lib/store";
 import { NOTE_NEEDED, asksFrom, type Ask } from "../../lib/village/asks";
+import { hubDataFolderOf } from "../../lib/hub/hub-log";
+import { readAheadForSearch } from "./crew-notebook";
 import { carryingLauncher, hubRunsFolder, runStatus, startRun, type RunLauncher } from "./run-house";
 import { logHubEvent } from "./hub-events";
 import { redraftOf, sendBack, type Redraft } from "./send-back";
@@ -198,6 +200,7 @@ export function phoneActions(doors: PhoneActionDoors) {
       if (!added.added) return [400, { sent: false, reason: added.reason }];
       ids.push(id);
     }
+    await readAheadForSearch(hubDataFolderOf(desk.chatsFolder), message);
     return [200, sendToHouse(desk, project, message, { screenshots: ids })];
   }
 

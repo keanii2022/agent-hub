@@ -1003,11 +1003,11 @@ Decided so far:
 
 ### 177. Search the notebook by meaning
 
-- **Status:** planned (Keani 2026-12-21: "I want this to grow tho. Cos then eventually I wanted to embed everything")
+- **Status:** built 2026-12-24 (Keani 2026-12-21: "I want this to grow tho. Cos then eventually I wanted to embed everything"). Left: `npm run hub:notebook-model` once on the Mac, after it goes live
 - **Goal:** The crew notebook keeps growing and is never pruned. Today search matches words, so "screens" can pull a note about "resume screening". With this step, each note is also stored by what it means (an embedding), so a run pulls the 3–5 notes closest to its job even when the words differ, and a bigger notebook gives better matches instead of more noise.
 - **Scope:** A second index beside `data/crew-shared/index.sqlite` that holds one embedding per note file. It catches up from the files the same way, so the text files stay the real copy. Search blends meaning with today's word match and Keani's 👍. The embedding model runs locally on the Mac, with no paid AI calls and no network. That means a new piece outside the stack, so Keani picks it when the step starts. Tests use a small fake embedder, so they never load a model. The search log from 176 (`data/crew-shared/searches.jsonl`) is the replay set: the same real searches, word results against meaning results.
 - **Dependencies:** 176.
-- **Open question:** what "everything" covers beyond the notebook: each member's school diary (`learned.md`), the Hall and chat history, the plans. Decide at the start; the notebook comes first.
+- **Open question:** what "everything" covers beyond the notebook: each member's school diary (`learned.md`), the Hall and chat history, the plans. The notebook came first; the rest is still open.
 - **Done when:** a search finds a note that shares no words with the question but means the same thing; adding, editing or deleting a note file updates the meaning index on the next read; runs still start fast with a few hundred notes.
 - **Out of scope:** pruning (Keani wants the notebook to grow), paid embedding services, and syncing across machines.
 

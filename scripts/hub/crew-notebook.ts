@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { closenessByMeaning, localReaderOf, readMeaningAhead, type MeaningReader } from "./note-meaning";
 
 // Step 176: one notebook the whole crew shares. Each lesson is a short markdown
 // file, the real copy; the SQLite index beside it only finds them, and catches
@@ -14,7 +15,15 @@ const INDEX_SHAPE = 2;
 const WAIT_FOR_ANOTHER_WRITER_MS = 5000;
 export const NOTES_FOUND_AT_MOST = 5;
 const NOTE_LETTERS_AT_MOST = 1200;
-/** Every search a run made and what it got back: shows when word search starts pulling junk, and is the test set for search by meaning (step 177). */
+// Set by trying 36 plain questions and 256 exact-word ones on the real notebook (step 177, DECISIONS.md).
+/** Below this a note has nothing to do with the words, so a search nothing fits finds nothing. */
+export const CLOSE_ENOUGH = 0.28;
+/** A search this short is looking for the word itself ("wilson"), so the word leads. */
+const SHORT_SEARCH_WORDS = 2;
+const WORD_MATCH_IN_SHORT_SEARCH = 0.3;
+const WORD_MATCH_IN_LONG_SEARCH = 0.05;
+const KEANI_LIKED_IT = 0.02;
+/** Every search a run made and what it got back: shows when search starts pulling junk. */
 export const SEARCH_LOG_FILE = "searches.jsonl";
 const SEARCH_LOG_BYTES_AT_MOST = 4 * 1024 * 1024;
 const LOGGED_WORDS_AT_MOST = 400;
@@ -190,37 +199,80 @@ type NoteRow = { file: string; by: string; at: string; topic: string; from_where
 
 const foundOf = (row: NoteRow): FoundCrewNote => ({ file: row.file, by: row.by, at: row.at, topic: row.topic, from: row.from_where, ...(row.keani === "up" || row.keani === "off" ? { keani: row.keani } : {}), text: row.text });
 
-/** The notes that fit best, best first; with no words, the newest. */
-export function searchCrewNotes(dataFolder: string, search: NotebookSearch = {}, now: Date = new Date()): FoundCrewNote[] {
+/**
+ * The rows that fit, best first, by meaning with a nudge from shared words; null when meaning can't be read.
+ * `matched` is each matching file's bm25 score, where lower is better.
+ */
+function rowsByMeaning(folder: string, all: readonly NoteRow[], allowed: ReadonlySet<string>, matched: ReadonlyMap<string, number>, search: NotebookSearch, reader: MeaningReader): NoteRow[] | null {
+  let closeness: Map<string, number> | null;
+  try {
+    closeness = closenessByMeaning({ folder, notes: all, words: search.words ?? "", remember: search.asker !== undefined, reader });
+  } catch {
+    return null;
+  }
+  if (closeness === null) return null;
+  const isShort = (searchWordsOf(search.words ?? "")?.split(" OR ").length ?? 0) <= SHORT_SEARCH_WORDS;
+  const wordWeight = isShort ? WORD_MATCH_IN_SHORT_SEARCH : WORD_MATCH_IN_LONG_SEARCH;
+  const best = Math.min(...[...matched].filter(([file]) => allowed.has(file)).map(([, score]) => score));
+  return all
+    .filter((row) => allowed.has(row.file))
+    .flatMap((row) => {
+      const words = matched.has(row.file) ? (matched.get(row.file) as number) / best : 0;
+      const close = closeness.get(row.file);
+      if ((close ?? 0) < CLOSE_ENOUGH && !(words > 0 && (isShort || close === undefined))) return [];
+      return [{ row, score: (close ?? CLOSE_ENOUGH) + wordWeight * words + (row.keani === "up" ? KEANI_LIKED_IT : 0) }];
+    })
+    .sort((one, other) => other.score - one.score)
+    .map(({ row }) => row);
+}
+
+const everyNoteIn = (database: DatabaseSync): NoteRow[] => database.prepare("SELECT * FROM notes WHERE by != '' ORDER BY at DESC").all() as NoteRow[];
+
+/** Gets a coming search ready in the background, so the phone hub never stands still for it. Never throws. */
+export async function readAheadForSearch(dataFolder: string, words: string, reader: MeaningReader | null = localReaderOf(dataFolder)): Promise<void> {
+  const folder = notebookFolderOf(dataFolder);
+  if (reader === null || searchWordsOf(words) === null || !existsSync(folder)) return;
+  try {
+    const database = openIndex(folder);
+    let notes: NoteRow[];
+    try {
+      syncIndex(database, folder);
+      notes = everyNoteIn(database);
+    } finally {
+      database.close();
+    }
+    await readMeaningAhead({ folder, notes, words, reader });
+  } catch {
+    // The notebook only helps; the search goes by words instead.
+  }
+}
+
+/** The notes that fit best, best first; with no words, the newest. Without the local model, only shared words count. */
+export function searchCrewNotes(dataFolder: string, search: NotebookSearch = {}, now: Date = new Date(), reader: MeaningReader | null = localReaderOf(dataFolder)): FoundCrewNote[] {
   const folder = notebookFolderOf(dataFolder);
   if (!existsSync(folder)) return [];
   const limit = Math.max(1, Math.min(20, search.limit ?? NOTES_FOUND_AT_MOST));
   const database = openIndex(folder);
+  let all: NoteRow[];
+  let byWords: (NoteRow & { score: number })[];
+  const match = searchWordsOf(search.words ?? "");
   try {
     syncIndex(database, folder);
-    const filters: string[] = ["n.by != ''"];
-    const values: string[] = [];
-    if (search.by !== undefined) {
-      filters.push("n.by = ?");
-      values.push(search.by);
-    }
-    if (search.notBy !== undefined) {
-      filters.push("n.by != ?");
-      values.push(search.notBy);
-    }
-    const match = searchWordsOf(search.words ?? "");
+    all = everyNoteIn(database);
     // A note Keani liked edges ahead of an equal match; one Keani called off still shows, since the why is the lesson.
-    const rows = (match === null
-      ? database.prepare(`SELECT n.* FROM notes n WHERE ${filters.join(" AND ")} ORDER BY n.at DESC LIMIT ${limit}`).all(...values)
-      : database
-          .prepare(`SELECT n.* FROM notes_words w JOIN notes n ON n.file = w.file WHERE notes_words MATCH ? AND ${filters.join(" AND ")} ORDER BY bm25(notes_words) - (CASE n.keani WHEN 'up' THEN 0.5 ELSE 0 END), n.at DESC LIMIT ${limit}`)
-          .all(match, ...values)) as NoteRow[];
-    const found = rows.map(foundOf);
-    logSearch(folder, search, found, now);
-    return found;
+    byWords = match === null ? [] : (database
+      .prepare("SELECT n.*, bm25(notes_words) AS score FROM notes_words w JOIN notes n ON n.file = w.file WHERE notes_words MATCH ? AND n.by != '' ORDER BY score - (CASE n.keani WHEN 'up' THEN 0.5 ELSE 0 END), n.at DESC")
+      .all(match) as (NoteRow & { score: number })[]);
   } finally {
     database.close();
   }
+  const isAllowed = (row: NoteRow) => (search.by === undefined || row.by === search.by) && (search.notBy === undefined || row.by !== search.notBy);
+  const allowed = new Set(all.filter(isAllowed).map((row) => row.file));
+  const byMeaning = match === null || reader === null ? null : rowsByMeaning(folder, all, allowed, new Map(byWords.map((row) => [row.file, row.score])), search, reader);
+  const rows = byMeaning ?? (match === null ? all : byWords).filter(isAllowed);
+  const found = rows.slice(0, limit).map(foundOf);
+  logSearch(folder, search, found, now);
+  return found;
 }
 
 export function noteLineOf(note: FoundCrewNote): string {

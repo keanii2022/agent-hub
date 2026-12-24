@@ -37,6 +37,7 @@
     "crew:judge-check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts scripts/crew/office.ts judge-check",
     "crew:retention": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts scripts/crew/office.ts retention",
     "crew:outreach": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts scripts/crew/outreach.ts",
+    "hub:notebook-model": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts scripts/hub/notebook-model.ts",
     "hub:phone-demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts scripts/hub/phone-demo.ts",
     "mcp": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --import ./scripts/hub/find-typescript.ts mcp/server.ts",
     "typecheck": "tsc --noEmit",
@@ -56,7 +57,9 @@
     "vitest": "^5.1.0"
   },
   "dependencies": {
+    "@huggingface/tokenizers": "^0.2.0",
     "@simplewebauthn/server": "^14.2.0",
+    "onnxruntime-node": "^1.30.0",
     "sherpa-onnx-node": "^2.0.4",
     "web-push": "^4.0.0"
   }

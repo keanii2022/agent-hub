@@ -16,6 +16,7 @@ desk in the middle collects everything that needs the owner.
 
 TypeScript, SQLite (Node's built-in one), Vitest, Playwright,
 Übersicht for the floating desktop widget (the owner asked for it on 2026-11-13).
+The crew notebook's search runs a small model on the Mac: EmbeddingGemma with `onnxruntime-node` and `@huggingface/tokenizers` (the owner OK'd it on 2026-12-24).
 The village uses a plain canvas: no game library.
 Ask before adding anything outside this list.
 
