@@ -1028,7 +1028,7 @@ Decided so far:
 
 ### 179. Fix mode, and usage on the stage
 
-- **Status:** built and on the phone (2026-12-24), with a progress bar added after the first real report. The first real fix (sound on the stage) is made and waits for Keani's yes. Left: that yes, with Keani at the Mac, and a look at the ring
+- **Status:** built and on the phone (2026-12-24), with a progress bar added after the first real report. The first real fix (sound on the stage) went on the phone the same day, and Keani heard it on their iPhone. Left: Keani's look at the ring
 - **Goal:** When something looks broken on the phone, Keani says so right there, talks it through if they want, and sees it get fixed. And Claude usage is visible at a glance.
 - **How it works:**
   - A small button in the stage's top left opens a small chat over whatever screen is up. The first line sent is saved and tracked straight away, so Keani can leave or stay and talk.

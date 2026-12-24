@@ -1017,6 +1017,7 @@ Template:
 **Added 2026-12-24, after Keani's first real fix:** the chat went quiet while Hexx worked, and a "Hello?" got no answer. Now a bar fills as the fix moves through Looking, Building, Checking and Ready, with the minutes so far and Hexx's newest line under it. An added line says at once that it was heard and when Hexx reads it. With the chat closed, the stage says when a fix is ready.
 - The bar moves only on what the run really did (H10): changing a file is Building, running a check after that is Checking. It never guesses from time, and it never goes back.
 - Added lines still wait for the round to end. Hexx can't be interrupted halfway.
+- That first fix gave the stage its sound: a quiet loop, taps and panel sounds, with a switch in Settings. It took two rounds. After Keani's yes the switch took about 7 seconds, and Keani heard it on their iPhone. The sound plays even when the phone is on silent, because otherwise a silenced phone hears nothing.
 
 ## A closer, warmer landing page (2026-12-22)
 
