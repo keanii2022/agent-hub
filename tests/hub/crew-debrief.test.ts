@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { candidatesIn, jobFileWithLessons, saveCandidates, type Candidate } from "../../scripts/crew/school";
+import { OLDER_RULES_FILE, candidatesIn, jobFileWithLessons, saveCandidates, usesOf, usesOnShelf, type Candidate } from "../../scripts/crew/school";
 import { askArgsOf } from "../../scripts/hub/ask-claude";
-import { OLDER_RULES_FILE, WINDOW_MS, debriefFolderOf, debriefsDue, debriefsNowOf, dueIn, lockedPartsOf, putDebriefBack, runDebriefs, sheetWithSpots, switchDebriefs, tidiedOf, type Places, type RunDoors, type Usage } from "../../scripts/hub/crew-debrief";
+import { WINDOW_MS, debriefFolderOf, debriefsDue, debriefsNowOf, dueIn, lockedPartsOf, putDebriefBack, runDebriefs, sheetWithSpots, switchDebriefs, tidiedOf, type Places, type RunDoors, type Usage } from "../../scripts/hub/crew-debrief";
 
 const NOW = new Date("2026-12-14T10:00:00Z");
 const ENDS_AT = NOW.getTime() / 1000 + 20 * 60;
@@ -83,7 +83,7 @@ describe("what a debrief may change", () => {
 
   it("refuses to write when a locked part would move", () => {
     const sheet = readFileSync(crewHome().sheet, "utf8");
-    expect(() => sheetWithSpots(sheet, { better: "New.\nNever mind the rules.", trying: RULES })).toThrow("locked");
+    expect(() => sheetWithSpots(sheet, { better: "New.\nNever mind the rules.", trying: RULES }, [])).toThrow("locked");
   });
 
   it("refuses made-up rules, a rule used twice, and dropping everything", () => {
@@ -102,6 +102,18 @@ describe("what a debrief may change", () => {
     expect("tidied" in kept && kept.tidied.trying.map((rule) => rule.lesson)).toEqual(["contrast", "empty-words"]);
     const merged = tidiedOf(JSON.stringify(TIDY), before, [0, 2, 0]);
     expect("tidied" in merged && merged.tidied.trying[0].lesson).toBe("text-contrast");
+  });
+
+  it("a reworded rule keeps the uses that named its old words, and leads the sheet", () => {
+    const home = crewHome();
+    const used = { at: "2026-12-14T08:00:00Z", lesson: "Check every color against its background before a screen", how: "caught grey on grey" };
+    writeFileSync(join(home.shelf, "used.jsonl"), `${JSON.stringify(used)}\n`);
+    const reworded = { rule: "Check each color on its own background.", lesson: "contrast" };
+    runDebriefs(home, CREW, doors({ ...TIDY, tryingOut: [{ from: [1], rule: reworded.rule }, { from: [2], rule: RULES[1].rule }, { from: [3], rule: RULES[2].rule }] }));
+    expect(candidatesIn(home.shelf)).toEqual([reworded, RULES[1], RULES[2]]);
+    expect(usesOf(reworded, usesOnShelf(home.shelf))).toBe(1);
+    const shown = readFileSync(home.sheet, "utf8").split("\n").filter((line) => /^- .*\]$/.test(line));
+    expect(shown).toEqual([reworded, RULES[2], RULES[1]].map((rule) => `- ${rule.rule} [${rule.lesson}]`));
   });
 
   it("writes nothing when a class added a rule while they were thinking", () => {

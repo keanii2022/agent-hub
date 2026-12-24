@@ -92,6 +92,11 @@ export function stageOf(schoolFolder: string, member: string): StageNow | null {
   return { name: stage.name, band: stage.band, since: moved.at };
 }
 
+/** The bar the member is held to now; before school started, the first stage's. */
+export function barNowOf(schoolFolder: string, member: string): Bar {
+  return barOf(stageNamed(stageOf(schoolFolder, member)?.name ?? "") ?? FIRST_STAGE);
+}
+
 export function isHeld(schoolFolder: string, member: string): boolean {
   return stageHistoryIn(schoolFolder, member).filter((event) => event.kind === "held" || event.kind === "released").at(-1)?.kind === "held";
 }

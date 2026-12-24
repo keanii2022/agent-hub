@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { basename, dirname, extname, join } from "node:path";
 import { libraryOf, type LibraryEntry } from "../../lib/crew/library";
 import { classroomOf, crewFileOf } from "../crew/goals";
+import { changedNothing } from "../crew/after-task.mjs";
 import { rulesIn, usedLinesIn, wordsOf } from "../crew/school";
 import { hallNameOf } from "./hall";
 import { learningFileOf, type LearningFile } from "./phone-learning";
@@ -73,8 +74,9 @@ function usedSince(file: string, sinceMs: number, nowMs: number): number {
   if (!existsSync(file)) return 0;
   return readFileSync(file, "utf8").split("\n").filter((line) => {
     try {
-      const at = Date.parse((JSON.parse(line) as { at?: unknown }).at as string);
-      return at >= sinceMs && at <= nowMs;
+      const used = JSON.parse(line) as { at?: unknown; how?: unknown };
+      const at = Date.parse(used.at as string);
+      return at >= sinceMs && at <= nowMs && !changedNothing(used.how);
     } catch {
       return false;
     }

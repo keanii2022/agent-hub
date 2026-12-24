@@ -21,7 +21,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CREW_FILE_DEFAULT, CREW_FILE_VARIABLE } from "../../config/houses";
 import { ROLE_CHECKS } from "../../config/role-checks";
-import { fixNotesIn, neededFixOf } from "./after-task.mjs";
+import { changedNothing, fixNotesIn, neededFixOf } from "./after-task.mjs";
 import {
   TIERS_FILE,
   calendarIn,
@@ -263,10 +263,10 @@ export function usesOf(folder: string, member: string, crewFile: string | null):
   const notes = fixNotesIn(folder);
   const counted = new Set<string>();
   const unchecked = new Set<string>();
-  const proven = (jsonLinesOf(join(folder, USED_FILE)) as { at?: unknown; run?: unknown; lesson?: unknown; project?: unknown; neededFix?: unknown }[]).flatMap((line) => {
+  const proven = (jsonLinesOf(join(folder, USED_FILE)) as { at?: unknown; run?: unknown; lesson?: unknown; how?: unknown; project?: unknown; neededFix?: unknown }[]).flatMap((line) => {
     const at = typeof line?.at === "string" ? line.at : "";
     const atMs = Date.parse(at);
-    if (!Number.isFinite(atMs)) return [];
+    if (!Number.isFinite(atMs) || changedNothing(line.how)) return [];
     // Levels and job proof count only jobs Keani didn't have to fix.
     if (line.neededFix === true || neededFixOf(at, line.project, notes)) return [];
     const lesson = typeof line.lesson === "string" ? line.lesson.trim().toLowerCase() : "";

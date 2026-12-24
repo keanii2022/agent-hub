@@ -21,22 +21,28 @@ const LINES_AT_MOST = 3;
 const USED_LINE = /^\s*(?:[-*]\s*)?\**USED\**:\s*(.+)$/gm;
 const LESSON_LINE = /^\s*(?:[-*]\s*)?\**LESSON\**:\s*(.+)$/gm;
 const NOTHING = /^(none|nothing|n\/a|-)\.?$/i;
+const STARTS_WITH_NOTHING = /^(none|nothing|n\/a)(?![a-z0-9])/i;
+
+/** True when a USED line's "what it changed" says nothing changed: the lesson was named, not used. */
+export function changedNothing(how) {
+  return typeof how === "string" && STARTS_WITH_NOTHING.test(how.trim());
+}
 
 const cleaned = (text) => text.replace(/`/g, "").replace(/\s+/g, " ").trim().slice(0, LINE_LETTERS_AT_MOST);
 
-/** The USED and LESSON lines in a reply; "none" and empty lines don't count. */
+/** The USED and LESSON lines in a reply; empty lines and ones that say nothing changed don't count. */
 export function afterTaskOf(reply) {
   if (typeof reply !== "string") return { used: [], lessons: [] };
   const used = [...reply.matchAll(USED_LINE)]
     .map((match) => cleaned(match[1]))
     .filter((line) => line !== "" && !NOTHING.test(line))
-    .slice(0, LINES_AT_MOST)
     .flatMap((line) => {
       const bar = line.search(/\s[|—]\s|\s-\s/);
       const lesson = (bar < 0 ? line : line.slice(0, bar)).trim();
       const how = bar < 0 ? "" : line.slice(bar).replace(/^\s[|—-]\s/, "").trim();
-      return lesson === "" ? [] : [{ lesson, how }];
-    });
+      return lesson === "" || NOTHING.test(lesson) || changedNothing(how) ? [] : [{ lesson, how }];
+    })
+    .slice(0, LINES_AT_MOST);
   const lessons = [...reply.matchAll(LESSON_LINE)]
     .map((match) => cleaned(match[1]))
     .filter((line) => line !== "" && !NOTHING.test(line))

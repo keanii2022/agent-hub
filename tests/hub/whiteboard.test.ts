@@ -102,6 +102,7 @@ describe("whiteboardOf", () => {
       at(NOW - 7 * DAY - 1000),   // just too old
       at(NOW - 30 * DAY),
       at(NOW + 60 * 1000),        // future
+      JSON.stringify({ at: new Date(NOW - DAY).toISOString(), lesson: "l", how: "none; it was blocked" }),
       "not json",
       JSON.stringify({ lesson: "no at" }),
       JSON.stringify({ at: "garbage" }),

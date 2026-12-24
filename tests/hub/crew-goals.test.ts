@@ -111,7 +111,7 @@ describe("crew goals move only with proof", () => {
     const finished = { id: "kept", who: "neo", started, ended: started + 600 };
     writeFileSync(crewFile, JSON.stringify({ open: { live: { id: "live", who: "neo", started: started + 3600 } }, agents: { neo: { history: [finished] } } }));
     const line = (at: string, run?: string) => JSON.stringify({ at, lesson: "spacing", how: "spaced it", ...(run === undefined ? {} : { run }) });
-    put(folder, "used.jsonl", [line("2026-12-16T10:05:00Z"), line("2026-12-16T09:00:00Z", "run-9"), line("2026-12-15T10:05:00Z"), line("2026-12-16T11:05:00Z"), "not json"].join("\n"));
+    put(folder, "used.jsonl", [line("2026-12-16T10:05:00Z"), line("2026-12-16T09:00:00Z", "run-9"), line("2026-12-15T10:05:00Z"), line("2026-12-16T11:05:00Z"), JSON.stringify({ at: "2026-12-16T09:30:00Z", lesson: "other", how: "none; it was blocked", run: "run-10" }), "not json"].join("\n"));
     expect(provenUsesOf(folder, "neo", crewFile)).toEqual([
       { at: "2026-12-16T10:05:00Z", run: "kept" },
       { at: "2026-12-16T09:00:00Z", run: "run-9" },

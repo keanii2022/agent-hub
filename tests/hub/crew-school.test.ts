@@ -7,7 +7,7 @@ import { libraryOf, libraryTrimOf, trimLibrary } from "../../lib/crew/library";
 import { libraryPathOf } from "../../lib/money/shelf";
 import { UNATTENDED_WORDS, permissionTool } from "../../mcp/permission-tool";
 import type { HubTools } from "../../mcp/tools";
-import { HELPS_LINE, LESSONS_END, LESSONS_START, RULES_AT_MOST, candidatesIn, candidatesWith, jobFileWithLessons, newRuleOf, promoteEarned, rulesEarned, rulesIn, rulesMovedToCandidates, saveCandidates, saveRules, schoolArgsOf, schoolPromptOf, schoolResultOf, schoolWordsOf, shelfSnapshotOf } from "../../scripts/crew/school";
+import { HELPS_LINE, LESSONS_END, LESSONS_START, RULES_AT_MOST, candidatesIn, candidatesWith, jobFileWithLessons, newRuleOf, promoteEarned, rulesEarned, rulesIn, rulesMovedToCandidates, saveCandidates, saveRules, schoolArgsOf, schoolPromptOf, schoolResultOf, schoolWordsOf, shelfSnapshotOf, tryingLinesOf, usedLinesIn, usesMatched, usesOf } from "../../scripts/crew/school";
 import { goalPickOf, goalsIn } from "../../scripts/crew/goals";
 import { EMPTY_CLOCK_STATE, SCHOOL_SCRIPT, nextJob, tickClock, type ClockJob, type ClockState, type ClockWorld } from "../../scripts/hub/crew-clock";
 import { CHAT_APPROVALS_VARIABLE, chatApprovalsPlaceFrom, type ChatApprovalsPlace } from "../../scripts/hub/chat-approvals";
@@ -330,6 +330,54 @@ describe("rules are earned on real work", () => {
     expect(promoteEarned(folder, jobFilePath, "2026-12-17")).toEqual([]);
   });
 
+  it("shows up to twenty rules being tried, most uses first, then newest", () => {
+    const trying = Array.from({ length: 23 }, (_, at) => ({ lesson: `l${at}`, rule: `Rule ${at}.` }));
+    const shown = tryingLinesOf(trying, trying.map((_, at) => (at === 0 ? 1 : at === 4 ? 2 : 0))).slice(2);
+    expect(shown).toHaveLength(20);
+    expect(shown.slice(0, 4)).toEqual(["- Rule 4. [l4]", "- Rule 0. [l0]", "- Rule 22. [l22]", "- Rule 21. [l21]"]);
+    expect(tryingLinesOf([], [])).toEqual([]);
+  });
+
+  it("redraws the job file in order of the uses on the shelf", () => {
+    const folder = freshFolder();
+    const jobFilePath = join(folder, "sora.md");
+    writeFileSync(jobFilePath, JOB_FILE);
+    saveCandidates(folder, [{ lesson: "a", rule: "First." }, { lesson: "b", rule: "Second." }, { lesson: "c", rule: "Third." }]);
+    writeFileSync(join(folder, "used.jsonl"), `${JSON.stringify(used("a", "2026-12-15T10:00:00Z"))}\n`);
+    saveRules(folder, jobFilePath, []);
+    expect(readFileSync(jobFilePath, "utf8")).toContain("- First. [a]\n- Third. [c]\n- Second. [b]\n" + LESSONS_END);
+  });
+
+  it("counts a use named by the rule's opening words or its [lesson], only when one rule fits", () => {
+    const scope = { lesson: "scope-check", rule: "Before handing over a step, list changed files with `git status` and check each against Scope." };
+    const tests = { lesson: "ran-tests", rule: "Before handing over a step, list the tests that ran." };
+    const count = (name: string, rule: typeof scope, older: typeof scope[] = []) => usesOf(rule, usesMatched([used(name, "2026-12-15T10:00:00Z")], [scope, tests], older));
+    expect(count("Before handing over a step, list changed files", scope)).toBe(1);
+    expect(count("Before handing over a step, list changed files", tests)).toBe(0);
+    expect(count("the scope rule [scope-check]", scope)).toBe(1);
+    // Fits two rules, too short, a half word, and other words than the rule's: none of them count.
+    for (const name of ["Before handing over a step, list", "Before handing over a step", "Before handing over a step, list changed fil", "list changed files with git status and check"]) {
+      expect([count(name, scope), count(name, tests)]).toEqual([0, 0]);
+    }
+    const oldWords = { lesson: "scope-check", rule: "Before a handover, go through every single changed file." };
+    expect(count("Before a handover, go through every single", scope)).toBe(0);
+    expect(count("Before a handover, go through every single", scope, [oldWords])).toBe(1);
+  });
+
+  it("promotes on a loosely named use, and never on a line that says nothing changed", () => {
+    const folder = freshFolder();
+    const jobFilePath = join(folder, "sora.md");
+    saveCandidates(folder, [{ lesson: "color", rule: "Check every color on its background before shipping." }]);
+    const lines = [used("color", "2026-12-15T10:00:00Z"), { ...used("color", "2026-12-16T10:00:00Z"), how: "none; the check was blocked" }];
+    const save = () => writeFileSync(join(folder, "used.jsonl"), lines.map((line) => JSON.stringify(line)).join("\n"));
+    save();
+    expect(usedLinesIn(folder)).toHaveLength(1);
+    expect(promoteEarned(folder, jobFilePath, "2026-12-16")).toEqual([]);
+    lines.push(used("Check every color on its background", "2026-12-17T10:00:00Z"));
+    save();
+    expect(promoteEarned(folder, jobFilePath, "2026-12-17").map((rule) => rule.lesson)).toEqual(["color"]);
+  });
+
   it("moves unproven rules back to candidates, each under its lesson's topic", () => {
     const folder = freshFolder();
     const jobFilePath = join(folder, "jig.md");
@@ -340,7 +388,7 @@ describe("rules are earned on real work", () => {
     expect(rulesIn(folder)).toEqual([]);
     expect(candidatesIn(folder)).toEqual([{ lesson: "premortem", rule: "Old one." }, { lesson: "outside-view", rule: "Old two." }]);
     const jobFile = readFileSync(jobFilePath, "utf8");
-    expect(jobFile).toContain("None yet. Your first rule comes after a lesson helps on two real jobs.\n\nTrying out (lesson in brackets):\n- Old one. [premortem]\n- Old two. [outside-view]\n" + LESSONS_END);
+    expect(jobFile).toContain("None yet. Your first rule comes after a lesson helps on two real jobs.\n\nTrying out (lesson in brackets):\n- Old two. [outside-view]\n- Old one. [premortem]\n" + LESSONS_END);
     expect(jobFile.split(LESSONS_END)[1]).toBe(jobFileWithLessons(JOB_FILE, []).split(LESSONS_END)[1]);
   });
 

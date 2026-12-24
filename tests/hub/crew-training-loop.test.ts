@@ -42,6 +42,11 @@ describe("after every task: USED and LESSON lines land on the member's shelf", (
     expect(afterTaskOf("All done, nothing to log.")).toEqual({ used: [], lessons: [] });
   });
 
+  it("skips a USED line whose change was nothing, without costing a real one its place", () => {
+    const reply = "USED: a | none; git status was blocked\nUSED: b | Nothing changed\nUSED: c | n/a\nUSED: none | no rule fit\nUSED: d | nonetheless caught one";
+    expect(afterTaskOf(reply).used).toEqual([{ lesson: "d", how: "nonetheless caught one" }]);
+  });
+
   it("files them for a real member only, and two uses earn the candidate its rule", () => {
     const school = freshFolder();
     const shelf = join(school, "mello");

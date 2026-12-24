@@ -1047,6 +1047,18 @@ Template:
 **Checked:** at phone size it runs at 60 frames a second, the same as before. With the processor slowed four times and a finger swiping it stays around 57. The first load grew from about 23 to 25 MB, mostly the four new objects.
 
 **Left for later:** how it feels in the hand, the little buzzes and the smoothness are not checked on a real iPhone yet.
+## Rules in training count again (2026-12-24)
+
+**What was wrong:** a rule earns its place when the crew names it on real jobs, but most of those mentions never counted. People wrote the rule's opening words or its old words from before a debrief, and the count only knew the exact text. The sheet also showed six rules at most, so the rest couldn't be named at all.
+
+**Decided:**
+- A loosely written name counts when it can only mean one rule. If two rules fit, it counts for neither.
+- "None" or "nothing changed" is a rule that was named, not used, so it doesn't count.
+- The sheet shows up to 20 rules being tried, most used first.
+- What it takes to be proven hasn't moved.
+
+**Still open:** uses written during improvement rounds, money runs and outreach runs aren't filed anywhere. When two rules are merged, only the most used one's count carries on.
+
 ## The desktop widget's tests (2026-12-24)
 
 **What was wrong:** eight tests failed because they were behind the app, not because the widget broke. While fixing them it turned out the test hub ran boxcutter's real "what needs you" command, so real business records landed in the test output folder. That folder is never in git, and it has been cleared.

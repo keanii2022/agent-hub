@@ -13,7 +13,8 @@ import { hubDataFolderOf, hubLogFileOf, type HubLogEntry } from "../../lib/hub/h
 import { hubDatabasePath } from "../../lib/hub/running";
 import { setStandingGoal } from "../crew/goals";
 import { appendLinesLocked, updateFileLocked, writeFileAtomic } from "../crew/safe-write.mjs";
-import { RULE_LETTERS_AT_MOST, TRYING_HEADING, candidatesIn, rulesIn, saveCandidates, tryingLinesOf, usedLinesIn, usesOf, withShelfLock, wordsOf, type Candidate } from "../crew/school";
+import { OLDER_RULES_FILE, RULE_LETTERS_AT_MOST, TRYING_HEADING, candidatesIn, rulesIn, saveCandidates, tryingLinesOf, usedLinesIn, usesOf, usesOnShelf, withShelfLock, wordsOf, type Candidate } from "../crew/school";
+import { barNowOf } from "../crew/stages";
 import { answerOf, askClaude } from "./ask-claude";
 import { agentsFolderOf, crewOf } from "./crew";
 import { CARD_END, CARD_GOAL_FROM, CARD_START, GETTING_BETTER_LABEL, GROWTH_GOAL_KIND, GROWTH_GOAL_STEPS, LESSONS_END, LESSONS_START, hallSelfOf } from "./crew-card";
@@ -24,7 +25,6 @@ import { crewWindowOf, restingNow, weekUsedOf } from "./window-budget";
 
 export const DEBRIEF_FOLDER = "crew-debrief";
 export const DEBRIEF_SCRIPT = "crew:debrief";
-export const OLDER_RULES_FILE = "candidates-older.md";
 const LOG_FILE = "debriefs.jsonl";
 const SWITCH_FILE = "switch.json";
 const RUNNING_FILE = "running.json";
@@ -120,10 +120,10 @@ export function lockedPartsOf(sheet: string): string {
   return withSpan(bare, tryingSpanOf(bare), "");
 }
 
-/** The sheet with new words in its two open spots. Throws if anything locked would change. */
-export function sheetWithSpots(sheet: string, spots: OpenSpots): string {
+/** The sheet with new words in its two open spots, the rules ordered by `uses` (one count per rule). Throws if anything locked would change. */
+export function sheetWithSpots(sheet: string, spots: OpenSpots, uses: readonly number[]): string {
   const better = spots.better === null ? sheet : withSpan(sheet, betterSpanOf(sheet), ` ${spots.better}`);
-  const next = withSpan(better, tryingSpanOf(better), tryingLinesOf(spots.trying).map((line) => `${line}\n`).join(""));
+  const next = withSpan(better, tryingSpanOf(better), tryingLinesOf(spots.trying, uses).map((line) => `${line}\n`).join(""));
   if (lockedPartsOf(next) !== lockedPartsOf(sheet)) throw new Error("It would have changed a locked part of the sheet.");
   return next;
 }
@@ -207,7 +207,7 @@ export function tidiedOf(answer: string, before: OpenSpots, uses: readonly numbe
     }
   });
   if (trying.length === 0 && before.trying.length > 0) return { refused: "It would have dropped every rule.", said };
-  // The sheet shows the newest few, so rules keep the order they were learned in.
+  // The sheet breaks ties by newest, so rules keep the order they were learned in.
   trying.sort((one, other) => Math.max(...one.from) - Math.max(...other.from));
   return { tidied: { said, better, trying, putAway: before.trying.filter((_, index) => !taken.has(index + 1)) } };
 }
@@ -267,14 +267,24 @@ function setGrowthGoal(shelf: string, better: string | null, now: Date): void {
   if (better !== null) setStandingGoal(shelf, better, GROWTH_GOAL_KIND, GROWTH_GOAL_STEPS, CARD_GOAL_FROM, now);
 }
 
+/** Each rule's uses that count at the member's stage, for the order on the sheet. */
+function countedUsesOf(places: Places, agent: string, rules: readonly Candidate[]): number[] {
+  const used = usesOnShelf(shelfOf(places, agent), rules);
+  const bar = barNowOf(join(places.dataFolder, CREW_SCHOOL_FOLDER), agent);
+  return rules.map((rule) => usesOf(rule, used, bar));
+}
+
 /** Writes the tidied spots. Throws, with nothing written, when the sheet moved since it was read or a locked part would change. */
 function writeTidied(places: Places, agent: string, id: string, before: OpenSpots, tidied: Tidied, now: Date): void {
   const shelf = shelfOf(places, agent);
   withShelfLock(shelf, () => {
     if (!sameRules(candidatesIn(shelf), before.trying)) throw new Error("The rules changed while they were thinking.");
+    // Counted under the old words: the new ones aren't on the shelf yet. A merged rule carries on its most used one's name.
+    const usesBefore = countedUsesOf(places, agent, before.trying);
+    const uses = tidied.trying.map((rule) => Math.max(...rule.from.map((number) => usesBefore[number - 1])));
     updateFileLocked(sheetFileOf(places, agent), (sheet: string | null) => {
       if (sheet === null || openSpotsOf(sheet, []).better !== before.better) throw new Error("The sheet changed while they were thinking.");
-      const next = sheetWithSpots(sheet, tidied);
+      const next = sheetWithSpots(sheet, tidied, uses);
       keepCopies(debriefFolderOf(places.dataFolder), agent, id, sheet, readFileSync(join(shelf, "candidates.md"), { encoding: "utf8", flag: "a+" }));
       return next;
     });
@@ -292,7 +302,7 @@ export function debriefOne(places: Places, member: { name: string; display: stri
   const shelf = shelfOf(places, member.name);
   const sheet = readFileSync(sheetFileOf(places, member.name), "utf8");
   const before = openSpotsOf(sheet, candidatesIn(shelf));
-  const used = usedLinesIn(shelf);
+  const used = usesOnShelf(shelf);
   const uses = before.trying.map((rule) => usesOf(rule, used));
   const answer = answerOf(ask(debriefPromptOf(member.display, hallSelfOf(sheet).card.filter((line) => !line.startsWith(BETTER_START.slice(2))), before, uses, dayOf(places.dataFolder, member.name, window.since, now))));
   if (answer === null) return null;
@@ -465,7 +475,7 @@ export function putDebriefBack(places: Places, id: unknown, now: Date): PutBackA
         if (sheet === null) throw new Error("Their sheet is gone.");
         // A line someone changed since then is theirs to keep.
         if (openSpotsOf(sheet, []).better === entry.after.better && entry.after.better !== entry.before.better) better = entry.before.better;
-        return sheetWithSpots(sheet, { better, trying });
+        return sheetWithSpots(sheet, { better, trying }, countedUsesOf(places, entry.agent, trying));
       });
       saveCandidates(shelf, trying);
     });
