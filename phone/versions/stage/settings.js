@@ -108,7 +108,7 @@ const soundSwitch = document.getElementById("sound-switch");
 
 function showSound() {
   soundSwitch.setAttribute("aria-checked", String(sound.on));
-  document.getElementById("sound-sub").textContent = sound.on ? "On · the hub's ambient loop" : "Off";
+  document.getElementById("sound-sub").textContent = sound.on ? "On · ambience, taps and transitions" : "Off";
 }
 
 soundSwitch.addEventListener("click", () => {

@@ -151,10 +151,13 @@ test.describe("with the Projects sheet", () => {
   });
 
   test("the stage has sound, on until it's turned off, and the off is kept", async ({ page }) => {
+    const ambience = page.waitForRequest(/\/widget\/sounds\/ambient\.m4a$/);
+    const opening = page.waitForRequest(/\/widget\/sounds\/open\.wav$/);
     const { problems } = await openSettings(page);
+    await Promise.all([ambience, opening]);
     const sound = page.locator("#settings").getByRole("switch", { name: "Sound" });
     await expect(sound).toHaveAttribute("aria-checked", "true");
-    await expect(page.locator("#sound-sub")).toHaveText("On · the hub's ambient loop");
+    await expect(page.locator("#sound-sub")).toHaveText("On · ambience, taps and transitions");
     await shoot(page, "sound-on");
     await sound.click();
     await expect(sound).toHaveAttribute("aria-checked", "false");
