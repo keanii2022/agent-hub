@@ -53,7 +53,7 @@
 
 /* The crew's on it: the wrench itself breathes. Nothing spins, nothing blinks. */
 #fix-open.working svg {
-  color: var(--glow);
+  color: var(--busy);
   animation: fix-breathe 2.8s ease-in-out infinite;
 }
 
@@ -76,17 +76,22 @@
   box-shadow: 0 0 10px rgba(255, 190, 110, 0.7);
 }
 
-/* When a panel reaches the top of a phone (a full chat, or any chat with the keyboard up), its name steps aside. */
+/* With the keyboard up a panel is lifted to the very top, under these two: they step out until the typing's done. An open one stays, so it can be closed. */
+body:has(.focus.typing) .corner-button:not([aria-expanded="true"]) {
+  visibility: hidden;
+}
+
+/* When a panel reaches the top of a phone (a full chat), its name steps aside. */
 @media (max-width: 899px) {
-  body:has(.corner-button:not([hidden])) .focus:is(.full, .typing) .focus-head {
+  body:has(.corner-button:not([hidden])) .focus.full:not(.typing) .focus-head {
     padding-left: 56px;
   }
 
-  body:has(#fix-open:not([hidden])):has(#usage-open:not([hidden])) .focus:is(.full, .typing) .focus-head {
+  body:has(#fix-open:not([hidden])):has(#usage-open:not([hidden])) .focus.full:not(.typing) .focus-head {
     padding-left: 106px;
   }
 
-  /* With the keyboard up a panel reaches the very top: its first line stays level with the corner, the rest below it. */
+  /* With the keyboard up a panel reaches the very top: its first line clears the clock, the rest below it. */
   body:has(.corner-button:not([hidden])) .focus.typing:not(.full) .focus-head {
     min-height: calc(max(14px, env(safe-area-inset-top)) + 40px);
     padding-top: calc(env(safe-area-inset-top, 0px) + 6px);

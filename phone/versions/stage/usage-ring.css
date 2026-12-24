@@ -2,17 +2,12 @@
 
 #usage-open,
 .usage-part {
-  --level: #b9d3df;
-}
-
-#usage-open[data-level="near"],
-.usage-part[data-level="near"] {
-  --level: #ffd9a0;
+  --level: #e4eef3;
 }
 
 #usage-open[data-level="full"],
 .usage-part[data-level="full"] {
-  --level: #ffab98;
+  --level: #ff8f86;
 }
 
 #usage-open svg {

@@ -62,6 +62,8 @@ test.afterAll(async () => hub?.close());
 type RingEntry = { project: string; object: string | null; waiting?: boolean; purpose?: string | null };
 type Options = {
   extra?: string[];
+  /** Only these projects on the ring. */
+  only?: string[];
   waiting?: string;
   /** Purposes to set (or `null` to clear) per project, on top of what the hub says. */
   purposes?: Record<string, string | null>;
@@ -74,7 +76,7 @@ type Options = {
 };
 
 /** Opens the landing screen with the real GLBs and optionally a bigger, waiting or re-purposed ring; returns what went wrong. */
-async function openLanding(page: Page, { extra = [], waiting, purposes = {}, asking = [], working, moving = false }: Options = {}): Promise<string[]> {
+async function openLanding(page: Page, { extra = [], only = RING, waiting, purposes = {}, asking = [], working, moving = false }: Options = {}): Promise<string[]> {
   if (models !== "") {
     await page.route("**/api/objects/*.glb", (route) => {
       const name = new URL(route.request().url()).pathname.split("/").pop() ?? "";
@@ -88,7 +90,7 @@ async function openLanding(page: Page, { extra = [], waiting, purposes = {}, ask
   }
   await page.route("**/api/ring", async (route) => {
     const answer = await (await route.fetch()).json();
-    const ring: RingEntry[] = answer.ring.map((entry: RingEntry) => ({ ...entry, object: models !== "" && RING.includes(entry.project) ? `/api/objects/${entry.project}.glb` : entry.object }));
+    const ring: RingEntry[] = answer.ring.filter((entry: RingEntry) => only.includes(entry.project)).map((entry: RingEntry) => ({ ...entry, object: models !== "" && RING.includes(entry.project) ? `/api/objects/${entry.project}.glb` : entry.object }));
     for (const project of extra) ring.push({ project, object: null, waiting: false });
     for (const entry of ring) if (entry.project in purposes) entry.purpose = purposes[entry.project];
     if (waiting !== undefined) for (const entry of ring) entry.waiting = entry.project === waiting;
@@ -112,7 +114,7 @@ async function openLanding(page: Page, { extra = [], waiting, purposes = {}, ask
   await page.waitForURL(`**${PAGE}`);
   const problems = watchProblems(page);
   await page.goto(`${hub.origin}${PAGE}`);
-  await expect(page.locator(".label")).toHaveCount(RING.length + extra.length);
+  await expect(page.locator(".label")).toHaveCount(only.length + extra.length);
   await expect(page.locator(".tag[data-agent]")).toHaveCount(CREW.length);
   if (moving) await page.waitForTimeout(1500);
   else await settle(page);
@@ -146,6 +148,35 @@ async function sampleWhileMoving(page: Page, width: number, height: number, ms: 
     await page.waitForTimeout(120);
   }
   return [...seen];
+}
+
+// Three is Keani's ring; two and four are one project dropped or added.
+for (const count of [2, 3, 4]) {
+  test.describe("a phone on its side", () => {
+    test.use({ viewport: { width: 852, height: 393 }, hasTouch: true, reducedMotion: "reduce" });
+
+    test(`${count} projects never cross each other, all the way round the ring`, async ({ page }) => {
+      test.skip(models === "", "no GLBs: set OBJECT_GLBS or install Blender");
+      test.setTimeout(180_000);
+      const problems = await openLanding(page, { extra: count === 4 ? ["demo-day"] : [], only: count === 2 ? RING.slice(0, 2) : undefined });
+      const front = await frontProject(page);
+      // A finger resting on the ring keeps it from settling back onto a seat between readings.
+      await page.mouse.move(852 * 0.3, front.top - 20);
+      await page.mouse.down();
+      const crossed = new Set<string>();
+      let sat = "";
+      for (let step = 0; step <= 12; step += 1) {
+        await page.evaluate((spin) => (window as unknown as { __stage: { spin: (turned: number) => void } }).__stage.spin(spin), (step / 12) * ((Math.PI * 2) / count));
+        const seats = async () => JSON.stringify((await drawnBoxes(page)).filter((thing) => thing.kind === "project").map((thing) => Math.round(thing.left)));
+        await expect.poll(seats, { message: "the ring didn't turn" }).not.toBe(sat);
+        sat = await seats();
+        for (const line of await objectProblems(page, 852, 393)) crossed.add(line);
+      }
+      await page.mouse.up();
+      expect([...crossed]).toEqual([]);
+      expect(problems).toEqual([]);
+    });
+  });
 }
 
 for (const size of SIZES) {

@@ -1068,3 +1068,15 @@ Template:
 - The phone's test hub needs no switch: it has an invented home folder, so the real projects aren't there to find.
 - Three pictures were taken again, because the request card now shows the whole path of the file it asks for.
 
+## Small screens (2026-12-24)
+
+**Built:** names on the turning ring no longer run into each other. The black strip at the bottom of the home-screen app is gone. A project's earnings have a line of their own that's never cut off. An unpaired phone reads "This phone isn't paired yet. Open the pair link your Mac shows." instead of a command.
+
+**Decided:**
+- When two project names come close, the one further back fades out and the front one stays. The hidden project's object can still be tapped. With six or more projects some back names are hidden until they come round.
+- On the narrowest phones the two buildings stand further apart and the crew's names sit closer together, so every name shows and takes its own tap.
+- iOS lays a home-screen app out one status bar too short. Asking for the full screen height, in that mode only, fixes it. Checked in the iPhone simulator, not on Keani's phone.
+- Amber only means "waiting on you". The usage ring is white, then red from 90%. The crew at work is a soft teal.
+- While typing, the wrench and the usage ring step out of the way. If one of their own panels is open, its button stays so it can be closed.
+- With the phone on its side, one project no longer crosses another as the ring turns: the ring is a little deeper there, so the back projects sit slightly smaller. Holds for up to four projects. With five or more, some still pass behind others.
+- The round chat bubble over the keyboard in Keani's recording isn't the app's: a web page can't draw on top of the iOS keyboard.

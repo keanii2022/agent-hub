@@ -14,18 +14,18 @@
 
 .chat-wires .wire {
   fill: none;
-  stroke: color-mix(in srgb, var(--glow) 26%, transparent);
+  stroke: color-mix(in srgb, var(--busy) 26%, transparent);
   stroke-width: 1;
   stroke-dasharray: 2 5;
 }
 
 .chat-wires .wire-spark {
   fill: none;
-  stroke: var(--glow);
+  stroke: var(--busy);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-dasharray: 3 600;
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--glow) 85%, transparent));
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--busy) 85%, transparent));
   animation: wire-spark 2.6s linear infinite;
 }
 
@@ -35,7 +35,7 @@
 
 .chat-wires.thinking .wire-spark.them {
   stroke-width: 2.5;
-  filter: drop-shadow(0 0 6px var(--glow));
+  filter: drop-shadow(0 0 6px var(--busy));
   animation-duration: 1.1s;
 }
 
@@ -61,8 +61,8 @@
 .chat-embers i {
   position: absolute;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #fff4e2, var(--glow) 55%, color-mix(in srgb, var(--glow) 35%, transparent));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--glow) 70%, transparent);
+  background: radial-gradient(circle at 35% 35%, #f3fbf9, var(--busy) 55%, color-mix(in srgb, var(--busy) 35%, transparent));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--busy) 70%, transparent);
   animation: ember-pulse 1.2s ease-in-out infinite;
 }
 

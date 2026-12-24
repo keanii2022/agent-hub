@@ -1032,7 +1032,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     }
     if (path === "/api/pair" && method === "POST") return pair(request, response);
     if (!hasPairedCookie(request.headers.cookie, readToken(tokenFile))) {
-      send(response, 401, { reason: "This phone isn't paired. Open the pair link from hub:phone -- pair." });
+      send(response, 401, { reason: "This phone isn't paired yet. Open the pair link your Mac shows." });
       return;
     }
     const onServedName = servedName !== null && request.headers.host?.toLowerCase() === servedName;

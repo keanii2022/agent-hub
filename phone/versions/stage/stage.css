@@ -4,6 +4,8 @@
   --dim: rgba(238, 242, 243, 0.62);
   /* Amber means one thing here: something waits on Keani. */
   --glow: #ffd9a0;
+  /* The crew is busy or talking: cool, so it never reads as a call for Keani. */
+  --busy: #b2ded6;
   --focus: #cfe3f2;
   --edge: rgba(255, 255, 255, 0.12);
   --hair: rgba(255, 255, 255, 0.075);
@@ -53,6 +55,16 @@ body {
   -webkit-tap-highlight-color: transparent;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/*
+ * As a Home Screen app, iOS lays the page out one status bar shorter than the screen and leaves the rest black at the
+ * bottom. It gives the page the whole screen once something in it is that tall; 100vh is the full height there.
+ */
+@media (display-mode: standalone) {
+  html {
+    min-height: 100vh;
+  }
 }
 
 .scene {
@@ -232,6 +244,11 @@ body {
     0 1px 2px rgba(0, 0, 0, 0.9),
     0 0 14px rgba(0, 0, 0, 0.8);
   will-change: transform, opacity;
+}
+
+/* A project name that gave way to a nearer one can't be tapped by accident; its object still can. */
+.label.quiet {
+  pointer-events: none;
 }
 
 /* A name is hidden until the stage first places it (its inline transform), so none piles up in the corner while the stage loads or is locked. */
@@ -1388,6 +1405,36 @@ body:not(.loading) .opening .porch {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
 }
 
+/* What a project has earned: one line of its own under the status, so it's never the part that needs a scroll. */
+.room-earned {
+  flex: none;
+  padding: 2px 0 12px;
+}
+
+/* A narrow phone breaks the line between the two amounts, never inside one. */
+.room-earned span {
+  white-space: nowrap;
+}
+
+/* The shortest phones keep a few lines of chat in view too. */
+@media (max-height: 600px) {
+  .focus-body:has(.room-earned) .room-status {
+    max-height: 34%;
+  }
+}
+
+.room-earned .earned {
+  font-size: var(--size-side);
+}
+
+.room-earned .earned-big {
+  font-size: 18px;
+}
+
+.focus-body:has(.room-say .say-field:focus) .room-earned {
+  display: none;
+}
+
 /* The plan's three lines fold away while the chat's box is typed in, so the chat gets their height. */
 .plan-lines {
   display: grid;
@@ -1481,10 +1528,6 @@ body:not(.loading) .opening .porch {
   min-height: 44px;
   margin-bottom: 6px;
   font-size: 14px;
-}
-
-.room-status .earned-big {
-  font-size: 18px;
 }
 
 .room {

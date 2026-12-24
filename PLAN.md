@@ -1022,6 +1022,7 @@ Decided so far:
   - [x] 8, the rest: three lines above a project's chat, from its own plan and history. **Now** (the step being built and who's on it, or "Nobody's on it right now"), **Next** (the step after), **Last done** (the latest finished step and when). They fold away while typing. A project with no plan says so.
   - [x] 10: the pager row in Settings is cut (Keani, 2026-12-23).
   - [x] 11: a quicker way to "Something's off", which grew into step 179.
+  - [x] Small screens (2026-12-24): names no longer overlap, projects don't cross with the phone on its side, no black strip at the bottom, a project's earnings show in full, the usage ring isn't amber, and an unpaired phone gets plain words.
 - **Dependencies:** none.
 - **Done when:** each item is fixed or Keani has said to leave it, and Keani has seen it on the phone.
 - **Out of scope:** adding a test from the app (review item 4), search by meaning (177), the old desktop widget's failing tests.

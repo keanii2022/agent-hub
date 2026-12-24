@@ -3,7 +3,7 @@
 import * as THREE from "./three.js";
 import { at, button, get, make, post, whenUnpaired } from "../home/api.js";
 import { CREW, nameOf } from "../home/people.js";
-import { animateMember, backToIdle, doingOf, faceForward, gatherSpotsOf, HALL_BUILDING, hallBuildingOf, measureMember, measureName, membersOf, onBody, settleNames, STANDEE_HEIGHT, swapInBody, swapInHall } from "./crew-ring.js";
+import { animateMember, backToIdle, doingOf, faceForward, gatherSpotsOf, HALL_BUILDING, hallBuildingOf, measureMember, measureName, membersOf, onBody, partNames, settleNames, STANDEE_HEIGHT, swapInBody, swapInHall } from "./crew-ring.js";
 import { forget, jobsOpen, readCrew, redraw, roleWordsOf, showHall, showMember } from "./crew-panel.js";
 import { crewListOf, hallRowsOf } from "./crew-words.js";
 import { closeRoom, openRoom, roomOpenFor } from "./project-room.js";
@@ -121,12 +121,18 @@ function crowdedRing() {
   if (window.innerHeight < 500) return { spread, x: pieces.length > 7 ? 4.2 : 5, z: 0.9 };
   return pieces.length === 5 ? { spread, x: 2.5, z: 1.15 } : { spread, x: 3.1, z: 1.5 };
 }
+/**
+ * A phone on its side, by how many projects: how far the seats drift off even, and how deep the oval opens for its
+ * radius. Seen that level, one passing behind another only clears it with depth, measured over whole turns.
+ */
+const SIDEWAYS_RING = { 2: { spread: 0.15, z: 1.5 }, 3: { spread: 0.15, z: 1.1 }, 4: { spread: 0.4, z: 1.55 } };
+const sidewaysRing = () => (camera.aspect > 1.9 ? SIDEWAYS_RING[pieces.length] : undefined);
 const CROWDED_CREW_SCALE = 1.35;
 /** A small phone, or eight projects and up on any phone: any bigger and the crew's names run out of room between the bodies. */
 const PACKED_CREW_SCALE = 1.06;
 const projectSpread = () => {
   if (pieces.length > 4) return crowdedRing().spread;
-  return camera.aspect < 0.8 && pieces.length <= 3 ? PROJECT_SPREAD_FEW_TALL : PROJECT_SPREAD;
+  return camera.aspect < 0.8 && pieces.length <= 3 ? PROJECT_SPREAD_FEW_TALL : (sidewaysRing()?.spread ?? PROJECT_SPREAD);
 };
 function onOval(home, seat, count, spin, shape, spread = SPREAD_AT_ENDS) {
   const even = (seat / count) * Math.PI * 2 + spin;
@@ -395,7 +401,7 @@ function layOut(entries) {
     const purpose = typeof entry.purpose === "string" ? entry.purpose : null;
     const plinth = plinthOf(purpose);
     ring.add(plinth, shadow, group);
-    const piece = { kind: "project", project: entry.project, group, home: group.position.clone(), body, label: labelFor(entry.project, purpose), waiting: false, bob: index * 1.7, seat: index, halo, shadow, plinth, base: SLAB.height / 2, front: SLAB.depth / 2, restY: 0, sway: 0, reach: PLINTH.radius };
+    const piece = { kind: "project", project: entry.project, group, home: group.position.clone(), body, label: labelFor(entry.project, purpose), waiting: false, bob: index * 1.7, seat: index, halo, shadow, plinth, base: SLAB.height / 2, front: SLAB.depth / 2, restY: 0, sway: 0, reach: PLINTH.radius, nameBox: { left: 0, right: 0, top: 0, bottom: 0 }, nameSize: { w: 0, h: 0, box: 0 }, nameDepth: 0, nameWant: 0, nameRoom: 1, nameBlocked: false };
     footprintOf(piece);
     if (entry.object !== null) swapInModel(piece, entry.object);
     return piece;
@@ -445,6 +451,8 @@ const CLASSROOM_GAP = 0.45;
 /** Air between the classroom and the Hall when they stand side by side: tighter upright, where width is what limits everyone's size. */
 const PAIR_GAP = 1.0;
 const PAIR_GAP_ROWS = 0.6;
+/** On a narrow phone the buildings are small but their names are not: stood this far apart, neither name covers the other. */
+const PAIR_GAP_NARROW = 2.7;
 const classroomBuilding = new THREE.Group();
 village.add(classroomBuilding);
 litBuildings.push(classroomBuilding);
@@ -497,7 +505,7 @@ function placeClassroom() {
   const half = classroomLook.half * look.hall;
   classroomSpot.pill = !crewShape.tall && camera.aspect < 0.8;
   const paired = !crewShape.wide && !classroomSpot.pill;
-  const gap = crewShape.tall ? PAIR_GAP_ROWS : PAIR_GAP;
+  const gap = !crewShape.tall ? PAIR_GAP : narrow() ? PAIR_GAP_NARROW : PAIR_GAP_ROWS;
   hallX = paired ? gap / 2 + half : 0;
   hallBuilding.position.x = hallX;
   placeHallName();
@@ -591,6 +599,11 @@ function crewWords() {
 const ROW_AIR_PX = 10;
 /** Neighbours in a row sit evenly spaced, so the tightest pair sets the step: this much air between their names. */
 const ROW_NAME_AIR_PX = 12;
+/** Air at the screen's edge in the rows layout. */
+const ROW_EDGE_PX = 14;
+/** Five names in a row don't fit a 320px phone with that air, and then no camera distance does: it backs off until everyone is a speck. */
+const narrow = () => window.innerWidth < 360;
+const rowAir = () => (narrow() ? { names: 8, edge: 8 } : { names: ROW_NAME_AIR_PX, edge: ROW_EDGE_PX });
 /**
  * Upright on a phone the crew stands in two rows (see gatherSpotsOf), measured on the screen as the camera stands
  * now: the back row steps forward until its heads clear the Hall's name, the front row until its heads clear the
@@ -616,7 +629,7 @@ function measureRows(fewTall) {
   const inBack = Math.ceil(widths.length / 2);
   let needPx = 0;
   for (let index = 0; index + 1 < widths.length; index += 1) {
-    if (index + 1 !== inBack) needPx = Math.max(needPx, (widths[index] + widths[index + 1]) / 2 + ROW_NAME_AIR_PX);
+    if (index + 1 !== inBack) needPx = Math.max(needPx, (widths[index] + widths[index + 1]) / 2 + rowAir().names);
   }
   const pxPerUnit = (x, y, z) => Math.max(1, ((ndcOf(x + 1, y, z).x - ndcOf(x, y, z).x) / 2) * width);
   const x = Math.max(ROW_HALF, (needPx / pxPerUnit(0, aim.crewY, back)) * 2);
@@ -646,7 +659,9 @@ function spreadNames() {
   }
   const width = window.innerWidth;
   const height = window.innerHeight;
-  const edge = 14;
+  // A narrow phone asks for less air: with the full amount the names push each other in circles and never all fit.
+  const air = narrow() ? 11 : NAME_AIR_PX;
+  const edge = narrow() ? 8 : 14;
   const onScreen = (x, z, up = 0) => {
     const at = ndcOf(x, aim.crewY + up, z);
     return { x: ((at.x + 1) / 2) * width, y: ((1 - at.y) / 2) * height };
@@ -689,8 +704,8 @@ function spreadNames() {
     // The Hall's and the classroom's names keep clear of bodies: whoever stands in one steps aside.
     for (const fixed of [hall, classroom]) {
       for (const b of boxes) {
-        if (fixed.y + fixed.h + NAME_AIR_PX / 2 <= b.head || fixed.y >= b.foot + NAME_AIR_PX / 2) continue;
-        const short = (fixed.w + b.body) / 2 + NAME_AIR_PX / 2 - Math.abs(fixed.x - b.x);
+        if (fixed.y + fixed.h + air / 2 <= b.head || fixed.y >= b.foot + air / 2) continue;
+        const short = (fixed.w + b.body) / 2 + air / 2 - Math.abs(fixed.x - b.x);
         if (short <= 1) continue;
         crowded = true;
         push(b, (b.x === fixed.x ? -1 : Math.sign(b.x - fixed.x)) * short * 0.6);
@@ -700,9 +715,9 @@ function spreadNames() {
     for (const a of boxes) {
       for (const b of boxes) {
         if (a === b) continue;
-        const apartY = a.y + a.h + NAME_AIR_PX / 2 <= b.head || a.y >= b.foot + NAME_AIR_PX / 2;
+        const apartY = a.y + a.h + air / 2 <= b.head || a.y >= b.foot + air / 2;
         if (apartY) continue;
-        const short = (a.w + b.body) / 2 + NAME_AIR_PX / 2 - Math.abs(a.x - b.x);
+        const short = (a.w + b.body) / 2 + air / 2 - Math.abs(a.x - b.x);
         if (short <= 1) continue;
         crowded = true;
         const away = a.x === b.x ? (a.x < width / 2 ? -1 : 1) : Math.sign(a.x - b.x);
@@ -714,8 +729,8 @@ function spreadNames() {
       const a = boxes[one];
       for (const b of [hall, classroom, ...boxes.slice(one + 1)]) {
         const apartY = a.y < b.y ? b.y - (a.y + a.h) : a.y - (b.y + b.h);
-        if (apartY >= NAME_AIR_PX) continue;
-        const need = (a.w + b.w) / 2 + NAME_AIR_PX;
+        if (apartY >= air) continue;
+        const need = (a.w + b.w) / 2 + air;
         const dx = a.x - b.x;
         const short = need - Math.abs(dx);
         if (short <= 1) continue;
@@ -726,13 +741,13 @@ function spreadNames() {
           // The classroom's name sits at the back by the Hall, so whoever's name crowds it can also step forward,
           // further than between crew: at a screen edge, stepping forward is the only way out.
           push(a, away * short * 0.3);
-          a.spot.z = Math.min(startZ[a.index] + 2 * FORWARD_MAX, a.spot.z + Math.min((NAME_AIR_PX - apartY) * 0.5, short * 0.5) / a.perDepth);
+          a.spot.z = Math.min(startZ[a.index] + 2 * FORWARD_MAX, a.spot.z + Math.min((air - apartY) * 0.5, short * 0.5) / a.perDepth);
         }
         else {
           push(a, away * short * 0.3);
           push(b, -away * short * 0.3);
           const lower = a.y > b.y ? a : b;
-          const step = Math.min((NAME_AIR_PX - apartY) * 0.3, short * 0.3) / lower.perDepth;
+          const step = Math.min((air - apartY) * 0.3, short * 0.3) / lower.perDepth;
           lower.spot.z = Math.min(startZ[lower.index] + FORWARD_MAX, lower.spot.z + step);
         }
       }
@@ -957,7 +972,7 @@ function frameCamera() {
   if (tall) crewShape.z -= 0.04 * Math.min(4, Math.max(0, pieces.length - 4));
   // A narrow screen has no width to spare, so a bigger ring grows deeper instead of wider.
   projectShape.x = tall ? (pieces.length <= 3 ? Math.min(radius * 1.7, 3.1) : Math.min(radius * 1.25, 2.3)) : radius * (wide ? 3.8 : 1.9);
-  projectShape.z = fewTall ? radius * 0.3 : tall ? radius * 1.1 + Math.max(0, radius - 2) * 3.4 : radius * (wide ? 0.9 : 1.15);
+  projectShape.z = fewTall ? radius * 0.3 : tall ? radius * 1.1 + Math.max(0, radius - 2) * 3.4 : radius * (wide ? (sidewaysRing()?.z ?? 0.9) : 1.15);
   if (pieces.length > 4) {
     const ring = crowdedRing();
     projectShape.x = radius * ring.x;
@@ -1068,7 +1083,11 @@ function fitRows(topPx, bottomPx) {
   const crewNames = crewWords();
   const nameDown = Math.max(...crewNames.map((one) => one.down));
   const nameTall = Math.max(...crewNames.map((one) => one.h)) + SUB_LINE_PX;
-  const endName = Math.max(...crewNames.map((one) => one.w));
+  const widestName = Math.max(...crewNames.map((one) => one.w));
+  const inBack = Math.ceil(crewNames.length / 2);
+  // A narrow phone can't spare room for the widest name at every end, so there it's who really stands at the ends.
+  const endsOf = (row) => (narrow() && row.length > 0 ? Math.max(row[0].w, row.at(-1).w) : widestName);
+  const rowEnds = [endsOf(crewNames.slice(0, inBack)), endsOf(crewNames.slice(inBack))];
   const seats = () =>
     pieces.map((_, seat) => {
       onOval(rowSeat, seat, pieces.length, 0, projectShape, projectSpread());
@@ -1109,7 +1128,7 @@ function fitRows(topPx, bottomPx) {
       const top = Math.min(pxOf(0, aim.crewY + HALL_BUILDING.height * look.hall + 0.05, (-HALL_BUILDING.depth / 4) * look.hall).y, pxOf(0, aim.crewY + STANDEE_HEIGHT * look.crew + 0.1, back).y, ((1 - classroomBox.y) / 2) * height);
       // No projects yet (locked, or not paired): the crew's names are the bottom, not Math.max() of nothing (-Infinity).
       const bottom = at.length === 0 ? pxOf(0, aim.crewY, front).y + nameDown + nameTall : Math.max(...at.map((seat, index) => pxOf(seat.x, PROJECT_FLOOR_Y, seat.z + PLINTH.radius).y + PROJECT_NAME_GAP_PX + (projectWords[index]?.down ?? 0) + (projectWords[index]?.h ?? 30)));
-      const crewEdge = Math.max(...[back, front].map((z) => Math.max(pxOf(crewShape.x, aim.crewY, z).x + endName / 2, pxOf(crewShape.x + ARMS_HALF * look.crew, aim.crewY, z).x) - width / 2));
+      const crewEdge = Math.max(...[back, front].map((z, row) => Math.max(pxOf(crewShape.x, aim.crewY, z).x + rowEnds[row] / 2, pxOf(crewShape.x + ARMS_HALF * look.crew, aim.crewY, z).x) - width / 2));
       const projectEdge = Math.max(...at.map((seat) => Math.abs(pxOf(seat.x, PROJECT_FLOOR_Y, seat.z).x - width / 2))) + widestProject / 2;
       const classroomEdge = Math.max((classroomBox.x * width) / 2, Math.abs(pxOf(classroomSpot.x, aim.crewY, classroomNameSpot.position.z).x - width / 2) + wordsOf(classroomLabel).w / 2);
       box = { top, bottom, half: Math.max(crewEdge, projectEdge, classroomEdge) };
@@ -1119,7 +1138,7 @@ function fitRows(topPx, bottomPx) {
       aim.middle -= off / perUnit;
     }
     placeCamera();
-    return box.bottom - box.top <= bottomPx - topPx && box.half <= width / 2 - 14;
+    return box.bottom - box.top <= bottomPx - topPx && box.half <= width / 2 - rowAir().edge;
   };
   let near = 4;
   let far = 400;
@@ -1301,7 +1320,13 @@ function placeLabels() {
     piece.group.getWorldPosition(spot);
     const depth = radius === 0 ? 1 : THREE.MathUtils.clamp((spot.z / projectShape.z + 1) / 2, 0, 1);
     // Never fainter than 0.8: a name at the back still has to read. It hangs under the front of the project's base.
-    placeLabel(piece.label, piece.plinth, depth, 0, (0.8 + depth * 0.2) * fade, PLINTH.radius, PROJECT_NAME_GAP_PX, 1);
+    placeLabel(piece.label, piece.plinth, depth, 0, undefined, PLINTH.radius, PROJECT_NAME_GAP_PX, 1);
+    measureName(piece, placed.x, placed.y, placed.scale, depth, (0.8 + depth * 0.2) * fade);
+  }
+  partNames(pieces, stillness.matches);
+  for (const piece of pieces) {
+    piece.label.style.opacity = String(piece.nameWant * piece.nameRoom);
+    piece.label.classList.toggle("quiet", piece.nameRoom < 0.2);
   }
   const gathered = focused === HALL ? focusAmount : 0;
   for (const piece of members) {
@@ -1825,13 +1850,19 @@ function renderDetail(detail) {
     parts.push(part("Who's on it", crew));
   }
   if (needs.length === 0) parts.push(make("p", "focus-calm", "Nothing needs you."));
+  let earnings = null;
   if (detail.earnings !== null) {
     const earned = make("p", "earned");
-    earned.append(make("span", "earned-big", dollars.format(detail.earnings.sales)), make("span", "earned-what", " in sales"));
-    if (detail.earnings.profit !== null) earned.append(make("span", "earned-what", ` · ${dollars.format(detail.earnings.profit)} profit`));
-    parts.push(part("Earnings", earned));
+    earned.append(make("span", "earned-big", dollars.format(detail.earnings.sales)), make("span", "earned-what", ` in sales${detail.earnings.profit === null ? "" : " ·"}`));
+    // The space stands on its own, so a narrow phone has somewhere to break the line.
+    if (detail.earnings.profit !== null) earned.append(" ", make("span", "earned-what", `${dollars.format(detail.earnings.profit)} profit`));
+    earnings = make("div", "room-earned");
+    earnings.append(earned);
   }
   status.replaceChildren(...parts);
+  // Under the status, not in it: the status scrolls on a small phone and cut this line off.
+  focusBody.querySelector(".room-earned")?.remove();
+  if (earnings !== null) status.after(earnings);
   if (!roomOpenFor(detail.project)) openRoom(room, detail.project, detail.talk !== false);
 }
 
@@ -1953,7 +1984,7 @@ document.getElementById("close").addEventListener("click", () => {
 });
 
 whenUnpaired((locked, reason) => {
-  document.getElementById("gate-words").textContent = locked ? "The hub is locked. Unlock it with Face ID." : (reason ?? "This phone isn't paired.");
+  document.getElementById("gate-words").textContent = locked ? "The hub is locked. Unlock it with Face ID." : (reason ?? "This phone isn't paired yet.");
   document.getElementById("gate-go").textContent = locked ? "Unlock" : "Pair this phone";
   document.getElementById("gate").hidden = false;
 });

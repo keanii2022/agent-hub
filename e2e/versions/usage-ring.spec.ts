@@ -81,11 +81,15 @@ test("the levels near the crew's stop and near full are said in words too", asyn
   await ring(page).click();
   await expect(card(page)).toContainText("Close to where the crew stops.");
   await expect(ring(page)).toHaveAttribute("data-level", "near");
+  // Amber means something waits on Keani, so the ring never wears it: cool white, then red at 90%.
+  await expect(ring(page).locator(".usage-ring-fill")).toHaveCSS("stroke", "rgb(228, 238, 243)");
+  await shoot(page, "ring-near");
   await page.unroute("**/api/usage");
   await page.route("**/api/usage", (route) => route.fulfill({ json: { ...READ, window: { ...READ.window, used: 0.94 } } }));
   await page.reload();
   await ring(page).click();
   await expect(card(page)).toContainText("Nearly full.");
+  await expect(ring(page).locator(".usage-ring-fill")).toHaveCSS("stroke", "rgb(255, 143, 134)");
   await shoot(page, "ring-card-nearly-full");
 });
 
@@ -114,4 +118,19 @@ test("an older hub without usage shows no ring", async ({ page }) => {
   await openStage(page, { reason: "Nothing here." }, 404);
   await expect(page.locator("#fix-open")).toBeVisible();
   await expect(ring(page)).toBeHidden();
+});
+
+test("the crew at work is never amber: the wrench and the chat's wires stay cool", async ({ page }) => {
+  await openStage(page, READ);
+  const colours = await page.evaluate(() => {
+    const wrench = document.getElementById("fix-open")!;
+    wrench.classList.add("working");
+    const wires = document.createElement("div");
+    wires.innerHTML = '<svg class="chat-wires"><path class="wire-spark" /></svg><div class="chat-embers shown"><i></i></div>';
+    document.body.append(wires);
+    return [getComputedStyle(wrench.querySelector("svg")!).color, getComputedStyle(wires.querySelector(".wire-spark")!).stroke, getComputedStyle(wires.querySelector("i")!).backgroundImage];
+  });
+  expect(colours[0]).toBe("rgb(178, 222, 214)");
+  expect(colours[1]).toBe("rgb(178, 222, 214)");
+  expect(colours.join(" ")).not.toContain("255, 217, 160");
 });

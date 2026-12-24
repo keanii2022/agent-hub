@@ -417,6 +417,53 @@ export function settleNames(members, still) {
   }
 }
 
+/** Project names closer than this don't both show; the further one fades in over the next few px of air. */
+const PART_GAP_PX = 8;
+const PART_FADE_PX = 6;
+/** How much further forward a hidden name must come to take over from one that's showing, so two level names don't trade places. */
+const PART_HOLD = 0.01;
+let lastParted = 0;
+
+/** 0 when two names are too close to both show, 1 when there's room, in between as they part. */
+function roomBetween(a, b) {
+  const across = Math.max(a.left, b.left) - Math.min(a.right, b.right) + NAME_SIDE_PX * 2;
+  const down = Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom);
+  return THREE.MathUtils.clamp((Math.max(across, down) - PART_GAP_PX) / PART_FADE_PX, 0, 1);
+}
+
+/**
+ * The turning ring's names: the one nearer the front stays, one further back gives way before they touch.
+ * It goes by where they are, not by a timer, so names never cross while one is still fading, however fast the ring
+ * turns. Only a change of who's in front is timed: the old name leaves first, then the new one comes in.
+ * Run after measureName; the opacity to use is each piece's nameWant * nameRoom.
+ */
+export function partNames(pieces, still) {
+  const now = performance.now();
+  const step = still ? 1 : Math.min(1, (now - lastParted) / NAME_FADE_MS);
+  lastParted = now;
+  const rank = (piece) => piece.nameDepth + (piece.nameRoom > 0.5 ? PART_HOLD : 0);
+  const nearest = pieces.map((piece) => ({ piece, rank: rank(piece) })).sort((a, b) => b.rank - a.rank || a.piece.seat - b.piece.seat);
+  for (let index = 0; index < nearest.length; index += 1) {
+    const { piece } = nearest[index];
+    let cap = 1;
+    let leavingFor = 1;
+    let mustWait = false;
+    for (let at = 0; at < nearest.length; at += 1) {
+      const other = nearest[at].piece;
+      if (at === index) continue;
+      const room = roomBetween(piece.nameBox, other.nameBox);
+      if (room === 1) continue;
+      if (at > index) mustWait ||= piece.nameRoom === 0 && other.nameRoom > 0;
+      else if (other.nameRoom > 0) cap = Math.min(cap, room);
+      else if (!other.nameBlocked) leavingFor = Math.min(leavingFor, room);
+    }
+    piece.nameBlocked = cap === 0;
+    if (piece.nameRoom > cap) piece.nameRoom = cap;
+    else if (leavingFor < 1) piece.nameRoom = Math.max(Math.min(leavingFor, piece.nameRoom), piece.nameRoom - step);
+    else if (!mustWait) piece.nameRoom = Math.min(cap, piece.nameRoom + step);
+  }
+}
+
 /** Whether a ray hit landed on a member's body, not the clear edge of their frame. */
 export function onBody(hit) {
   if (hit.object.userData.standee !== true) return false;
