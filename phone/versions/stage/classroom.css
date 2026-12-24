@@ -181,6 +181,14 @@
   height: 40px;
 }
 
+/* A narrow phone: tighter seats, so "Chief of staff" fits beside the face. */
+@media (max-width: 389px) {
+  .class-seats .class-person {
+    gap: 7px;
+    padding: 8px 6px;
+  }
+}
+
 @media (min-width: 900px) {
   .class-seats {
     grid-template-columns: repeat(2, 1fr);

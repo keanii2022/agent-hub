@@ -299,6 +299,15 @@ for (const size of SIZES) {
       expect(problems).toEqual([]);
     });
 
+    test("seven projects, the crew's names still stand clear of each other on a phone", async ({ page }) => {
+      test.skip(size.width >= 500, "the crew is only drawn bigger on a phone");
+      const problems = await openLanding(page, { extra: MANY.slice(0, 4) });
+      expect.soft((await shownNames(page)).filter((name) => name.kind === "project").length).toBe(7);
+      expect.soft(await layoutProblems(page, size.width, size.height)).toEqual([]);
+      expect.soft(await objectProblems(page, size.width, size.height)).toEqual([]);
+      expect(problems).toEqual([]);
+    });
+
     test("with eight projects on an upright phone the classroom is a pill under the Hall's tag, and it opens", async ({ page }) => {
       test.skip(size.width >= 500, "only upright phones are too tight for the classroom building");
       const problems = await openLanding(page, { extra: MANY });

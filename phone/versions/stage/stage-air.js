@@ -121,7 +121,9 @@ const FLOOR_FRAGMENT = /* glsl */ `
         // Longer up and down than across: how a not quite flat, polished floor draws out what stands on it.
         vec2 off = vec2(cos(angle) * 2.2, sin(angle) * 6.5) * sqrt(far) * texel;
         float weight = 1.0 - far * 0.5;
-        seen += min(texture2D(picture, at + off).rgb, vec3(3.0)) * weight;
+        // Capped, so a lit window glows in the floor without washing out the name that hangs over it.
+        vec3 bit = texture2D(picture, at + off).rgb;
+        seen += bit * min(1.0, 0.6 / max(max(bit.r, bit.g), max(bit.b, 0.001))) * weight;
         total += weight;
       }
       seen *= shine / total;

@@ -118,10 +118,12 @@ const PROJECT_SPREAD_FEW_TALL = 0.1;
 function crowdedRing() {
   if (camera.aspect < 0.8) return window.innerWidth < 600 ? { spread: 0, x: 1.6, z: 2.3 } : { spread: 0.15, x: 1.9, z: 1.5 };
   const spread = pieces.length === 5 ? 0.15 : 0.3;
-  if (window.innerHeight < 500) return { spread, x: 5, z: 0.9 };
+  if (window.innerHeight < 500) return { spread, x: pieces.length > 7 ? 4.2 : 5, z: 0.9 };
   return pieces.length === 5 ? { spread, x: 2.5, z: 1.15 } : { spread, x: 3.1, z: 1.5 };
 }
 const CROWDED_CREW_SCALE = 1.35;
+/** A small phone, or eight projects and up on any phone: any bigger and the crew's names run out of room between the bodies. */
+const PACKED_CREW_SCALE = 1.06;
 const projectSpread = () => {
   if (pieces.length > 4) return crowdedRing().spread;
   return camera.aspect < 0.8 && pieces.length <= 3 ? PROJECT_SPREAD_FEW_TALL : PROJECT_SPREAD;
@@ -939,7 +941,7 @@ function frameCamera() {
   const cramped = height < 500;
   const inset = safeInsets();
   const topClear = (cramped ? 68 : TOP_CLEAR_PX) + inset.top;
-  const bottomClear = (cramped ? 44 : BOTTOM_CLEAR_PX) + inset.bottom;
+  const bottomClear = (cramped ? 52 : BOTTOM_CLEAR_PX) + inset.bottom;
   const roof = 1 - (2 * topClear) / height;
   const ground = -1 + (2 * (bottomClear + PROJECT_NAME_PX)) / height;
   const side = 1 - (2 * 14) / width;
@@ -962,8 +964,9 @@ function frameCamera() {
     projectShape.z = radius * ring.z;
     // The deep ring pushes the camera back on a phone; the crew and the Hall are drawn bigger to make up for it.
     if (tall && width < 600) {
-      look.crew *= CROWDED_CREW_SCALE;
-      look.hall *= CROWDED_CREW_SCALE;
+      const bigger = pieces.length > 7 || width < 390 ? PACKED_CREW_SCALE : CROWDED_CREW_SCALE;
+      look.crew *= bigger;
+      look.hall *= bigger;
     }
   }
   aim.crewY = tall ? CREW_Y_TALL : wide ? CREW_Y_WIDE : CREW_Y;
@@ -1019,7 +1022,12 @@ function frameCamera() {
     const sideNamesFoot = ndcOf(sideSeat.x, PROJECT_FLOOR_Y, sideSeat.z + PLINTH.radius).y - (2 * (PROJECT_NAME_GAP_PX + projectWords)) / height;
     const frontTop = ndcOf(0, PROJECT_TOP_Y, projectShape.z).y;
     const frontNameFoot = ndcOf(0, PROJECT_FLOOR_Y, projectShape.z + PLINTH.radius).y - (2 * (PROJECT_NAME_GAP_PX + projectWords)) / height;
-    if (frontTop <= sideNamesFoot - (2 * 10) / height || frontNameFoot <= realGround) break;
+    if (frontNameFoot <= realGround) {
+      // One step too far: its name would touch the hint.
+      if (nudge > 0) projectShape.z -= 0.05;
+      break;
+    }
+    if (frontTop <= sideNamesFoot - (2 * 10) / height) break;
     projectShape.z += 0.05;
   }
   placeClassroom();
