@@ -1,9 +1,10 @@
-// The stage's Settings (step 156): the crew clock's switch, what the crew may do
+// The stage's Settings (step 156): the crew clock's switch, the sound switch, what the crew may do
 // without asking, and "something's off" (the workshop, as a
 // second step of the same sheet). A 401 shows stage.js's gate through api.js.
 
 import { agoOf, button, get, make, post } from "../home/api.js";
 import { openFixChat } from "./fix-chat.js";
+import { startStageSound } from "./stage-sound.js";
 
 const CANT_REACH = "Couldn't reach the hub.";
 
@@ -101,6 +102,20 @@ clockSwitch.addEventListener("click", async () => {
     note.textContent = CANT_REACH;
   }
 });
+
+const sound = startStageSound({ storage: localStorage });
+const soundSwitch = document.getElementById("sound-switch");
+
+function showSound() {
+  soundSwitch.setAttribute("aria-checked", String(sound.on));
+  document.getElementById("sound-sub").textContent = sound.on ? "On · the hub's ambient loop" : "Off";
+}
+
+soundSwitch.addEventListener("click", () => {
+  sound.setOn(!sound.on);
+  showSound();
+});
+showSound();
 
 crewOpen.addEventListener("click", () => {
   const opening = crewLines.hidden;

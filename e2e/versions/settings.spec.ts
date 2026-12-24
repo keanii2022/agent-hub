@@ -63,7 +63,7 @@ for (const [name, look] of [
   test.describe(`on a ${name}`, () => {
     test.use({ ...look });
 
-    test("shows the four rows and flips the crew clock through the hub", async ({ page }) => {
+    test("shows the rows and flips the crew clock through the hub", async ({ page }) => {
       const { problems, switched } = await openSettings(page);
       const sheet = page.locator("#settings");
       const clock = sheet.getByRole("switch", { name: "Crew clock" });
@@ -148,5 +148,20 @@ test.describe("with the Projects sheet", () => {
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await expect(page.locator("#sheet")).toBeHidden();
     await expect(page.locator("#settings")).toBeVisible();
+  });
+
+  test("the stage has sound, on until it's turned off, and the off is kept", async ({ page }) => {
+    const { problems } = await openSettings(page);
+    const sound = page.locator("#settings").getByRole("switch", { name: "Sound" });
+    await expect(sound).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator("#sound-sub")).toHaveText("On · the hub's ambient loop");
+    await shoot(page, "sound-on");
+    await sound.click();
+    await expect(sound).toHaveAttribute("aria-checked", "false");
+    await page.reload();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(sound).toHaveAttribute("aria-checked", "false");
+    await expect(page.locator("#sound-sub")).toHaveText("Off");
+    expect(problems).toEqual([]);
   });
 });
