@@ -1047,3 +1047,12 @@ Template:
 **Checked:** at phone size it runs at 60 frames a second, the same as before. With the processor slowed four times and a finger swiping it stays around 57. The first load grew from about 23 to 25 MB, mostly the four new objects.
 
 **Left for later:** how it feels in the hand, the little buzzes and the smoothness are not checked on a real iPhone yet.
+## The desktop widget's tests (2026-12-24)
+
+**What was wrong:** eight tests failed because they were behind the app, not because the widget broke. While fixing them it turned out the test hub ran boxcutter's real "what needs you" command, so real business records landed in the test output folder. That folder is never in git, and it has been cleared.
+
+**Decided:**
+- `HUB_PROJECT_COMMANDS=off` stops a hub from running any project's own commands, and the widget tests always set it (H10). Without it nothing changes.
+- The phone's test hub needs no switch: it has an invented home folder, so the real projects aren't there to find.
+- Three pictures were taken again, because the request card now shows the whole path of the file it asks for.
+

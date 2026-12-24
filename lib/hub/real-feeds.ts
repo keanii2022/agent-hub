@@ -24,6 +24,9 @@ import { everyInterval, type HubTimer } from "./clock";
 
 type Environment = Record<string, string | undefined>;
 
+/** Set to "off", no project's own asks or decide command ever runs: a test hub must not reach the owner's real projects. */
+export const HUB_PROJECT_COMMANDS_VARIABLE = "HUB_PROJECT_COMMANDS";
+
 export type RealFeedReading = {
   lines: FeedLine[];
   refused: (RefusedCrewRun | RefusedAsk)[];
@@ -130,7 +133,9 @@ export type ProjectWithCommands = { project: string; commands: HouseCommands };
 export function projectsWithCommands(
   houses: readonly WakeableHouseEntry[] = houseList,
   places: readonly MainStreetEntry[] = mainStreetList,
+  environment: Environment = process.env,
 ): ProjectWithCommands[] {
+  if (environment[HUB_PROJECT_COMMANDS_VARIABLE]?.trim() === "off") return [];
   return [
     ...housesWithCommands(houses).map(({ project, commands }) => ({ project, commands })),
     ...places.flatMap((place) =>
@@ -153,7 +158,7 @@ export function configuredRealFeeds(
 ): RealFeed[] {
   const crew = crewFilePath(environment);
   return [
-    ...projectsWithCommands(houses, places).map(({ project, commands }) => projectCommandsFeed({ project, commands, now })),
+    ...projectsWithCommands(houses, places, environment).map(({ project, commands }) => projectCommandsFeed({ project, commands, now })),
     ...(crew === null ? [] : [crewFeed(crew)]),
   ];
 }

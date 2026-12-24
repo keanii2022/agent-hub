@@ -1,9 +1,10 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { execFile, execFileSync, spawn } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { HUB_DATABASE_PATH_VARIABLE, HUB_FROZEN_AT_VARIABLE } from "../lib/hub";
+import { HUB_DATABASE_PATH_VARIABLE, HUB_FROZEN_AT_VARIABLE, HUB_PROJECT_COMMANDS_VARIABLE } from "../lib/hub";
 import { houseAgentOf } from "../lib/village/asks";
 import { SCREEN_HEIGHT, SCREEN_WIDTH, palette } from "../lib/village/engine";
 import { SYSTEM_AGENT } from "../lib/feed/format";
@@ -57,6 +58,8 @@ function environmentFor(databasePath: string, extra: Record<string, string> = {}
     [HUB_PLANS_FOLDER_VARIABLE]: SCRIPTED_PLANS_FOLDER,
     // Nor the owner's own projects: the "+" offers the invented project folders.
     [HUB_PROJECTS_FOLDERS_VARIABLE]: SCRIPTED_PLANS_FOLDER,
+    // Nor the asks of the owner's real projects: their commands print real business records.
+    [HUB_PROJECT_COMMANDS_VARIABLE]: "off",
   };
   return environment;
 }
@@ -201,7 +204,7 @@ const ROOMY_SCREEN = { width: 1280, height: 800 };
 
 /** Whether the open chat sits wholly on screen, beside the island, the island's full height, without covering any of it. */
 async function chatSitsBesideIsland(page: Page): Promise<boolean> {
-  const panel = await page.locator(".agent-hub-chat").boundingBox();
+  const panel = await page.locator(".agent-hub-chat:not(.agent-hub-hall)").boundingBox();
   const island = await page.locator(".agent-hub-island").boundingBox();
   const screen = page.viewportSize();
   if (!panel || !island || !screen) return false;
@@ -641,6 +644,8 @@ test.describe("the run button in the widget", () => {
     const runsFolder = testInfo.outputPath("runs");
     const projectFolder = testInfo.outputPath("stand-in-project");
     mkdirSync(projectFolder, { recursive: true });
+    // Only a crew member with a shelf may report, so the stand-in gets one beside the test's record.
+    mkdirSync(join(dirname(record), "crew-school", "stand-in"), { recursive: true });
     const holdUntil = testInfo.outputPath("let-it-report");
     const standInHouses: WakeableHouseEntry[] = houses.map((entry) =>
       "project" in entry && entry.project === HOUSE
@@ -714,6 +719,35 @@ test.describe("talking to a house's crew in the widget", () => {
   }
 
   const LONG_NEXT_STEP = "3. Tape gun — fix the jam by checking the real roll width before every single cut, then trying it on the warehouse floor with the night crew";
+
+  /** Three Node processes start before a request can show, which takes over 5 seconds on a busy Mac. */
+  const REQUEST_ARRIVES_IN_MS = 15_000;
+
+  const outsideFolders: string[] = [];
+  test.afterEach(() => {
+    for (const folder of outsideFolders.splice(0)) rmSync(folder, { recursive: true, force: true });
+  });
+
+  /** A house may touch every worktree of its checkout, so with this repo in a worktree, anything in test-results would need no yes. */
+  function projectsOutsideTheRepo(): string {
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), "widget-projects-")));
+    outsideFolders.push(folder);
+    return folder;
+  }
+
+  /** The same path every run, for the test whose picture shows it. */
+  function steadyProjectsOutsideTheRepo(): string {
+    const folder = join(realpathSync("/tmp"), "agent-hub-widget-projects");
+    rmSync(folder, { recursive: true, force: true });
+    mkdirSync(folder, { recursive: true });
+    outsideFolders.push(folder);
+    return folder;
+  }
+
+  /** What the fake claude's "read the plan" asks for: a plan beside the house, so it needs a yes and the card shows its whole path. */
+  function planBesideTheHouse(projects: string, deep = ""): string {
+    return join(projects, "shared", deep, "PLAN.md");
+  }
 
   /** Moves boxcutter, on the test's own street, into a copy of its invented plan whose next step has a long name. */
   function boxcutterWithLongNextStep(record: string, folder: string): void {
@@ -926,9 +960,9 @@ test.describe("talking to a house's crew in the widget", () => {
     await expect(chat.getByRole("log").locator("li").first().getByRole("img", { name: "Screenshot" })).toHaveAttribute("src", `data:image/png;base64,${tinyPng}`);
   });
 
-  async function openBoxcutterChat(page: Page, testInfo: TestInfo, onSound?: (command: string) => void) {
+  async function openBoxcutterChat(page: Page, testInfo: TestInfo, onSound?: (command: string) => void, projects = projectsOutsideTheRepo()) {
     const record = recordIn(testInfo.outputPath("record"));
-    boxcutterWithLongNextStep(record, testInfo.outputPath("projects"));
+    boxcutterWithLongNextStep(record, projects);
     await openHarness(page, { wallpaper: true, record, chatEnvironment: fakeClaudeIn(testInfo.outputPath("chat")), onSound });
     await page.setViewportSize(ROOMY_SCREEN);
     await showRefresh(page, await widgetRefresh(record));
@@ -1049,16 +1083,18 @@ test.describe("talking to a house's crew in the widget", () => {
 
   test("a request that needs a yes shows who wants what, with Allow and Deny only the owner clicks", async ({ page }, testInfo) => {
     const sounds: string[] = [];
-    const { chat } = await openBoxcutterChat(page, testInfo, (command) => sounds.push(command));
+    const projects = steadyProjectsOutsideTheRepo();
+    const plan = planBesideTheHouse(projects);
+    const { chat } = await openBoxcutterChat(page, testInfo, (command) => sounds.push(command), projects);
     const field = chat.getByRole("textbox");
     await field.fill("read the plan");
     await field.press("Enter");
-    const request = chat.getByRole("group", { name: "Jig wants to read PLAN.md" });
-    await expect(request).toBeVisible();
+    const request = chat.getByRole("group", { name: `Jig wants to read ${plan}` });
+    await expect(request).toBeVisible({ timeout: REQUEST_ARRIVES_IN_MS });
     await expect.poll(() => sounds.map((command) => command.match(/\/(\w+)\.wav'/)?.[1])).toEqual(["open", "send", "approval"]);
-    await expect(request).toContainText("Jig wants to read PLAN.md");
+    await expect(request).toContainText(`Jig wants to read ${plan}`);
     // Step 65: exactly what Allow approves in a chip, filled green for a read-only ask, and the "!" in a full clock.
-    await expect(request.locator("code")).toHaveText("PLAN.md");
+    await expect(request.locator("code")).toHaveText(plan);
     await expect(request).toHaveAttribute("data-risk", "read");
     await expect(request.locator(".agent-hub-chat-clock")).toHaveAttribute("data-late", "no");
     expect(await request.locator(".agent-hub-chat-clock").evaluate((element) => (element as HTMLElement).style.getPropertyValue("--left"))).toBe("1");
@@ -1071,7 +1107,7 @@ test.describe("talking to a house's crew in the widget", () => {
 
     await field.fill("read the plan again");
     await field.press("Enter");
-    await expect(request).toBeVisible();
+    await expect(request).toBeVisible({ timeout: REQUEST_ARRIVES_IN_MS });
     await page.mouse.move(0, 0);
     await expect(chat.getByRole("button", { name: "Give it to someone else" })).toBeHidden({ timeout: 10_000 });
     await expect(chat).toHaveScreenshot("widget-chat-approval-2x.png", { maxDiffPixels: 0, threshold: 0 });
@@ -1082,7 +1118,9 @@ test.describe("talking to a house's crew in the widget", () => {
 
   test("any house's request also pops up big in the middle of the screen until Allow or Deny; Esc doesn't answer it", async ({ page }, testInfo) => {
     const record = recordIn(testInfo.outputPath("record"));
-    boxcutterWithLongNextStep(record, testInfo.outputPath("projects"));
+    const projects = projectsOutsideTheRepo();
+    const plan = planBesideTheHouse(projects);
+    boxcutterWithLongNextStep(record, projects);
     await openHarness(page, { wallpaper: true, record, chatEnvironment: fakeClaudeIn(testInfo.outputPath("chat")) });
     await page.setViewportSize(ROOMY_SCREEN);
     const fresh = await widgetRefresh(record);
@@ -1092,20 +1130,20 @@ test.describe("talking to a house's crew in the widget", () => {
     const chat = page.getByRole("dialog", { name: "Chat with the boxcutter crew" });
     await chat.getByRole("textbox").fill("read the plan");
     await chat.getByRole("textbox").press("Enter");
-    await expect(chat.getByRole("group", { name: "Jig wants to read PLAN.md" })).toBeVisible();
+    await expect(chat.getByRole("group", { name: `Jig wants to read ${plan}` })).toBeVisible({ timeout: REQUEST_ARRIVES_IN_MS });
 
     // The news says a house is waiting on a yes.
     const lines = fresh.output.trim().split("\n");
     const news = { ...JSON.parse(lines.pop()!), approvalsWaiting: ["boxcutter"] };
     await showRefresh(page, { output: [...lines, JSON.stringify(news)].join("\n") });
-    const popup = page.getByRole("alertdialog", { name: "Jig wants to read your plan" });
+    const popup = page.getByRole("alertdialog", { name: "Jig wants to read your plan outside this project" });
     await expect(popup).toBeVisible();
     await expect(popup).toContainText("boxcutter");
     await expect(popup.locator(".agent-hub-popup-agent")).toHaveText("Jig");
     const box = (await popup.boundingBox())!;
     expect(Math.abs(box.x + box.width / 2 - ROOMY_SCREEN.width / 2)).toBeLessThan(2);
     await popup.getByRole("button", { name: "See details" }).click();
-    await expect(popup.locator("pre")).toHaveText("Jig wants to read PLAN.md");
+    await expect(popup.locator("pre")).toHaveText(`Jig wants to read ${plan}`);
     await page.keyboard.press("Escape");
     await expect(popup).toBeVisible();
     await popup.getByRole("button", { name: "Allow" }).click();
@@ -1114,12 +1152,14 @@ test.describe("talking to a house's crew in the widget", () => {
   });
 
   test("a request too long for the card can't be allowed until its whole text is opened; Deny always works", async ({ page }, testInfo) => {
-    const { chat } = await openBoxcutterChat(page, testInfo);
+    const projects = projectsOutsideTheRepo();
+    const plan = planBesideTheHouse(projects, "deep/".repeat(50));
+    const { chat } = await openBoxcutterChat(page, testInfo, undefined, projects);
     const field = chat.getByRole("textbox");
     await field.fill("read the long plan");
     await field.press("Enter");
-    const request = chat.locator(".agent-hub-chat-approval").filter({ hasText: "Jig wants to read deep/" });
-    await expect(request).toBeVisible();
+    const request = chat.locator(".agent-hub-chat-approval").filter({ hasText: `Jig wants to read ${join(projects, "shared", "deep")}` });
+    await expect(request).toBeVisible({ timeout: REQUEST_ARRIVES_IN_MS });
     const [allow, deny] = [request.getByRole("button", { name: "Allow" }), request.getByRole("button", { name: "Deny" })];
     expect(await request.locator("button").evaluateAll((buttons) => buttons.map((button) => button.textContent))).toEqual(["", "Allow", "Deny"]);
     await expect(allow).toHaveAttribute("aria-disabled", "true");
@@ -1133,7 +1173,7 @@ test.describe("talking to a house's crew in the widget", () => {
     const more = request.getByRole("button", { name: "Show the whole request" });
     await more.click();
     await expect(more).toHaveAttribute("aria-expanded", "true");
-    await expect(whole).toHaveText(`Jig wants to read ${"deep/".repeat(50)}PLAN.md`);
+    await expect(whole).toHaveText(`Jig wants to read ${plan}`);
     await expect(allow).not.toHaveAttribute("aria-disabled", "true");
     await allow.click();
     await expect(chat.getByRole("log").locator("li").last()).toHaveText("Jig · skepticI read PLAN.md.SimplifyElaborateTeach me");
@@ -1141,7 +1181,7 @@ test.describe("talking to a house's crew in the widget", () => {
 
     await field.fill("read the long plan again");
     await field.press("Enter");
-    await expect(request).toBeVisible();
+    await expect(request).toBeVisible({ timeout: REQUEST_ARRIVES_IN_MS });
     await expect(request.getByRole("button", { name: "Allow" })).toHaveAttribute("aria-disabled", "true");
     await request.getByRole("button", { name: "Deny" }).click();
     await expect(chat.getByRole("log").locator("li").last()).toHaveText(`Jig · skepticI couldn't read PLAN.md: ${OWNER_SAID_NO_WORDS}SimplifyElaborateTeach me`);

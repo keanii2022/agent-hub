@@ -335,10 +335,13 @@ describe("alerts to the phone (step 72)", () => {
     const hub = await phoneHub({ push: pushes, pushCheckEveryMs: 20, servedName: "hub-test.example.ts.net" });
     await hub.pair();
     await hub.call("POST", `/api/houses/${PHONE_PROJECT}/send`, { message: "read the plan" });
-    await hub.readUntil((read) => read.approvals.length > 0);
+    const asked = await hub.readUntil((read) => read.approvals.length > 0);
     for (let tries = 0; tries < 100 && pushes.sent.length === 0; tries += 1) await wait(20);
     expect(pushes.sent).toEqual([{ title: `${PHONE_PROJECT} needs you`, body: "An approval is waiting.", house: PHONE_PROJECT }]);
     expect(JSON.stringify(pushes.sent)).not.toMatch(/PLAN|plan|Read|jig|Jig/);
+    // Left unanswered, the stand-in claude would wait on after the tests are done.
+    await hub.call("POST", `/api/houses/${PHONE_PROJECT}/answer`, { id: asked.approvals[0].id, choice: "deny" });
+    await hub.readUntil((read) => !read.running);
   });
 
   it("buzzes once when a fix waits for the owner's yes", async () => {

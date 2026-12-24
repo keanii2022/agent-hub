@@ -7,6 +7,7 @@ import { decideAtTheDesk, type DecisionDesk } from "../../../lib/decisions/decid
 import { deskDoors } from "../../../lib/decisions/desk-doors";
 import { answerableProjects } from "../../../lib/decisions/read";
 import {
+  HUB_PROJECT_COMMANDS_VARIABLE,
   configuredRealFeeds,
   housesWithCommands,
   projectCommandsFeed,
@@ -522,5 +523,10 @@ describe("the house list", () => {
 
   it("the post office brings Big Bro's job drafts to the desk", () => {
     expect(projectsWithCommands([], mainStreet).map((each) => each.project)).toEqual(["big-bro-pager"]);
+  });
+
+  it("H10: a test hub with project commands off never names a real project's command", () => {
+    expect(projectsWithCommands(houses, mainStreet, {})).not.toEqual([]);
+    expect(projectsWithCommands(houses, mainStreet, { [HUB_PROJECT_COMMANDS_VARIABLE]: "off" })).toEqual([]);
   });
 });
