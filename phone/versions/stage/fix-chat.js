@@ -7,6 +7,8 @@ import { nameOf } from "../home/people.js";
 import { liftOverKeyboard } from "./keyboard-lift.js";
 
 const POLL_WHILE_GOING_MS = 4000;
+/** Closed, but the crew's on one: soon enough to say it's ready. */
+const POLL_CLOSED_MS = 15_000;
 const POLL_CALM_MS = 60_000;
 const ANSWER_WAIT_MS = 8000;
 /** The hub restarts to put a fix on the phone; it's normally back well inside this. */
@@ -36,6 +38,13 @@ const PLAIN_LINES = {
   working: "Stay and talk, or close this. It'll still be here.",
   dropped: "Nothing changed on your phone.",
 };
+const STEPS = [
+  ["looking", "Looking"],
+  ["building", "Building"],
+  ["checking", "Checking"],
+  ["ready", "Ready"],
+];
+const BUILT = new Set(["ready", "going-live", "live"]);
 const GOING = new Set(["saved", "working", "going-live"]);
 const WAITS_ON_KEANI = new Set(["ready", "needs-you"]);
 const OVER = new Set(["live", "dropped"]);
@@ -53,6 +62,7 @@ let awaySince = 0;
 let justSaved = null;
 let landed = null;
 let landedCheck = 0;
+let endedToast = 0;
 let askingToDrop = false;
 let lastFocus = null;
 const drafts = new Map();
@@ -89,6 +99,15 @@ function keep(fix) {
   // The list may leave the messages out; the ones already read stay.
   fixes.set(fix.id, { ...before, ...fix, messages: fix.messages ?? before?.messages });
   if (before !== undefined && before.state !== "live" && fix.state === "live") landed ??= fix.id;
+  if (before?.state === "working" && !isOpen()) sayItEnded(fix);
+}
+
+/** The end of a run, for when the chat is closed. */
+function sayItEnded(fix) {
+  if (!WAITS_ON_KEANI.has(fix.state)) return;
+  toast(fix.state === "ready" ? "Your fix is ready. Tap the wrench to see it." : "Hexx needs you on a fix. Tap the wrench.");
+  clearTimeout(endedToast);
+  endedToast = setTimeout(() => landed === null && hideToast(), TOAST_MS);
 }
 
 async function read() {
@@ -135,7 +154,8 @@ async function read() {
 function readLater() {
   clearTimeout(timer);
   const soon = anyGoingLive() || (isOpen() && (awaySince > 0 || openFixes().some((fix) => GOING.has(fix.state))));
-  timer = setTimeout(read, soon ? POLL_WHILE_GOING_MS : POLL_CALM_MS);
+  const isGoing = openFixes().some((fix) => GOING.has(fix.state));
+  timer = setTimeout(read, soon ? POLL_WHILE_GOING_MS : isGoing ? POLL_CLOSED_MS : POLL_CALM_MS);
 }
 
 // ---- what Keani does
@@ -341,6 +361,7 @@ function drawAll() {
   // Measured first and scrolled last: the words above and the buttons below both change the thread's height.
   const atEnd = ui.thread.scrollHeight - ui.thread.scrollTop - ui.thread.clientHeight < NEAR_BOTTOM_PX;
   drawHead();
+  drawProgress();
   drawStatus();
   const changedList = drawThread();
   drawFoot();
@@ -390,6 +411,7 @@ function statusLinesOf(fix) {
   if (justSaved === fix.id && fix.state !== "saved" && !(fix.messages ?? []).some((each) => each.who === "crew")) lines.push("Saved.");
   const isWaiting = fix.state === "saved" && Boolean(fix.waitsFor);
   if (isWaiting) lines.push(waitingWordsOf(fix.waitsFor));
+  else if (fix.progress?.doing) lines.push(fix.progress.doing);
   else if (fix.note) lines.push(fix.note);
   else if (PLAIN_LINES[fix.state]) lines.push(PLAIN_LINES[fix.state]);
   if (awaySince > 0) lines.push("Can't reach the hub right now. Still trying.");
@@ -400,6 +422,36 @@ function drawStatus() {
   const fix = shownFix();
   const lines = fix === undefined ? [] : statusLinesOf(fix);
   drawInto(ui.status, lines, () => lines.map((words) => make("p", "", words)));
+}
+
+function minutesWordsOf(minutes) {
+  return minutes < 1 ? "Just started" : `${minutes} min so far`;
+}
+
+/** How far it is: filled steps are done, the glowing one is now. A hub that doesn't say draws nothing. */
+function drawProgress() {
+  const fix = shownFix();
+  const isBuilt = BUILT.has(fix?.state);
+  const at = isBuilt ? STEPS.length : STEPS.findIndex(([step]) => step === fix?.progress?.step);
+  const minutes = isBuilt ? null : (fix?.progress?.minutes ?? null);
+  ui.progress.hidden = at === -1;
+  if (at === -1) return;
+  drawInto(ui.progress, [view, at, fix.state, minutes], () => {
+    const steps = make("ol", "fix-steps");
+    STEPS.forEach(([, name], place) => {
+      const isNow = place === at;
+      const step = make("li", place < at ? "done" : isNow ? "now" : "", place === STEPS.length - 1 && fix.state === "live" ? "Done" : name);
+      if (isNow) step.setAttribute("aria-current", "step");
+      steps.append(step);
+    });
+    return minutes === null ? [steps] : [steps, make("p", "fix-minutes", minutesWordsOf(minutes))];
+  });
+}
+
+function unreadWordsOf(fix) {
+  const unread = fix?.progress?.unread ?? 0;
+  if (unread === 0) return "";
+  return `Got ${unread === 1 ? "it" : "them"}. Hexx reads ${unread === 1 ? "this" : "these"} as soon as this round is done.`;
 }
 
 function messagesOf(fix) {
@@ -445,6 +497,8 @@ function drawThread() {
   const messages = fix === undefined ? [] : messagesOf(fix);
   const changedList = drawInto(ui.list, list.map((each) => [each.id, each.text, each.state, each.waitsFor]), () => list.map(rowOf));
   drawInto(ui.lines, [view, messages.map((each) => [each.who, each.text])], () => messages.map(bubbleOf));
+  const unread = unreadWordsOf(fix);
+  if (ui.unread.textContent !== unread) ui.unread.textContent = unread;
   const pictures = picturesOf(fix);
   drawInto(ui.pictures, [view, pictures], () => pictures.map(([kind, url]) => pictureOf(kind, url, fix)));
   return changedList;
@@ -625,6 +679,7 @@ function build() {
   ui.title.tabIndex = -1;
   words.append(ui.back, ui.title);
   head.append(words, button("shut", "", () => closeFixChat(), "Close the fix chat"));
+  ui.progress = make("div", "fix-progress");
   ui.status = make("div", "fix-status");
   ui.status.setAttribute("role", "status");
   ui.thread = make("div", "fix-thread");
@@ -633,7 +688,9 @@ function build() {
   ui.lines.setAttribute("role", "log");
   ui.lines.setAttribute("aria-label", "This fix's chat");
   ui.pictures = make("div", "fix-pictures");
-  ui.thread.append(ui.list, ui.lines, ui.pictures);
+  ui.unread = make("p", "fix-unread");
+  ui.unread.setAttribute("role", "status");
+  ui.thread.append(ui.list, ui.lines, ui.unread, ui.pictures);
   ui.actions = make("div", "fix-actions");
   ui.form = make("form", "fix-say");
   ui.field = make("textarea", "fix-field");
@@ -649,7 +706,7 @@ function build() {
   ui.said = make("p", "fix-said");
   ui.said.setAttribute("role", "alert");
   ui.other = button("fix-other", "Something else is off", () => show(NEW));
-  ui.panel.append(head, ui.status, ui.thread, ui.actions, ui.form, ui.said, ui.other);
+  ui.panel.append(head, ui.progress, ui.status, ui.thread, ui.actions, ui.form, ui.said, ui.other);
 
   ui.viewer = make("div", "fix-viewer");
   ui.viewer.hidden = true;

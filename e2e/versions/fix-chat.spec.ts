@@ -17,6 +17,7 @@ type Fix = {
   note: string;
   waitsFor: string | null;
   messages: { who: "you" | "crew"; text: string; at: string }[];
+  progress?: { step: "looking" | "building" | "checking"; doing: string | null; minutes: number; unread: number } | null;
   pictures: { before: string | null; after: string | null };
 };
 type Stand = { fixes: Fix[]; asked: { path: string; body: unknown }[]; away: boolean; missing: boolean; refuse: string | null };
@@ -207,6 +208,53 @@ test("the first line is saved right away, then the thread shows how it's going",
   await chat(page).getByRole("button", { name: "Send" }).click();
   await expect(chat(page).locator(".fix-line").last()).toContainText("It's worse on the Hall");
   expect(stand.asked.at(-1)).toEqual({ path: "/fix-1/say", body: { text: "It's worse on the Hall" } });
+});
+
+const steps = (page: Page) => chat(page).locator(".fix-steps li");
+
+test("shows how far Hexx is, that an added line was heard, and where it ends", async ({ page }) => {
+  const stand = await openStage(page, [fixOf("Where's the sound at", { state: "working", note: "Hexx is on it.", progress: { step: "looking", doing: null, minutes: 0, unread: 0 } })]);
+  await fixButton(page).click();
+  await expect(steps(page)).toHaveText(["Looking", "Building", "Checking", "Ready"]);
+  await expect(steps(page).nth(0)).toHaveAttribute("aria-current", "step");
+  await expect(chat(page)).toContainText("Just started");
+  await expect(chat(page)).toContainText("Hexx is on it.");
+  await expect(chat(page).locator(".fix-unread")).toBeHidden();
+  Object.assign(stand.fixes[0]!, { messages: [...stand.fixes[0]!.messages, { who: "you", text: "Hello?", at: now() }], progress: { step: "building", doing: "Found it, now building it.", minutes: 3, unread: 1 } });
+  await expect(steps(page).nth(1)).toHaveAttribute("aria-current", "step", { timeout: 8000 });
+  await expect(steps(page).nth(0)).toHaveClass("done");
+  await expect(chat(page)).toContainText("3 min so far");
+  await expect(chat(page).locator(".fix-status")).toHaveText("Found it, now building it.");
+  await expect(chat(page).locator(".fix-unread")).toHaveText("Got it. Hexx reads this as soon as this round is done.");
+  await shoot(page, "progress-building");
+  Object.assign(stand.fixes[0]!, READY({ text: "Where's the sound at", messages: stand.fixes[0]!.messages, progress: null }));
+  await expect(page.locator(".fix-steps .done")).toHaveCount(4, { timeout: 8000 });
+  await expect(chat(page).getByRole("heading")).toHaveText("Ready for you");
+  await expect(chat(page).locator(".fix-unread")).toBeHidden();
+  await expect(chat(page)).not.toContainText("min so far");
+  await shoot(page, "progress-ready");
+});
+
+test("the smallest iPhone: the progress steps stay on one line each", async ({ page }) => {
+  await openStage(page, [fixOf("The hint sits on a name", { state: "working", note: "Hexx is on it.", progress: { step: "checking", doing: "Built it, now checking it on a small screen.", minutes: 12, unread: 0 } })]);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await fixButton(page).click();
+  await expect(steps(page)).toHaveCount(4);
+  const sizes = await steps(page).evaluateAll((all) => all.map((each) => [each.scrollWidth - each.clientWidth, each.getBoundingClientRect().height]));
+  for (const [over, height] of sizes) {
+    expect(over).toBeLessThanOrEqual(0);
+    expect(height).toBeLessThan(34);
+  }
+  await shoot(page, "progress-small");
+});
+
+test("with the chat closed, the stage says when a fix is ready", async ({ page }) => {
+  const stand = await openStage(page, [fixOf("The dot is missing", { state: "working", note: "Hexx is on it." })]);
+  await expect(fixButton(page)).toHaveClass(/working/);
+  Object.assign(stand.fixes[0]!, READY());
+  await expect(page.locator(".fix-toast")).toContainText("Your fix is ready. Tap the wrench to see it.", { timeout: 25_000 });
+  await expect(fixButton(page)).toHaveClass(/waiting/);
+  await shoot(page, "progress-toast");
 });
 
 test("a line that couldn't be saved says why and keeps the words", async ({ page }) => {

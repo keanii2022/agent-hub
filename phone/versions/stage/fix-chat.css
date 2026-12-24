@@ -219,6 +219,74 @@
   margin-bottom: -12px;
 }
 
+.fix-progress {
+  padding: 6px 0 8px;
+}
+
+.fix-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fix-steps li {
+  color: rgba(238, 242, 243, 0.6);
+  font: 500 12px/1.3 var(--font);
+}
+
+.fix-steps li::before {
+  content: "";
+  display: block;
+  height: 5px;
+  margin-bottom: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.fix-steps .done {
+  color: rgba(238, 242, 243, 0.86);
+}
+
+.fix-steps .done::before {
+  background: linear-gradient(90deg, #ffe3b8, #ffcf8c);
+}
+
+.fix-steps .now {
+  color: var(--glow);
+}
+
+.fix-steps .now::before {
+  background: var(--glow);
+  animation: fix-breathe 2.8s ease-in-out infinite;
+}
+
+.fix-steps .done:last-child {
+  color: var(--glow);
+  font-weight: 600;
+}
+
+.fix-steps .done:last-child::before {
+  box-shadow: 0 0 12px rgba(255, 190, 110, 0.6);
+}
+
+.fix-minutes,
+.fix-unread {
+  margin: 8px 0 0;
+  color: rgba(238, 242, 243, 0.7);
+  font: 400 13px/1.4 var(--font);
+}
+
+.fix-unread {
+  text-align: right;
+}
+
+.fix-unread:empty {
+  display: none;
+}
+
 .fix-status {
   color: rgba(238, 242, 243, 0.74);
   font: 400 15px/1.45 var(--font);
@@ -558,6 +626,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   #fix-open.working svg,
+  .fix-steps .now::before,
   .fix-chat {
     animation: none;
   }
