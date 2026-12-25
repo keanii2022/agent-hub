@@ -56,7 +56,7 @@ describe("a reply's short version", () => {
 });
 
 describe("the done buzz", () => {
-  const run = { runId: "r1", agent: "hexx", parallel: false, ended: { runId: "r1", exitCode: 0 } };
+  const run = { runId: "r1", startedAt: "2026-12-14T10:00:00.000Z", agent: "hexx", parallel: false, ended: { runId: "r1", exitCode: 0 } };
 
   it("carries the reply's short version", () => {
     expect(donePushOf("boxcutter", run, "Did: the icon.\nLeft: nothing.").body).toBe("Did: the icon.\nLeft: nothing.");

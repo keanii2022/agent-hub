@@ -855,14 +855,14 @@ function noteOf(live: LiveReply, ended: EndedChat | null): string | null {
 
 /** The reply started last, if the hub can still tell which agent gave it. */
 /** A house's newest run from its two small notes only (never the session files), so the phone can check every house every few seconds. */
-export type HouseRun = { runId: string; agent: string; parallel: boolean; ended: EndedChat | null };
+export type HouseRun = { runId: string; startedAt: string; agent: string; parallel: boolean; ended: EndedChat | null };
 
 export function houseRunOf(chatsFolder: string, project: string): HouseRun | null {
   const files = chatFiles(chatsFolder, project);
   const started = startedOf(files);
   if (started === null) return null;
   const ended = readJson<EndedChat>(files.done);
-  return { runId: started.runId, agent: started.agent, parallel: started.parallel === true, ended: ended?.runId === started.runId ? ended : null };
+  return { runId: started.runId, startedAt: started.startedAt, agent: started.agent, parallel: started.parallel === true, ended: ended?.runId === started.runId ? ended : null };
 }
 
 /** The last reply's short version, for the "done" buzz (step 125); null when it said nothing. */

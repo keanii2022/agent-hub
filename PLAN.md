@@ -1056,6 +1056,17 @@ Decided so far:
 - **Done when:** Keani has seen the before and after pictures and approved the objects, tests pass, and the stage still runs smoothly at phone size.
 - **Out of scope:** the crew's bodies, paid model makers, sounds, and anything where playing would start or send something real.
 
+### 181. Light shows what's going on (a trial on two)
+
+- **Status:** done (2026-12-25), on the phone. Whether everyone else gets lights waits for Keani's go
+- **Goal:** One look at the stage says who's thinking, who's working and which project has something finished to see.
+- **Scope:** Hexx and the money crew's safe only. `phone/versions/stage/state-lights.js`, the hooks in the stage's scene, and what the hub says about each project (`lib/hub/ring-activity.ts`).
+  - [x] Hexx thinking: the top of the head lifts like a lid, with light inside. Working: pinholes of light on the sweater.
+  - [x] The safe while a job runs: glowing cracks that spread the longer it goes. Finished: they cool and steady pinholes take over, until the project is opened. Nothing going on: no light.
+- **Dependencies:** 180.
+- **Done when:** the lights only ever come from real activity (H10), tests pass, and Keani has seen it.
+- **Out of scope:** everyone else and the other projects, which only follow if Keani likes these two.
+
 ## Calls to review
 
 ### Whole-app review, 2026-12-20 (on the iPhone sim, most important first; nothing built)

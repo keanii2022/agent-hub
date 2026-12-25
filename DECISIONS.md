@@ -1112,3 +1112,18 @@ Template:
 - While typing, the wrench and the usage ring step out of the way. If one of their own panels is open, its button stays so it can be closed.
 - With the phone on its side, one project no longer crosses another as the ring turns: the ring is a little deeper there, so the back projects sit slightly smaller. Holds for up to four projects. With five or more, some still pass behind others.
 - The round chat bubble over the keyboard in Keani's recording isn't the app's: a web page can't draw on top of the iOS keyboard.
+
+## Step 181: Light shows what's going on, on two (2026-12-25)
+
+**Built:** Hexx and the money crew's safe light up by what's really going on. Hexx's head opens while a private message waits for an answer, and the sweater lights during a job. The safe cracks open with light while a job runs and switches to pinholes when one has finished.
+
+**Decided:**
+- The looks are Keani's picks. Two only, as a trial.
+- "Working" and "done" come from the hub's own records: the crew clock's job, a project's /parallel run, the log of finished runs, and the money crew's own list of moves. A run that failed, was stopped or timed out never shows as done (H10). A plain chat reply isn't a finished job either.
+- The first cracks show straight away and are about two thirds spread at eight minutes. Money crew jobs take under a minute, so on the safe they mostly stay small.
+- "Done" stays lit until the project is opened, remembered on each device: opening it on the Mac doesn't clear it on the phone.
+- The glow is painted onto the objects. It doesn't light the floor or the people nearby, because every real lamp added to the scene can make the whole stage stutter.
+- With reduced motion on, nothing twinkles or swings.
+- **The Classroom's name always shows, like the Hall's.** With someone on a job the stage zooms out a touch, and after opening and closing anything the Classroom's name didn't have enough room to come back. It was already like that on the phone.
+
+**Still open:** the stage keeps its own time-of-day light, so the room isn't the pure black of the approved picture.

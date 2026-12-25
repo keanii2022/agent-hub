@@ -37,6 +37,12 @@ export async function readCrew(members) {
   return people;
 }
 
+/** Whether you've written to them and the answer is still on its way. */
+export const thinkingNow = (agent) => {
+  const last = lastOf(state.privateChats?.[agent]?.turns ?? []);
+  return stillThinking(last?.who, last?.at);
+};
+
 const lineOf = (who, speaker, text, meta = "", at = "") => {
   const side = who === "you" ? "you" : "them";
   const line = tagLine(make("li", `line ${side}`), side, text, at);

@@ -6,6 +6,7 @@ import { button } from "../home/api.js";
 import { nameOf } from "../home/people.js";
 import { FRAME, SHEETS, sheetOf } from "../home/sprites.js";
 import { frameAt, onceFrameAt } from "./crew-words.js";
+import { crewLightOf, hasCrewLight } from "./state-lights.js";
 
 export const STANDEE_HEIGHT = 1.0;
 const STANDEE_WIDTH = (STANDEE_HEIGHT * FRAME.w) / FRAME.h;
@@ -82,6 +83,8 @@ function standeeOf(agent, index, onTap) {
     lastTime: -1,
     label,
     waiting: false,
+    busy: { thinking: false, working: false },
+    light: null,
     home: new THREE.Vector3(),
     phase: (index * 5) % SHEETS.idle.frames,
     bob: index * 1.3,
@@ -115,6 +118,7 @@ export function swapInBody(piece, address, isCurrent) {
       model.traverse((part) => {
         if (part.isMesh) part.userData.standee = true;
       });
+      if (hasCrewLight(piece.agent)) piece.light = crewLightOf(model);
       // The body has no rig, so it moves as one piece: `pose` turns and breathes round its feet.
       const pose = new THREE.Group();
       pose.add(model);

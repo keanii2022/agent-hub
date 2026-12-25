@@ -4,7 +4,7 @@ import * as THREE from "./three.js";
 import { at, button, get, make, post, whenUnpaired } from "../home/api.js";
 import { CREW, nameOf } from "../home/people.js";
 import { animateMember, backToIdle, doingOf, faceForward, gatherSpotsOf, HALL_BUILDING, hallBuildingOf, measureMember, measureName, membersOf, onBody, partNames, settleNames, STANDEE_HEIGHT, swapInBody, swapInHall } from "./crew-ring.js";
-import { forget, jobsOpen, readCrew, redraw, roleWordsOf, showHall, showMember } from "./crew-panel.js";
+import { forget, jobsOpen, readCrew, redraw, roleWordsOf, showHall, showMember, thinkingNow } from "./crew-panel.js";
 import { crewListOf, hallRowsOf } from "./crew-words.js";
 import { closeRoom, openRoom, roomOpenFor } from "./project-room.js";
 import { closeClassroom, openClassroom } from "./classroom.js";
@@ -14,6 +14,7 @@ import { startFixChat } from "./fix-chat.js";
 import { startUsageRing } from "./usage-ring.js";
 import { airOf } from "./stage-air.js";
 import { startPlay } from "./play.js";
+import { hasProjectLight, markSeen, projectLightOf, projectLightsOn, seenAtOf } from "./state-lights.js";
 
 /** The Hall and its crew stand on their own floor this high above the projects; a tall phone screen has room to spread them apart. */
 const CREW_Y = 3.7;
@@ -348,6 +349,7 @@ function swapInModel(piece, address) {
     (gltf) => {
       if (!pieces.includes(piece)) return;
       piece.group.remove(piece.body);
+      if (hasProjectLight(piece.project)) piece.light = projectLightsOn(gltf.scene);
       piece.body = fitted(gltf.scene);
       footprintOf(piece);
       piece.group.add(piece.body);
@@ -401,7 +403,7 @@ function layOut(entries) {
     const purpose = typeof entry.purpose === "string" ? entry.purpose : null;
     const plinth = plinthOf(purpose);
     ring.add(plinth, shadow, group);
-    const piece = { kind: "project", project: entry.project, group, home: group.position.clone(), body, label: labelFor(entry.project, purpose), waiting: false, bob: index * 1.7, seat: index, halo, shadow, plinth, base: SLAB.height / 2, front: SLAB.depth / 2, restY: 0, sway: 0, reach: PLINTH.radius, nameBox: { left: 0, right: 0, top: 0, bottom: 0 }, nameSize: { w: 0, h: 0, box: 0 }, nameDepth: 0, nameWant: 0, nameRoom: 1, nameBlocked: false };
+    const piece = { kind: "project", project: entry.project, group, home: group.position.clone(), body, label: labelFor(entry.project, purpose), waiting: false, activity: null, light: null, bob: index * 1.7, seat: index, halo, shadow, plinth, base: SLAB.height / 2, front: SLAB.depth / 2, restY: 0, sway: 0, reach: PLINTH.radius, nameBox: { left: 0, right: 0, top: 0, bottom: 0 }, nameSize: { w: 0, h: 0, box: 0 }, nameDepth: 0, nameWant: 0, nameRoom: 1, nameBlocked: false };
     footprintOf(piece);
     if (entry.object !== null) swapInModel(piece, entry.object);
     return piece;
@@ -825,6 +827,7 @@ async function refreshCrew() {
       const person = people.get(piece.agent);
       piece.waiting = person?.presence === "needs";
       piece.label.classList.toggle("waiting", piece.waiting);
+      piece.busy = { thinking: thinkingNow(piece.agent), working: (person?.jobs?.length ?? 0) > 0 };
       // On a job right now: one word under their name says what kind of work.
       const doing = (person?.jobs?.length ?? 0) > 0 ? doingOf(piece.agent) : "";
       if ((piece.label.dataset.sub ?? "") !== doing) {
@@ -866,7 +869,9 @@ function afterSend() {
 
 function showWaiting(entries) {
   for (const piece of pieces) {
-    piece.waiting = entries.some((entry) => entry.project === piece.project && entry.waiting);
+    const entry = entries.find((each) => each.project === piece.project);
+    piece.waiting = entry?.waiting === true;
+    piece.activity = entry?.activity ?? null;
     piece.label.classList.toggle("waiting", piece.waiting);
   }
 }
@@ -1344,8 +1349,8 @@ function placeLabels() {
     placed.y = pillYOf(placed.y);
     classroomLabel.style.transform = `translate(${placed.x}px, ${placed.y}px) translate(-50%, 0) scale(1)`;
   } else placeLabel(classroomLabel, classroomNameSpot, 1, 0, undefined, 0, 0, 1);
-  // The pill is the only way in when the building isn't drawn, so like the Hall's name it always shows.
-  classroomName.alwaysShown = classroomSpot.pill;
+  // Like the Hall's name it always shows: a place whose name comes and goes as the crew gets busy looks broken.
+  classroomName.alwaysShown = true;
   measureName(classroomName, placed.x, placed.y, placed.scale, 0.84, fade);
   settleNames(names, stillness.matches);
 }
@@ -1388,6 +1393,8 @@ window.__stage = {
   ],
   /** The crew members standing as a made 3D body rather than their sprite. */
   bodies: () => members.filter((piece) => piece.model !== null).map((piece) => piece.agent),
+  /** What each light says right now, for whoever has one. */
+  lights: () => Object.fromEntries([...members.map((piece) => [piece.agent, piece.light]), ...pieces.map((piece) => [piece.project, piece.light])].filter(([, light]) => light !== null).map(([name, light]) => [name, light.says()])),
 };
 
 // Automated test browsers draw WebGL in software, where glass at full rate starves the page.
@@ -1477,6 +1484,12 @@ function frame(now = 0) {
       piece.group.scale.setScalar(1 - 0.18 * focusAmount);
       fadeBody(piece, 1 - 0.75 * focusAmount);
     }
+    if (piece.light !== null) {
+      // Opened, it's seen; the light stays for as long as you're looking.
+      if (piece !== focused) piece.seenDone = null;
+      piece.light.set(projectLightOf(piece.activity, piece.seenDone === piece.activity?.doneAt ? null : seenAtOf(piece.project)));
+      piece.light.frame(seconds, moving);
+    }
     piece.halo.visible = piece.waiting;
     piece.halo.material.opacity = (0.7 + (moving ? 0.25 * Math.sin(time * 2.4) : 0)) * (piece === focused ? 1 : 1 - 0.85 * focusAmount);
     piece.halo.material.color.setHex(0xffb35c);
@@ -1519,6 +1532,10 @@ function frame(now = 0) {
       piece.group.scale.setScalar(look.crew * (1 - 0.18 * focusAmount));
     }
     animateMember(piece, time, moving, 0, dim, sharp);
+    if (piece.light !== null) {
+      piece.light.set(piece.busy);
+      piece.light.frame(seconds, time, moving, dim);
+    }
   }
   // With anything up close the Hall steps back and sinks away, so the crew in front of it read clean.
   hallBuilding.scale.setScalar(look.hall * (1 - 0.6 * focusAmount));
@@ -1668,6 +1685,13 @@ function fadeStage() {
   canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280, easing: "ease-out" });
 }
 
+/** Opening a project is how its finished work gets seen. One that was already seen isn't lit up again. */
+function seeDone(piece) {
+  if (piece.light === null || !projectLightOf(piece.activity, seenAtOf(piece.project)).done) return;
+  piece.seenDone = piece.activity.doneAt;
+  markSeen(piece.project, piece.seenDone);
+}
+
 function focusOn(piece, { byKeyboard = false } = {}) {
   if (focused?.kind === "member" && focused !== piece) backToIdle(focused);
   if (focused === HALL && piece !== HALL) members.forEach((each) => each !== piece && backToIdle(each));
@@ -1695,6 +1719,7 @@ function focusOn(piece, { byKeyboard = false } = {}) {
   if (byKeyboard) document.getElementById("focus-close").focus({ preventScroll: true });
   const time = clock.elapsedTime;
   if (piece.kind === "project") {
+    seeDone(piece);
     focusBody.append(make("div", "room-status"), make("div", "room"));
     loadDetail(piece.project);
   } else if (piece.kind === "member") {

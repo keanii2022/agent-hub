@@ -4,7 +4,7 @@
 // address, every /api call needs the pairing cookie, and the Host and Origin
 // headers must name the server itself (DNS rebinding and cross-site posts).
 
-import { clockJobStillRunning, clockStateFileOf, readClockState, type ClockJob } from "./crew-clock";
+import { clockJobStillRunning, clockStateFileOf, MONEY_SCRIPT, readClockState, type ClockJob, type ClockRunning } from "./crew-clock";
 import { startStudyNow, studyNowOf, type StudyNowDoors } from "./study-now";
 import { crewOf } from "./crew";
 import { spawn as spawnChild } from "node:child_process";
@@ -59,6 +59,7 @@ import { artPathOf, artPictureOf, phoneArtAnswerOf } from "./phone-art";
 import { phoneReadOf } from "./phone-reads";
 import { WHITEBOARD_SEEN_FILE, madeFileOf, markWhiteboardSeen, seenAtIn, whiteboardOf } from "./whiteboard";
 import { phoneMoneyOf, phoneMoneyReadOf } from "./phone-money";
+import { goodEndingsIn, goodMoneyEndingsIn, ringActivityOf } from "../../lib/hub/ring-activity";
 import { moneyFolderFrom } from "../../lib/money/lanes";
 import { unpinLink } from "./pinned-link";
 import { phoneMailCall } from "./phone-mail";
@@ -370,9 +371,14 @@ export type HouseCard = { project: string; build: BuildName; light: HouseLight; 
 
 /** The clock job going right now, or null once its process is gone (the clock only notices at its next tick). */
 export function clockJobNow(chatsFolder: string, isAlive: (pid: number) => boolean = processIsAlive): ClockJob | null {
+  return clockRunNow(chatsFolder, isAlive)?.job ?? null;
+}
+
+/** The same job with when it started. */
+export function clockRunNow(chatsFolder: string, isAlive: (pid: number) => boolean = processIsAlive): ClockRunning | null {
   const running = readClockState(clockStateFileOf(chatsFolder)).running;
   if (running === null) return null;
-  return running.pid !== null && !isAlive(running.pid) ? null : running.job;
+  return running.pid !== null && !isAlive(running.pid) ? null : running;
 }
 
 function processIsAlive(pid: number): boolean {
@@ -1087,8 +1093,22 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (method === "GET" && path === "/api/ring") {
       const desk = deskNow();
       const dataFolder = hubDataFolderOf(desk.chatsFolder);
-      const waiting = new Set(housesOf(desk).filter((card) => card.light === "needs-you").map((card) => card.project));
-      const ring = ringProjectsOf(dataFolder).map((entry) => ({ ...entry, waiting: waiting.has(entry.project) }));
+      const houses = new Map(housesOf(desk).map((card) => [card.project, card]));
+      const running = clockRunNow(desk.chatsFolder);
+      const endings = goodEndingsIn(dataFolder, new Date());
+      const ring = ringProjectsOf(dataFolder).map((entry) => {
+        const light = houses.get(entry.project)?.light;
+        const run = light === "working" || light === "needs-you" ? houseRunOf(desk.chatsFolder, entry.project) : null;
+        const money = entry.project === basename(moneyFolder);
+        const activity = ringActivityOf({
+          project: entry.project,
+          running,
+          parallelSince: run !== null && run.parallel && run.ended === null ? run.startedAt : null,
+          finishedAt: [...(endings.get(entry.project) ?? []), ...(money ? goodMoneyEndingsIn(moneyFolder) : [])],
+          ownScript: money ? MONEY_SCRIPT : null,
+        });
+        return { ...entry, waiting: light === "needs-you", activity };
+      });
       return send(response, 200, { ring, candidates: ringCandidatesOf(dataFolder, liveStreet(desk.environment).projectsFolders) });
     }
     if (method === "GET" && /^\/api\/ring\/[^/]+$/.test(path)) return send(response, ...(await ringDetailRead(path.slice("/api/ring/".length))));

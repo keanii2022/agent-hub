@@ -43,7 +43,7 @@ describe("the street says what each crew is on", () => {
 });
 
 describe("a ping when a run ends", () => {
-  const run = { runId: "r1", agent: "hexx", parallel: false, ended: { runId: "r1", exitCode: 0 } };
+  const run = { runId: "r1", startedAt: "2026-12-14T10:00:00.000Z", agent: "hexx", parallel: false, ended: { runId: "r1", exitCode: 0 } };
 
   it("says who finished and where", () => {
     expect(donePushOf("boxcutter", run)).toEqual({ title: "boxcutter: Hexx is done", body: "Tap to read the reply.", house: "boxcutter" });
