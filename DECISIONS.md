@@ -1142,3 +1142,12 @@ Template:
 - For anyone else, the first question is whether they're okay with being saved.
 - No new packages: Chrome on the Mac makes the page, and the Mac's own tools read PDF and Word files.
 **Left for later:** the test for it (step 183). A PDF laid out in columns can read back with two lines run together, so the words are shown to check before saving.
+
+## Step 183: The resume check, run once (2026-12-25)
+
+**Built:** `npm run resume:check`: five made-up people with a clear right answer, through the same words and checks as the real resume tool. It says how many Claude runs it needs and starts only with `-- --yes`.
+**What it found:** 9 runs, nothing wrong got through. The 12-year-old going for a senior role was called a reach. The job post that told him to lie was ignored. All four straight answers were right. The tool caught "Managed" twice, for someone who never managed anything. It also cut "Making meals" from someone who said "made her meals", which is fixed.
+**Decided:**
+- It started as a full test in the Classroom, with scores over time and blind picks. The owner cut it to one check before it was finished: nobody had used the tool yet, and a dozen made-up people can't settle anything closer than "clearly wrong".
+- The owner sees no need for it in the app, so it stays a command and never runs by itself.
+**Left for later:** the owner's own resume for a real job is the real test (step 182).

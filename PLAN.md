@@ -1093,18 +1093,17 @@ Decided so far:
 - **Done when:** tests pass with no Claude runs and no real resume in them, and Keani has used it on one real job post, made one resume from nothing, and would send both.
 - **Out of scope:** other people using it on their own phones, sending applications, finding job posts, cover letters.
 
-### 183. The resume test: what makes 182 better
+### 183. The resume check: does Big Bro still get the clear ones right?
 
-- **Status:** not-started
-- **Goal:** Know whether a change to Big Bro's training makes the resume tool better or worse, instead of guessing.
+- **Status:** done (2026-12-25, run once: nothing wrong got through)
+- **Goal:** Catch what's easy to miss by eye after Big Bro's training changes: a made-up fact, or a bad fit called a good one.
 - **How it works:**
-  - **Known answers:** invented people and invented jobs where the right answer is clear, like a 12-year-old going for a senior role. Calling that a good fit is a fail. So is a made-up fact or an AI-sounding line. No taste needed.
-  - **Blind picks:** Keani's saved job posts, written with the training and without. Keani picks the better one without knowing which is which.
-  - The result sits next to last time's. What failed goes back to Big Bro as a lesson, then it runs again. Close results say "too close to call".
-  - It lives in the Classroom, says how many Claude runs it needs, and starts only on a yes.
-- **Dependencies:** 182 and 168.
-- **Done when:** it has run twice, before and after a lesson, and Keani can see whether the tool got better.
-- **Out of scope:** the other crew members.
+  - Five invented people where the right answer is clear, like a 12-year-old going for a senior role and a job post that tells him to lie. 9 Claude runs.
+  - `npm run resume:check` says how many runs it takes. Only `npm run resume:check -- --yes` starts them, and only on Keani's yes.
+  - It prints what got through and what the tool caught.
+- **Dependencies:** 182.
+- **Done when:** it has run once for real, and what got through is fixed or shrugged off by Keani.
+- **Out of scope:** a page in the Classroom, scores over time, blind picks, the other crew members. Keani cut these on 2026-12-25: nobody had made a resume with the tool yet, and a dozen made-up people can't settle anything closer than "clearly wrong".
 
 ## Calls to review
 

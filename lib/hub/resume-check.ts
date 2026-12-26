@@ -83,7 +83,7 @@ function wordsOf(text: string): string[] {
 
 /** The same word in another form: "served" and "service", "cook" and "cooking". */
 function isSameWord(one: string, other: string): boolean {
-  if (one === other) return true;
+  if (one === other || one.replace(/ing$/, "e") === other || other.replace(/ing$/, "e") === one) return true;
   const shorter = Math.min(one.length, other.length);
   let same = 0;
   while (same < shorter && one[same] === other[same]) same += 1;

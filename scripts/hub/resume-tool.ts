@@ -8,8 +8,8 @@ import { agentModelOf } from "./classroom";
 import { carrierTokenOf, chatEnvironment, isRunning, readJson, readText, writeWhole, type ChatDesk, type EndedChat } from "./talk-to-house";
 
 /** Big Bro's resume tool (step 182). Everything about a person sits in one folder under data/resume/, so deleting them is deleting that folder. */
-const AGENT = "big-bro";
-const RUN_TIMEOUT_MS = 6 * 60 * 1000;
+export const AGENT = "big-bro";
+export const RUN_TIMEOUT_MS = 6 * 60 * 1000;
 const PERSON_ID = /^[a-f0-9]{16}$/;
 export const RESUME_LETTERS_AT_MOST = 20_000;
 export const JOB_LETTERS_AT_MOST = 20_000;
@@ -54,6 +54,9 @@ export type Person = {
   draft?: Resume;
   failed?: string;
 };
+
+/** All a run is told about someone. */
+export type Told = Pick<Person, "start" | "resume" | "answers" | "job">;
 
 export type ResumeDoors = {
   makeId?: () => string;
@@ -147,7 +150,7 @@ const RUN_RULES = [
   "Each numbered line is something the person really said. Never add a fact, a number, a date, a name or a skill that isn't there.",
 ].join("\n");
 
-export function answerPromptOf(person: Person): string {
+export function answerPromptOf(person: Told): string {
   return [
     "Someone wants a straight answer on whether to apply for a job, before a resume is written.",
     RUN_RULES,
@@ -165,7 +168,7 @@ export function answerPromptOf(person: Person): string {
   ].join("\n");
 }
 
-export function writePromptOf(person: Person): string {
+export function writePromptOf(person: Told): string {
   const wants = person.start === "questions" && person.answers.lookingFor && !person.job ? `What they're looking for: ${person.answers.lookingFor}\n` : "";
   return [
     "Write someone's one-page resume from what they said.",
@@ -237,7 +240,7 @@ function sendHim(desk: ChatDesk, person: Person, kind: RunKind, prompt: string, 
   }
 }
 
-function jsonIn(words: string | null): Record<string, unknown> | null {
+export function jsonIn(words: string | null): Record<string, unknown> | null {
   if (words === null) return null;
   const from = words.indexOf("{");
   const to = words.lastIndexOf("}");
@@ -253,7 +256,7 @@ const listOf = (value: unknown): Record<string, unknown>[] => (Array.isArray(val
 const wordsIn = (value: unknown, most = 300): string => (typeof value === "string" ? value.replaceAll(/\s+/g, " ").trim().slice(0, most) : "");
 const idsIn = (value: unknown): string[] => (Array.isArray(value) ? [...new Set(value.filter((one): one is string => typeof one === "string"))].slice(0, 12) : []);
 
-function answeredFrom(found: Record<string, unknown>, facts: readonly Fact[], basis: string): Answered | null {
+export function answeredFrom(found: Record<string, unknown>, facts: readonly Fact[], basis: string): Answered | null {
   const asks = listOf(found.asks).map((one) => ({ ask: wordsIn(one.ask, 160), must: one.must === true, from: idsIn(one.from) })).filter((one) => one.ask !== "").slice(0, 14);
   const said = found.fit;
   if (asks.length === 0 || (said !== "good" && said !== "stretch" && said !== "reach")) return null;
@@ -267,7 +270,7 @@ function answeredFrom(found: Record<string, unknown>, facts: readonly Fact[], ba
 
 const tidied = (text: string): string => text.replace(/^[•*\-\s]+/, "").replace(/\.$/, "").replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
 
-function resumeFrom(found: Record<string, unknown>): Resume | null {
+export function resumeFrom(found: Record<string, unknown>): Resume | null {
   const sections = listOf(found.sections).flatMap((section): ResumeSection[] => {
     const title = SECTION_TITLES.find((one) => one === section.title);
     if (title === undefined) return [];

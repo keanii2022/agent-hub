@@ -37,6 +37,9 @@ describe("H10: a resume line can't say more than the person did", () => {
     expect(nameOfThingProblemsOf("Pinecone Lamps", ["F1"], facts)).toEqual([]);
     expect(nameOfThingProblemsOf("Volunteer babysitter", ["F5"], facts)).toEqual([]);
     expect(nameOfThingProblemsOf("Customer Success Manager", ["F1"], facts)).not.toEqual([]);
+    const cooked: Fact[] = [{ id: "F1", text: "made her meals" }];
+    expect(nameOfThingProblemsOf("Making meals", ["F1"], cooked)).toEqual([]);
+    expect(nameOfThingProblemsOf("Baking meals", ["F1"], cooked)).not.toEqual([]);
     expect(nameOfThingProblemsOf("Excel", ["F6"], facts)).toEqual([]);
     expect(nameOfThingProblemsOf("Public speaking", ["F6"], facts)).not.toEqual([]);
     expect(whenProblemsOf("2021 to 2023", ["F2"], facts)).toEqual([]);
