@@ -159,11 +159,38 @@ describe("the phone's actions need the paired cookie", () => {
       ["POST", "/api/crew-window/unpush"],
       ["POST", "/api/class-tests/add", { member: "hexx", ask: "why is it slow?" }],
       ["POST", "/api/class-tests/remove", { test: "added-1" }],
+      ["GET", "/api/resumes"],
+      ["GET", "/api/resumes/0123456789abcdef"],
+      ["GET", "/api/resumes/0123456789abcdef/resume.pdf"],
+      ["POST", "/api/resumes", { mine: true }],
+      ["POST", "/api/resumes/0123456789abcdef", { job: "x" }],
+      ["POST", "/api/resumes/0123456789abcdef/file"],
+      ["POST", "/api/resumes/0123456789abcdef/answer"],
+      ["POST", "/api/resumes/0123456789abcdef/write"],
+      ["POST", "/api/resumes/0123456789abcdef/delete"],
     ] as const) {
       expect((await hub.call(method, path, body)).status, path).toBe(401);
     }
     expect(hub.launched).toEqual([]);
     expect(hub.decided).toEqual([]);
+  });
+});
+
+describe("resumes on the phone", () => {
+  it("adds someone, saves what they said, starts a run only when asked, and deletes them", async () => {
+    const hub = await actionHub();
+    expect((await hub.call("POST", "/api/resumes", { name: "Sam" })).status).toBe(400);
+    const { id } = (await hub.call("POST", "/api/resumes", { name: "Sam", okToSave: true })).body;
+    const at = `/api/resumes/${id}`;
+    const saved = await hub.call("POST", at, { resume: "Washed dishes at a diner", job: "Dishwasher wanted" });
+    expect(saved.body).toMatchObject({ start: "resume", hasFacts: true, running: null });
+    expect((await hub.call("GET", "/api/resumes")).body.people).toEqual([{ id, name: "Sam", mine: false, running: false, ready: false }]);
+    expect((await hub.call("POST", `${at}/write`, {})).status).toBe(409);
+    expect((await hub.call("GET", `${at}/resume.pdf`)).status).toBe(404);
+    expect(hub.chatLaunch).not.toHaveBeenCalled();
+    expect((await hub.call("POST", `${at}/answer`, {})).status).toBe(202);
+    expect(hub.chatLaunch).toHaveBeenCalledTimes(1);
+    expect((await hub.call("GET", "/api/resumes/..%2f..%2fchats")).status).toBe(404);
   });
 });
 

@@ -64,6 +64,8 @@ import { moneyFolderFrom } from "../../lib/money/lanes";
 import { unpinLink } from "./pinned-link";
 import { phoneMailCall } from "./phone-mail";
 import { phoneLockOf, type PhoneLock } from "./phone-lock";
+import { RESUME_FILE_BYTES_AT_MOST, resumeFileOf, wordsOfFile } from "./resume-page";
+import { addPerson, advanceResumes, changePerson, deletePerson, personFolderOf, personOf, readPerson, resumePeople, startAnswer, startResume } from "./resume-tool";
 import { addClassTest, classFileOf, classroomOf, pickClassTest, removeClassTest, startClassTest } from "./classroom";
 import { crewPausedWords, restingNow } from "./window-budget";
 import { crewMovesTodayOf, movesFolderOf } from "./crew-moves";
@@ -1146,6 +1148,38 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       response.writeHead(200, { ...SECURITY_HEADERS, "content-type": STATIC_TYPES[".png"], "cache-control": "no-cache" });
       return void response.end(readFileSync(frameFileOf(agent)));
     }
+    // Resumes (step 182): only on this Mac, and a run starts only on Keani's tap.
+    const aboutResume = /^\/api\/resumes(?:\/([a-f0-9]{16})(?:\/([a-z.]+))?)?$/.exec(path);
+    if (aboutResume !== null) {
+      const [, person, what] = aboutResume;
+      const desk = deskNow();
+      if (method === "GET") {
+        if (person === undefined) return send(response, ...resumePeople(desk));
+        if (what === undefined) return send(response, ...readPerson(desk, person));
+        const kind = what === "resume.pdf" ? "pdf" : what === "page.png" ? "png" : null;
+        if (kind === null) return send(response, 404, { reason: "Nothing there." });
+        const page = await resumeFileOf(desk.chatsFolder, person, new URL(request.url ?? "/", "http://phone.invalid").searchParams.get("say") === "polished" ? "polished" : "plain", kind);
+        if (page === null) return send(response, 404, { reason: "There's no finished resume yet." });
+        response.writeHead(200, { ...SECURITY_HEADERS, "content-type": kind === "pdf" ? "application/pdf" : "image/png", "cache-control": "no-store", "content-length": page.length });
+        return void response.end(page);
+      }
+      if (method === "POST" && person !== undefined && what === "file") {
+        const bytes = await readBytes(request, RESUME_FILE_BYTES_AT_MOST);
+        if (personOf(desk.chatsFolder, person) === null) return send(response, 404, { reason: "They're not in here anymore." });
+        const words = wordsOfFile(bytes, personFolderOf(desk.chatsFolder, person));
+        // Only read, not kept: Keani looks the words over before saving them.
+        return words === null ? send(response, 422, { reason: "I couldn't read any words in that file. Paste them instead." }) : send(response, 200, { words });
+      }
+      if (method === "POST") {
+        const body = await readBody(request);
+        if (body === null) return send(response, 400, NOT_UNDERSTOOD);
+        if (person === undefined) return send(response, ...addPerson(desk, body));
+        if (what === undefined) return send(response, ...changePerson(desk, person, body));
+        if (what === "answer") return send(response, ...startAnswer(desk, person));
+        if (what === "write") return send(response, ...startResume(desk, person, body));
+        if (what === "delete") return send(response, ...deletePerson(desk, person));
+      }
+    }
     // The classroom (step 168): blind A/B tests. A run starts only on Keani's tap; which side was trained stays here until a pick.
     function studyNowDoorsOf(desk: ReturnType<typeof deskNow>): StudyNowDoors {
       const now = new Date();
@@ -1305,7 +1339,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (servedName === null) return;
     startObjectBuilds(hubDataFolderOf(deskNow().chatsFolder));
     pushTimer = setInterval(() => {
-      for (const look of [fixMode.advance, checkForPushes]) {
+      for (const look of [fixMode.advance, checkForPushes, () => advanceResumes(deskNow())]) {
         try {
           look();
         } catch (problem) {

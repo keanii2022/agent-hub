@@ -997,6 +997,8 @@ Template:
 - "Something's off" becomes a small button on the stage that opens a chat right there, with fixes that start at once and wait for Keani's yes before going on the phone (step 179).
 - Claude usage shows as a small ring on the stage, not in Settings.
 
+**Closed 2026-12-25:** Keani checked it on the phone.
+
 ## Step 179: Fix mode, and usage on the stage (2026-12-23)
 
 **Built:** a small button in the stage's top left opens a chat for anything that looks off. The first line is saved and a fix starts at once on a separate copy. The chat then says what was wrong, shows before and after, and waits for Keani's yes. Next to it, a ring fills with Claude's 5-hour window, and a tap shows the week too. "Something's off" in Settings now opens the same chat. A project's room also got its three lines, Now, Next and Last done (the rest of step 178).
@@ -1127,3 +1129,16 @@ Template:
 - **The Classroom's name always shows, like the Hall's.** With someone on a job the stage zooms out a touch, and after opening and closing anything the Classroom's name didn't have enough room to come back. It was already like that on the phone.
 
 **Still open:** the stage keeps its own time-of-day light, so the room isn't the pure black of the approved picture.
+
+## Step 182: Big Bro's resume tool (2026-12-25)
+
+**Built:** A Resumes tab under Big Bro. It holds the owner's resume and one for anyone they're helping, either from a file or pasted words, or from short questions read out loud. With a job post, it says first whether it's a good fit, a stretch or a reach, and why. A stretch or a reach writes nothing until the owner says yes. The finished resume shows each line beside the real one it came from, in plain or polished wording, and goes out as a one-page PDF from the phone's share sheet.
+**Decided:**
+- The tool came first and its test second (step 183), because the test is only there to make the tool better.
+- Plain code has the last word, not Claude. It can only make the answer less rosy, never more. It drops any line with a number, date, name or skill that isn't in the person's own words, and any line that sounds like a generic AI resume. A yes to a reach doesn't loosen that.
+- Age is never guessed. When a job asks for one and the resume doesn't say, the row says to check it yourself.
+- When a polished line fails a check, the plain one is used in its place. One extra run is allowed to fix something real that got left out, so the button says one run, two if he has to fix something.
+- Phone, email and links are taken out before anything goes to a run. Everything stays in `data/resume/`, which git ignores, and one tap deletes a person.
+- For anyone else, the first question is whether they're okay with being saved.
+- No new packages: Chrome on the Mac makes the page, and the Mac's own tools read PDF and Word files.
+**Left for later:** the test for it (step 183). A PDF laid out in columns can read back with two lines run together, so the words are shown to check before saving.

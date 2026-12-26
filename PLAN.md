@@ -1013,7 +1013,7 @@ Decided so far:
 
 ### 178. Small fixes from the whole-app review
 
-- **Status:** current (everything is built, 2026-12-23. Left: Keani sees it on the phone)
+- **Status:** done (2026-12-25; Keani checked it on the phone)
 - **Goal:** Clear the small things left on the whole-app review list below, so the app reads right to someone new.
 - **Scope:** `phone/versions/stage/` (the Hall's topic, the Projects sheet, the hint, a project's panel), the matching words in `lib/hub/ring.ts` and `scripts/hub/phone-api.ts`, and the stage tests. The numbers are the review's own.
   - [x] 7: with no topic, the Hall says "No topic yet".
@@ -1066,6 +1066,45 @@ Decided so far:
 - **Dependencies:** 180.
 - **Done when:** the lights only ever come from real activity (H10), tests pass, and Keani has seen it.
 - **Out of scope:** everyone else and the other projects, which only follow if Keani likes these two.
+
+### 182. Big Bro's resume tool
+
+- **Status:** current (planned 2026-12-25, nothing built. Waits for Keani's go)
+- **Goal:** Keani gives Big Bro a job post and gets a straight answer on whether it's worth going for, then a short, true resume that sounds like a person. And when Keani meets someone with no resume, they can make one together on Keani's phone, right there.
+- **How it works:**
+  - Only Keani uses it, on their own phone. It holds Keani, plus anyone Keani is helping, by first name.
+  - **Someone with a resume** (Keani): add it once, change it any time.
+  - **Someone without one:** Big Bro asks a few short questions, one at a time, that Keani can read out loud: what work they've done, paid or not, what they did there, how much or how many, school, what they're good at, what they're looking for, how to reach them. "Don't know" is fine and that part is left out. Their answers are the facts, and every line has to come from one.
+  - A job post is optional. With none, there's no fit answer, just a good general resume.
+  - It comes out as a PDF Keani can send from the phone.
+  - It all stays on the Mac in `data/resume/`, which never goes to GitHub. The first question for someone else is whether they're okay with Keani saving their details, and one tap deletes everything about them.
+  - **The straight answer comes first,** before anything is written. Each thing the job asks for sits next to the resume line that proves it, or "nothing here". Then one of three: a good fit; a stretch, naming what's missing; or a reach, saying why and suggesting a closer kind of role. A stretch or a reach asks "Still want to do it?" and writes nothing until Keani says yes.
+  - **Nothing made up.** Every line he writes names the real line it came from, and the two show side by side. A line with no real line behind it is left out. Plain code also checks for numbers, dates, names and skills that aren't in the resume. Saying yes to a reach never loosens this.
+  - **It doesn't sound like AI.** One page, short lines, one thing per line, starting with what was done. No padded pairs ("streamlined and optimized"), no "not just X but Y", no summary full of adjectives, no buzzwords ("results-driven", "leveraged", "spearheaded"). Plain code checks the wording and he fixes what it finds. The person's own words stay where they already work.
+  - **Two ways to say it.** Plain is the default ("Answered 40 customer emails a day"). A tap makes it more polished ("Handled customer communication, 40 emails a day"). Same facts, same checks, so polished never means puffed up.
+  - Each part says it's a Claude run on Keani's plan before it starts: one for the answer, one for the resume. The questions are fixed, so they cost nothing.
+- **Scope:** new `scripts/hub/resume-tool.ts` and `lib/hub/resume-check.ts` (made-up facts and wording), routes in `scripts/hub/phone-api.ts`, a place for it under Big Bro on the stage, tests in `tests/hub/` and `e2e/versions/`.
+  - [ ] The people, their resumes and a job post: add, change, delete.
+  - [ ] The questions for someone starting from nothing.
+  - [ ] The straight answer, with "Still want to do it?".
+  - [ ] The resume, plain or polished, each line beside the real one, and the PDF.
+  - [ ] The two checks, tested on invented resumes only.
+- **Dependencies:** none.
+- **Done when:** tests pass with no Claude runs and no real resume in them, and Keani has used it on one real job post, made one resume from nothing, and would send both.
+- **Out of scope:** other people using it on their own phones, sending applications, finding job posts, cover letters.
+
+### 183. The resume test: what makes 182 better
+
+- **Status:** not-started
+- **Goal:** Know whether a change to Big Bro's training makes the resume tool better or worse, instead of guessing.
+- **How it works:**
+  - **Known answers:** invented people and invented jobs where the right answer is clear, like a 12-year-old going for a senior role. Calling that a good fit is a fail. So is a made-up fact or an AI-sounding line. No taste needed.
+  - **Blind picks:** Keani's saved job posts, written with the training and without. Keani picks the better one without knowing which is which.
+  - The result sits next to last time's. What failed goes back to Big Bro as a lesson, then it runs again. Close results say "too close to call".
+  - It lives in the Classroom, says how many Claude runs it needs, and starts only on a yes.
+- **Dependencies:** 182 and 168.
+- **Done when:** it has run twice, before and after a lesson, and Keani can see whether the tool got better.
+- **Out of scope:** the other crew members.
 
 ## Calls to review
 

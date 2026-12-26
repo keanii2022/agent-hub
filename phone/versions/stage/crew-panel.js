@@ -2,6 +2,7 @@
 // and under the gathered crew (the hall chat). Everything comes from the old
 // hub's own APIs; nothing here has a backend of its own.
 
+import { resumesOf } from "./resume.js";
 import { agoOf, at, button, get, make, post } from "../home/api.js";
 import { nameOf, roleOf } from "../home/people.js";
 import { hallTurnsOf, isOnTheJob, onWordsOf, presenceOf } from "../home/presence.js";
@@ -10,6 +11,8 @@ import { askWhyOf, moveStatusWordsOf, quietWordsOf, recentJobsOf, clockOf, dayFe
 
 const TALK_LINES = 4;
 const TABS = ["Talk", "Jobs"];
+/** Big Bro keeps the resumes. */
+const tabsOf = (agent) => (agent === "big-bro" ? [...TABS, "Resumes"] : TABS);
 const HALL_SIDES = ["Crew", "Desk"];
 
 const state = { readAt: 0, houses: [], asks: [], hall: null, desk: null, privateChats: null, reads: new Map(), cards: new Map(), whiteboard: null, workshop: null, money: null, moves: null, debriefs: null };
@@ -535,7 +538,7 @@ function drawMember(body, agent, after, tab, draft = "", isPrivate = draft !== "
   const page = make("div", "tab-page");
   page.setAttribute("role", "tabpanel");
   page.id = "tab-page";
-  for (const name of TABS) {
+  for (const name of tabsOf(agent)) {
     const tabButton = button("tab", name, () => {
       // Tapping Talk while it's already up isn't leaving, so the chat stays the one it was.
       if (shown.tab !== name) shown.isPrivate = name === "Talk" ? opensPrivate(agent) : null;
@@ -566,7 +569,7 @@ function fillTab(body, page, agent, tab, after, draft = "") {
       polling = false;
     }
   };
-  page.replaceChildren(...(tab === "Talk" ? talkOf(body, agent, after, draft) : jobsOf(agent, ask, jobsAgain)));
+  page.replaceChildren(...(tab === "Talk" ? talkOf(body, agent, after, draft) : tab === "Resumes" ? resumesOf() : jobsOf(agent, ask, jobsAgain)));
 }
 
 /** The gathered crew: the hall's group chat, the whole topic, with its name on top; or the front desk beside it. */
@@ -713,7 +716,8 @@ function topicOf(body, composer, after) {
  * reply box and the keyboard stay put.
  */
 export function redraw(body, after) {
-  if (shown === null) return;
+  // The resumes look after themselves: a poll here would wipe half-typed answers.
+  if (shown === null || shown.tab === "Resumes") return;
   const typing = [...body.querySelectorAll(".say-field")].some((field) => field.value !== "" || field === document.activeElement);
   const old = body.querySelector(".tab-page > .lines, .tab-page > .focus-calm");
   const oldList = old?.classList.contains("lines") ? old : null;

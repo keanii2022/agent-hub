@@ -1,0 +1,334 @@
+/* Resumes (step 182): Big Bro's third tab. Quiet words on the panel's dark glass; the warm light marks the one next thing to do. */
+.focus[data-kind="member"] .tab-page[data-tab="Resumes"] {
+  padding-block: 12px 24px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 18px), transparent);
+}
+
+.resumes .resume-top p {
+  margin-top: -8px;
+}
+
+.resume-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.resumes,
+.resume-page {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+
+.resumes > *,
+.resume-page > * {
+  min-width: 0;
+}
+
+.resumes {
+  gap: 2px;
+}
+
+.resume-back {
+  justify-self: start;
+}
+
+.resumes :is(h3, h4, p, ul) {
+  margin: 0;
+}
+
+.resume-title {
+  font: 600 20px/1.25 var(--font);
+  overflow-wrap: anywhere;
+}
+
+.resumes h4 {
+  color: var(--dim);
+  font: 500 var(--size-side)/1.35 var(--font);
+}
+
+.resume-note,
+.resume-count {
+  color: var(--dim);
+  font: 400 var(--size-side)/1.45 var(--font);
+}
+
+.resume-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.resume-why {
+  color: #ffb4a8;
+  font: 400 15px/1.4 var(--font);
+}
+
+.resume-why:empty {
+  display: none;
+}
+
+/* Read across a table to somebody, so it's the biggest thing here. */
+.resume-aloud,
+.resume-still {
+  font: 500 21px/1.35 var(--font);
+  text-wrap: pretty;
+}
+
+.resume-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.resume-go,
+.resume-quiet {
+  min-height: 48px;
+  border: 0;
+  border-radius: 999px;
+  font: 600 16px/1.2 var(--font);
+  cursor: pointer;
+  transition: scale 0.35s var(--press);
+}
+
+.resume-go {
+  padding: 0 22px;
+  background: var(--glow);
+  color: #1c1408;
+}
+
+.resume-quiet {
+  padding: 0 10px;
+  background: none;
+  color: var(--dim);
+  font-weight: 500;
+  font-size: 15px;
+}
+
+:is(.resume-go, .resume-quiet, .resume-person, .resume-row):active {
+  scale: 0.975;
+  transition-duration: 0.08s;
+}
+
+.resumes button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.resumes :is(button, input, textarea, summary):focus-visible,
+.resume-pick:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.resume-field {
+  display: grid;
+  gap: 8px;
+  font: 500 var(--size-body)/1.35 var(--font);
+}
+
+.resume-field :is(input, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 11px 14px;
+  resize: none;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 18px;
+  background: var(--well);
+  color: var(--ink);
+  font: 400 16px/1.4 var(--font);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.resume-field ::placeholder {
+  color: var(--dim);
+}
+
+.resume-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.resume-pick input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* ---- everyone, and what's saved about one person */
+
+.resume-people {
+  padding: 0;
+  list-style: none;
+}
+
+.resume-people li + li,
+.resume-row + .resume-row {
+  border-top: 1px solid var(--hair);
+}
+
+.resume-person,
+.resume-row {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  min-height: 64px;
+  padding: 11px 0;
+  align-content: center;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 var(--size-body)/1.3 var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+:is(.resume-person, .resume-row) strong {
+  font-weight: 600;
+}
+
+:is(.resume-person, .resume-row) span {
+  overflow: hidden;
+  color: var(--dim);
+  font-size: var(--size-side);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- the straight answer */
+
+.resume-busy,
+.resume-fit {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.06);
+  font: 400 var(--size-body)/1.4 var(--font);
+}
+
+:is(.resume-busy, .resume-fit) strong {
+  font-weight: 600;
+  font-size: var(--size-lead);
+}
+
+.resume-busy span,
+.resume-missing {
+  color: var(--dim);
+  font-size: 15px;
+}
+
+.resume-pairs {
+  display: grid;
+  padding: 0;
+  list-style: none;
+}
+
+.resume-pairs li {
+  display: grid;
+  gap: 3px;
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+
+.resume-pairs li + li {
+  border-top: 1px solid var(--hair);
+}
+
+.resume-pairs strong {
+  font: 500 var(--size-body)/1.35 var(--font);
+}
+
+.resume-pairs span {
+  color: var(--dim);
+  font: 400 var(--size-side)/1.4 var(--font);
+}
+
+.resume-pairs .resume-none {
+  color: #ffb4a8;
+}
+
+.resume-part,
+.resume-made {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 8px;
+}
+
+.resume-made {
+  gap: 14px;
+  margin-top: 0;
+}
+
+/* ---- the resume itself */
+
+.resume-picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 8.5 / 11;
+  border-radius: 10px;
+  background: #fff;
+  color: #1a1a1a;
+}
+
+.resume-say {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--well);
+  box-shadow: var(--well-shade);
+}
+
+.resume-way {
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--dim);
+  font: 500 15px/1 var(--font);
+  cursor: pointer;
+}
+
+.resume-way[aria-pressed="true"] {
+  background: var(--control);
+  box-shadow: var(--control-light);
+  color: var(--ink);
+}
+
+.resume-out summary {
+  min-height: 44px;
+  align-content: center;
+  color: var(--dim);
+  font: 500 15px/1.35 var(--font);
+  cursor: pointer;
+}
+
+.resume-delete {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  font: 400 15px/1.45 var(--font);
+}
+
+.resume-delete > .resume-quiet {
+  justify-self: start;
+  margin-left: -10px;
+}
+
+.resume-sure {
+  color: #ffb4a8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .resumes button {
+    transition: none;
+  }
+}

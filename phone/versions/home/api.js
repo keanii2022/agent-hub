@@ -29,6 +29,11 @@ export async function post(path, body = {}) {
   return answerOf(await fetch(`/api/${path}`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
 }
 
+/** A file as it is, for the Mac to read. */
+export async function postBytes(path, bytes) {
+  return answerOf(await fetch(`/api/${path}`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/octet-stream" }, body: bytes }));
+}
+
 /** "now", "4m", "2h", "3d" ago. */
 export function agoOf(when, now = Date.now()) {
   const at = typeof when === "number" ? when : Date.parse(when);
