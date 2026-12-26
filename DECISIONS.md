@@ -1151,3 +1151,13 @@ Template:
 - It started as a full test in the Classroom, with scores over time and blind picks. The owner cut it to one check before it was finished: nobody had used the tool yet, and a dozen made-up people can't settle anything closer than "clearly wrong".
 - The owner sees no need for it in the app, so it stays a command and never runs by itself.
 **Left for later:** the owner's own resume for a real job is the real test (step 182).
+
+## Step 184: The hub says when it's signed out of Claude (2026-12-26)
+
+**Built:** when the Mac's Claude login runs out, the phone shows "The hub is signed out of Claude. In Termius or on your Mac, run claude auth login", and sends one notification. The crew clock stops starting runs until the login is back.
+**Decided:**
+- The hub only reads how its own runs ended and what `claude auth status` says, which is free. It never sees, keeps or renews the login, so there is no "Sign in" button on the phone.
+- The owner tried signing in from the phone through Termius, off the home wifi, and it worked. That's why the line names Termius.
+- If the status says "signed in" but runs keep failing, it isn't believed: one try an hour finds out.
+- No early warning. Signing in early didn't move the end date later, so a warning might not save anything.
+**Left for later:** it's only been tested with a fake Claude, so the first real sign-out is the true check. A payment problem isn't covered: those runs still fail with only their own error. On very small sideways screens the Classroom and Hall names overlap, as they did before this step.

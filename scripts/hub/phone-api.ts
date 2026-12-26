@@ -68,6 +68,8 @@ import { RESUME_FILE_BYTES_AT_MOST, resumeFileOf, wordsOfFile } from "./resume-p
 import { addPerson, advanceResumes, changePerson, deletePerson, personFolderOf, personOf, readPerson, resumePeople, startAnswer, startResume } from "./resume-tool";
 import { addClassTest, classFileOf, classroomOf, pickClassTest, removeClassTest, startClassTest } from "./classroom";
 import { crewPausedWords, restingNow } from "./window-budget";
+import { SIGNED_OUT_PUSH, shouldTellSignedOut, signedOutNow } from "./claude-login";
+import { SIGNED_OUT_NOTICE } from "../../lib/hub/signed-out";
 import { crewMovesTodayOf, movesFolderOf } from "./crew-moves";
 import { debriefsNowOf, putDebriefBack } from "./crew-debrief";
 import { leadsTodayOf } from "../crew/lead-log";
@@ -804,12 +806,16 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     const now = Date.now();
     const desk = deskNow();
     nudger.check(waitingApprovalsOf(desk, now), now);
+    const signedOut = signedOutNow(hubDataFolderOf(desk.chatsFolder));
+    if (signedOut !== null && shouldTellSignedOut(hubDataFolderOf(desk.chatsFolder), signedOut)) void pushes.sendToAll(SIGNED_OUT_PUSH);
     for (const house of desk.street) {
       const run = houseRunOf(desk.chatsFolder, house.project);
       if (run?.ended == null || endedRuns.get(house.project) === run.runId) continue;
       const firstLook = !endedRuns.has(house.project) && !lookedOnce;
       endedRuns.set(house.project, run.runId);
-      if (!firstLook) void pushes.sendToAll(donePushOf(house.project, run, lastReplyShortOf(desk.chatsFolder, house.project)));
+      // While signed out every run fails for that one reason, already told above.
+      const failedSignedOut = signedOut !== null && run.ended.stopped === undefined && run.ended.exitCode !== 0;
+      if (!firstLook && !failedSignedOut) void pushes.sendToAll(donePushOf(house.project, run, lastReplyShortOf(desk.chatsFolder, house.project)));
     }
     lookedOnce = true;
     const newest = readPulses(pulsesFileOf(desk.chatsFolder))[0];
@@ -1111,7 +1117,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
         });
         return { ...entry, waiting: light === "needs-you", activity };
       });
-      return send(response, 200, { ring, candidates: ringCandidatesOf(dataFolder, liveStreet(desk.environment).projectsFolders) });
+      return send(response, 200, { ring, candidates: ringCandidatesOf(dataFolder, liveStreet(desk.environment).projectsFolders), signedOut: signedOutNow(dataFolder) === null ? null : SIGNED_OUT_NOTICE });
     }
     if (method === "GET" && /^\/api\/ring\/[^/]+$/.test(path)) return send(response, ...(await ringDetailRead(path.slice("/api/ring/".length))));
     if (method === "POST" && (path === "/api/ring/add" || path === "/api/ring/remove")) {

@@ -60,6 +60,9 @@ const canvas = document.getElementById("scene");
 const labels = document.getElementById("labels");
 const empty = document.getElementById("empty");
 const hint = document.getElementById("hint");
+const signedOutLine = document.getElementById("signed-out");
+/** The hub's Claude login has run out: `{ words, fix, command }` as the hub says it, or null. */
+let signedOut = null;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(navigator.webdriver ? 1 : Math.min(window.devicePixelRatio, 2));
@@ -193,12 +196,15 @@ const PROJECT_NAME_PX = 46;
 const TOP_CLEAR_PX = 86;
 const BOTTOM_CLEAR_PX = 60;
 const ROWS_BOTTOM_CLEAR_PX = 48;
-/** How much further in a phone's notch and home bar push the buttons and the hint than on a plain screen. */
+/** How much further in a phone's notch and home bar push the buttons and the hint than on a plain screen, and the signed-out line's second row. */
 function safeInsets() {
   const plainButtonsBottom = 58;
   const plainHintBottom = 19;
   const buttons = document.querySelector("header.top .pill")?.getBoundingClientRect().bottom ?? 0;
-  return { top: Math.max(0, buttons - plainButtonsBottom), bottom: Math.max(0, parseFloat(getComputedStyle(hint).bottom) - plainHintBottom) || 0 };
+  const homeBar = Math.max(0, parseFloat(getComputedStyle(hint).bottom) - plainHintBottom) || 0;
+  const secondRow = signedOut === null ? 0 : Math.max(0, signedOutLine.offsetHeight - hint.offsetHeight);
+  const tallerLine = secondRow > 8 ? secondRow + 6 : 0;
+  return { top: Math.max(0, buttons - plainButtonsBottom), bottom: homeBar + tallerLine };
 }
 
 /** The warm aura behind a project waiting on Keani; the only glow on the stage, so it reads as a call. */
@@ -890,6 +896,20 @@ function openAsked() {
   focusOn(piece);
 }
 
+function signedOutWords() {
+  const fix = make("span", "signed-out-fix", `${signedOut.fix} `);
+  fix.append(make("code", "", signedOut.command));
+  return [make("span", "", signedOut.words), " ", fix];
+}
+function showSignedOut(notice) {
+  if (JSON.stringify(notice) === JSON.stringify(signedOut)) return;
+  signedOut = notice;
+  document.body.classList.toggle("signed-out-now", notice !== null);
+  signedOutLine.hidden = notice === null;
+  signedOutLine.replaceChildren(...(notice === null ? [] : [make("span", "need-dot"), ...signedOutWords()]));
+  frameCamera();
+}
+
 let lastOrder = "";
 async function refresh() {
   try {
@@ -900,6 +920,7 @@ async function refresh() {
       layOut(answer.ring);
     }
     showWaiting(answer.ring);
+    showSignedOut(answer.signedOut ?? null);
     renderSheet(answer);
     openAsked();
     if (focused?.kind === "project" && focusTarget === 1) loadDetail(focused.project);
@@ -1852,8 +1873,15 @@ function renderDetail(detail) {
   const parts = [];
   if (detail.plan) parts.push(planLinesOf(detail.plan));
   // Ahead of the rest, so what needs Keani is never the part that has to be scrolled to.
-  if (needs.length > 0) {
+  if (needs.length > 0 || signedOut !== null) {
     const list = make("ul", "need-list");
+    if (signedOut !== null) {
+      const item = make("li", "need");
+      const words = make("span", "need-words");
+      words.append(...signedOutWords());
+      item.append(make("span", "need-dot"), words);
+      list.append(item);
+    }
     for (const need of needs) {
       const link = make("a", "need");
       link.href = need.open;
@@ -1874,7 +1902,7 @@ function renderDetail(detail) {
     }
     parts.push(part("Who's on it", crew));
   }
-  if (needs.length === 0) parts.push(make("p", "focus-calm", "Nothing needs you."));
+  if (needs.length === 0 && signedOut === null) parts.push(make("p", "focus-calm", "Nothing needs you."));
   let earnings = null;
   if (detail.earnings !== null) {
     const earned = make("p", "earned");

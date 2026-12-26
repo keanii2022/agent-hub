@@ -1,4 +1,6 @@
 import { spawnSync } from "node:child_process";
+import { hubDataFolderOf } from "../../lib/hub/hub-log";
+import { noteLoginOf } from "./claude-login";
 import { rememberWindowUse } from "./window-budget";
 
 const TIMEOUT_MS = 3 * 60 * 1000;
@@ -40,5 +42,7 @@ export function askArgsOf(model: string): string[] {
 export function askClaude(prompt: string, model: string, chatsFolder: string): string | null {
   const run = spawnSync("claude", askArgsOf(model), { input: prompt, encoding: "utf8", timeout: TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 });
   if (typeof run.stdout === "string") rememberWindowUse(chatsFolder, run.stdout);
-  return run.status === 0 ? resultLineOf(run.stdout) : null;
+  const resultLine = resultLineOf(run.stdout ?? "");
+  noteLoginOf(hubDataFolderOf(chatsFolder), resultLine);
+  return run.status === 0 ? resultLine : null;
 }

@@ -19,6 +19,8 @@ import { LANE_STATUSES, MONEY_CREW, lanesIn, markMoved, moneyFolderFrom, pickLan
 import { SHELF_PATH, libraryPathOf, shelfFolderOf, type Trash } from "../../lib/money/shelf";
 import { libraryCapFrom, trimLibrary } from "../../lib/crew/library";
 import { SCHOOL_FOLDER } from "../crew/school";
+import { resultLineOf } from "../hub/ask-claude";
+import { noteLoginOf } from "../hub/claude-login";
 import { folderGateSettingsOf } from "../hub/folder-gate-settings";
 import { ASK_KINDS, withLinesUnder } from "./desk.mjs";
 
@@ -243,6 +245,7 @@ export type ClaudeRun = (folder: string, args: readonly string[]) => { ok: boole
 
 export const claudeRun: ClaudeRun = (folder, args) => {
   const ran = spawnSync("claude", args, { cwd: folder, encoding: "utf8", timeout: RUN_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 });
+  noteLoginOf(join(HUB_FOLDER, "data"), resultLineOf(ran.stdout ?? ""));
   try {
     const printed = JSON.parse(ran.stdout ?? "") as { result?: unknown; is_error?: unknown; total_cost_usd?: unknown };
     return {

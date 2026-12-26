@@ -1105,6 +1105,18 @@ Decided so far:
 - **Done when:** it has run once for real, and what got through is fixed or shrugged off by Keani.
 - **Out of scope:** a page in the Classroom, scores over time, blind picks, the other crew members. Keani cut these on 2026-12-25: nobody had made a resume with the tool yet, and a dozen made-up people can't settle anything closer than "clearly wrong".
 
+### 184. The hub says when it's signed out of Claude
+
+- **Status:** done (2026-12-26). The first real sign-out is the true check
+- **Goal:** When the Mac's Claude login runs out, the phone says so and how to fix it, instead of jobs failing quietly.
+- **Scope:** `lib/hub/signed-out.ts`, `scripts/hub/claude-login.ts`, the crew clock, the phone's stage and "Needs you", and one line in each script that runs Claude by itself.
+  - [x] One line on the stage and in "Needs you", gone after the next good run.
+  - [x] One phone notification per sign-out.
+  - [x] The crew clock starts nothing while signed out, and picks up again once signed in.
+- **Dependencies:** none.
+- **Done when:** tests pass with a fake Claude only, and Keani has seen the line.
+- **Out of scope:** signing in from the hub. It never touches the login.
+
 ## Calls to review
 
 ### Whole-app review, 2026-12-20 (on the iPhone sim, most important first; nothing built)

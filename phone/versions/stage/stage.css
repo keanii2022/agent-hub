@@ -365,6 +365,51 @@ body {
   opacity: 0;
 }
 
+/* The hub is signed out of Claude: it takes the hint's place, two short lines, and stays until the next good run. */
+.signed-out {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: max(19px, env(safe-area-inset-bottom));
+  margin: 0;
+  text-align: center;
+  color: var(--ink);
+  font: 500 var(--size-side)/1.35 var(--font);
+  text-shadow: 0 0 10px #05080c, 0 1px 3px #05080c;
+  z-index: 1;
+}
+
+.signed-out .need-dot {
+  display: inline-block;
+  margin-right: 8px;
+  vertical-align: 2px;
+}
+
+.signed-out .signed-out-fix {
+  display: block;
+}
+
+.signed-out-fix code {
+  color: var(--glow);
+  font: 500 0.95em/1 ui-monospace, "SF Mono", Menlo, monospace;
+  white-space: nowrap;
+}
+
+/* Kept in the layout: the stage's framing reads how far up it sits. */
+.signed-out-now .hint {
+  visibility: hidden;
+}
+
+.focusing .signed-out {
+  visibility: hidden;
+}
+
+@media (min-width: 500px) {
+  .signed-out .signed-out-fix {
+    display: inline;
+  }
+}
+
 /* A sheet rises over the stage: its heading stays put, its list scrolls and fades out at both ends. */
 .sheet {
   position: fixed;

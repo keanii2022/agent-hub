@@ -358,6 +358,30 @@ describe("alerts to the phone (step 72)", () => {
     expect(pushes.sent).toEqual([{ title: "A fix is ready for your yes", body: '"The ring is red": Ready. Say yes to put it on your phone.', house: "" }]);
   });
 
+  it("buzzes once when Claude is signed out, not once per failed run, and the stage hears it until a good run", async () => {
+    const pushes = fakePushes();
+    pushes.kept.push(subscription);
+    const hub = await phoneHub({ push: pushes, pushCheckEveryMs: 20, servedName: "hub-test.example.ts.net" });
+    await hub.pair();
+    const signedOutNow = async () => (await hub.call("GET", "/api/ring")).body.signedOut;
+    expect(await signedOutNow()).toBeNull();
+    const marker = join(hub.root, "claude-home", "signed-out");
+    writeFileSync(marker, "");
+    for (const message of ["hello", "still there?"]) {
+      await hub.call("POST", `/api/houses/${PHONE_PROJECT}/send`, { message });
+      await wait(20);
+      await hub.readUntil((read) => !read.running);
+    }
+    await wait(200);
+    expect(pushes.sent).toEqual([{ title: "The hub is signed out of Claude", body: "Its jobs can't run. In Termius or on your Mac, run claude auth login.", house: "" }]);
+    expect(await signedOutNow()).toEqual({ words: "The hub is signed out of Claude.", fix: "In Termius or on your Mac, run", command: "claude auth login" });
+    rmSync(marker);
+    await hub.call("POST", `/api/houses/${PHONE_PROJECT}/send`, { message: "hello again" });
+    await wait(20);
+    await hub.readUntil((read) => !read.running);
+    expect(await signedOutNow()).toBeNull();
+  });
+
   it("serves the service worker from the root as JavaScript, never cached stale", async () => {
     const hub = await phoneHub();
     mkdirSync(join(hub.root, "phone"), { recursive: true });

@@ -22,6 +22,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ROLE_CHECKS, type PassBar, type RoleTask } from "../../config/role-checks";
 import { LOG_MAX_BYTES, appendCapped, tailOf } from "../../lib/hub/capped-log";
+import { resultLineOf } from "../hub/ask-claude";
+import { noteLoginOf } from "../hub/claude-login";
 import { updateFileLocked, writeFileAtomic } from "./safe-write.mjs";
 
 const HUB_FOLDER = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -531,6 +533,7 @@ export function askClaude(args: string[]): ClaudeAnswer {
   const cwd = mkdtempSync(join(tmpdir(), "role-check-"));
   try {
     const ran = spawnSync("claude", args, { cwd, encoding: "utf8", timeout: RUN_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 });
+    noteLoginOf(dirname(SCHOOL_FOLDER), resultLineOf(ran.stdout ?? ""));
     const failure = ran.error?.message ?? (ran.status === 0 ? null : `exit ${ran.status}`);
     try {
       const parsed = JSON.parse(ran.stdout ?? "") as { result?: string; total_cost_usd?: number; is_error?: boolean };

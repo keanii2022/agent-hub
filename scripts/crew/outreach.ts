@@ -14,6 +14,8 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hubDatabasePath } from "../../lib/hub";
+import { resultLineOf } from "../hub/ask-claude";
+import { noteLoginOf } from "../hub/claude-login";
 import { folderGateSettingsOf } from "../hub/folder-gate-settings";
 import { PERMISSION_PROMPT_TOOL, chatsFolderOf, mcpConfigFor } from "../hub/talk-to-house";
 import { type LoggedLead, logLead } from "./lead-log";
@@ -475,6 +477,7 @@ async function main(): Promise<void> {
     notion: notionWith(key),
     runClaude: (args, cwd) => {
       const ran = spawnSync("claude", args, { cwd, encoding: "utf8", timeout: RUN_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 });
+      noteLoginOf(join(HUB_FOLDER, "data"), resultLineOf(ran.stdout ?? ""));
       return { stdout: ran.stdout ?? "", failure: ran.error?.message ?? (ran.status === 0 ? null : `exit ${ran.status}`) };
     },
     markSaved: (jobKey) => {

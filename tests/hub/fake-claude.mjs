@@ -12,6 +12,8 @@
 //                    answer to the same contract (step 55)
 //   "read the long plan"  the same, for a PLAN.md so deep its request is cut on the card
 //   anything else gets "You said: <message>".
+// While a file called "signed-out" sits in CLAUDE_CONFIG_DIR, every run fails as the real CLI's does once
+// its login has run out, and `claude auth status` says so.
 
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
@@ -24,6 +26,17 @@ const message = args[args.indexOf("--") + 1];
 const isFirst = args.includes("--session-id");
 const sessionId = args[args.indexOf(isFirst ? "--session-id" : "--resume") + 1];
 appendFileSync(join(home, "fake-calls.jsonl"), `${JSON.stringify({ args, cwd: process.cwd(), apiKey: process.env.ANTHROPIC_API_KEY ?? null })}\n`);
+
+const signedOut = existsSync(join(home, "signed-out"));
+if (args[0] === "auth" && args[1] === "status") {
+  console.log(JSON.stringify({ loggedIn: !signedOut }));
+  process.exit(signedOut ? 1 : 0);
+}
+if (signedOut) {
+  const result = "Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again, or use `claude setup-token` and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs";
+  console.log(JSON.stringify({ type: "result", subtype: "success", is_error: true, result }));
+  process.exit(1);
+}
 
 /** Asks the permission prompt tool, as the real CLI does, and returns its decision. */
 function askPermission(toolName, input) {

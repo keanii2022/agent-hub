@@ -73,12 +73,13 @@ export async function settle(page: Page): Promise<void> {
 
 export const px = (value: number) => Math.round(value * 10) / 10;
 
-/** The bottom of the top buttons and the top of the hint: names must sit between them. */
+/** The bottom of the top buttons and the top of the hint, or of the signed-out line in its place: names must sit between them. */
 export async function roomOf(page: Page): Promise<{ topBottom: number; hintTop: number }> {
   const topBottom = Math.max(...(await page.locator("header.top .pill").evaluateAll((all) => all.map((pill) => pill.getBoundingClientRect().bottom))));
   const hint = page.locator("#hint");
   const hintShown = (await hint.isVisible()) && Number(await hint.evaluate((node) => getComputedStyle(node).opacity)) > 0.05;
-  const hintTop = hintShown ? (await hint.boundingBox())!.y : Number.POSITIVE_INFINITY;
+  const signedOut = page.locator("#signed-out");
+  const hintTop = hintShown ? (await hint.boundingBox())!.y : (await signedOut.isVisible()) ? (await signedOut.boundingBox())!.y : Number.POSITIVE_INFINITY;
   return { topBottom, hintTop };
 }
 

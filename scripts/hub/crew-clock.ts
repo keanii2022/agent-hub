@@ -20,6 +20,7 @@ import type { StreetHouse } from "../../lib/village/houses/street";
 import { logSkipOnce } from "./hub-events";
 import { chatOfHouse, chatsFolderOf, isParallelRunning, runParallel, type ChatDesk } from "./talk-to-house";
 import { crewPausedWords, restingNow } from "./window-budget";
+import { claudeSaysSignedIn, signedOutPause } from "./claude-login";
 import { SCHOOL_FOLDER, crewMembersIn, nextMemberOf, owedTodayOf, stateOf as schoolStateOf } from "../crew/school";
 import { calendarIn, dueMembersIn, lastClosedWindowOn, localDayOf, reportedWindowIn } from "../crew/role-check";
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
@@ -530,7 +531,10 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   const worldNow = (): ClockWorld =>
     (world ??= { buildable: buildable(), roundable: roundableHouses(desk), scripts: scriptNamesOf(repo), crewCount: crewMembersIn().length, schoolOwed: owedTodayOf(crewMembersIn(), schoolStateOf(SCHOOL_FOLDER), now).length, newReport: nextNewReportOf(hubDataFolderOf(chatsFolder))?.id, ...calendarWorldOf(SCHOOL_FOLDER, now) });
   // A fix the owner asked for from the phone goes ahead of all crew work.
-  const crewWaitsFor = () => (isFixModeRunning(chatsFolder) ? FIX_MODE_BUSY_WORDS : crewPausedWords(chatsFolder, now));
+  // The crew's jobs need Claude, so none starts while the Mac is signed out. The status is asked at most once a tick, and only then.
+  let signedIn: boolean | null | undefined;
+  const waitsForLogin = () => signedOutPause(hubDataFolderOf(chatsFolder), now, () => (signedIn === undefined ? (signedIn = claudeSaysSignedIn()) : signedIn));
+  const crewWaitsFor = () => (isFixModeRunning(chatsFolder) ? FIX_MODE_BUSY_WORDS : crewPausedWords(chatsFolder, now) ?? waitsForLogin());
   const movesFolder = movesFolderOf(hubDataFolderOf(chatsFolder));
   const crewNames: string[] = [];
   let moves: MovesState | null = null;
@@ -567,6 +571,8 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
         // An account limit is told once per reset, so the owner hears why the crew went quiet.
         const limit = restingNow(hubDataFolderOf(chatsFolder), now);
         if (limit !== null) told("agent-hub", limit.reason);
+        const signedOut = waitsForLogin();
+        if (signedOut !== null) told("agent-hub", signedOut);
         return crewWaitsFor();
       },
       stillRunning: (running, at) => clockJobStillRunning(chatsFolder, running, at),
@@ -625,7 +631,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   // Debriefs (step 173) use what's left of a window, so they don't wait on the crew's own share of it or on a job that's running.
   try {
     const places = { dataFolder: hubDataFolderOf(chatsFolder), claudeHome: claudeHomeFrom() };
-    if (!isFixModeRunning(chatsFolder) && debriefsDue(places, crewNames, usageOf(chatsFolder, now), now)) startDetached(repo, stateFile, DEBRIEF_SCRIPT, []);
+    if (!isFixModeRunning(chatsFolder) && waitsForLogin() === null && debriefsDue(places, crewNames, usageOf(chatsFolder, now), now)) startDetached(repo, stateFile, DEBRIEF_SCRIPT, []);
   } catch (problem) {
     console.error(`${now.toISOString()} Debriefs skipped: ${problem instanceof Error ? problem.message : String(problem)}`);
   }

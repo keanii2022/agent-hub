@@ -19,6 +19,8 @@ import { addCrewNote, notebookBlockOf } from "../hub/crew-notebook";
 import { addStageGoals, crewFileOf, drillOf, goalsAfterRun, goalsIn, goalsWithProof, jobsWithUsedLinesOf, lastEndedWindowOf, newGoalsOf, passingExamsOf, standingProofOf, tiersIn, updateTiers } from "./goals";
 import { ensureCalendar, localDayOf, tierIn } from "./role-check";
 import { logHubEvent } from "../hub/hub-events";
+import { resultLineOf } from "../hub/ask-claude";
+import { noteLoginOf } from "../hub/claude-login";
 import { mirrorToNotion } from "./notion-mirror";
 import { FIRST_STAGE, barNowOf, barOf, isHeld, promote, promotionOf, stageHistoryIn, stageNamed, stageOf, startSchool, type Bar, type Stage, type StageNow } from "./stages";
 import { changedNothing, fixNotesIn, jobKeyOf, neededFixOf } from "./after-task.mjs";
@@ -695,6 +697,7 @@ function main(): void {
   const started = withTryStarted(state, member.name, now);
   writeFileSync(join(SCHOOL_FOLDER, "school.json"), JSON.stringify(started, null, 2));
   const ran = spawnSync("claude", schoolArgsOf(member, schoolPromptOf(member, folder, now), folder, chatsFolderOf(hubDatabasePath())), { cwd: folder, encoding: "utf8", timeout: RUN_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 });
+  noteLoginOf(dirname(SCHOOL_FOLDER), resultLineOf(ran.stdout ?? ""));
   let said = "";
   try {
     said = (JSON.parse(ran.stdout ?? "") as { result?: string }).result ?? "";
