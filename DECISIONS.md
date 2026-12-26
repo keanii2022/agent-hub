@@ -1161,3 +1161,15 @@ Template:
 - If the status says "signed in" but runs keep failing, it isn't believed: one try an hour finds out.
 - No early warning. Signing in early didn't move the end date later, so a warning might not save anything.
 **Left for later:** it's only been tested with a fake Claude, so the first real sign-out is the true check. A payment problem isn't covered: those runs still fail with only their own error. On very small sideways screens the Classroom and Hall names overlap, as they did before this step.
+
+## Step 185: Tell Big Bro to clear out a sender (2026-12-26)
+
+**Built:** Big Bro's private chat gets three tools from his own project: see which senders Keani never opens, clear one out, and start or stop looking for more. The same senders show as cards under "Needs you".
+**Decided:**
+- The project owns the tools and every rule about what may be deleted. The hub starts them for that one chat and still can't read or delete mail itself (H3).
+- The hub hands over Keani's last three messages, and the project refuses a sender Keani didn't name. So words Big Bro read on a page can't delete anything.
+- Only the private chat has them. In the Hall the whole crew talks, so there it stays look-but-don't-touch.
+- Looking for senders has no schedule. Keani starts and stops it, so he never waits on tomorrow's batch.
+- No "are you sure?" first. Trash holds 30 days, and "put it back" undoes it.
+- If the project isn't on the machine, the chat works as before with no extra tools.
+**Left for later:** the first real clear-out, from a card and by chat, is the true check.

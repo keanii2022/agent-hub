@@ -1117,6 +1117,20 @@ Decided so far:
 - **Done when:** tests pass with a fake Claude only, and Keani has seen the line.
 - **Out of scope:** signing in from the hub. It never touches the login.
 
+### 185. Tell Big Bro to clear out a sender
+
+- **Status:** built, waiting on Keani's look
+- **Goal:** "Trash all the Zillow stuff" works just by saying it in Big Bro's private chat. Senders Keani never opens also show up as cards under "Needs you".
+- **How it works:**
+  - Big Bro's own project brings three tools, `list_senders`, `clear_sender` and `run_cleaning`, to his private chat. Nobody else gets them, and the Hall doesn't either.
+  - The hub passes Keani's last three messages along. The project refuses a sender Keani didn't name.
+  - Google does the deleting, from the project's side. Trash holds 30 days.
+  - Looking for more senders only runs when Keani starts it, from a card or by saying so. Stop works any time, and Start picks up from there.
+- **Scope:** `config/crew-tools.ts`, `scripts/hub/private-chat.ts` and its test. The cards need no hub change: they come through the post office's own commands.
+- **Dependencies:** big-bro-pager 2.26.
+- **Done when:** tests pass, and Keani has cleared one sender from a card and one by chat.
+- **Out of scope:** deleting single emails, tools for other crew members.
+
 ## Calls to review
 
 ### Whole-app review, 2026-12-20 (on the iPhone sim, most important first; nothing built)

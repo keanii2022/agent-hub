@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { CREW_MISSION } from "../../config/crew-mission";
+import { OWNER_SAID_VARIABLE, crewTools, type CrewTools } from "../../config/crew-tools";
 import { hubDataFolderOf, hubLogPlaceOf } from "../../lib/hub/hub-log";
 import { logOwnerSaid } from "../../lib/hub/owner-log";
 import { projectsFoldersFrom } from "../../lib/hub/street-file";
@@ -9,7 +11,7 @@ import { crewOf, type CrewAgent } from "./crew";
 import { hallSelvesOf, type HallSelf } from "./crew-card";
 import type { MemberMoves } from "./crew-moves";
 import { notebookBlockOf } from "./crew-notebook";
-import { CREW_SPIRIT, HALL_TIMEOUT_MS, hallArgsFor, hallCurrentNoteFileOf, hallFolderOf, hallNameOf, hallRoleOf, memberVoiceOf, movesTodayFor, movesVoiceOf, withoutIntro, withoutResends, type HallOptions } from "./hall";
+import { CREW_SPIRIT, HALL_ALLOWED_TOOLS, HALL_TIMEOUT_MS, hallArgsFor, hallCurrentNoteFileOf, hallFolderOf, hallNameOf, hallRoleOf, memberVoiceOf, movesTodayFor, movesVoiceOf, withoutIntro, withoutResends, type HallOptions, type HallReach } from "./hall";
 import { keepCrewNote } from "./send-back";
 import {
   MESSAGE_LETTERS_AT_MOST,
@@ -43,6 +45,8 @@ type PrivateStarted = { runId: string; startedAt: string; pid: number; message: 
 
 const HUB_FOLDER = process.cwd();
 const TURNS_AT_MOST = 80;
+/** Enough for "yeah, do it" to count, short enough that an old mention doesn't. */
+const OWNER_MESSAGES_PASSED = 3;
 const NOTED_LINE = /^NOTED:\s*(.+)$/;
 
 function privateFiles(chatsFolder: string, agent: string) {
@@ -152,6 +156,23 @@ export function privateChatsOf(desk: ChatDesk, { hubFolder = HUB_FOLDER }: HallO
   return chats;
 }
 
+/** The tools a project hands this member, when that project is on this machine. */
+function toolsOf(desk: ChatDesk, agent: string): (CrewTools & { file: string }) | null {
+  const tools = Object.hasOwn(crewTools, agent) ? crewTools[agent] : undefined;
+  if (tools === undefined) return null;
+  const file = join(tools.folder.replace(/^~(?=\/)/, desk.environment.HOME ?? homedir()), tools.script);
+  return existsSync(file) ? { ...tools, file } : null;
+}
+
+function reachWith(tools: CrewTools & { file: string }, ownerSaid: readonly string[]): HallReach {
+  return {
+    allowedTools: [...HALL_ALLOWED_TOOLS, ...tools.tools.map((tool) => `mcp__${tools.server}__${tool}`)],
+    mcpConfig: JSON.stringify({
+      mcpServers: { [tools.server]: { type: "stdio", command: process.execPath, args: [tools.file], env: { [OWNER_SAID_VARIABLE]: JSON.stringify(ownerSaid) } } },
+    }),
+  };
+}
+
 /** One owner message to one member: they start one reply in their own session, unless they're still answering. */
 export function sendPrivately(desk: ChatDesk, to: string, message: string, { hubFolder = HUB_FOLDER, makeId = randomUUID }: HallOptions = {}): PrivateSendOutcome {
   const text = message.trim();
@@ -185,10 +206,13 @@ export function sendPrivately(desk: ChatDesk, to: string, message: string, { hub
     const voice = privateVoiceOf(agent, hallSelvesOf(desk.claudeHome, crew).get(agent.name), movesTodayFor(desk.chatsFolder, desk.now)[agent.name], hallCurrentNoteFileOf(desk.chatsFolder));
     // No asker: the shared search log would keep the words of a private message.
     const notebook = notebookBlockOf(hubDataFolderOf(desk.chatsFolder), { words: text }).join("\n");
+    const tools = toolsOf(desk, agent.name);
+    const ownerSaid = [...turnsOfSession(lines).flatMap((turn) => (turn.who === "you" ? [turn.text] : [])), text].slice(-OWNER_MESSAGES_PASSED);
+    const wholeVoice = [voice, ...(tools === null ? [] : [tools.voice.join("\n")]), ...(notebook === "" ? [] : [notebook])].join("\n\n");
     const pid = desk.launch({
       runId,
       folder: hubFolder,
-      command: hallArgsFor(text, state.sessionId, isFirst, notebook === "" ? voice : `${voice}\n\n${notebook}`, projectsFoldersFrom(desk.environment)),
+      command: hallArgsFor(text, state.sessionId, isFirst, wholeVoice, projectsFoldersFrom(desk.environment), false, tools === null ? undefined : reachWith(tools, ownerSaid)),
       environment: chatEnvironment(desk.environment),
       streamFile: files.stream,
       logFile: files.log,
