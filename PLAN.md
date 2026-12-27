@@ -1069,7 +1069,7 @@ Decided so far:
 
 ### 182. Big Bro's resume tool
 
-- **Status:** current (planned 2026-12-25, nothing built. Waits for Keani's go)
+- **Status:** done (built 2026-12-25, closed by Keani 2026-12-26). Keani hasn't used it on a real job post yet; anything they wouldn't send gets fixed then
 - **Goal:** Keani gives Big Bro a job post and gets a straight answer on whether it's worth going for, then a short, true resume that sounds like a person. And when Keani meets someone with no resume, they can make one together on Keani's phone, right there.
 - **How it works:**
   - Only Keani uses it, on their own phone. It holds Keani, plus anyone Keani is helping, by first name.
@@ -1084,11 +1084,11 @@ Decided so far:
   - **Two ways to say it.** Plain is the default ("Answered 40 customer emails a day"). A tap makes it more polished ("Handled customer communication, 40 emails a day"). Same facts, same checks, so polished never means puffed up.
   - Each part says it's a Claude run on Keani's plan before it starts: one for the answer, one for the resume. The questions are fixed, so they cost nothing.
 - **Scope:** new `scripts/hub/resume-tool.ts` and `lib/hub/resume-check.ts` (made-up facts and wording), routes in `scripts/hub/phone-api.ts`, a place for it under Big Bro on the stage, tests in `tests/hub/` and `e2e/versions/`.
-  - [ ] The people, their resumes and a job post: add, change, delete.
-  - [ ] The questions for someone starting from nothing.
-  - [ ] The straight answer, with "Still want to do it?".
-  - [ ] The resume, plain or polished, each line beside the real one, and the PDF.
-  - [ ] The two checks, tested on invented resumes only.
+  - [x] The people, their resumes and a job post: add, change, delete.
+  - [x] The questions for someone starting from nothing.
+  - [x] The straight answer, with "Still want to do it?".
+  - [x] The resume, plain or polished, each line beside the real one, and the PDF.
+  - [x] The two checks, tested on invented resumes only.
 - **Dependencies:** none.
 - **Done when:** tests pass with no Claude runs and no real resume in them, and Keani has used it on one real job post, made one resume from nothing, and would send both.
 - **Out of scope:** other people using it on their own phones, sending applications, finding job posts, cover letters.

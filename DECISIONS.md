@@ -1143,6 +1143,8 @@ Template:
 - No new packages: Chrome on the Mac makes the page, and the Mac's own tools read PDF and Word files.
 **Left for later:** the test for it (step 183). A PDF laid out in columns can read back with two lines run together, so the words are shown to check before saving.
 
+**Closed 2026-12-26:** the owner marked the step done before trying it on a real job post or making one from nothing. That try is still the real test, and lines they wouldn't send get fixed in the tool when it happens.
+
 ## Step 183: The resume check, run once (2026-12-25)
 
 **Built:** `npm run resume:check`: five made-up people with a clear right answer, through the same words and checks as the real resume tool. It says how many Claude runs it needs and starts only with `-- --yes`.
