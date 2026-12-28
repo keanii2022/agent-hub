@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askWhyOf, checkpointWordsOf, studyNowWordsOf, crewListOf, dayFeedOf, dayRecapOf, debriefChangesOf, debriefMetaOf, noDebriefWordsOf, frameAt, hallRowsOf, moveStatusWordsOf, onceFrameAt, quietWordsOf, recapSentenceOf, recentJobsOf, levelWordsOf, reportCardWordsOf, currentGoalOf, testScoreWordsOf, timesWordOf } from "../../phone/versions/stage/crew-words.js";
+import { askWhyOf, checkpointWordsOf, studyNowWordsOf, crewListOf, dayFeedOf, dayRecapOf, debriefChangesOf, debriefMetaOf, noDebriefWordsOf, frameAt, hallRowsOf, moveStatusWordsOf, onceFrameAt, quietWordsOf, recapSentenceOf, lessonsUsedWordsOf, recentJobsOf, levelWordsOf, reportCardWordsOf, currentGoalOf, testScoreWordsOf, timesWordOf } from "../../phone/versions/stage/crew-words.js";
 import { lineKeyOf, stillThinking } from "../../phone/versions/stage/chat-motion.js";
 
 const CREW = ["hexx", "sora"];
@@ -72,17 +72,21 @@ describe("the crew ring's plain logic", () => {
     expect(checkpointWordsOf(undefined, day)).toBeNull();
   });
 
-  it("lists recent jobs newest first, never repeating a project", () => {
+  it("lists recent jobs newest first, one line per project with the lessons used on it", () => {
     const payoffs = [
       { lesson: "a", title: "Test pyramid", project: "boxcutter", at: "2026-12-10T10:00:00Z" },
       { lesson: "b", title: "", project: null, at: "2026-12-12T10:00:00Z" },
       { lesson: "c", title: "Bad", project: "x", at: "not a time" },
+      { lesson: "d", title: "Fake clock", project: "boxcutter", at: "2026-12-11T10:00:00Z" },
+      { lesson: "a", title: "Test pyramid", project: "boxcutter", at: "2026-12-09T10:00:00Z" },
     ];
     expect(recentJobsOf(payoffs, ["boxcutter", "money-crew", "agent-hub"], ["agent-hub"])).toEqual([
-      { words: "Used b", at: "2026-12-12T10:00:00Z" },
-      { words: "Used Test pyramid on boxcutter", at: "2026-12-10T10:00:00Z" },
-      { words: "Last on money-crew", at: null },
+      { words: "Worked on a job", at: "2026-12-12T10:00:00Z", lessons: ["b"] },
+      { words: "Worked on boxcutter", at: "2026-12-11T10:00:00Z", lessons: ["Fake clock", "Test pyramid"] },
+      { words: "Last on money-crew", at: null, lessons: [] },
     ]);
+    expect(lessonsUsedWordsOf(["Fake clock", "Test pyramid"])).toBe("Used from school: Fake clock · Test pyramid");
+    expect(lessonsUsedWordsOf([])).toBeNull();
   });
 
   it("gathers the hall in one row on a wide screen and two on a phone", () => {

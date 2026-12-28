@@ -1238,6 +1238,7 @@ body {
   font-size: 13px;
 }
 
+.job.recent,
 .job.move {
   flex-wrap: wrap;
   row-gap: 4px;
@@ -1247,6 +1248,13 @@ body {
   flex-basis: 100%;
   color: var(--dim);
   font: italic 400 13px/1.35 var(--font);
+}
+
+.job-lessons {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--dim);
+  font: 400 13px/1.4 var(--font);
 }
 
 .move-reason {

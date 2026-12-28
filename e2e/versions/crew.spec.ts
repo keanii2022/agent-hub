@@ -32,7 +32,7 @@ const CLASSROOM = {
 };
 
 const WHITEBOARD = {
-  crew: [{ agent: "sora", payoffs: [{ lesson: "five-second-test", title: "Five second test", project: "boxcutter", result: "ok", at: "2026-12-17T10:00:00Z", newSinceSeen: false }] }],
+  crew: [{ agent: "sora", payoffs: [{ lesson: "five-second-test", title: "Five second test", project: "boxcutter", result: "ok", at: "2026-12-17T10:00:00Z", newSinceSeen: false }, { lesson: "story-titles", title: "Name the real thing", project: "boxcutter", result: "ok", at: "2026-12-17T10:00:00Z", newSinceSeen: false }] }],
   schoolToday: [],
   gallery: [],
   payoffsThisWeek: 1,
@@ -219,7 +219,10 @@ test.describe("on a phone", () => {
     await expect(panel(page)).toContainText("5 quiet ticks, no Claude used · picked with Claude 2 times");
     await shoot(page, "phone-agent-jobs");
     await expect(panel(page)).toContainText("Not on a job right now.");
-    await expect(panel(page)).toContainText("Used Five second test on boxcutter");
+    await expect(panel(page)).toContainText("Worked on boxcutter");
+    await expect(panel(page)).toContainText("Used from school: Five second test · Name the real thing");
+    await panel(page).locator(".job.recent").first().scrollIntoViewIfNeeded();
+    await shoot(page, "phone-agent-recent");
 
     // Tapping a move asks them why, in their private chat, with the question ready to send.
     await panel(page).getByRole("button", { name: "Ask why" }).first().click();

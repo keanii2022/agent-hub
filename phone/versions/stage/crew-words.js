@@ -61,25 +61,35 @@ export function reportCardWordsOf(end, now, dayOf) {
 }
 
 /**
- * What they did lately, newest first: lessons that paid off on real work (with a time),
- * then the projects they were last on (no time on record), never the same project twice.
+ * What they did lately, newest first: real work where a lesson paid off (one line per project, with
+ * the lessons they used), then the projects they were last on (no time on record).
  */
 export function recentJobsOf(payoffs, lastProjects, nowProjects, most = 5) {
-  const seen = new Set(nowProjects);
-  const dated = [...(payoffs ?? [])]
+  const newestFirst = [...(payoffs ?? [])]
     .filter((payoff) => Number.isFinite(Date.parse(payoff.at)))
-    .sort((one, other) => Date.parse(other.at) - Date.parse(one.at))
-    .map((payoff) => {
-      if (payoff.project) seen.add(payoff.project);
-      return { words: payoff.project ? `Used ${payoff.title || payoff.lesson} on ${payoff.project}` : `Used ${payoff.title || payoff.lesson}`, at: payoff.at };
-    });
+    .sort((one, other) => Date.parse(other.at) - Date.parse(one.at));
+  const byProject = new Map();
+  for (const payoff of newestFirst) {
+    const project = payoff.project || null;
+    if (!byProject.has(project)) byProject.set(project, { words: project ? `Worked on ${project}` : "Worked on a job", at: payoff.at, lessons: [] });
+    const { lessons } = byProject.get(project);
+    const lesson = payoff.title || payoff.lesson;
+    if (!lessons.includes(lesson)) lessons.push(lesson);
+  }
+  const seen = new Set([...nowProjects, ...byProject.keys()]);
   const undated = [];
   for (const project of lastProjects) {
     if (seen.has(project)) continue;
     seen.add(project);
-    undated.push({ words: `Last on ${project}`, at: null });
+    undated.push({ words: `Last on ${project}`, at: null, lessons: [] });
   }
-  return [...dated, ...undated].slice(0, most);
+  return [...byProject.values(), ...undated].slice(0, most);
+}
+
+/** The small print under a recent job: which school lessons they used on it. */
+export function lessonsUsedWordsOf(lessons) {
+  if (lessons.length === 0) return null;
+  return `Used from school: ${lessons.join(" · ")}`;
 }
 
 /**

@@ -9,7 +9,7 @@ import { agoOf, at, button, get, make, post } from "../home/api.js";
 import { nameOf, roleOf } from "../home/people.js";
 import { hallTurnsOf, isOnTheJob, onWordsOf, presenceOf } from "../home/presence.js";
 import { follow, hasWaiting, keepWaiting, nearBottom, sendInto, settle, stillThinking, tagLine, thinkingLineOf } from "./chat-motion.js";
-import { askWhyOf, moveStatusWordsOf, quietWordsOf, recentJobsOf, clockOf, dayFeedOf, dayRecapOf, debriefChangesOf, debriefMetaOf, noDebriefWordsOf, recapSentenceOf, timesWordOf } from "./crew-words.js";
+import { askWhyOf, moveStatusWordsOf, quietWordsOf, lessonsUsedWordsOf, recentJobsOf, clockOf, dayFeedOf, dayRecapOf, debriefChangesOf, debriefMetaOf, noDebriefWordsOf, recapSentenceOf, timesWordOf } from "./crew-words.js";
 
 const TALK_LINES = 4;
 const TABS = ["Talk", "Jobs"];
@@ -511,8 +511,10 @@ function jobsOf(agent, ask, redrawFeed) {
   const recent = recentJobsOf(member?.payoffs, lastProjects, now.map((job) => job.project));
   const list = make("ul", "job-list");
   for (const job of recent) {
-    const row = make("li", "job");
+    const row = make("li", "job recent");
     row.append(make("span", "job-words", job.words), make("span", "job-meta", job.at === null ? "" : agoOf(job.at)));
+    const lessons = lessonsUsedWordsOf(job.lessons);
+    if (lessons !== null) row.append(make("p", "job-lessons", lessons));
     list.append(row);
   }
   parts.push(part("Recent", recent.length > 0 ? list : make("p", "focus-calm", "No runs on record yet.")));
