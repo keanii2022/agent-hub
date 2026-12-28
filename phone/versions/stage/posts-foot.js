@@ -1,6 +1,6 @@
 // The bottom bar of one post (step 186): OK it, change it, or pull it.
 import { button, make } from "../home/api.js";
-import { answerPost, postRefOf, readPosts } from "./posts-data.js";
+import { answerPost, isMarsOn, postRefOf, readPosts, startMars } from "./posts-data.js";
 import { isMissed, oneSidedWords, projectNameOf, scheduledWords, splitPages } from "./posts-words.js";
 
 const SAY_SENDING_MS = 1_000;
@@ -15,6 +15,9 @@ const OUTCOMES = ["accepted", "refused", "no_answer", "not_sent", "unreachable"]
 
 const NOT_SURE = "Not sure it landed";
 const NOT_THROUGH = "That didn't get through";
+
+/** What a rework goes through: the first three come from what her run really did. */
+const STEPS = [["looking", "Reading"], ["building", "Rewriting"], ["checking", "Checking"], ["ready", "Ready"]];
 
 /** Half-typed notes by post, for this visit only. */
 const drafts = new Map();
@@ -83,6 +86,23 @@ function row(className, ...parts) {
   return made;
 }
 
+/** How far Mars is: filled steps are done, the glowing one is now. */
+function stepsOf({ step }) {
+  const steps = make("ol", "fix-steps");
+  const now = STEPS.findIndex(([each]) => each === step);
+  STEPS.forEach(([, name], place) => {
+    const each = make("li", place < now ? "done" : place === now ? "now" : "", name);
+    if (place === now) each.setAttribute("aria-current", "step");
+    steps.append(each);
+  });
+  return steps;
+}
+
+function soFarOf({ minutes, doing }) {
+  const time = minutes < 1 ? "Just started." : `${minutes} min so far.`;
+  return make("p", "fix-minutes", doing === null ? time : `${time} ${doing}`);
+}
+
 const answers = (...buttons) => row("posts-answers", ...buttons);
 const side = (line, action) => row("posts-side", line, action);
 
@@ -92,6 +112,7 @@ const needsFoot = (post) => post.state !== "out" || splitPages(post).refused.len
 /**
  * The `.posts-foot` for this post, or null when it has none (it went out everywhere).
  * It swaps itself as Keani answers, then calls `changed(post)` with the post as it is now.
+ * While Mars is on it, `foot.moveAlong(post)` moves her steps without redrawing the bar; false when there's more to show than that.
  */
 export function footOf(firstPost, { ask, changed, noteOpened }) {
   if (!needsFoot(firstPost)) return null;
@@ -132,7 +153,8 @@ export function footOf(firstPost, { ask, changed, noteOpened }) {
   const keepButton = () => button("posts-other", "Keep it", () => showPost({ rises: true }));
 
   function showWaiting(moves) {
-    swap([say("", "It only goes out if you OK it."), answers(button("posts-go", "OK, post it", () => send("ok")), changeButton())], moves);
+    const line = post.change?.state === "done" ? say("Changed after your note", `“${post.change.note}” It only goes out if you OK it.`) : say("", "It only goes out if you OK it.");
+    swap([line, answers(button("posts-go", "OK, post it", () => send("ok")), changeButton())], moves);
   }
 
   function showMissed(moves) {
@@ -140,18 +162,22 @@ export function footOf(firstPost, { ask, changed, noteOpened }) {
     swap([say("It didn't go out", "The day passed without your OK."), answers(askForDay)], moves);
   }
 
+  /** The note goes with a new "Change this"; on a post already sent back it starts Mars again. */
   function showNote() {
-    if (isMissed(post)) return showMissed();
+    const isSentBack = post.state === "changing";
+    if (!isSentBack && isMissed(post)) return showMissed();
     const field = make("label", "posts-field");
     const box = make("textarea");
     box.rows = 3;
     box.maxLength = LONGEST_NOTE;
     box.placeholder = "Say it in your own words";
-    box.value = drafts.get(ref()) ?? "";
+    box.value = drafts.get(ref()) ?? (isSentBack ? (post.change?.note ?? "") : "");
     // Sideways, an error takes the question's line, so the box carries its own name too.
     box.setAttribute("aria-label", "What should Mars change?");
-    field.append(make("span", "", "What should Mars change?"), box);
-    const sendIt = button("posts-go", "Send to Mars", () => send("change", box.value.trim()));
+    const question = make("span", "", "What should Mars change?");
+    question.append(make("small", "", "She starts right away, on your Claude plan."));
+    field.append(question, box);
+    const sendIt = button("posts-go", "Send to Mars", () => (isSentBack ? startAgain(box.value.trim()) : send("change", box.value.trim())));
     const needsWords = () => (sendIt.disabled = box.value.trim() === "");
     box.addEventListener("input", () => {
       drafts.set(ref(), box.value);
@@ -180,9 +206,51 @@ export function footOf(firstPost, { ask, changed, noteOpened }) {
   }
 
   function showChanging(moves) {
-    const said = post.note === null ? "" : `You said: “${post.note}” `;
-    swap([say("Mars is changing it", `${said}It won't go out until you see it again.`)], moves);
+    const { change = null } = post;
+    const note = change?.note || post.note;
+    const said = note ? `You said: “${note}” ` : "";
+    const held = "It won't go out until you see it again.";
+    if (change === null) return swap([say("Sent back to Mars", `${said}${held} She can't start on this one from here, so tell Claude it's there.`)], moves);
+    if (change.state === "working") {
+      const line = say("Mars is on it", `${said}${held}`);
+      line.setAttribute("role", "status");
+      return swap([line, stepsOf(change), soFarOf(change)], moves);
+    }
+    if (change.state === "stuck") return showStuck(say("Mars got stuck", `${change.why} ${held}`, { bad: true }), moves);
+    const start = note ? button("posts-go", "Start Mars", () => startAgain()) : button("posts-go", "Tell her what to change", () => showNote());
+    swap([say("Mars hasn't started", `${said}${held}`), answers(start)], moves);
   }
+
+  function showStuck(line, moves) {
+    const again = post.change?.note ? [button("posts-go", "Try again", () => startAgain())] : [];
+    swap([line, answers(...again, button("posts-other", "Say it differently", () => showNote()))], moves);
+  }
+
+  /** Starts Mars on a post that's already sent back, with a new note or the one she had. */
+  async function startAgain(note) {
+    const stopSaying = showSending({ startedAt: Date.now() }, "Starting Mars…");
+    const reply = await within(startMars(post, note), GIVE_UP_MS).catch(() => null);
+    const now = await readAgain(post).catch(() => undefined);
+    stopSaying();
+    if (!foot.isConnected) return;
+    const hasMoved = now !== undefined && (isMarsOn(now) || now.state !== post.state || now.version !== post.version);
+    if (now !== undefined && (hasMoved || reply?.outcome === "started")) {
+      if (note !== undefined) drafts.delete(ref());
+      return settleOn(now);
+    }
+    const line = say(reply === null ? NOT_THROUGH : "Mars didn't start", reply?.words || "Try again in a moment.", { bad: true });
+    if (note !== undefined) return showNoteProblem(line);
+    showStuck(line);
+  }
+
+  foot.moveAlong = (now) => {
+    const steps = foot.querySelector(".fix-steps");
+    if (steps === null || !isMarsOn(now) || now.version !== post.version || now.change.note !== post.change.note) return false;
+    post = now;
+    steps.replaceWith(stepsOf(now.change));
+    foot.querySelector(".fix-minutes").replaceWith(soFarOf(now.change));
+    return true;
+  };
 
   function showScheduled(moves) {
     const { title, words, isBad } = scheduledWords(post);
@@ -250,7 +318,7 @@ export function footOf(firstPost, { ask, changed, noteOpened }) {
   }
 
   /** Locks the bar while an answer is on its way, and says so once it takes a while. Returns what stops that. */
-  function showSending({ startedAt }) {
+  function showSending({ startedAt }, words = `Telling ${project()}…`) {
     foot.querySelector(".posts-go, .posts-pull").classList.add("posts-sending");
     for (const each of foot.querySelectorAll("button")) each.disabled = true;
     const box = foot.querySelector("textarea");
@@ -261,7 +329,7 @@ export function footOf(firstPost, { ask, changed, noteOpened }) {
       putLine(line);
     };
     const after = (ms, words) => setTimeout(() => sayNow(words), Math.max(0, startedAt + ms - Date.now()));
-    const timers = [after(SAY_SENDING_MS, `Telling ${project()}…`), after(STILL_TRYING_MS, "Still trying…")];
+    const timers = [after(SAY_SENDING_MS, words), after(STILL_TRYING_MS, "Still trying…")];
     return () => timers.forEach(clearTimeout);
   }
 

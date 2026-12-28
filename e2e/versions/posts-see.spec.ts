@@ -58,6 +58,7 @@ async function stubFoot(page: Page) {
     const foot = document.createElement("div");
     foot.className = "posts-foot";
     foot.textContent = "Foot for " + post.state + " " + post.version;
+    foot.moveAlong = () => false;
     return foot;
   }`;
   await page.route("**/stage/posts-foot.js*", (route) => route.fulfill({ contentType: "text/javascript", body }));
@@ -67,7 +68,7 @@ test.describe("the list", () => {
   test("puts posts under their headings, the soonest first, and earlier ones newest first", async ({ page }) => {
     await stubPosts(page, [
       madeUpPost("wait", { title: "Kettle" }),
-      madeUpPost("change", { title: "Teapot", state: "changing" }),
+      madeUpPost("change", { title: "Teapot", state: "changing", change: { state: "stuck", note: "Shorter.", why: "She stopped." } }),
       madeUpPost("late", { title: "Late cup", state: "scheduled", goesOut: fromNow(72) }),
       madeUpPost("soon", { title: "Soon cup", state: "scheduled", goesOut: fromNow(30) }),
       madeUpPost("missed", { title: "Missed", goesOut: fromNow(-24) }),
@@ -78,9 +79,10 @@ test.describe("the list", () => {
       outPost("oldest", { title: "Oldest", goesOut: fromNow(-144) }),
     ]);
     await openPosts(page, hub);
-    await expect(page.locator(".posts-list h4")).toHaveText(["Waiting on you", "Mars is changing", "Coming up", "Earlier"]);
+    await expect(page.locator(".posts-list h4")).toHaveText(["Waiting on you", "Sent back to Mars", "Coming up", "Earlier"]);
     await expect(page.locator(".posts-row strong")).toHaveText(["Kettle", "Teapot", "Soon cup", "Late cup", "Missed", "Out", "Pulled one", "Failed one", "Old"]);
     await expect(row(page, "Kettle")).toContainText("LinkedIn, Facebook, Instagram");
+    await expect(row(page, "Teapot")).toContainText("Mars got stuck");
     await expect(row(page, "Missed")).toContainText("Didn't go out");
     await expect(row(page, "Pulled one")).toContainText("Pulled. It didn't go out.");
     await expect(row(page, "Failed one")).toHaveClass(/posts-dark/);

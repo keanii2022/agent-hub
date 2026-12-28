@@ -614,6 +614,17 @@
   color: var(--warn);
 }
 
+.posts-field small {
+  display: block;
+  margin-top: 2px;
+  color: var(--dim);
+  font: 400 14px/1.4 var(--font);
+}
+
+.posts-foot .fix-minutes {
+  margin: 0;
+}
+
 .posts-side {
   display: flex;
   align-items: center;
@@ -868,6 +879,11 @@
   .focus.typing .posts-field {
     gap: 12px;
     padding-top: 10px;
+  }
+
+  .focus.typing .posts-field small {
+    display: inline;
+    margin-left: 10px;
   }
 
   .focus.typing .posts-field textarea {

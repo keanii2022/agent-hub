@@ -24,6 +24,19 @@ export type HousePosts = {
   readonly list: readonly string[];
   /** Reads {id, version, choice, note} as one JSON line on its standard input and prints {accepted, reason}. */
   readonly answer: readonly string[];
+  /** Who reworks a post the owner sent back, and how. Without it, sending one back starts nobody. */
+  readonly change?: HousePostChange;
+};
+
+export type HousePostChange = {
+  /** The crew member's agent file name. */
+  readonly agent: string;
+  /** How posts work in this project, inside the project's folder. */
+  readonly guide: string;
+  /** The one file in the post's own folder that holds its words. */
+  readonly file: string;
+  /** Puts the reworked post back in front of the owner; the post's id goes at the end. */
+  readonly ready: readonly string[];
 };
 
 export type WakeableHouseEntry = HouseEntry & {
@@ -173,7 +186,12 @@ export const houseLooks: Readonly<Record<string, HouseLooks>> = {
       folder: "~/Projects/boxcutter",
       asks: ["node", "hub/desk.mjs", "asks"],
       decide: ["node", "hub/desk.mjs", "decide"],
-      posts: { media: "posts", list: ["node", "hub/posts.mjs", "list"], answer: ["node", "hub/posts.mjs", "answer"] },
+      posts: {
+        media: "posts",
+        list: ["node", "hub/posts.mjs", "list"],
+        answer: ["node", "hub/posts.mjs", "answer"],
+        change: { agent: "mars", guide: "posts/README.md", file: "post.json", ready: ["node", "hub/posts.mjs", "ready"] },
+      },
     },
   },
   // The money crew (step 79): its folder is private and lives outside this

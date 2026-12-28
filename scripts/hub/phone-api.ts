@@ -10,6 +10,8 @@ import { crewOf } from "./crew";
 import { spawn as spawnChild } from "node:child_process";
 import { runShowOf } from "./run-show";
 import { phonePosts } from "./phone-posts";
+import { NOTE_MAX_LENGTH } from "../../lib/decisions/words";
+import { postChanges } from "./post-changes";
 import { postAnswers } from "./post-answers";
 import { POST_NEWS_EVERY_MS, tellNewPosts } from "./post-news";
 import { projectsWithCommands } from "../../lib/hub/real-feeds";
@@ -71,8 +73,8 @@ import { phoneLockOf, type PhoneLock } from "./phone-lock";
 import { RESUME_FILE_BYTES_AT_MOST, resumeFileOf, wordsOfFile } from "./resume-page";
 import { addPerson, advanceResumes, changePerson, deletePerson, personFolderOf, personOf, readPerson, resumePeople, startAnswer, startResume } from "./resume-tool";
 import { addClassTest, classFileOf, classroomOf, pickClassTest, removeClassTest, startClassTest } from "./classroom";
-import { crewPausedWords, restingNow } from "./window-budget";
-import { SIGNED_OUT_PUSH, shouldTellSignedOut, signedOutNow } from "./claude-login";
+import { restingNow } from "./window-budget";
+import { crewRunPausedWords, SIGNED_OUT_PUSH, shouldTellSignedOut, signedOutNow } from "./claude-login";
 import { SIGNED_OUT_NOTICE } from "../../lib/hub/signed-out";
 import { crewMovesTodayOf, movesFolderOf } from "./crew-moves";
 import { debriefsNowOf, putDebriefBack } from "./crew-debrief";
@@ -706,11 +708,13 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
   const pairCodes = pairCodeKeeper(pairCodeFileOf(tokenFile));
   const actionDoors = actions ?? hubActionDoors();
   const phoneActionCalls = phoneActions(actionDoors);
-  const posts = phonePosts({ headers: SECURITY_HEADERS });
+  const commandsOf = (project: string) => projectsWithCommands(deskNow().houses, [], { ...process.env, ...deskNow().environment }).find((each) => each.project === project)?.commands ?? null;
+  const changes = postChanges({ deskNow, commandsOf });
+  const posts = phonePosts({ headers: SECURITY_HEADERS, changes });
   const answers = postAnswers({
     folder: hubDataFolderOf(deskNow().chatsFolder),
     postsNow: (fresh) => posts.postsNow(deskNow(), { fresh }),
-    commandsOf: (project) => projectsWithCommands(deskNow().houses, [], { ...process.env, ...deskNow().environment }).find((each) => each.project === project)?.commands ?? null,
+    commandsOf,
   });
   let postsLookedAt = 0;
 
@@ -721,11 +725,26 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
   }
 
   async function lookForNewPosts(): Promise<void> {
-    if (Date.now() - postsLookedAt < POST_NEWS_EVERY_MS) return;
+    // Keani is waiting on a rework they asked for, so the end of one is looked at right away.
+    if (Date.now() - postsLookedAt < POST_NEWS_EVERY_MS && changes.lastEndedMs() < postsLookedAt) return;
     postsLookedAt = Date.now();
     const desk = deskNow();
     const { posts: all } = await posts.postsNow(desk);
-    tellNewPosts({ folder: hubDataFolderOf(desk.chatsFolder), push: (payload) => void pushes.sendToAll(payload), writePrivately }, all);
+    tellNewPosts({ folder: hubDataFolderOf(desk.chatsFolder), push: (payload) => void pushes.sendToAll(payload), writePrivately, stuckRunOf: changes.stuckRunOf }, all);
+  }
+
+  /** Starts Mars on a post Keani sent back, as the project has it now. Only ever from Keani's tap. */
+  async function startPostChange(body: Record<string, unknown> | null, again: boolean): Promise<[status: number, reply: { outcome: "started" | "not_started"; words: string }]> {
+    const written = typeof body?.note === "string" ? body.note.trim() : "";
+    if (written.length > NOTE_MAX_LENGTH) return [400, { outcome: "not_started", words: `That note is too long. Keep it under ${NOTE_MAX_LENGTH} characters.` }];
+    const { posts: all, unreachable } = await posts.postsNow(deskNow(), { fresh: true });
+    const post = all.find((each) => each.project === body?.project && each.id === body.id);
+    if (post === undefined || unreachable.includes(post.project)) return [503, { outcome: "not_started", words: "Couldn't get through to the post, so Mars wasn't started. Try again." }];
+    if (post.state !== "changing" || post.version !== body?.version) return [409, { outcome: "not_started", words: "This post changed since you opened it. Have a look again." }];
+    const note = written || changes.changeOf(post)?.note || post.note || "";
+    if (note === "") return [400, { outcome: "not_started", words: "Say what to change first." }];
+    changes.start(post, { note, again });
+    return [200, { outcome: "started", words: "" }];
   }
 
   function serveFile(path: string, response: ServerResponse): void {
@@ -1190,11 +1209,16 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     }
     if (await posts.call(method, path, request, response, deskNow)) return;
     if (method === "POST" && path === "/api/posts/answer") {
-      const [status, reply] = await answers.answer(await readBody(request));
+      const body = await readBody(request);
+      const [status, reply] = await answers.answer(body);
       // The next look has to show what this answer changed, not the posts from before it.
-      if (reply.outcome === "accepted" || reply.outcome === "no_answer") await posts.postsNow(deskNow(), { fresh: true });
+      const mayHaveLanded = reply.outcome === "accepted" || reply.outcome === "no_answer";
+      if (mayHaveLanded && body?.choice === "change") await startPostChange(body, false);
+      else if (mayHaveLanded) await posts.postsNow(deskNow(), { fresh: true });
       return send(response, status, reply);
     }
+    // Try again, Start Mars, or the note said differently (step 187).
+    if (method === "POST" && path === "/api/posts/start") return send(response, ...(await startPostChange(await readBody(request), true)));
     // Resumes (step 182): only on this Mac, and a run starts only on Keani's tap.
     const aboutResume = /^\/api\/resumes(?:\/([a-f0-9]{16})(?:\/([a-z.]+))?)?$/.exec(path);
     if (aboutResume !== null) {
@@ -1236,7 +1260,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
         clockFile,
         movesFolder: movesFolderOf(hubDataFolderOf(desk.chatsFolder)),
         crew: crewOf(desk.claudeHome).map((agent) => agent.name),
-        paused: () => crewPausedWords(desk.chatsFolder, now),
+        paused: () => crewRunPausedWords(desk.chatsFolder, now),
         stillRunning: (running) => clockJobStillRunning(desk.chatsFolder, running, now),
         start: (member) => {
           const log = openSync(join(dirname(clockFile), "crew-clock.log"), "a");

@@ -3,11 +3,12 @@
 
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { appendCapped, jsonLinesOf } from "../../lib/hub/capped-log";
 import { hubLogFileOf, type HubLogEntry } from "../../lib/hub/hub-log";
 import { isSignedOutResult, SIGNED_OUT_NOTICE, SIGNED_OUT_WORDS, signedOutFrom, type SignedOut } from "../../lib/hub/signed-out";
 import type { PushPayload } from "./push";
+import { crewPausedWords, ownerPausedWords } from "./window-budget";
 
 /** How runs that never reach the hub log ended (school, the money crew, outreach, the crew's picks), only when it says something new about the login. */
 const LOGIN_LOG = "claude-login.jsonl";
@@ -17,6 +18,15 @@ const LOOKS_BACK_MS = 8 * 24 * 60 * 60 * 1000;
 const STATUS_TIMEOUT_MS = 15_000;
 /** When `claude auth status` can't be trusted to notice, one run is let through this often to find out. */
 export const SIGNED_OUT_RETRY_MS = 60 * 60 * 1000;
+
+const LOGIN_ASKED_AT_MOST_EVERY_MS = 30_000;
+let lastAsked: { at: number; signedIn: boolean | null } | null = null;
+
+/** The same answer for a few seconds: the phone asks on every look, and the command holds the hub up while it runs. */
+function claudeSaidSignedIn(): boolean | null {
+  if (lastAsked === null || Date.now() - lastAsked.at > LOGIN_ASKED_AT_MOST_EVERY_MS) lastAsked = { at: Date.now(), signedIn: claudeSaysSignedIn() };
+  return lastAsked.signedIn;
+}
 
 export function signedOutNow(dataFolder: string, now: Date = new Date()): SignedOut | null {
   const since = new Date(now.getTime() - LOOKS_BACK_MS);
@@ -91,4 +101,19 @@ export const SIGNED_OUT_PUSH: PushPayload = { title: "The hub is signed out of C
 export function shouldTellSignedOut(dataFolder: string, out: SignedOut, now: Date = new Date()): boolean {
   const file = join(dataFolder, TOLD_FILE);
   return savedTime(file) < out.since && saveTime(file, now);
+}
+
+/** The sign-in half on its own, for a run that keeps its own words about the limits. */
+export function signedOutWait(chatsFolder: string, now: Date): string | null {
+  return signedOutPause(dirname(chatsFolder), now, claudeSaidSignedIn);
+}
+
+/** Why a run Keani taps for can't start now, or null when it can: said before it starts, not after it fails. */
+export function ownRunPausedWords(chatsFolder: string, now: Date): string | null {
+  return signedOutWait(chatsFolder, now) ?? ownerPausedWords(chatsFolder, now);
+}
+
+/** The same for a crew job, which also keeps to the crew's share. */
+export function crewRunPausedWords(chatsFolder: string, now: Date): string | null {
+  return signedOutWait(chatsFolder, now) ?? crewPausedWords(chatsFolder, now);
 }

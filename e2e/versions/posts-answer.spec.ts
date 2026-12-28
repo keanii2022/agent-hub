@@ -171,6 +171,79 @@ test("a note goes to Mars once, trimmed, and shows as changing", async ({ page }
   expect(state.answers).toEqual([{ project: "boxcutter", id: "kettle", version: "v1", choice: "change", note: NOTE }]);
 });
 
+const working = (over: object = {}) => ({ state: "working" as const, note: NOTE, step: "looking" as const, doing: null, minutes: 0, ...over });
+const steps = (page: Page) => foot(page).locator(".fix-steps li");
+const sentBack = (change: PhonePost["change"]) => madeUpPost("kettle", { state: "changing", note: NOTE, change });
+
+test("Send to Mars: she shows as on it, her steps move by themselves, and the new version says which note it answers", async ({ page }) => {
+  const state = await open(page, madeUpPost("kettle"), becomes("changing", { note: NOTE, change: working() }));
+  await press(page, "Change this");
+  await expect(foot(page)).toContainText("She starts right away, on your Claude plan.");
+  await box(page).fill(NOTE);
+  await press(page, "Send to Mars");
+  await expect(foot(page)).toContainText(`Mars is on itYou said: “${NOTE}” It won't go out until you see it again.`);
+  await expect(steps(page)).toHaveText(["Reading", "Rewriting", "Checking", "Ready"]);
+  await expect(foot(page).locator(".now")).toHaveText("Reading");
+  await expect(foot(page)).toContainText("Just started.");
+
+  state.posts = [sentBack(working({ step: "building", doing: "Writing it shorter", minutes: 2 }))];
+  await expect(foot(page).locator(".now")).toHaveText("Rewriting", { timeout: 10_000 });
+  await expect(foot(page).locator(".done")).toHaveText(["Reading"]);
+  await expect(foot(page)).toContainText("2 min so far. Writing it shorter");
+  await page.screenshot({ path: process.env.POSTS_SHOTS ? `${process.env.POSTS_SHOTS}/working.png` : test.info().outputPath("working.png") });
+
+  state.posts = [madeUpPost("kettle", { version: "v2", change: { state: "done", note: NOTE } })];
+  await expect(foot(page)).toContainText(`Changed after your note“${NOTE}” It only goes out if you OK it.`, { timeout: 10_000 });
+  await expect(buttons(page)).toHaveText(["OK, post it", "Change this"]);
+});
+
+test("Mars stuck: says why, and Try again starts her with the same note", async ({ page }) => {
+  const state = await open(page, sentBack({ state: "stuck", note: NOTE, why: "She ran out of time before she finished." }));
+  await expect(foot(page).getByRole("alert")).toHaveText("Mars got stuckShe ran out of time before she finished. It won't go out until you see it again.");
+  await expect(buttons(page)).toHaveText(["Try again", "Say it differently"]);
+  await page.screenshot({ path: process.env.POSTS_SHOTS ? `${process.env.POSTS_SHOTS}/stuck.png` : test.info().outputPath("stuck.png") });
+  state.onStart = () => {
+    state.posts = [sentBack(working())];
+    return { outcome: "started", words: "" };
+  };
+  await press(page, "Try again");
+  await expect(foot(page)).toContainText("Mars is on it");
+  expect(state.starts).toEqual([{ project: "boxcutter", id: "kettle", version: "v1" }]);
+});
+
+test("Mars stuck: the note can be said differently, and stays there when it doesn't get through", async ({ page }) => {
+  const state = await open(page, sentBack({ state: "stuck", note: NOTE, why: "That needs a new clip." }));
+  await press(page, "Say it differently");
+  await expect(box(page)).toHaveValue(NOTE);
+  await box(page).fill("Just make it shorter.");
+  state.onStart = () => "drop";
+  await press(page, "Send to Mars");
+  await expect(foot(page).getByRole("alert")).toContainText("That didn't get through");
+  await expect(box(page)).toHaveValue("Just make it shorter.");
+  state.onStart = () => {
+    state.posts = [sentBack(working({ note: "Just make it shorter." }))];
+    return { outcome: "started", words: "" };
+  };
+  await press(page, "Try again");
+  await expect(foot(page)).toContainText("Mars is on itYou said: “Just make it shorter.”");
+  expect(state.starts.at(-1)).toEqual({ project: "boxcutter", id: "kettle", version: "v1", note: "Just make it shorter." });
+  expect(state.answers).toEqual([]);
+});
+
+test("sent back but never started: says so, and Start Mars starts her", async ({ page }) => {
+  const state = await open(page, sentBack({ state: "not started", note: NOTE }));
+  await expect(foot(page)).toContainText("Mars hasn't started");
+  state.onStart = () => ({ outcome: "not_started", words: "This post changed since you opened it. Have a look again." });
+  await press(page, "Start Mars");
+  await expect(foot(page).getByRole("alert")).toHaveText("Mars didn't startThis post changed since you opened it. Have a look again.");
+  state.onStart = () => {
+    state.posts = [sentBack(working())];
+    return { outcome: "started", words: "" };
+  };
+  await press(page, "Try again");
+  await expect(foot(page)).toContainText("Mars is on it");
+});
+
 test("a half-typed note survives Never mind, coming back, and an error", async ({ page }) => {
   const post = madeUpPost("kettle");
   await open(page, post, says("no_answer", "No answer came back. Your note is saved here. Try again."));
@@ -245,7 +318,7 @@ const [linkedin, facebook, instagram] = madeUpPost("cup").pages as [PhonePost["p
 const turnedDown = { problem: "Signed out." };
 const quietEnds: [string, Partial<PhonePost>, string, string[], string | null][] = [
   ["missed", { goesOut: fromNow(-48) }, "It didn't go outThe day passed without your OK.", ["Ask for a new day"], "Can we pick a new day for “The kettle at night”? "],
-  ["changing", { state: "changing" }, "Mars is changing itIt won't go out until you see it again.", [], null],
+  ["changing", { state: "changing" }, "Sent back to MarsIt won't go out until you see it again. She can't start on this one from here, so tell Claude it's there.", [], null],
   ["pulled", { state: "pulled" }, "You pulled itIt didn't go out on any page.", [], null],
   ["pulled in Buffer's app", { state: "pulled", note: "It was taken back out in Buffer's app." }, "It was pulledIt was taken back out in Buffer's app.", [], null],
   ["failed", { state: "failed", note: "Buffer was signed out." }, "It didn't go outBuffer was signed out.", ["Tell Mars"], "“The kettle at night” didn't go out. "],

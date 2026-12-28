@@ -37,3 +37,9 @@ it("counts the minutes and the unread lines, and only for the run that's this fi
   expect(fixProgressOf(fix, null, () => "", NOW)).toBeNull();
   expect(fixProgressOf({ ...fix, state: "ready" }, started, () => "", NOW)).toBeNull();
 });
+
+it("another job can say what counts as its check", () => {
+  const steps = ['{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit"}]}}', '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"node ready"}}]}}'].join("\n");
+  expect(readRun(steps).step).toBe("building");
+  expect(readRun(steps, (command) => command === "node ready").step).toBe("checking");
+});

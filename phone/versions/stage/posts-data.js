@@ -37,5 +37,9 @@ export function readPosts({ fresh = false } = {}) {
 export const postRefOf = (post) => `${post.project}/${post.id}`;
 export const waitingPosts = (now = Date.now()) => (seen?.posts ?? []).filter((post) => post.state === "waiting" && Date.parse(post.goesOut) > now);
 
+/** Starts Mars on a post Keani sent back; without a note she works from the last one. `{ outcome: "started" | "not_started", words }`. Throws when the Mac can't be reached. */
+export const startMars = (post, note) => send(at("posts", "start"), { project: post.project, id: post.id, version: post.version, ...(note !== undefined && { note }) });
+export const isMarsOn = (post) => post.state === "changing" && post.change?.state === "working";
+
 /** Keani's answer: `{ outcome: "accepted" | "refused" | "no_answer" | "not_sent" | "unreachable", words }`: only "refused" is the project's own no. Throws when the Mac can't be reached. */
 export const answerPost = (post, choice, note) => send(at("posts", "answer"), { project: post.project, id: post.id, version: post.version, choice, ...(note !== undefined && { note }) });

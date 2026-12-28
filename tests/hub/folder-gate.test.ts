@@ -1,9 +1,10 @@
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { foldersOf, isInsideFolders } from "../../scripts/hub/folder-gate.mjs";
-import { folderGateSettingsOf } from "../../scripts/hub/folder-gate-settings";
+import { COMMAND_GATE_SCRIPT, folderGateSettingsOf } from "../../scripts/hub/folder-gate-settings";
 
 function street() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "gate-")));
@@ -48,5 +49,17 @@ describe("the folder gate", () => {
     const hook = settings.hooks.PreToolUse[0];
     expect(hook.matcher).not.toContain("Bash");
     expect(hook.hooks[0].command).toContain("'/hub/scripts/hub/folder-gate.mjs' '/p/house' '--read' '/p/shots'");
+  });
+});
+
+describe("the command gate", () => {
+  const ONLY = "node hub/posts.mjs ready kettle";
+  const decide = (input: string) => JSON.parse(spawnSync(process.execPath, [join(process.cwd(), COMMAND_GATE_SCRIPT), ONLY], { input, encoding: "utf8" }).stdout).hookSpecificOutput.permissionDecision;
+  const running = (command: string) => decide(JSON.stringify({ tool_name: "Bash", tool_input: { command } }));
+
+  it("lets the one command through, and nothing around it or instead of it", () => {
+    expect(running(ONLY)).toBe("allow");
+    for (const other of ["git push", `${ONLY} && git push`, `${ONLY}; ls`, `${ONLY} > out.txt`, "node hub/posts.mjs ready other", ""]) expect(running(other)).toBe("deny");
+    expect(decide("{oops")).toBe("deny");
   });
 });

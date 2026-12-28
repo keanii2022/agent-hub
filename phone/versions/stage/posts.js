@@ -1,10 +1,12 @@
 // Mars's Posts tab (step 186): the list, and one post up close.
 import { button, make } from "../home/api.js";
-import { onPosts, postRefOf, postsSeen, readPosts } from "./posts-data.js";
+import { isMarsOn, onPosts, postRefOf, postsSeen, readPosts } from "./posts-data.js";
 import { footOf } from "./posts-foot.js";
 import { PAGE_NAMES, isMissed, markedParts, minutesOf, namesOf, pagesOf, projectNameOf, splitPages, standingOf, whenOf } from "./posts-words.js";
 
 const READ_EVERY_MS = 60_000;
+/** While Mars is on a post, so her steps move while Keani watches. */
+const READ_WHILE_WORKING_MS = 4_000;
 const SLOW_MS = 1000;
 const EARLIER_AT_MOST = 5;
 const SWIPE_PX = 48;
@@ -24,7 +26,7 @@ export function postsOf({ ask }) {
   const root = make("div", "posts");
   tab = { root, ask, wanted: nextRef, one: null, listKey: "", listPlace: 0, hasRead: false, isMacLost: false, timers: [] };
   nextRef = "";
-  tab.timers.push(setTimeout(sayLoading, SLOW_MS), setInterval(readIfOld, READ_EVERY_MS));
+  tab.timers.push(setTimeout(sayLoading, SLOW_MS), setInterval(readIfOld, READ_EVERY_MS), setInterval(readIfMarsIsOn, READ_WHILE_WORKING_MS));
   tab.stopListening = onPosts(() => {
     readAt = Date.now();
     tab.isMacLost = false;
@@ -73,6 +75,10 @@ async function readAgain(options) {
 function readIfOld() {
   // The stage reads the posts too: only ask when nobody has for a while.
   if (tab !== null && !document.hidden && Date.now() - readAt > READ_EVERY_MS / 2) void readAgain();
+}
+
+function readIfMarsIsOn() {
+  if (tab !== null && !document.hidden && (postsSeen()?.posts ?? []).some(isMarsOn)) void readAgain();
 }
 
 function tryAgain() {
@@ -145,7 +151,7 @@ function listOf(posts, lost) {
   const soonest = [...posts].sort((one, other) => Date.parse(one.goesOut) - Date.parse(other.goesOut));
   const parts = [
     ["Waiting on you", soonest.filter(waits)],
-    ["Mars is changing", soonest.filter((post) => post.state === "changing")],
+    ["Sent back to Mars", soonest.filter((post) => post.state === "changing")],
     ["Coming up", soonest.filter((post) => post.state === "scheduled")],
     ["Earlier", soonest.filter(isEarlier).reverse().slice(0, EARLIER_AT_MOST)],
   ];
@@ -184,12 +190,18 @@ function rowWordsOf(post) {
   if (post.state === "failed" || isMissed(post)) return { look: "posts-dark", lines: [make("span", "posts-bad", "Didn't go out")] };
   if (post.state === "pulled") return { look: "posts-dark", lines: [make("span", "", "Pulled. It didn't go out.")] };
   if (post.state === "out") return { look: "", lines: [make("span", splitPages(post).refused.length > 0 ? "posts-bad" : "", standingOf(post))] };
-  if (post.state === "changing") return { look: "", lines: [make("span", "", when)] };
+  if (post.state === "changing") return { look: "", lines: [make("span", "", when), ...marsWordsOf(post)] };
   if (post.state === "scheduled" && splitPages(post).refused.length > 0) return { look: "", lines: [make("span", "posts-bad", standingOf(post))] };
   if (post.state === "scheduled") return { look: "", lines: [make("span", "", when), pages] };
   const day = make("span", "posts-lit-day");
   day.append(make("i", "need-dot"), when);
   return { look: "posts-waits", lines: [day, pages] };
+}
+
+function marsWordsOf({ change = null }) {
+  if (change === null) return [];
+  if (change.state === "stuck") return [make("span", "posts-bad", "Mars got stuck")];
+  return [make("span", "", change.state === "working" ? "Mars is on it" : "Mars hasn't started")];
 }
 
 function thumbOf(post) {
@@ -236,7 +248,7 @@ function scrollListTo(place) {
 /* ---- one post */
 
 /** What the answers at the bottom depend on. */
-const answerKeyOf = (post) => JSON.stringify([post.version, post.state, isMissed(post), post.note, splitPages(post).refused.map(({ page, problem }) => [page, problem])]);
+const answerKeyOf = (post) => JSON.stringify([post.version, post.state, isMissed(post), post.note, post.change ?? null, splitPages(post).refused.map(({ page, problem }) => [page, problem])]);
 
 function openOne(post) {
   tab.wanted = "";
@@ -326,7 +338,7 @@ function catchUp(one) {
   const hasMoved = needsNewFoot || JSON.stringify(post) !== JSON.stringify(one.post) || one.when.textContent !== standingOf(post);
   if (!hasMoved) return;
   moveOnTo(one, post);
-  if (needsNewFoot) drawFoot(one);
+  if (needsNewFoot && !one.el.querySelector(":scope > .posts-foot")?.moveAlong(post)) drawFoot(one);
 }
 
 const pageStillIn = (post, page) => (post.pages.some((each) => each.page === page) ? page : post.pages[0].page);

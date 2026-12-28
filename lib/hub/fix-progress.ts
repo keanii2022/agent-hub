@@ -16,7 +16,7 @@ export type FixProgress = {
 
 const CHANGES_A_FILE = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 const RUNS_A_CHECK = /\b(vitest|playwright test|npm (run )?test|tsc)\b/;
-const FOR_THE_RECORDS = /^\W*(FIXED|NEEDS YOU|USED|LESSON)\W*:/i;
+const FOR_THE_RECORDS = /^\W*(FIXED|READY|NEEDS YOU|USED|LESSON)\W*:/i;
 const DOING_LETTERS_AT_MOST = 140;
 
 type Block = { type?: string; text?: unknown; name?: unknown; input?: { command?: unknown } };
@@ -44,14 +44,14 @@ function shortLineOf(text: string): string | null {
 }
 
 /** The furthest step the run reached, so going back to change something never empties the bar. */
-export function readRun(streamText: string): Pick<FixProgress, "step" | "doing"> {
+export function readRun(streamText: string, runsTheCheck: (command: string) => boolean = (command) => RUNS_A_CHECK.test(command)): Pick<FixProgress, "step" | "doing"> {
   let step: FixStep = "looking";
   let doing: string | null = null;
   for (const block of blocksIn(streamText)) {
     if (block.type === "text" && typeof block.text === "string") doing = shortLineOf(block.text) ?? doing;
     if (block.type !== "tool_use") continue;
     if (step === "looking" && CHANGES_A_FILE.has(String(block.name))) step = "building";
-    else if (step === "building" && block.name === "Bash" && RUNS_A_CHECK.test(String(block.input?.command ?? ""))) step = "checking";
+    else if (step === "building" && block.name === "Bash" && runsTheCheck(String(block.input?.command ?? ""))) step = "checking";
   }
   return { step, doing };
 }

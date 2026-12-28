@@ -42,4 +42,15 @@ describe("the buzz when a post is waiting (step 186)", () => {
     const detail = ringDetailOf({ project: "kettle", house: null, lastCrewWords: null, plan: null, asks: [], approvals: [], money: null, posts: [WAITING_POST] });
     expect(detail.needs).toEqual([{ kind: "post", words: "Check Thursday's post", from: "mars", open: "/phone/versions/stage/index.html?post=kettle%2Fkettle-thursday" }]);
   });
+
+  it("tells once when Mars got stuck on a sent-back post, and again for the next try (step 187)", () => {
+    const stuck = (run: string | null) => tellNewPosts({ folder, push: (payload) => told.push(payload), writePrivately: (file, text) => writeFileSync(file, text), stuckRunOf: () => run }, [streetPost({ ...WAITING_POST, state: "changing" })]);
+    stuck(null);
+    expect(told).toEqual([]);
+    stuck("run-1");
+    stuck("run-1");
+    expect(told).toEqual([{ title: "Mars got stuck on Thursday's post", body: "The kettle at night. Tap to see why.", house: "kettle", post: "kettle/kettle-thursday" }]);
+    stuck("run-2");
+    expect(told).toHaveLength(2);
+  });
 });

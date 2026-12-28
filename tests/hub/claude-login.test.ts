@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { isSignedOutResult, saysSignedOut, SIGNED_OUT_WORDS } from "../../lib/hub/signed-out";
-import { claudeSaysSignedIn, noteLoginOf, shouldTellSignedOut, SIGNED_OUT_RETRY_MS, signedOutNow, signedOutPause } from "../../scripts/hub/claude-login";
+import { claudeSaysSignedIn, crewRunPausedWords, noteLoginOf, ownRunPausedWords, shouldTellSignedOut, SIGNED_OUT_RETRY_MS, signedOutNow, signedOutPause } from "../../scripts/hub/claude-login";
 import { writeFakeHub } from "./phone-fixture";
 
 const TIME_LIMIT = "Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again, or use `claude setup-token` and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs";
@@ -25,6 +25,14 @@ afterEach(() => {
 const resultLine = (isError: boolean, result: string) => JSON.stringify({ type: "result", subtype: "success", is_error: isError, result });
 const ended = (dataFolder: string, minutes: number, outcome: string, error?: string) =>
   appendFileSync(join(dataFolder, "hub-log.jsonl"), `${JSON.stringify({ at: minutesAgo(minutes).toISOString(), kind: "run_finished", project: "kite-shop", job: "chat", outcome, ...(error && { error }) })}\n`);
+
+describe("a run Keani taps for", () => {
+  it("can start when nothing says Claude is signed out or resting", () => {
+    const chats = join(temporaryFolder(), "chats");
+    expect(ownRunPausedWords(chats, NOW)).toBeNull();
+    expect(crewRunPausedWords(chats, NOW)).toBeNull();
+  });
+});
 
 describe("recognizing a run that failed because Claude is signed out", () => {
   it.each([

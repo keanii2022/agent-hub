@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { PAGE } from "./stage-kit";
 import type { BootedHub } from "../break-phone/boot";
+import type { PostChange } from "../../scripts/hub/post-changes";
 
 // Shared by the posts specs (step 186). Every post here is made up, and every call is answered here, so nothing reaches a real project.
 
@@ -27,16 +28,18 @@ export function madeUpPost(id: string, over: Record<string, unknown> = {}) {
     note: null as string | null,
     mediaUrl: `/api/posts/media/boxcutter/${id}/media`,
     coverUrl: null as string | null,
+    change: null as PostChange | null,
     ...over,
   };
 }
 
 export type Answered = { project: string; id: string; version: string; choice: string; note?: string };
+export type StartAsked = { project: string; id: string; version: string; note?: string };
 type Reply = { status?: number; outcome: string; words: string };
 
 /** Answers every posts call. `reply` decides what BoxCutter says, and may change `state.posts` first; "drop" loses the call. */
 export async function stubPosts(page: Page, posts: PhonePost[], reply: (answer: Answered, state: { posts: PhonePost[] }) => Reply | "drop" | Promise<Reply | "drop"> = () => ({ outcome: "accepted", words: "Done." })) {
-  const state = { posts, unreachable: [] as string[], down: false, answers: [] as Answered[], reads: 0, media: null as null | { contentType: string; body: Buffer } };
+  const state = { posts, unreachable: [] as string[], down: false, answers: [] as Answered[], starts: [] as StartAsked[], onStart: (() => ({ outcome: "started", words: "" })) as (asked: StartAsked) => Reply | "drop", reads: 0, media: null as null | { contentType: string; body: Buffer } };
   await page.route("**/api/posts**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (state.down) return route.abort();
@@ -48,6 +51,12 @@ export async function stubPosts(page: Page, posts: PhonePost[], reply: (answer: 
       if (said === "drop") return route.abort();
       const { status = 200, ...body } = said;
       return route.fulfill({ status, json: body });
+    }
+    if (path === "/api/posts/start") {
+      const asked = route.request().postDataJSON() as StartAsked;
+      state.starts.push(asked);
+      const said = state.onStart(asked);
+      return said === "drop" ? route.abort() : route.fulfill({ json: said });
     }
     state.reads += 1;
     return route.fulfill({ json: { posts: state.posts, unreachable: state.unreachable } });

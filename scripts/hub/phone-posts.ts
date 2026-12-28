@@ -12,16 +12,19 @@ import { readPosts, type PostsReading, type PostState, type ProjectPost } from "
 import { fullFolder } from "../../lib/feed/translators/house-folders";
 import type { ProjectCommandRunner } from "../../lib/feed/translators/project-commands";
 import { projectsWithCommands, type ProjectWithCommands } from "../../lib/hub/real-feeds";
+import type { PostChange, PostChanges } from "./post-changes";
 import type { ChatDesk } from "./talk-to-house";
 
 export type StreetPost = ProjectPost & { project: string };
 export type PostsNow = { posts: StreetPost[]; unreachable: string[] };
-export type PhonePost = StreetPost & { mediaUrl: string; coverUrl: string | null };
+export type PhonePost = StreetPost & { mediaUrl: string; coverUrl: string | null; change: PostChange | null };
 
 export type PhonePostsOptions = {
   run?: ProjectCommandRunner;
   timeoutMs?: number;
   clockMs?: () => number;
+  /** The reworks of sent-back posts (step 187). */
+  changes?: Pick<PostChanges, "changeOf" | "lastEndedMs">;
   /** Sent with every answer: the phone server's security headers. */
   headers?: Record<string, string>;
 };
@@ -47,6 +50,8 @@ type Kept = {
   isReached: boolean;
   refusedCount: number;
   ranAtMs: number | null;
+  /** When the newest look at the project began: anything that changed after it may be missing. */
+  beganAtMs: number;
   running: Promise<void> | null;
   nextRun: Promise<void> | null;
 };
@@ -68,9 +73,9 @@ function inPhoneOrder(posts: readonly StreetPost[]): StreetPost[] {
   return [...onShelf("needs Keani"), ...onShelf("scheduled"), ...onShelf("finished").reverse().slice(0, FINISHED_POSTS_AT_MOST)];
 }
 
-function phonePostOf(post: StreetPost): PhonePost {
+function phonePostOf(post: StreetPost, change: PostChange | null): PhonePost {
   const base = `${MEDIA_PREFIX}${encodeURIComponent(post.project)}/${encodeURIComponent(post.id)}`;
-  return { ...post, mediaUrl: `${base}/media`, coverUrl: post.media.cover === null ? null : `${base}/cover` };
+  return { ...post, mediaUrl: `${base}/media`, coverUrl: post.media.cover === null ? null : `${base}/cover`, change };
 }
 
 /** The part of the file a Range header asks for; "whole" for one the hub can't parse or that asks for several. */
@@ -109,13 +114,13 @@ async function openMedia(commands: HouseCommands, file: string): Promise<{ handl
   return null;
 }
 
-export function phonePosts({ run, timeoutMs, clockMs = Date.now, headers = {} }: PhonePostsOptions = {}) {
+export function phonePosts({ run, timeoutMs, clockMs = Date.now, changes, headers = {} }: PhonePostsOptions = {}) {
   const keptByProject = new Map<string, Kept>();
 
   function keptOf(project: string): Kept {
     let kept = keptByProject.get(project);
     if (kept === undefined) {
-      kept = { posts: [], isReached: false, refusedCount: 0, ranAtMs: null, running: null, nextRun: null };
+      kept = { posts: [], isReached: false, refusedCount: 0, ranAtMs: null, beganAtMs: 0, running: null, nextRun: null };
       keptByProject.set(project, kept);
     }
     return kept;
@@ -123,6 +128,7 @@ export function phonePosts({ run, timeoutMs, clockMs = Date.now, headers = {} }:
 
   async function runList({ project, commands }: ProjectWithCommands, kept: Kept): Promise<void> {
     let reading: PostsReading | "failed";
+    kept.beganAtMs = clockMs();
     try {
       reading = await readPosts({ commands, run, timeoutMs });
     } catch {
@@ -164,11 +170,14 @@ export function phonePosts({ run, timeoutMs, clockMs = Date.now, headers = {} }:
   }
 
   async function postsNow(desk: ChatDesk, { fresh = false }: { fresh?: boolean } = {}): Promise<PostsNow> {
+    // A rework that just ended may have put a new version in front of Keani, so posts read before that don't count.
+    const reworkEndedMs = changes?.lastEndedMs() ?? 0;
     const read = await Promise.all(
       sourcesOf(desk).map(async (source) => {
         const kept = keptOf(source.project);
         const isRecent = kept.ranAtMs !== null && clockMs() - kept.ranAtMs < POSTS_RUN_EVERY_MS;
-        if (fresh) await startFreshRun(source, kept);
+        const isOutOfDate = kept.ranAtMs !== null && kept.beganAtMs < reworkEndedMs;
+        if (fresh || isOutOfDate) await startFreshRun(source, kept);
         else if (!isRecent) await startLook(source, kept);
         return { project: source.project, posts: kept.posts, isReached: kept.isReached };
       }),
@@ -232,7 +241,7 @@ export function phonePosts({ run, timeoutMs, clockMs = Date.now, headers = {} }:
   async function call(method: string, path: string, request: IncomingMessage, response: ServerResponse, deskNow: () => ChatDesk): Promise<boolean> {
     if (method === "GET" && path === POSTS_PATH) {
       const { posts, unreachable } = await postsNow(deskNow());
-      sendJson(response, 200, { posts: inPhoneOrder(posts).map(phonePostOf), unreachable });
+      sendJson(response, 200, { posts: inPhoneOrder(posts).map((post) => phonePostOf(post, changes?.changeOf(post) ?? null)), unreachable });
       return true;
     }
     if ((method === "GET" || method === "HEAD") && path.startsWith(MEDIA_PREFIX)) {
