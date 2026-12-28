@@ -216,6 +216,8 @@ test.describe("on a phone", () => {
     await expect(panel(page)).toContainText("Improvement round in boxcutter");
     await expect(panel(page)).toContainText('"The empty state still looks unfinished to me."');
     await expect(panel(page)).toContainText("Waiting its turn");
+    await expect(panel(page)).toContainText("Started studying once.");
+    await expect(panel(page).getByText("Done", { exact: true })).toHaveCount(0);
     await expect(panel(page)).toContainText("5 quiet ticks, no Claude used · picked with Claude 2 times");
     await shoot(page, "phone-agent-jobs");
     await expect(panel(page)).toContainText("Not on a job right now.");
@@ -437,6 +439,17 @@ test.describe("on a phone, quieter cases", () => {
     await expect(panel(page).locator(".line.you")).toHaveText(/how's the poster going\?/);
     await expect(panel(page).locator(".line.them.thinking")).toHaveCount(1);
     await shoot(page, "talk-thinking");
+    expect(problems).toEqual([]);
+  });
+
+  test("a reply that never came says why, with no dots left going", async ({ page }) => {
+    await page.route("**/api/hall/private", (route) => route.fulfill({ json: { chats: { sora: { answering: false, note: "The reply stopped before it finished.", turns: [{ who: "you", text: "you there?", at: new Date().toISOString() }] } } } }));
+    const { problems } = await openStage(page);
+    await openMember(page, "Sora");
+    await panel(page).getByRole("tab", { name: "Talk" }).click();
+    await expect(panel(page)).toContainText("The reply stopped before it finished.");
+    await expect(panel(page).locator(".line.thinking")).toHaveCount(0);
+    await shoot(page, "talk-stopped");
     expect(problems).toEqual([]);
   });
 

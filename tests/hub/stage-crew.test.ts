@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { askWhyOf, checkpointWordsOf, studyNowWordsOf, crewListOf, dayFeedOf, dayRecapOf, debriefChangesOf, debriefMetaOf, noDebriefWordsOf, frameAt, hallRowsOf, moveStatusWordsOf, onceFrameAt, quietWordsOf, recapSentenceOf, lessonsUsedWordsOf, recentJobsOf, levelWordsOf, reportCardWordsOf, currentGoalOf, testScoreWordsOf, timesWordOf } from "../../phone/versions/stage/crew-words.js";
-import { lineKeyOf, stillThinking } from "../../phone/versions/stage/chat-motion.js";
+import { lineKeyOf } from "../../phone/versions/stage/chat-motion.js";
 
 const CREW = ["hexx", "sora"];
 
@@ -105,6 +105,8 @@ describe("picked moves in plain words (step 170)", () => {
     expect(quietWordsOf(12, 3)).toBe("12 quiet ticks, no Claude used · picked with Claude 3 times");
     expect(moveStatusWordsOf("waiting")).toBe("Waiting its turn");
     expect(moveStatusWordsOf("turned down")).toBe("Turned down");
+    // The clock only knows it started one, so it never says it got done.
+    expect(moveStatusWordsOf("ran")).toBe("Started");
   });
 
 });
@@ -125,13 +127,6 @@ describe("the crew chat's motion logic", () => {
     expect(lineKeyOf("them", "hi", "2026-12-21T10:00:00Z")).not.toBe(lineKeyOf("them", "hi", "2026-12-21T10:01:00Z"));
   });
 
-  it("shows them thinking only after your own recent line", () => {
-    const now = Date.parse("2026-12-21T10:00:00Z");
-    expect(stillThinking("you", "2026-12-21T09:59:00Z", now)).toBe(true);
-    expect(stillThinking("you", "2026-12-21T09:50:00Z", now)).toBe(false);
-    expect(stillThinking("them", "2026-12-21T09:59:50Z", now)).toBe(false);
-    expect(stillThinking(undefined, undefined, now)).toBe(false);
-  });
 });
 
 describe("Jobs → Today: the recap and the feed", () => {
@@ -141,14 +136,14 @@ describe("Jobs → Today: the recap and the feed", () => {
   it("says what ran today in the order it first ran, with leads last", () => {
     const rows = [row(0, "build:boxcutter", "ran"), row(10, "study", "ran"), row(20, "build:boxcutter", "ran"), row(30, "build:boxcutter", "ran"), row(40, "study", "waiting"), row(50, "round:agent-hub", "turned down")];
     const recap = dayRecapOf(rows, Array.from({ length: 19 }, (_, index) => lead(index, `Shop ${index}`)));
-    expect(recapSentenceOf(recap)).toBe("Built boxcutter 3 times, studied once and found 19 leads.");
+    expect(recapSentenceOf(recap)).toBe("Started building boxcutter 3 times, studying once and found 19 leads.");
     expect(recap).toMatchObject({ ran: 4, waiting: 1, turnedDown: 1, leads: 19 });
   });
 
   it("says once and twice in words, and a quiet day plainly", () => {
     expect([timesWordOf(1), timesWordOf(2), timesWordOf(3)]).toEqual(["once", "twice", null]);
-    expect(recapSentenceOf(dayRecapOf([row(0, "email", "ran"), row(5, "email", "ran")]))).toBe("Went through email twice.");
-    expect(recapSentenceOf(dayRecapOf([row(0, "study", "waiting")]))).toBe("Nothing run yet today. 1 pick waiting.");
+    expect(recapSentenceOf(dayRecapOf([row(0, "email", "ran"), row(5, "email", "ran")]))).toBe("Started going through email twice.");
+    expect(recapSentenceOf(dayRecapOf([row(0, "study", "waiting")]))).toBe("Nothing started yet today. 1 pick waiting.");
     expect(recapSentenceOf(dayRecapOf([]))).toBe("Quiet so far today.");
   });
 

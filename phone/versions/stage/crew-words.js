@@ -109,7 +109,7 @@ export function hallRowsOf(count, perRow) {
   return { spots, rows };
 }
 
-const MOVE_STATUS_WORDS = { waiting: "Waiting its turn", ran: "Done", "turned down": "Turned down", "carried on": "Carried on" };
+const MOVE_STATUS_WORDS = { waiting: "Waiting its turn", ran: "Started", "turned down": "Turned down", "carried on": "Carried on" };
 
 /** A picked move's state in plain words (step 170). */
 /** The Study now button's label and the line under it: taps left, or why it can't go yet. */
@@ -169,7 +169,8 @@ export function debriefMetaOf(debrief, ago) {
 
 // ---- Today, at the top of Jobs: one recap line, then who did what and when.
 
-const DONE_WORDS = { build: "built", round: "reviewed", study: "studied", money: "ran the money crew", email: "went through email", outreach: "ran outreach" };
+/** A picked move only says it was started, never how it went. */
+const STARTED_WORDS = { build: "building", round: "reviewing", study: "studying", money: "running the money crew", email: "going through email", outreach: "running outreach" };
 const LEADS_RUN_GAP_MS = 20 * 60 * 1000;
 
 /** "once", "twice", or null when the count should show as a number. */
@@ -178,7 +179,7 @@ export function timesWordOf(count) {
 }
 
 /**
- * The recap: what ran today, in the order it first ran, plus leads found. Each bit is
+ * The recap: what was started today, in the order it first ran, plus leads found. Each bit is
  * `{ words, count, unit }`, so the page can show the count as a number that ticks up.
  */
 export function dayRecapOf(rows, leads = []) {
@@ -186,15 +187,16 @@ export function dayRecapOf(rows, leads = []) {
   for (const row of [...rows].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))) {
     if (row.status !== "ran") continue;
     const [kind, ...rest] = String(row.move ?? "").split(":");
-    const done = DONE_WORDS[kind];
-    if (done === undefined) continue;
+    const doing = STARTED_WORDS[kind];
+    if (doing === undefined) continue;
     const project = rest.join(":");
     const key = project === "" ? kind : `${kind}:${project}`;
-    const entry = tally.get(key) ?? { words: project === "" ? done : `${done} ${project}`, count: 0, unit: "times" };
+    const entry = tally.get(key) ?? { words: project === "" ? doing : `${doing} ${project}`, count: 0, unit: "times" };
     entry.count += 1;
     tally.set(key, entry);
   }
   const bits = [...tally.values()];
+  if (bits.length > 0) bits[0].words = `started ${bits[0].words}`;
   if (leads.length > 0) bits.push({ words: "found", count: leads.length, unit: leads.length === 1 ? "lead" : "leads" });
   const count = (status) => rows.filter((row) => row.status === status).length;
   return { bits, ran: count("ran"), waiting: count("waiting"), turnedDown: count("turned down"), leads: leads.length };
@@ -202,7 +204,7 @@ export function dayRecapOf(rows, leads = []) {
 
 /** The recap as one plain sentence, for screen readers and tests. */
 export function recapSentenceOf(recap) {
-  if (recap.bits.length === 0) return recap.waiting > 0 ? `Nothing run yet today. ${recap.waiting} ${recap.waiting === 1 ? "pick" : "picks"} waiting.` : "Quiet so far today.";
+  if (recap.bits.length === 0) return recap.waiting > 0 ? `Nothing started yet today. ${recap.waiting} ${recap.waiting === 1 ? "pick" : "picks"} waiting.` : "Quiet so far today.";
   const parts = recap.bits.map((bit) => (bit.unit === "times" ? `${bit.words} ${timesWordOf(bit.count) ?? `${bit.count} times`}` : `${bit.words} ${bit.count} ${bit.unit}`));
   const joined = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
   return `${joined.charAt(0).toUpperCase()}${joined.slice(1)}.`;

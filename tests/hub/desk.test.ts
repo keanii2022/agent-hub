@@ -106,7 +106,7 @@ describe("sending at the desk", () => {
     expect(chat.command[chat.command.indexOf("--session-id") + 1]).toBe("00000000-0000-4000-8000-000000000001");
     expect(chat.command.at(-1)).toBe("plan the shirt line");
     expect(deskNowOf(desk, options)).toEqual({ turns: [{ who: "you", text: "plan the shirt line", at: AT }], answering: true });
-    expect(sendToDesk(desk, "again", options)).toEqual({ sent: false, reason: "The desk is still working. Wait for it, or press Stop." });
+    expect(sendToDesk(desk, "again", options)).toEqual({ sent: false, reason: "The desk is still working. Wait for it to finish." });
     expect(sendToDesk(desk, "   ", options)).toEqual({ sent: false, reason: "There was nothing to send." });
   });
 
@@ -150,6 +150,6 @@ describe("sending at the desk", () => {
     const started = join(hallFolderOf(desk.chatsFolder), "desk", "reply.started.json");
     writeFileSync(started, JSON.stringify({ ...JSON.parse(readFileSync(started, "utf8")), carrier: "gone" }));
     expect(stopDesk(desk)).toEqual({ stopped: false });
-    expect(deskNowOf(desk, options).answering).toBe(false);
+    expect(deskNowOf(desk, options)).toMatchObject({ answering: false, note: "The reply stopped before it finished." });
   });
 });

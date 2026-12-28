@@ -39,13 +39,6 @@ export function thinkingLineOf(name) {
   return line;
 }
 
-/** Whether the last line is yours and recent enough that an answer is still coming. */
-export function stillThinking(lastWho, lastAt, now = Date.now()) {
-  if (lastWho !== "you") return false;
-  const at = Date.parse(lastAt ?? "");
-  return !Number.isFinite(at) || now - at < THINKS_AT_MOST_MS;
-}
-
 /**
  * New lines arrive; lines already on screen stay put. The first time a room is drawn nothing
  * animates, so opening a chat doesn't replay its whole history.

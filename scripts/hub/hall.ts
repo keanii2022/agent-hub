@@ -20,6 +20,7 @@ import {
   fullViewScript,
   messageWithScreenshot,
   ownerTurnOf,
+  endedNoteOf,
   isRunning,
   linesOf,
   liveReplyOf,
@@ -54,6 +55,8 @@ export type HallNow = {
   topic: { id: string; title: string; startedAt: string };
   turns: HallTurn[];
   answering: boolean;
+  /** Why the last reply isn't there. */
+  note?: string;
   roster: HallMember[];
   topics: HallTopicCard[];
 };
@@ -89,7 +92,7 @@ const ABOUT_LETTERS_AT_MOST = 220;
 const NOTE_LETTERS_AT_MOST = 200;
 /** Keani's newest notes per member in the room's prompt: enough to steer, small enough for ten members. */
 const NOTES_PER_MEMBER = 3;
-const STILL_TALKING = "The room is still talking. Wait for it, or press Stop.";
+const STILL_TALKING = "The room is still talking. Wait for it to finish.";
 
 const DISPLAY_NAMES: Record<string, string> = { carmina: "C", "big-bro": "Big Bro" };
 
@@ -586,6 +589,8 @@ export function hallNowOf(desk: ChatDesk, { hubFolder = HUB_FOLDER, makeId = ran
   const { state, topic } = currentTopic(desk, makeId);
   const { turns, answering } = topicTurnsOf(desk, hubFolder, topic, crew);
   const roster = crew.map(memberOf);
+  const started = startedOf(desk.chatsFolder);
+  const note = answering || started?.topicId !== topic.id ? null : endedNoteOf(started.runId, hallFiles(desk.chatsFolder));
   if (!answering) {
     const files = hallFiles(desk.chatsFolder);
     saveNotes(desk, turns, crew);
@@ -595,6 +600,7 @@ export function hallNowOf(desk: ChatDesk, { hubFolder = HUB_FOLDER, makeId = ran
     topic: { id: topic.id, title: shownTitle(topic), startedAt: topic.startedAt },
     turns,
     answering,
+    ...(note !== null && { note }),
     roster,
     topics: state.topics.filter((each) => each.title !== "" || each.id === topic.id).map(cardOf).reverse(),
   };

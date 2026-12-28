@@ -17,6 +17,7 @@ import {
   MESSAGE_LETTERS_AT_MOST,
   carrierTokenOf,
   chatEnvironment,
+  endedNoteOf,
   isRunning,
   linesOf,
   liveReplyOf,
@@ -36,7 +37,8 @@ import { ownerPausedWords, rememberWindowUse } from "./window-budget";
 // topics, its notes or the notebook the whole crew reads.
 
 export type PrivateTurn = { who: "you" | "agent"; text: string; at: string };
-export type PrivateChat = { turns: PrivateTurn[]; answering: boolean };
+/** `note`: why the last reply isn't there. */
+export type PrivateChat = { turns: PrivateTurn[]; answering: boolean; note?: string };
 export type PrivateSendOutcome = { sent: true } | { sent: false; reason: string };
 
 /** `kept`: the "remember this" lines already on the member's shelf, so each lands once. */
@@ -127,13 +129,17 @@ function chatWith(desk: ChatDesk, hubFolder: string, agent: CrewAgent, state: Pr
   const started = startedOf(desk.chatsFolder, agent.name);
   const answering = isAnswering(desk.chatsFolder, agent.name);
   if (!answering) keepNotes(desk, agent, state, notedIn(lines));
-  if (started === null || (!answering && lines.length > started.linesBefore)) return { turns: turnsOfLines(lines, agent), answering };
+  if (started === null) return { turns: turnsOfLines(lines, agent), answering };
+  const note = answering ? null : endedNoteOf(started.runId, privateFiles(desk.chatsFolder, agent.name));
+  const why = note === null ? {} : { note };
+  if (!answering && lines.length > started.linesBefore) return { turns: turnsOfLines(lines, agent), answering, ...why };
   // One bubble per reply, shown whole: half a sentence would jump around as it grows.
   const live = liveReplyOf(linesOf(readText(privateFiles(desk.chatsFolder, agent.name).stream)));
   const said = live.finished || !answering ? saidBy(agent, live.text) : "";
   return {
     turns: [...turnsOfLines(lines.slice(0, started.linesBefore), agent), { who: "you", text: started.message, at: started.startedAt }, ...(said === "" ? [] : [{ who: "agent" as const, text: said, at: started.startedAt }])],
     answering,
+    ...why,
   };
 }
 

@@ -8,7 +8,7 @@ import { resumesOf } from "./resume.js";
 import { agoOf, at, button, get, make, post } from "../home/api.js";
 import { nameOf, roleOf } from "../home/people.js";
 import { hallTurnsOf, isOnTheJob, onWordsOf, presenceOf } from "../home/presence.js";
-import { follow, hasWaiting, keepWaiting, nearBottom, sendInto, settle, stillThinking, tagLine, thinkingLineOf } from "./chat-motion.js";
+import { follow, hasWaiting, keepWaiting, nearBottom, sendInto, settle, tagLine, thinkingLineOf } from "./chat-motion.js";
 import { askWhyOf, moveStatusWordsOf, quietWordsOf, lessonsUsedWordsOf, recentJobsOf, clockOf, dayFeedOf, dayRecapOf, debriefChangesOf, debriefMetaOf, noDebriefWordsOf, recapSentenceOf, timesWordOf } from "./crew-words.js";
 
 const TALK_LINES = 4;
@@ -47,8 +47,7 @@ export async function readCrew(members) {
 
 /** Whether you've written to them and the answer is still on its way. */
 export const thinkingNow = (agent) => {
-  const last = lastOf(state.privateChats?.[agent]?.turns ?? []);
-  return stillThinking(last?.who, last?.at);
+  return state.privateChats?.[agent]?.answering === true;
 };
 
 const lineOf = (who, speaker, text, meta = "", at = "") => {
@@ -69,12 +68,13 @@ const logOf = () => {
 /** What arrived on each list's draw, so the scroll can follow it once the list is on screen. */
 const arrivalsOf = new WeakMap();
 
-/** One room's chat: its lines, the ones you sent that the hub hasn't shown back yet, then their thinking bubble. */
-function chatOf(lines, empty, room, thinker, thinking) {
+/** One room's chat: its lines, the ones you sent that the hub hasn't shown back yet, then their thinking bubble, or why the last answer never came. */
+function chatOf(lines, empty, room, thinker, thinking, note) {
   const list = logOf();
   list.append(...lines);
   const onTheirWay = keepWaiting(list, room, state.readAt);
   if (onTheirWay || thinking) list.append(thinkingLineOf(thinker));
+  else if (typeof note === "string" && note !== "") list.append(make("li", "room-quiet", note));
   if (list.children.length === 0) return calmOf(state.readAt === 0 ? "Opening the chat…" : empty);
   arrivalsOf.set(list, settle(list, room, full));
   return list;
@@ -88,8 +88,6 @@ function calmOf(words) {
   if (more !== undefined) calm.append(" ", make("span", "calm-more", more));
   return calm;
 }
-
-const lastOf = (turns) => turns.at(-1) ?? null;
 
 /** Your line shows the moment it's sent, in this page's chat, with their thinking bubble behind it. */
 const sendIntoPage = (room, thinker) => (text, field) => {
@@ -251,8 +249,8 @@ function talkChatOf(agent, isPrivate) {
       lines.push(lineOf(turn.who, turn.who === "you" ? "You" : nameOf(turn.agent), turn.who === "you" ? turn.text : (turn.short ?? turn.text), turn.who === "you" ? "" : job.project, turn.at));
     }
     const thinker = read?.answering?.display ?? name;
-    const thinking = read?.running === true || stillThinking(lastOf(turns)?.who, lastOf(turns)?.at);
-    return { chat: chatOf(lines, `Nothing new from ${name} on ${job.project}.`, room, thinker, thinking), job, thinker };
+    const thinking = read?.running === true;
+    return { chat: chatOf(lines, `Nothing new from ${name} on ${job.project}.`, room, thinker, thinking, read?.note), job, thinker };
   }
   const turns = (state.privateChats?.[agent]?.turns ?? []).slice(-shownLines);
   for (const turn of turns) {
@@ -260,8 +258,7 @@ function talkChatOf(agent, isPrivate) {
     if (turn.who === "agent") line.append(reactionsOf({ agent, text: turn.text, at: turn.at, private: true }));
     lines.push(line);
   }
-  const thinking = stillThinking(lastOf(turns)?.who, lastOf(turns)?.at);
-  return { chat: chatOf(lines, `Just you and ${name} here. The rest of the crew can't see it.`, room, name, thinking), job: null, thinker: name };
+  return { chat: chatOf(lines, `Just you and ${name} here. The rest of the crew can't see it.`, room, name, thinkingNow(agent), state.privateChats?.[agent]?.note), job: null, thinker: name };
 }
 
 /** The project they're on right now, or null: the Classroom can't send them to class mid-job. */
@@ -333,7 +330,7 @@ function statsOf(agent, recap) {
     each.append(tickerOf(`${agent}:stat:${kind}`, count), ` ${words}`);
     stats.append(each);
   };
-  chip("ran", recap.ran, "ran");
+  chip("ran", recap.ran, "started");
   if (recap.waiting > 0) chip("waiting", recap.waiting, "waiting");
   if (recap.turnedDown > 0) chip("turned down", recap.turnedDown, "turned down");
   if (recap.leads > 0) chip("leads", recap.leads, recap.leads === 1 ? "lead" : "leads");
@@ -504,7 +501,7 @@ function jobsOf(agent, ask, redrawFeed) {
     }
     parts.push(part("On now", list));
   } else {
-    parts.push(part("On now", make("p", "focus-line", person?.presence === "away" ? person.line : "Not on a job right now.")));
+    parts.push(part("On now", make("p", "focus-line", "Not on a job right now.")));
   }
   const member = (state.whiteboard?.crew ?? []).find((each) => each.agent === agent);
   const lastProjects = state.houses.filter((house) => house.lastAgent?.agent === agent).map((house) => house.project);
@@ -612,7 +609,7 @@ function sidesOf(body, after, side) {
 function deskChatOf() {
   const turns = state.desk?.turns ?? [];
   const lines = turns.map((turn) => lineOf(turn.who, turn.who === "you" ? "You" : "Desk", turn.text, agoOf(turn.at), turn.at));
-  return chatOf(lines, "Plan it here. The desk hands each job to the right crew member.", "desk", "Desk", stillThinking(lastOf(turns)?.who, lastOf(turns)?.at));
+  return chatOf(lines, "Plan it here. The desk hands each job to the right crew member.", "desk", "Desk", state.desk?.answering === true, state.desk?.note);
 }
 
 function drawDesk(body, after) {
@@ -676,7 +673,7 @@ function hallChatOf() {
     if (turn.who === "agent") line.append(reactionsOf(turn));
     return line;
   });
-  return chatOf(lines, "Say hi. The whole crew hears it.", "hall", HALL_THINKER, stillThinking(lastOf(turns)?.who, lastOf(turns)?.at));
+  return chatOf(lines, "Say hi. The whole crew hears it.", "hall", HALL_THINKER, state.hall?.answering === true, state.hall?.note);
 }
 
 function drawCrewHall(body, after) {

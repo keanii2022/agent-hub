@@ -520,6 +520,14 @@ body {
   text-transform: capitalize;
 }
 
+.rows small {
+  display: block;
+  margin-top: 2px;
+  color: var(--dim);
+  font: 400 var(--size-small)/1.35 var(--font);
+  text-transform: none;
+}
+
 .rows li:last-child {
   border-bottom: 0;
 }

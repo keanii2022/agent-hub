@@ -1176,7 +1176,7 @@ Template:
 - If the project isn't on the machine, the chat works as before with no extra tools.
 **Left for later:** the first real clear-out, from a card and by chat, is the true check.
 
-## Step 186: Check Mars's posts in the hub (2026-12-27, not live yet)
+## Step 186: Check Mars's posts in the hub (2026-12-27)
 
 **Built:** Mars gets a Posts tab. It lists what's waiting, coming up and already out. Tapping one shows the picture or clip and the words for each page, with "OK, post it" and "Change this", and "Pull it" once it's OK'd. A new post sends one notification that opens straight to it.
 **Decided:**
@@ -1188,3 +1188,27 @@ Template:
 - An OK can be tapped again after BoxCutter says it couldn't do it. Often it only needs a moment, like a big clip still on its way up.
 - If a scheduled post isn't going to every page, the list and the post both say which page and why, before its day comes.
 **Left for later:** BoxCutter's side is built and passed a run with the hub on a pretend Buffer. It's in BoxCutter's main folder now. Its key is saved, reads the real Buffer, and can only touch posts and uploads. Its `posts` line is in `config/houses.ts`. No post has gone from the phone to the real Buffer yet. The phone doesn't buzz yet when a scheduled post fails. Sound and the keyboard haven't been tried on a real iPhone.
+
+## Step 187: Send to Mars really starts her (2026-12-28)
+
+**Built:** Sending Mars a note about a post now starts a Claude run for her. The post shows a progress bar and what she's doing, then the new words, or why she's stuck with a way to try again. The phone buzzes when the new version is ready or she's stuck.
+**Why:** The screen said "Mars is changing it" while nothing had started her. Keani found it on the first real try.
+**Decided:**
+- A run only starts from Keani's own tap, and the screen says it uses their Claude plan (H1).
+- The hub still doesn't touch the post. Mars edits that post's words file, then hands it back with the project's own `ready` command, which makes a new version that waits for an OK (H2, H3).
+- She can use exactly one terminal command. A hook refuses every other one, because Keani's own Claude settings already allow many and only a hook's "deny" beats those.
+- Exiting isn't the same as finishing. It's only done when the project lists a new version. A run that ends without one shows as stuck.
+- If Claude is at its limit or signed out, the note is kept, and the post says it hasn't started.
+**Left for later:** The first run with the real Claude will be Keani's next tap; tests use a fake one. Notes about a picture or clip need Sora, so Mars says that and the post shows it.
+
+## Step 188: No screen says done before it is (2026-12-28)
+
+**Built:** A look through the whole hub for other spots like the one in step 187, with the small ones fixed.
+- Jobs says "Started", not "Done", for work the crew picked. The clock only knows it started.
+- The thinking dots in the Hall, the Desk and private chats follow the real run. If a reply dies, the chat says why.
+- "Fix this" says the crew was asked and links to the room where the answer comes.
+- Class, blind tests and resumes don't start while Claude is signed out, and blind tests and resumes don't start at the usage limit. They say so first.
+- A failed blind test shows as no answer, never as Claude's error to judge.
+- A resume that failed says "Didn't finish". The wrench only says the crew is on it once they are. The Projects sheet says when a 3D object isn't made yet or failed.
+**Decided:** "On now" only shows a job that's running, not the last thing they were up to.
+**Left for later:** listed under step 188 in `PLAN.md`.

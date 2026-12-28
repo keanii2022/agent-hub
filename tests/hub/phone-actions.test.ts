@@ -184,7 +184,7 @@ describe("resumes on the phone", () => {
     const at = `/api/resumes/${id}`;
     const saved = await hub.call("POST", at, { resume: "Washed dishes at a diner", job: "Dishwasher wanted" });
     expect(saved.body).toMatchObject({ start: "resume", hasFacts: true, running: null });
-    expect((await hub.call("GET", "/api/resumes")).body.people).toEqual([{ id, name: "Sam", mine: false, running: false, ready: false }]);
+    expect((await hub.call("GET", "/api/resumes")).body.people).toEqual([{ id, name: "Sam", mine: false, running: false, ready: false, failed: false }]);
     expect((await hub.call("POST", `${at}/write`, {})).status).toBe(409);
     expect((await hub.call("GET", `${at}/resume.pdf`)).status).toBe(404);
     expect(hub.chatLaunch).not.toHaveBeenCalled();

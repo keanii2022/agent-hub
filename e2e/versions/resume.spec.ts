@@ -47,7 +47,7 @@ async function stubResumes(page: Page, people: Person[]) {
     const [, id, what] = new URL(request.url()).pathname.replace("/api/resumes", "").split("/");
     const person = state.people.find((one) => one.id === id);
     if (request.method() === "GET") {
-      if (id === undefined) return route.fulfill({ json: { people: state.people.map((one) => ({ id: one.id, name: one.name, mine: one.mine, running: one.running !== null, ready: one.made !== null })) } });
+      if (id === undefined) return route.fulfill({ json: { people: state.people.map((one) => ({ id: one.id, name: one.name, mine: one.mine, running: one.running !== null, ready: one.made !== null, failed: one.failed !== null })) } });
       if (person === undefined) return route.fulfill({ status: 404, json: { reason: "Not here." } });
       if (what === "page.png") return route.fulfill({ contentType: "image/png", body: picture });
       if (what === "resume.pdf") return route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4" });

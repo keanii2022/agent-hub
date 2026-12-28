@@ -273,6 +273,9 @@ test("a line that couldn't be saved says why and keeps the words", async ({ page
 
 test("held up: it says what it waits for, in a whole sentence", async ({ page }) => {
   const stand = await openStage(page, [fixOf("The dot is missing", { note: "Saved.", waitsFor: "Claude's limit resets at 1:50 PM" })]);
+  // Nobody has started it, so the wrench doesn't say the crew is on it.
+  await expect(fixButton(page)).toHaveAccessibleName("Fix something");
+  await expect(fixButton(page)).not.toHaveClass(/working/);
   await fixButton(page).click();
   await expect(chat(page).getByRole("heading")).toHaveText("Saved, not started yet");
   await expect(chat(page)).toContainText("Waiting. Claude's limit resets at 1:50 PM.");

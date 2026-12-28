@@ -373,7 +373,7 @@ function drawButton() {
   ui.open.hidden = !known;
   const all = openFixes();
   const waiting = all.filter((fix) => WAITS_ON_KEANI.has(fix.state)).length;
-  const working = all.some((fix) => GOING.has(fix.state));
+  const working = all.some((fix) => GOING.has(fix.state) && !(fix.state === "saved" && fix.waitsFor));
   ui.open.classList.toggle("waiting", waiting > 0);
   ui.open.classList.toggle("working", working);
   const more = waiting > 1 ? `. ${waiting} are waiting on you` : waiting === 1 ? ". One is waiting on you" : working ? ". The crew's on one now" : "";

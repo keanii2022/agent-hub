@@ -108,6 +108,23 @@ test.describe("on a phone", () => {
     await expect(sheet).toBeHidden();
   });
 
+  test("the Projects sheet says when a project's 3D object isn't there yet", async ({ page }) => {
+    await page.route("**/api/ring", async (route) => {
+      const answer = await (await route.fetch()).json();
+      // The hub is shared between tests, so what's on the stage is said here.
+      const on = ["money-crew", "content-pipeline", "demo-day"].map((project) => ({ purpose: "", ...answer.ring.find((entry: { project: string }) => entry.project === project), project }));
+      return route.fulfill({ json: { ...answer, ring: on.map((entry: { project: string }) => ({ ...entry, object: entry.project === "money-crew" ? "/x.glb" : null, build: entry.project === "content-pipeline" ? "failed" : "making" })) } });
+    });
+    await page.route("**/x.glb", (route) => route.fulfill({ status: 404 }));
+    await openStage(page);
+    await page.getByRole("button", { name: "Projects" }).click();
+    const rows = page.locator("#sheet #on li");
+    await expect(rows.filter({ hasText: "content pipeline" })).toContainText("Its 3D object didn't get made");
+    await expect(rows.filter({ hasText: "demo day" })).toContainText("Its 3D object is being made");
+    await expect(rows.filter({ hasText: "money crew" })).not.toContainText("3D object");
+    await shoot(page, "phone-sheet-objects");
+  });
+
   test("tapping a piece brings it forward with its panel, and Close puts it back", async ({ page }) => {
     const problems = await openStage(page);
     // Read where the front piece stands once the stage is shown: while it's still opening, things are still arriving.

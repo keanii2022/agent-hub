@@ -140,6 +140,17 @@ for (const [name, look] of [
 test.describe("with the Projects sheet", () => {
   test.use({ ...iPhone15 });
 
+  test("Fix this only says it asked, and where the answer comes", async ({ page }) => {
+    await page.route("**/api/workshop", (route) => route.fulfill({ json: { now: "2026-12-21T10:00:00Z", items: [{ id: "one", title: "A run failed", detail: "The build stopped.", lastAt: "2026-12-21T09:00:00Z" }] } }));
+    await page.route("**/api/workshop/fix", (route) => route.fulfill({ json: { sent: true, house: "boxcutter" } }));
+    await openSettings(page);
+    await page.locator("#workshop-open").click();
+    await page.getByRole("button", { name: "Fix this: A run failed" }).click();
+    await expect(page.locator("#ws-note")).toHaveText("Asked the crew. Their answer comes in boxcutter's room.");
+    await expect(page.locator("#ws-note a")).toHaveAttribute("href", "?open=boxcutter");
+    await shoot(page, "fix-asked");
+  });
+
   test("only one sheet is up at a time", async ({ page }) => {
     await openSettings(page);
     await page.getByRole("button", { name: "Projects" }).click();

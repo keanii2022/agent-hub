@@ -23,6 +23,8 @@ import { shortOf } from "./reply-short";
 import { planBriefOf } from "./plan-brief";
 import { approvalRiskOf, type ApprovalRisk } from "./approval-risk";
 import { houseNotePath } from "./house-notes";
+import { answerOf, resultLineOf } from "./ask-claude";
+import { isSignedOutResult, SIGNED_OUT_WORDS } from "../../lib/hub/signed-out";
 import { plainAskOf } from "./plain-ask";
 import { crewPausedWords, ownerPausedWords, rememberWindowUse } from "./window-budget";
 
@@ -853,7 +855,16 @@ function noteOf(live: LiveReply, ended: EndedChat | null): string | null {
   return null;
 }
 
-/** The reply started last, if the hub can still tell which agent gave it. */
+/** Why a chat's last reply isn't there, once it's over, or null when it finished. */
+export function endedNoteOf(runId: string, files: { stream: string; done: string }): string | null {
+  const done = readJson<EndedChat>(files.done);
+  if (done?.runId === runId && done.stopped === "timeout") return TIMED_OUT_WORDS;
+  const line = resultLineOf(readText(files.stream));
+  if (isSignedOutResult(line)) return SIGNED_OUT_WORDS;
+  if (line !== null) return answerOf(line) === null ? STOPPED_WORDS : null;
+  return done?.runId === runId && done.exitCode === 0 && done.stopped === undefined ? null : STOPPED_WORDS;
+}
+
 /** A house's newest run from its two small notes only (never the session files), so the phone can check every house every few seconds. */
 export type HouseRun = { runId: string; startedAt: string; agent: string; parallel: boolean; ended: EndedChat | null };
 

@@ -134,6 +134,18 @@ function showStep(onWorkshop) {
 
 let busy = false;
 
+/** The crew has only been asked: the fix, or why there isn't one, shows up in their room. */
+async function sayWhereTheAnswerComes(house) {
+  const stage = await get("ring").catch(() => null);
+  if (stage?.ring?.some((each) => each.project === house) !== true) {
+    wsNote.textContent = `Asked the crew. Their answer comes in ${house}'s room: add it to the stage to read it.`;
+    return;
+  }
+  const room = make("a", "", `${house}'s room`);
+  room.href = `?open=${encodeURIComponent(house)}`;
+  wsNote.replaceChildren("Asked the crew. Their answer comes in ", room, ".");
+}
+
 async function startFix(what, pressed) {
   if (busy) return;
   busy = true;
@@ -156,7 +168,7 @@ async function startFix(what, pressed) {
     wsNote.textContent = outcome?.reason ?? CANT_REACH;
     return;
   }
-  wsNote.textContent = `Sent to ${outcome.house ?? "agent-hub"}'s crew.`;
+  await sayWhereTheAnswerComes(outcome.house ?? "agent-hub");
 }
 
 function itemOf(item, now) {

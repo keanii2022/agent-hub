@@ -9,6 +9,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { hubDataFolderOf, hubLogPlaceOf } from "../../lib/hub/hub-log";
+import { ownRunPausedWords } from "./claude-login";
 import { agentsFolderOf, crewOf } from "./crew";
 import { folderGateSettingsOf } from "./folder-gate-settings";
 import { carrierTokenOf, chatEnvironment, isRunning, readJson, readText, writeWhole, type ChatDesk, type EndedChat } from "./talk-to-house";
@@ -191,6 +192,8 @@ export function startClassTest(desk: ChatDesk, testId: unknown, doors: Classroom
   if (test === undefined) return { started: false, reason: "That test isn't in the classroom." };
   // One at a time per person, so nobody's tests pile up while someone else's still waits.
   if (openMatchesOf(desk.chatsFolder).some((match) => match.agent === test.agent)) return { started: false, reason: "Judge the last test first." };
+  const paused = ownRunPausedWords(desk.chatsFolder, desk.now);
+  if (paused !== null) return { started: false, reason: paused };
   const id = makeId();
   const trained: Side = coin() ? "a" : "b";
   const model = agentModelOf(desk.claudeHome, test.agent);
@@ -231,7 +234,9 @@ function closingWordsOf(streamText: string): string {
   for (const line of streamText.split("\n").reverse()) {
     if (!line.includes('"type":"result"')) continue;
     try {
-      const entry = JSON.parse(line) as { type?: string; result?: unknown };
+      const entry = JSON.parse(line) as { type?: string; result?: unknown; is_error?: unknown };
+      // A run that failed closes with Claude's error, which is no answer to judge.
+      if (entry.is_error === true) return "";
       if (entry.type === "result" && typeof entry.result === "string") return entry.result;
     } catch {
       continue;

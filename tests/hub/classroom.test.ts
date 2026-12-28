@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { addClassTest, answerWordsOf, classFileOf, classroomOf, classTestsOf, pickClassTest, removeClassTest, startClassTest, withRender, type ClassroomDoors } from "../../scripts/hub/classroom";
 import type { ChatDesk, ChatToLaunch } from "../../scripts/hub/talk-to-house";
+import { rest } from "./resting";
 
 // Fake runs only: the launcher records what it was asked and never starts claude or Blender.
 
@@ -50,6 +51,25 @@ describe("the classroom's tests", () => {
 });
 
 describe("a blind A/B run", () => {
+  it("doesn't start while Claude is resting, and says so", () => {
+    const { desk, launched, doors } = world();
+    rest(desk.chatsFolder, desk.now!);
+    expect(startClassTest(desk, "hall-glitching", doors)).toEqual({ started: false, reason: expect.stringContaining("used up") });
+    expect(launched).toEqual([]);
+  });
+
+  it("never shows Claude's error as an answer to judge", () => {
+    const { desk, launched, doors } = world();
+    startClassTest(desk, "hall-glitching", doors);
+    for (const run of launched) {
+      writeFileSync(run.streamFile, `${JSON.stringify({ type: "result", is_error: true, result: "API Error: something broke" })}\n`);
+      writeFileSync(run.doneFile, JSON.stringify({ runId: run.runId, exitCode: 1 }));
+    }
+    const shown = JSON.stringify(classroomOf(desk.chatsFolder, doors));
+    expect(shown).not.toContain("API Error");
+    expect(shown).toContain("This run ended without an answer.");
+  });
+
   it("starts the trained run as the agent and the blank copy without it, on the same model, each in its own folder", () => {
     const { desk, launched, doors, root } = world();
     expect(startClassTest(desk, "hall-glitching", doors)).toEqual({ started: true, match: "id-1" });

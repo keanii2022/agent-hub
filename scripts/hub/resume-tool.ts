@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { hubDataFolderOf, hubLogPlaceOf } from "../../lib/hub/hub-log";
 import { fitOf, lineProblemsOf, nameOfThingProblemsOf, provenAsksOf, whenProblemsOf, type Fact, type Fit, type JobAsk, type Problem, type Wording } from "../../lib/hub/resume-check";
 import { answerOf, resultLineOf } from "./ask-claude";
+import { ownRunPausedWords } from "./claude-login";
 import { agentModelOf } from "./classroom";
 import { carrierTokenOf, chatEnvironment, isRunning, readJson, readText, writeWhole, type ChatDesk, type EndedChat } from "./talk-to-house";
 
@@ -382,7 +383,7 @@ export function readyResumeOf(person: Person): { resume: Resume; contact: Contac
 }
 
 export function resumePeople(desk: ChatDesk, doors: ResumeDoors = {}): Reply {
-  return [200, { people: everyoneIn(desk.chatsFolder).map((person) => advanceResume(desk, person, doors)).map((person) => ({ id: person.id, name: person.name, mine: person.mine, running: person.run !== undefined, ready: readyResumeOf(person) !== null })) }];
+  return [200, { people: everyoneIn(desk.chatsFolder).map((person) => advanceResume(desk, person, doors)).map((person) => ({ id: person.id, name: person.name, mine: person.mine, running: person.run !== undefined, ready: readyResumeOf(person) !== null, failed: person.failed !== undefined })) }];
 }
 
 const textIn = (value: unknown, most: number): string | null => (typeof value === "string" ? value.replaceAll("\r\n", "\n").replaceAll("\u0000", "").trim().slice(0, most) : null);
@@ -452,6 +453,8 @@ export function startAnswer(desk: ChatDesk, id: string, doors: ResumeDoors = {})
   if (person.run !== undefined) return BUSY;
   if (factsOf(person).length === 0) return [409, { reason: "Add what they've done first." }];
   if (person.job === "") return [409, { reason: "Paste the job post first." }];
+  const paused = ownRunPausedWords(desk.chatsFolder, desk.now);
+  if (paused !== null) return [409, { reason: paused }];
   const started = sendHim(desk, person, "answer", answerPromptOf(person), doors);
   return started === null ? [500, { reason: "That couldn't be started." }] : [202, shown(started)];
 }
@@ -467,6 +470,8 @@ export function startResume(desk: ChatDesk, id: string, body: Record<string, unk
     if (person.answer?.basis !== basisOf(person)) return [409, { reason: "Get the straight answer first." }];
     if (person.answer.fit !== "good" && body.anyway !== true) return [409, { reason: `This one's a ${person.answer.fit}. Still want to do it?` }];
   }
+  const paused = ownRunPausedWords(desk.chatsFolder, desk.now);
+  if (paused !== null) return [409, { reason: paused }];
   const started = sendHim(desk, person, "write", writePromptOf(person), doors);
   return started === null ? [500, { reason: "That couldn't be started." }] : [202, shown(started)];
 }

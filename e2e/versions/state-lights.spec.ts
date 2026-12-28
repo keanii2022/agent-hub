@@ -45,7 +45,7 @@ async function open(page: Page, stub: Stub): Promise<string[]> {
   });
   await page.route("**/api/hall/private", (route) => {
     const turns = stub.wroteAt === undefined ? [] : [{ who: "you", text: "how's it going?", at: stub.wroteAt }, ...(stub.answered === true ? [{ who: "agent", text: "Good.", at: stub.wroteAt }] : [])];
-    return route.fulfill({ json: { chats: { hexx: { answering: false, turns } } } });
+    return route.fulfill({ json: { chats: { hexx: { answering: stub.wroteAt !== undefined && stub.answered !== true, turns } } } });
   });
   await page.route("**/api/houses", async (route) => {
     const answer = await (await route.fetch()).json();

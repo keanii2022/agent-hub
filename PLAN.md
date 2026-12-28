@@ -1148,11 +1148,32 @@ Decided so far:
   - [x] **Team 2, answer it.** OK, "Change this" with a note back to Mars, and pull. One answer each, sent once (H6), written to the hub's record first (H5).
   - [x] **Team 3, what went out.** Out, pulled and failed posts in the same spot, and one phone notification when a new post is waiting.
   - [ ] **Finish.** One pass joins the three, matches Sora's design, and checks small phone, big phone, sideways and reduced motion. Keani gets finished screenshots, then the real thing on the phone.
-    - Joined, tested and shown in screenshots on 2026-12-27, all with invented posts. BoxCutter's side is built and passed a run with the hub on a pretend Buffer the same day. It's in BoxCutter's main folder now. The Buffer key and the `posts` line went in that night, and the hub reads the real thing. Left: one real post on a real iPhone.
+    - Joined, tested and shown in screenshots on 2026-12-27, all with invented posts. BoxCutter's side is built and passed a run with the hub on a pretend Buffer the same day. It's in BoxCutter's main folder now. The Buffer key and the `posts` line went in that night, and the hub reads the real thing. Left: one real post on a real iPhone. Keani tried it for real that night and asked Mars for a change, which showed that nothing started her (step 187).
 - **Scope:** `config/houses.ts`, `lib/feed/`, `lib/decisions/`, `scripts/hub/phone-api.ts` and a new file beside it for posts, new `posts.js` and `posts.css` in `phone/versions/stage/`, small hooks in `stage.js`, tests in `tests/hub/` and `e2e/versions/`. Invented posts live only in test fixtures (H10).
 - **Dependencies:** BoxCutter's side: a posts folder, the command that lists them, and the Buffer key in the Keychain, never in a file. That is a change in another project, so it needs Keani's OK and its own session there. The hub side can be built and tested first with a fake command.
 - **Done when:** tests pass, and Keani has played one real post with sound on the phone, OK'd one and pulled one, and Buffer shows the same.
 - **Out of scope:** writing or editing posts in the hub, comments and DMs, likes and views, posting for any project but BoxCutter, Mars's Sunday writing run.
+
+### 187. Send to Mars really starts her
+
+- **Status:** not-started (built and live 2026-12-28; waits on Keani's first real tap)
+- **Goal:** "Send to Mars" on a post starts her right then, and the post shows how it's going: looking, writing, checking, then done or stuck and why.
+- **Done when:** tests pass, and Keani has sent one real note from the phone and seen the new words come back.
+- **Scope:** `scripts/hub/post-changes.ts`, `command-gate.mjs`, the posts files on the hub and the phone, `config/houses.ts`.
+- **Dependencies:** step 186.
+- **Out of scope:** new pictures or clips. Those are Sora's, so Mars says so and the post shows it.
+
+### 188. No screen says done before it is
+
+- **Status:** not-started (built and live 2026-12-28; waits on Keani's look)
+- **Goal:** no spot in the hub claims work is going or finished when the hub doesn't know that.
+- **Done when:** tests pass, and Keani has used it for a day without a false "done".
+- **Left, each its own piece:**
+  - Say how a crew job on the Jobs tab ended, not only that it started.
+  - Show live progress on a "Fix this" in Something's off, instead of sending you to the room.
+  - Show how the last class went in the Classroom.
+  - Let a note about a picture or clip start Sora.
+  - Buzz the phone when a scheduled post fails or loses a page.
 
 ## Calls to review
 

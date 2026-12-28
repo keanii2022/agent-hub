@@ -110,7 +110,7 @@ async function drawList(_, isCurrent) {
   for (const person of people) {
     const row = make("li");
     const open_ = button("resume-person", "", () => void open({ page: "person", id: person.id }));
-    open_.append(words("strong", "", person.name), words("span", "", person.running ? "He's working on it" : person.ready ? "Ready to send" : "Not written yet"));
+    open_.append(words("strong", "", person.name), words("span", "", person.running ? "He's working on it" : person.ready ? "Ready to send" : person.failed ? "Didn't finish" : "Not written yet"));
     row.append(open_);
     list.append(row);
   }

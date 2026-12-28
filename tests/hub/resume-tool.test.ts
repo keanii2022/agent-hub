@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { addPerson, advanceResumes, changePerson, contactIn, deletePerson, factsOf, personFolderOf, personOf, readPerson, readyResumeOf, resumePeople, startAnswer, startResume, type ResumeDoors } from "../../scripts/hub/resume-tool";
 import type { ChatDesk, ChatToLaunch } from "../../scripts/hub/talk-to-house";
+import { rest } from "./resting";
 
 // Everyone here is invented, and nothing ever reaches Claude: `launch` only writes down what it was asked.
 const roots: string[] = [];
@@ -145,6 +146,17 @@ describe("the straight answer", () => {
   });
 });
 
+describe("when Claude is resting", () => {
+  it("says so before anything starts, instead of failing after", () => {
+    const { desk, doors, sam, launched } = world();
+    const id = sam({ job: "Barista at a corner cafe" });
+    rest(desk.chatsFolder, desk.now!);
+    expect(startAnswer(desk, id, doors)).toEqual([409, { reason: expect.stringContaining("used up") }]);
+    expect(startResume(desk, sam(), {}, doors)).toEqual([409, { reason: expect.stringContaining("used up") }]);
+    expect(launched).toEqual([]);
+  });
+});
+
 describe("the resume", () => {
   it("shows each line beside the person's own words", () => {
     const { desk, doors, sam, finish, launched } = world();
@@ -205,6 +217,6 @@ describe("the resume", () => {
     advanceResumes(desk, doors);
     expect(existsSync(launched[0]!.folder)).toBe(false);
     expect(existsSync(personFolderOf(desk.chatsFolder, id))).toBe(true);
-    expect(resumePeople(desk, doors)).toEqual([200, { people: [{ id, name: "Sam", mine: false, running: false, ready: true }] }]);
+    expect(resumePeople(desk, doors)).toEqual([200, { people: [{ id, name: "Sam", mine: false, running: false, ready: true, failed: false }] }]);
   });
 });

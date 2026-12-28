@@ -1997,8 +1997,21 @@ const onList = document.getElementById("on");
 const offList = document.getElementById("off");
 const note = document.getElementById("note");
 
-function row(project, words, className, onPress) {
-  const item = make("li", "", project.replace(/-/g, " "));
+/** Where a project's own 3D object is, until it has one. */
+const OBJECT_WORDS = {
+  "needs-pitch": "No 3D object yet, it needs an idea first",
+  "waiting-for-key": "Its 3D object is waiting on the Meshy key",
+  queued: "Its 3D object is next in line",
+  making: "Its 3D object is being made",
+  cleaning: "Its 3D object is being cleaned up",
+  failed: "Its 3D object didn't get made",
+};
+
+function row(project, words, className, onPress, about) {
+  const item = make("li");
+  const name = make("span", "row-name", project.replace(/-/g, " "));
+  if (about !== undefined) name.append(make("small", "", about));
+  item.append(name);
   item.append(button(className, words, onPress, `${words} ${project}`));
   return item;
 }
@@ -2035,7 +2048,7 @@ let lastRing = { ring: [], candidates: [] };
 function renderSheet(answer) {
   lastRing = answer;
   onList.replaceChildren(
-    ...(answer.ring.length === 0 ? [make("li", "none", "Nothing yet.")] : answer.ring.map(({ project }) => (project === leaving ? leavingRow(project) : row(project, "Remove", "out", () => askToRemove(project))))),
+    ...(answer.ring.length === 0 ? [make("li", "none", "Nothing yet.")] : answer.ring.map(({ project, object, build }) => (project === leaving ? leavingRow(project) : row(project, "Remove", "out", () => askToRemove(project), object ? undefined : OBJECT_WORDS[build])))),
   );
   offList.replaceChildren(
     ...(answer.candidates.length === 0 ? [make("li", "none", "No other project folders.")] : answer.candidates.map((project) => row(project, "Add", "in", () => change("add", project)))),

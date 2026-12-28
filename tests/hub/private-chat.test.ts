@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { SIGNED_OUT_WORDS } from "../../lib/hub/signed-out";
 import { hallFolderOf, hallNowOf, reactToHallLine, sendToHall } from "../../scripts/hub/hall";
 import { hallNotesOf } from "../../scripts/hub/hall-notes";
 import { privateChatsOf, sendPrivately } from "../../scripts/hub/private-chat";
@@ -116,6 +117,17 @@ describe("a private chat with one crew member", () => {
     expect(shelfNotes()).toHaveLength(2);
     expect(hallNotesOf(desk.chatsFolder)).toEqual([]);
     expect(existsSync(join(root, "data", "crew-shared"))).toBe(false);
+  });
+
+  it("says why when a reply never came, and stops saying they're answering", () => {
+    const { desk, launched, options } = inventedHub();
+    sendPrivately(desk, "carmina", "hi", options);
+    writeFileSync(launched[0].streamFile, `${JSON.stringify({ type: "result", is_error: true, result: "Not logged in · Please run /login" })}\n`);
+    writeFileSync(launched[0].doneFile, JSON.stringify({ runId: launched[0].runId, exitCode: 1 }));
+    expect(privateChatsOf(desk, options).carmina).toMatchObject({ answering: false, note: SIGNED_OUT_WORDS });
+    // The next message starts clean.
+    sendPrivately(desk, "carmina", "you there?", options);
+    expect(privateChatsOf(desk, options).carmina).not.toHaveProperty("note");
   });
 
   it("only talks to real crew, so a made-up name never becomes a folder", () => {

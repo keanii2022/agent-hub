@@ -11,6 +11,7 @@ import {
   MESSAGE_LETTERS_AT_MOST,
   carrierTokenOf,
   chatEnvironment,
+  endedNoteOf,
   isRunning,
   linesOf,
   liveReplyOf,
@@ -32,7 +33,8 @@ import { ownerPausedWords, rememberWindowUse } from "./window-budget";
 // Every message the owner sends here is kept as a training note, like 171's.
 
 export type DeskTurn = { who: "you" | "desk"; text: string; at: string };
-export type DeskNow = { turns: DeskTurn[]; answering: boolean };
+/** `note`: why the last reply isn't there. */
+export type DeskNow = { turns: DeskTurn[]; answering: boolean; note?: string };
 export type DeskSendOutcome = { sent: true } | { sent: false; reason: string };
 export type DeskOptions = { hubFolder?: string; makeId?: () => string };
 /** A desk message kept for training: 171's note shape, marked as coming from the desk. */
@@ -49,7 +51,7 @@ const MCP_SERVER_NAME = "agent-hub";
 const HUB_READ_TOOLS = ["village_houses", "waiting_for_owner", "crew", "board", "steps"] as const;
 export const DESK_ALLOWED_TOOLS = [...HALL_ALLOWED_TOOLS, "Agent", ...HUB_READ_TOOLS.map((tool) => `mcp__${MCP_SERVER_NAME}__${tool}`)];
 const BEFORE_LETTERS_AT_MOST = 400;
-const STILL_WORKING = "The desk is still working. Wait for it, or press Stop.";
+const STILL_WORKING = "The desk is still working. Wait for it to finish.";
 
 /** The hub's own MCP server with its full read tools (no chat approvals place, so not the permission-only server). */
 export function deskMcpConfigOf(hubFolder: string): string {
@@ -133,10 +135,12 @@ export function deskNowOf(desk: ChatDesk, { hubFolder = HUB_FOLDER, makeId = ran
   const started = startedOf(desk.chatsFolder);
   if (started === null) return { turns: turnsOfLines(lines), answering: false };
   const answering = isDeskWorking(desk.chatsFolder);
-  if (!answering && lines.length > started.linesBefore) return { turns: turnsOfLines(lines), answering };
+  const note = answering ? null : endedNoteOf(started.runId, deskFiles(desk.chatsFolder));
+  const why = note === null ? {} : { note };
+  if (!answering && lines.length > started.linesBefore) return { turns: turnsOfLines(lines), answering, ...why };
   const said = liveReplyOf(linesOf(readText(deskFiles(desk.chatsFolder).stream))).text;
   const live: DeskTurn[] = said.trim() === "" ? [] : [{ who: "desk", text: said, at: started.startedAt }];
-  return { turns: [...turnsOfLines(lines.slice(0, started.linesBefore)), { who: "you", text: started.message, at: started.startedAt }, ...live], answering };
+  return { turns: [...turnsOfLines(lines.slice(0, started.linesBefore)), { who: "you", text: started.message, at: started.startedAt }, ...live], answering, ...why };
 }
 
 /** Keeps one desk message for hub:chat-lessons, unless it's a plain go-ahead or holds a skip word (171's rules). */

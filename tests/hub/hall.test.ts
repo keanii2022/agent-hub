@@ -230,7 +230,7 @@ describe("the hall's topics and turns", () => {
   it("refuses a send while a reply is running, and Stop marks a gone reply ended", () => {
     const hall = inventedHall();
     expect(sendToHall(hall.desk, "hi", hall.options)).toEqual({ sent: true });
-    expect(sendToHall(hall.desk, "again", hall.options)).toEqual({ sent: false, reason: "The room is still talking. Wait for it, or press Stop." });
+    expect(sendToHall(hall.desk, "again", hall.options)).toEqual({ sent: false, reason: "The room is still talking. Wait for it to finish." });
     expect(hall.launched).toHaveLength(1);
     expect(newHallTopic(hall.desk, hall.options)).toMatchObject({ switched: false });
     expect(sendToHall(hall.desk, "   ", hall.options)).toMatchObject({ sent: false });
