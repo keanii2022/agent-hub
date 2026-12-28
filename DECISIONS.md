@@ -1175,3 +1175,16 @@ Template:
 - No "are you sure?" first. Trash holds 30 days, and "put it back" undoes it.
 - If the project isn't on the machine, the chat works as before with no extra tools.
 **Left for later:** the first real clear-out, from a card and by chat, is the true check.
+
+## Step 186: Check Mars's posts in the hub (2026-12-27, not live yet)
+
+**Built:** Mars gets a Posts tab. It lists what's waiting, coming up and already out. Tapping one shows the picture or clip and the words for each page, with "OK, post it" and "Change this", and "Pull it" once it's OK'd. A new post sends one notification that opens straight to it.
+**Decided:**
+- A post only goes out if Keani OKs it. No answer means it stays put.
+- The hub never talks to Buffer. The project lists the posts, takes the answer and says what happened (H1 to H3), and the answer is on the hub's record first (H5).
+- Every post carries a version, so an OK can't land on words that changed after Keani read them.
+- The screen says who stopped an answer. "BoxCutter couldn't do it" only shows when BoxCutter said so; if the hub stopped it or couldn't get through, it says that instead. If no answer came back, it says it isn't sure and to check.
+- Clips are sent in pieces, because Safari won't play them otherwise. Only files inside the project's own posts folder can be opened.
+- An OK can be tapped again after BoxCutter says it couldn't do it. Often it only needs a moment, like a big clip still on its way up.
+- If a scheduled post isn't going to every page, the list and the post both say which page and why, before its day comes.
+**Left for later:** BoxCutter's side is built and passed a run with the hub on a pretend Buffer. It's in BoxCutter's main folder now. Its key is saved, reads the real Buffer, and can only touch posts and uploads. Its `posts` line is in `config/houses.ts`. No post has gone from the phone to the real Buffer yet. The phone doesn't buzz yet when a scheduled post fails. Sound and the keyboard haven't been tried on a real iPhone.

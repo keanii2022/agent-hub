@@ -1,0 +1,912 @@
+/* Posts (step 186): Mars's third tab. The picture is the brightest thing here; the warm light means one post waits on Keani, and goes out once they answer. */
+.focus[data-kind="member"] .tab-page[data-tab="Posts"] {
+  padding-block: 12px 24px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 18px), transparent);
+}
+
+.posts,
+.posts-one {
+  min-width: 0;
+  --warn: #ffb4a8;
+}
+
+.posts :is(h3, h4, p, ul, dl, dd),
+.posts-one :is(h3, h4, p, ul) {
+  margin: 0;
+}
+
+.posts :is(button, a, input, textarea):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---- the list */
+
+.posts-list {
+  display: grid;
+  align-content: start;
+}
+
+.posts-list h4 {
+  color: var(--dim);
+  font: 500 var(--size-side)/1.35 var(--font);
+}
+
+.posts-rows {
+  padding: 0;
+  list-style: none;
+}
+
+.posts-rows + h4 {
+  margin-top: 26px;
+}
+
+.posts-calm + h4 {
+  margin-top: 20px;
+}
+
+.posts-rows li + li {
+  border-top: 1px solid var(--hair);
+}
+
+.posts-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 var(--size-side)/1.4 var(--font);
+  text-align: left;
+  cursor: pointer;
+  transition: scale 0.35s var(--press);
+}
+
+.posts-thumb {
+  display: block;
+  width: 48px;
+  height: 60px;
+  border-radius: 9px;
+  background: var(--well);
+  object-fit: cover;
+}
+
+.posts-row strong {
+  display: block;
+  margin-bottom: 2px;
+  font: 600 var(--size-body)/1.3 var(--font);
+  overflow-wrap: anywhere;
+}
+
+.posts-row span {
+  display: block;
+}
+
+.posts-row span > span {
+  color: var(--dim);
+}
+
+/* The one that waits on Keani is bigger than the rest, and its day is lit. */
+.posts-row.posts-waits {
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 16px;
+}
+
+.posts-waits .posts-thumb {
+  width: 76px;
+  height: 95px;
+  border-radius: 12px;
+}
+
+.posts-waits strong {
+  font-size: var(--size-lead);
+}
+
+.posts-row span > .posts-lit-day {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--glow);
+  font-weight: 500;
+}
+
+.posts-lit-day .need-dot {
+  width: 6px;
+  height: 6px;
+}
+
+/* Never went out: the picture goes dark, so it can't be mistaken for one that did. */
+.posts-row.posts-dark .posts-thumb {
+  filter: grayscale(1) brightness(0.55);
+}
+
+.posts-row span > .posts-bad,
+.posts-bad {
+  color: var(--warn);
+}
+
+.posts-calm {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  max-width: 34ch;
+  color: var(--dim);
+  font: 400 15px/1.5 var(--font);
+  text-wrap: pretty;
+}
+
+.posts-calm strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ink);
+  font: 600 var(--size-lead)/1.3 var(--font);
+}
+
+/* ---- one post open: edge to edge like a full chat, and the answers keep the bottom */
+
+.focus[data-kind="member"].shown:not(.full, .typing, .pulling) {
+  transition:
+    opacity 0.26s ease,
+    transform 0.46s var(--settle),
+    height 0.42s var(--settle),
+    width 0.42s var(--settle),
+    border-radius 0.42s var(--settle);
+}
+
+.focus[data-kind="member"]:not([hidden]):not(.full):has(.posts-one) {
+  bottom: var(--keyboard, 0px);
+  width: 100%;
+  height: var(--visible, 100dvh);
+  padding: max(14px, env(safe-area-inset-top)) var(--pad) 0;
+  border-radius: 0;
+}
+
+.focus:has(.posts-one) :is(.focus-title, .tabs) {
+  display: none;
+}
+
+/* The way back and the × share one line. Only the grip and the × catch a thumb, so the way back stays free. */
+.focus:has(.posts-one) .focus-head {
+  position: absolute;
+  inset: max(14px, env(safe-area-inset-top)) var(--pad) auto;
+  z-index: 1;
+  min-height: 0;
+  padding: 0;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.focus:has(.posts-one) :is(.grip, .shut) {
+  pointer-events: auto;
+}
+
+.focus:has(.posts-one) .grip {
+  top: -8px;
+}
+
+.focus:has(.posts-one) .grip::after {
+  content: "";
+  position: absolute;
+  inset: -8px -36px -24px;
+}
+
+.focus:has(.posts-one) .shut {
+  margin-block: 0;
+}
+
+/* The corner's fix button and usage ring stay reachable, so the way back stands beside them, as a full chat's name does. */
+@media (max-width: 899px) {
+  body:has(.corner-button:not([hidden])) .posts-back {
+    margin-left: 50px;
+  }
+
+  body:has(#fix-open:not([hidden])):has(#usage-open:not([hidden])) .posts-back {
+    margin-left: 104px;
+  }
+
+  .focus.typing .posts-back {
+    margin-left: 0 !important;
+  }
+}
+
+.focus[data-kind="member"]:not(.full):has(.posts-one) .tab-page[data-tab="Posts"] {
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.focus[data-kind="member"]:not(.full):has(.posts-one) .tab-page > .posts,
+.posts > .posts-one {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.posts-one {
+  display: flex;
+  flex-direction: column;
+}
+
+.posts-back {
+  justify-self: start;
+  align-self: flex-start;
+  flex: none;
+  margin: 0;
+}
+
+/* The only thing that scrolls. It runs to the panel's edges, so the picture's light isn't cut off at the sides. */
+.posts-read {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 calc(-1 * var(--pad));
+  padding: 10px var(--pad) 28px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 8px, #000 calc(100% - 24px), transparent);
+}
+
+.posts-title {
+  font: 600 20px/1.25 var(--font);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.posts-when {
+  margin-top: 3px !important;
+  color: var(--dim);
+  font: 400 var(--size-body)/1.4 var(--font);
+}
+
+/* ---- the picture or clip. --w and --h are its real size, so nothing jumps when it arrives. */
+
+.posts-media {
+  container-type: inline-size;
+  margin-top: 16px;
+}
+
+.posts-frame {
+  position: relative;
+  width: min(100cqw, calc(min(50dvh, 100dvh - 392px) * var(--w) / var(--h)));
+  margin: 0 auto;
+  aspect-ratio: var(--w) / var(--h);
+  transition:
+    scale 0.45s var(--settle),
+    filter 0.45s ease;
+}
+
+/* Its own light, on the black around it. */
+.posts-spill {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.34;
+  filter: blur(30px) saturate(1.3);
+  pointer-events: none;
+}
+
+.posts-shot {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+  background: #0a0b0d;
+  object-fit: cover;
+}
+
+.posts-missing {
+  position: relative;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  height: 100%;
+  padding: 20px;
+  border-radius: 14px;
+  background: #0a0b0d;
+  color: var(--dim);
+  font: 400 15px/1.45 var(--font);
+  text-align: center;
+}
+
+/* Pulled or never went out: the light leaves the picture. */
+.posts-off .posts-frame {
+  scale: 0.96;
+  filter: grayscale(1) brightness(0.5);
+}
+
+.posts-off .posts-spill {
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+/* The controls sit under the clip, never on it. */
+.posts-play {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  margin-top: 10px;
+}
+
+.posts-listen {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+
+.posts-listen svg,
+.posts-key svg {
+  flex: none;
+  fill: currentColor;
+}
+
+.posts-listen span {
+  color: var(--dim);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.posts-key {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  /* 36px to look at, 44px to hit. */
+  border: 4px solid transparent;
+  border-radius: 50%;
+  background: var(--control) padding-box;
+  color: var(--ink);
+  cursor: pointer;
+  transition: scale 0.35s var(--press);
+}
+
+.posts-key[aria-pressed="false"] {
+  color: var(--dim);
+}
+
+.posts-time {
+  flex: none;
+  min-width: 34px;
+  color: var(--dim);
+  font: 400 var(--size-small)/1 var(--font);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.posts-scrub {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  background: none;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+/* --played is set by the player, 0% to 100%. */
+.posts-scrub::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--ink) var(--played, 0%), rgba(255, 255, 255, 0.2) var(--played, 0%));
+}
+
+.posts-scrub::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--ink);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* ---- the words, one page at a time */
+
+.posts-text {
+  margin-top: 20px;
+}
+
+.posts-pages {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--well);
+  box-shadow: var(--well-shade);
+}
+
+.posts-page {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--dim);
+  font: 500 15px/1 var(--font);
+  cursor: pointer;
+  transition:
+    scale 0.35s var(--press),
+    color 0.2s ease;
+}
+
+.posts-page[aria-pressed="true"] {
+  background: var(--control);
+  box-shadow: var(--control-light);
+  color: var(--ink);
+}
+
+.posts-only {
+  color: var(--dim);
+  font: 500 var(--size-side)/1.35 var(--font);
+}
+
+.posts-words {
+  max-width: 62ch;
+  padding: 16px 0 0;
+  font: 400 var(--size-body)/1.5 var(--font);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.posts-only + .posts-words {
+  padding-top: 8px;
+}
+
+/* A hashtag or web address: coloured so it's easy to check, never a link here. */
+.posts-words b {
+  color: #cfe3f2;
+  font-weight: 400;
+}
+
+.posts-words.posts-from-right {
+  animation: posts-turn 0.24s var(--settle);
+}
+
+.posts-words.posts-from-left {
+  --turn: -14px;
+  animation: posts-turn 0.24s var(--settle);
+}
+
+@keyframes posts-turn {
+  from {
+    opacity: 0;
+    translate: var(--turn, 14px) 0;
+  }
+}
+
+/* ---- where it went */
+
+.posts-went {
+  margin-bottom: 18px !important;
+  padding: 0;
+  list-style: none;
+}
+
+.posts-went li {
+  border-top: 1px solid var(--hair);
+}
+
+.posts-went li:last-child {
+  border-bottom: 1px solid var(--hair);
+}
+
+.posts-went :is(a, div) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 12px;
+  min-height: 48px;
+  padding: 8px 0;
+  color: var(--ink);
+  font: 500 var(--size-body)/1.35 var(--font);
+  text-decoration: none;
+}
+
+.posts-went a span {
+  color: #cfe3f2;
+  font-size: 15px;
+}
+
+.posts-went a span::after {
+  content: " ›";
+}
+
+.posts-went div span {
+  font-weight: 400;
+  font-size: 15px;
+}
+
+.posts-went small {
+  flex-basis: 100%;
+  color: var(--dim);
+  font: 400 var(--size-side)/1.4 var(--font);
+}
+
+/* ---- the answers, always at the bottom edge */
+
+.posts-foot {
+  position: relative;
+  flex: none;
+  display: grid;
+  gap: 12px;
+  margin: 0 calc(-1 * var(--pad));
+  padding: 14px var(--pad) max(16px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--hair);
+}
+
+/* A line of light, like under a door: on only while this post waits on Keani. */
+.posts-foot.posts-lit::before {
+  content: "";
+  position: absolute;
+  inset: -2px 14% auto;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--glow) 30%, var(--glow) 70%, transparent);
+  box-shadow: 0 0 18px 1px rgba(255, 170, 80, 0.42);
+  pointer-events: none;
+}
+
+.posts-foot.posts-lit.posts-answered::before {
+  animation: posts-close 0.52s cubic-bezier(0.6, 0, 0.3, 1) forwards;
+}
+
+@keyframes posts-close {
+  60% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    scale: 0 1;
+  }
+}
+
+.posts-foot.posts-new > * {
+  animation: posts-rise 0.32s var(--settle) backwards;
+}
+
+.posts-foot.posts-new > * + * {
+  animation-delay: 0.05s;
+}
+
+@keyframes posts-rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+.posts-say {
+  color: var(--dim);
+  font: 400 15px/1.45 var(--font);
+  text-wrap: pretty;
+}
+
+.posts-say strong {
+  display: block;
+  color: var(--ink);
+  font: 600 var(--size-body)/1.4 var(--font);
+}
+
+.posts-say.posts-bad strong {
+  color: var(--warn);
+}
+
+.posts-side {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.posts-answers {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.posts-go,
+.posts-other,
+.posts-pull,
+.posts-quiet {
+  min-height: 50px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  font: 600 16px/1.2 var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: scale 0.35s var(--press);
+}
+
+.posts-go {
+  flex: 1;
+  background: var(--glow);
+  color: #1c1408;
+}
+
+.posts-other {
+  background: var(--control);
+  box-shadow: var(--control-light);
+  color: var(--ink);
+}
+
+.posts-side .posts-other {
+  flex: none;
+}
+
+/* Only ever seen after "Pull it", so the red means one thing. */
+.posts-pull {
+  flex: 1;
+  background: rgba(255, 128, 110, 0.2);
+  color: #ffd0c8;
+}
+
+.posts-quiet {
+  padding: 0 12px;
+  background: none;
+  color: var(--dim);
+  font-weight: 500;
+  font-size: 15px;
+}
+
+.posts :is(.posts-row, .posts-key, .posts-page, .posts-go, .posts-other, .posts-pull, .posts-quiet, .posts-listen):active {
+  scale: 0.975;
+  transition-duration: 0.08s;
+}
+
+.posts button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The one that was pressed stays lit while it's sent; the rest dim. */
+.posts button.posts-sending:disabled {
+  opacity: 1;
+  animation: posts-wait 1.6s ease-in-out infinite;
+}
+
+@keyframes posts-wait {
+  50% {
+    opacity: 0.62;
+  }
+}
+
+.posts-field {
+  display: grid;
+  gap: 8px;
+  font: 500 var(--size-body)/1.35 var(--font);
+}
+
+.posts-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  height: 92px;
+  padding: 11px 14px;
+  resize: none;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 18px;
+  background: var(--well);
+  color: var(--ink);
+  font: 400 16px/1.4 var(--font);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Keyboard up: the picture steps out, so the words being talked about stay in view above the note. */
+.focus.typing .posts-one :is(.posts-media, .posts-top) {
+  display: none;
+}
+
+/* fix-chat.css pads this line for a chat; here it already clears the clock. */
+.focus.typing:has(.posts-one) .focus-head {
+  min-height: 0 !important;
+  padding: 0 !important;
+}
+
+.focus.typing .posts-text {
+  margin-top: 0;
+}
+
+.focus.typing .posts-foot {
+  gap: 8px;
+  padding-block: 10px;
+}
+
+.focus.typing .posts-field textarea {
+  height: 70px;
+}
+
+/* ---- on the stage, and on the tab */
+
+.tab.posts-dot::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--glow);
+  box-shadow: 0 0 10px var(--glow);
+  vertical-align: 2px;
+}
+
+/* Amber, not the cool "working" colour: this one is a call for Keani. */
+.tag.waiting[data-sub="post to check"]::after {
+  color: rgba(255, 217, 160, 0.9);
+}
+
+/* ---- wide screens */
+
+@media (min-width: 900px) {
+  .focus[data-kind="member"]:not([hidden]):not(.full):has(.posts-one) {
+    bottom: 32px;
+    width: 520px;
+    height: min(860px, calc(100dvh - 64px));
+    padding-top: 14px;
+    border-radius: 30px;
+  }
+}
+
+/* ---- sideways: the picture on the left at full height, the words and answers on the right */
+
+@media (max-width: 899px) and (orientation: landscape) {
+  .focus[data-kind="member"]:not([hidden]):not(.full):has(.posts-one) {
+    padding-inline: max(var(--pad), env(safe-area-inset-left)) max(var(--pad), env(safe-area-inset-right));
+  }
+
+  .focus:has(.posts-one) .focus-head {
+    right: max(var(--pad), env(safe-area-inset-right));
+  }
+
+  .posts > .posts-one {
+    display: grid;
+    grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 0.82fr) minmax(0, 1fr);
+    column-gap: 24px;
+  }
+
+  .posts-read {
+    display: contents;
+  }
+
+  .posts-back,
+  .posts-top,
+  .posts-text,
+  .posts-foot {
+    grid-column: 2;
+  }
+
+  body .posts-one > .posts-back {
+    grid-row: 1;
+    margin-left: 0 !important;
+  }
+
+  .posts-top {
+    grid-row: 2;
+  }
+
+  .posts-text {
+    grid-row: 3;
+    min-height: 0;
+    margin-top: 10px;
+    padding-bottom: 20px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
+  }
+
+  .posts-media {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    align-self: center;
+    margin: 0;
+  }
+
+  .posts-media > * {
+    --wide: min(100cqw - 90px, calc((100dvh - 96px) * var(--w) / var(--h)));
+  }
+
+  .posts-play {
+    width: max(230px, var(--wide));
+    margin-left: auto;
+  }
+
+  .posts-frame {
+    width: var(--wide);
+    margin-right: max(0px, (230px - var(--wide)) / 2);
+  }
+
+  .posts-foot {
+    grid-row: 4;
+    margin: 0 calc(-1 * var(--pad)) 0 0;
+    padding: 10px var(--pad) max(12px, env(safe-area-inset-bottom)) 0;
+    gap: 8px;
+  }
+
+  .focus.typing .posts > .posts-one {
+    display: flex;
+  }
+
+  /* The keyboard leaves about half of a sideways phone: just the note and its buttons. */
+  .focus.typing :is(.posts-back, .posts-read, .grip) {
+    display: none;
+  }
+
+  .focus.typing .posts-foot {
+    margin-left: 0;
+    padding-block: 0 10px;
+    border: 0;
+  }
+
+  .focus.typing .posts-foot::before {
+    display: none;
+  }
+
+  .focus.typing .posts-field {
+    gap: 12px;
+    padding-top: 10px;
+  }
+
+  .focus.typing .posts-field textarea {
+    height: 58px;
+  }
+
+  /* Didn't get through: that takes the question's line, so the buttons keep their place. */
+  .focus.typing .posts-foot > .posts-say {
+    order: -1;
+    padding-top: 10px;
+  }
+
+  .focus.typing .posts-say strong {
+    display: inline;
+    margin-right: 8px;
+  }
+
+  .focus.typing .posts-say + .posts-answers {
+    margin-top: 0;
+  }
+
+  .focus.typing .posts-foot:has(> .posts-say) .posts-field {
+    padding-top: 4px;
+  }
+
+  .focus.typing .posts-foot:has(> .posts-say) .posts-field > span {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .posts *,
+  .posts *::before,
+  .focus[data-kind="member"].shown:not(.full, .typing, .pulling) {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .posts-foot.posts-lit.posts-answered::before {
+    opacity: 0;
+  }
+}

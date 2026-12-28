@@ -46,10 +46,10 @@ self.addEventListener("fetch", (event) => {
 
 // iOS shows an alert that replaces one with the same tag silently, so every alert
 // gets its own tag (and its sound), and the house's older alerts are closed first.
-async function showAlone(house, title, body) {
+async function showAlone(house, title, body, post) {
   const older = await self.registration.getNotifications();
   for (const notification of older) if (notification.data?.house === house) notification.close();
-  await self.registration.showNotification(title, { body, tag: `house:${house}:${Date.now()}`, data: { house }, icon: "/phone/icons/icon-192.png" });
+  await self.registration.showNotification(title, { body, tag: `house:${house}:${Date.now()}`, data: { house, post }, icon: "/phone/icons/icon-192.png" });
 }
 
 self.addEventListener("push", (event) => {
@@ -60,7 +60,7 @@ self.addEventListener("push", (event) => {
     // An unreadable push still shows, so a waiting approval isn't missed.
   }
   const house = typeof alert.house === "string" ? alert.house : "";
-  event.waitUntil(showAlone(house, typeof alert.title === "string" ? alert.title : "A house needs you", typeof alert.body === "string" ? alert.body : ""));
+  event.waitUntil(showAlone(house, typeof alert.title === "string" ? alert.title : "A house needs you", typeof alert.body === "string" ? alert.body : "", typeof alert.post === "string" ? alert.post : ""));
 });
 
 const CLASSROOM_HOUSE = "classroom";
@@ -69,7 +69,8 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const house = event.notification.data?.house ?? "";
   // The stage opens a house's room from ?open=; it has no classroom room, so the report card opens the stage itself.
-  const address = house === "" || house === CLASSROOM_HOUSE ? STAGE : `${STAGE}?open=${encodeURIComponent(house)}`;
+  const post = event.notification.data?.post ?? "";
+  const address = post !== "" ? `${STAGE}?post=${encodeURIComponent(post)}` : house === "" || house === CLASSROOM_HOUSE ? STAGE : `${STAGE}?open=${encodeURIComponent(house)}`;
   event.waitUntil(
     (async () => {
       const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });

@@ -9,6 +9,10 @@ import { startStudyNow, studyNowOf, type StudyNowDoors } from "./study-now";
 import { crewOf } from "./crew";
 import { spawn as spawnChild } from "node:child_process";
 import { runShowOf } from "./run-show";
+import { phonePosts } from "./phone-posts";
+import { postAnswers } from "./post-answers";
+import { POST_NEWS_EVERY_MS, tellNewPosts } from "./post-news";
+import { projectsWithCommands } from "../../lib/hub/real-feeds";
 import { projectCardOf } from "./project-card";
 import { phonePulseReadOf, pulsePushOf, pulsesFileOf, readPulses } from "./pulse";
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
@@ -535,6 +539,8 @@ const STATIC_TYPES: Record<string, string> = {
 
 /** The hash of index.html's one inline <style>: the dark shell that paints before any file loads (step 143). tests/hub/phone-shell.test.ts keeps it in step. */
 export const SHELL_STYLE_HASH = "sha256-syR0RtEhSk0lS/VRWQWZ15BLsvsdeF0t624A2/tV78A=";
+/** How long a project's panel waits for its posts before opening without them. */
+const POSTS_WAIT_MS = 1500;
 const SECURITY_HEADERS = {
   // blob: is for the 3D stage: GLTFLoader hands a model's textures over as blob: URLs, which Safari loads as images and Chrome fetches.
   "content-security-policy": `default-src 'self'; img-src 'self' data: blob:; style-src 'self' '${SHELL_STYLE_HASH}'; script-src 'self'; connect-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
@@ -700,6 +706,27 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
   const pairCodes = pairCodeKeeper(pairCodeFileOf(tokenFile));
   const actionDoors = actions ?? hubActionDoors();
   const phoneActionCalls = phoneActions(actionDoors);
+  const posts = phonePosts({ headers: SECURITY_HEADERS });
+  const answers = postAnswers({
+    folder: hubDataFolderOf(deskNow().chatsFolder),
+    postsNow: (fresh) => posts.postsNow(deskNow(), { fresh }),
+    commandsOf: (project) => projectsWithCommands(deskNow().houses, [], { ...process.env, ...deskNow().environment }).find((each) => each.project === project)?.commands ?? null,
+  });
+  let postsLookedAt = 0;
+
+  /** The posts waiting on Keani, for the project's panel. A slow project never holds the panel up: they show on its next look. */
+  async function waitingPostsOf(desk: ChatDesk, project: string): Promise<{ id: string; goesOut: string }[]> {
+    const looked = posts.postsNow(desk).then(({ posts: all }) => all.filter((post) => post.project === project && post.state === "waiting" && Date.parse(post.goesOut) > Date.now()));
+    return Promise.race([looked, new Promise<[]>((done) => setTimeout(() => done([]), POSTS_WAIT_MS).unref())]);
+  }
+
+  async function lookForNewPosts(): Promise<void> {
+    if (Date.now() - postsLookedAt < POST_NEWS_EVERY_MS) return;
+    postsLookedAt = Date.now();
+    const desk = deskNow();
+    const { posts: all } = await posts.postsNow(desk);
+    tellNewPosts({ folder: hubDataFolderOf(desk.chatsFolder), push: (payload) => void pushes.sendToAll(payload), writePrivately }, all);
+  }
 
   function serveFile(path: string, response: ServerResponse): void {
     const file = staticFileOf(path, files);
@@ -787,6 +814,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
           plan: onStreet ? await planLinesOf(desk, project, folder, house) : null,
           asks: actionDoors.asksNow(desk).filter((ask) => ask.project === project),
           approvals: chat?.approvals ?? [],
+          posts: await waitingPostsOf(desk, project),
           money,
         }),
       },
@@ -803,6 +831,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
   let lookedOnce = false;
   function checkForPushes(): void {
     if (pushes.subscriptions().length === 0) return;
+    lookForNewPosts().catch((problem: unknown) => console.error(problem instanceof Error ? problem.message : String(problem)));
     const now = Date.now();
     const desk = deskNow();
     nudger.check(waitingApprovalsOf(desk, now), now);
@@ -1153,6 +1182,18 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
       if (!path.endsWith(".png") || !isCrewAgent(agent) || !existsSync(frameFileOf(agent))) return send(response, 404, { reason: "Nothing here." });
       response.writeHead(200, { ...SECURITY_HEADERS, "content-type": STATIC_TYPES[".png"], "cache-control": "no-cache" });
       return void response.end(readFileSync(frameFileOf(agent)));
+    }
+    // Posts (step 186): seen here, answered through the project's own door.
+    if (method === "GET" && path === "/api/posts/fresh") {
+      await posts.postsNow(deskNow(), { fresh: true });
+      return void (await posts.call("GET", "/api/posts", request, response, deskNow));
+    }
+    if (await posts.call(method, path, request, response, deskNow)) return;
+    if (method === "POST" && path === "/api/posts/answer") {
+      const [status, reply] = await answers.answer(await readBody(request));
+      // The next look has to show what this answer changed, not the posts from before it.
+      if (reply.outcome === "accepted" || reply.outcome === "no_answer") await posts.postsNow(deskNow(), { fresh: true });
+      return send(response, status, reply);
     }
     // Resumes (step 182): only on this Mac, and a run starts only on Keani's tap.
     const aboutResume = /^\/api\/resumes(?:\/([a-f0-9]{16})(?:\/([a-z.]+))?)?$/.exec(path);

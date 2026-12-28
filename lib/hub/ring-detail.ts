@@ -16,10 +16,12 @@ export type RingDetailInput = {
   plan: ProjectLines | null;
   asks: readonly { lineId: string; from: string; title: string | null; preview: string }[];
   approvals: readonly { id: string; plain: string }[];
+  /** Social posts waiting for Keani's OK (step 186). */
+  posts?: readonly { id: string; goesOut: string }[];
   money: { lanes: readonly { sales: number | null; profit: number | null; next: { who: string } | null }[]; moves: readonly { who: string; moved: string }[] } | null;
 };
 
-export type RingNeed = { kind: "ask" | "permission"; words: string; from: string | null; open: string };
+export type RingNeed = { kind: "ask" | "permission" | "post"; words: string; from: string | null; open: string };
 
 export type RingDetail = {
   project: string;
@@ -32,6 +34,18 @@ export type RingDetail = {
 
 /** Where a need is answered: the project's own room on the stage, the only hub there is. */
 export const needOpensAt = (project: string) => `/phone/versions/stage/index.html?open=${encodeURIComponent(project)}`;
+
+/** Mars keeps the posts, so one opens in her panel; more than one opens her list. */
+export function postsNeedOf(project: string, posts: readonly { id: string; goesOut: string }[]): RingNeed[] {
+  if (posts.length === 0) return [];
+  const [only] = posts;
+  const one = posts.length === 1 && only !== undefined;
+  const open = `/phone/versions/stage/index.html?post=${one ? encodeURIComponent(`${project}/${only.id}`) : ""}`;
+  return [{ kind: "post", words: one ? `Check ${postDayOf(only.goesOut)} post` : `Check ${posts.length} posts`, from: "mars", open }];
+}
+
+/** "Thursday's", by the Mac's own clock. */
+export const postDayOf = (goesOut: string) => `${new Date(goesOut).toLocaleDateString("en-US", { weekday: "long" })}'s`;
 
 const SPOKEN_NAMES: Record<string, string> = { c: "carmina", "big bro": "big-bro", bigbro: "big-bro" };
 
@@ -100,6 +114,7 @@ export function ringDetailOf(input: RingDetailInput): RingDetail {
   const needs: RingNeed[] = [
     ...input.approvals.map((approval) => ({ kind: "permission" as const, words: approval.plain, from: input.house?.answering ? agentIdOf(input.house.answering.agent) : null, open: needOpensAt(input.project) })),
     ...input.asks.map((ask) => ({ kind: "ask" as const, words: firstLineOf(ask.title ?? ask.preview), from: agentIdOf(ask.from), open: needOpensAt(input.project) })),
+    ...postsNeedOf(input.project, input.posts ?? []),
   ];
   return { project: input.project, plan: input.plan, happening: happeningOf(input), crew: crewOf(input), needs: needs.slice(0, NEEDS_SHOWN_AT_MOST), earnings: earningsOf(input.money) };
 }

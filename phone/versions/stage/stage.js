@@ -4,6 +4,8 @@ import * as THREE from "./three.js";
 import { at, button, get, make, post, whenUnpaired } from "../home/api.js";
 import { CREW, nameOf } from "../home/people.js";
 import { animateMember, backToIdle, doingOf, faceForward, gatherSpotsOf, HALL_BUILDING, hallBuildingOf, measureMember, measureName, membersOf, onBody, partNames, settleNames, STANDEE_HEIGHT, swapInBody, swapInHall } from "./crew-ring.js";
+import { leavePosts, openPostNext } from "./posts.js";
+import { readPosts, waitingPosts } from "./posts-data.js";
 import { forget, jobsOpen, readCrew, redraw, roleWordsOf, showHall, showMember, thinkingNow } from "./crew-panel.js";
 import { crewListOf, hallRowsOf } from "./crew-words.js";
 import { closeRoom, openRoom, roomOpenFor } from "./project-room.js";
@@ -823,19 +825,33 @@ async function startCrew() {
       },
     );
   } else hallSettled = true;
+  // A post link needs Mars, who often comes in after the ring: without this it waits for the next ring read.
+  if (askedPost !== null && lastOrder !== "") openAsked();
   refreshCrew();
 }
 
+const POSTS_POLL_MS = 60_000;
+let postsReadAt = 0;
+/** Now and then is plenty: a new post also buzzes the phone. */
+function readPostsNowAndThen() {
+  if (Date.now() - postsReadAt < POSTS_POLL_MS) return;
+  postsReadAt = Date.now();
+  // Unreachable: Mars keeps the dot she had.
+  readPosts().catch(() => {});
+}
+
 async function refreshCrew() {
+  readPostsNowAndThen();
   try {
     const people = await readCrew(CREW);
     for (const piece of members) {
       const person = people.get(piece.agent);
-      piece.waiting = person?.presence === "needs";
+      const hasPosts = piece.agent === "mars" && waitingPosts().length > 0;
+      piece.waiting = person?.presence === "needs" || hasPosts;
       piece.label.classList.toggle("waiting", piece.waiting);
       piece.busy = { thinking: thinkingNow(piece.agent), working: (person?.jobs?.length ?? 0) > 0 };
       // On a job right now: one word under their name says what kind of work.
-      const doing = (person?.jobs?.length ?? 0) > 0 ? doingOf(piece.agent) : "";
+      const doing = (person?.jobs?.length ?? 0) > 0 ? doingOf(piece.agent) : hasPosts ? "post to check" : "";
       if ((piece.label.dataset.sub ?? "") !== doing) {
         if (doing === "") delete piece.label.dataset.sub;
         else piece.label.dataset.sub = doing;
@@ -884,7 +900,17 @@ function showWaiting(entries) {
 
 // ?open=<project> opens that project's room once the ring is in, so a link (or the simulator) can go straight there.
 let askedOpen = new URLSearchParams(location.search).get("open");
+// ?post=<project>/<id> opens that post under Mars; an empty one opens her list.
+let askedPost = new URLSearchParams(location.search).get("post");
 function openAsked() {
+  if (askedPost !== null) {
+    const mars = members.find((each) => each.agent === "mars");
+    if (mars === undefined) return;
+    openPostNext(askedPost);
+    askedPost = null;
+    focusOn(mars, { tab: "Posts" });
+    return;
+  }
   if (askedOpen === "classroom") {
     askedOpen = null;
     focusOn(CLASSROOM);
@@ -1713,7 +1739,7 @@ function seeDone(piece) {
   markSeen(piece.project, piece.seenDone);
 }
 
-function focusOn(piece, { byKeyboard = false } = {}) {
+function focusOn(piece, { byKeyboard = false, tab } = {}) {
   if (focused?.kind === "member" && focused !== piece) backToIdle(focused);
   if (focused === HALL && piece !== HALL) members.forEach((each) => each !== piece && backToIdle(each));
   if (focused?.kind === "project" && focused !== piece) play.letGo(focused);
@@ -1745,7 +1771,7 @@ function focusOn(piece, { byKeyboard = false } = {}) {
     loadDetail(piece.project);
   } else if (piece.kind === "member") {
     faceForward(piece, time, stillness.matches);
-    showMember(focusBody, piece.agent, afterSend);
+    showMember(focusBody, piece.agent, afterSend, tab);
   } else if (piece.kind === "classroom") {
     openClassroom(focusBody);
   } else {
@@ -1762,6 +1788,7 @@ function closeFocus() {
   forget();
   closeRoom();
   closeClassroom();
+  leavePosts();
   if (stillness.matches) fadeStage();
   document.body.classList.remove("focusing");
   // Names come back to life the moment the close starts, not once the stage has finished easing back.

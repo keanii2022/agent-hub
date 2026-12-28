@@ -2,6 +2,8 @@
 // and under the gathered crew (the hall chat). Everything comes from the old
 // hub's own APIs; nothing here has a backend of its own.
 
+import { leavePosts, postsOf } from "./posts.js";
+import { onPosts, waitingPosts } from "./posts-data.js";
 import { resumesOf } from "./resume.js";
 import { agoOf, at, button, get, make, post } from "../home/api.js";
 import { nameOf, roleOf } from "../home/people.js";
@@ -11,8 +13,11 @@ import { askWhyOf, moveStatusWordsOf, quietWordsOf, recentJobsOf, clockOf, dayFe
 
 const TALK_LINES = 4;
 const TABS = ["Talk", "Jobs"];
-/** Big Bro keeps the resumes. */
-const tabsOf = (agent) => (agent === "big-bro" ? [...TABS, "Resumes"] : TABS);
+/** Big Bro keeps the resumes, Mars keeps the posts. */
+const THIRD_TABS = { "big-bro": "Resumes", mars: "Posts" };
+const tabsOf = (agent) => (agent in THIRD_TABS ? [...TABS, THIRD_TABS[agent]] : TABS);
+const markPostsTab = (tab) => tab.classList.toggle("posts-dot", waitingPosts().length > 0);
+onPosts(() => document.querySelectorAll('.tab[data-tab="Posts"]').forEach(markPostsTab));
 const HALL_SIDES = ["Crew", "Desk"];
 
 const state = { readAt: 0, houses: [], asks: [], hall: null, desk: null, privateChats: null, reads: new Map(), cards: new Map(), whiteboard: null, workshop: null, money: null, moves: null, debriefs: null };
@@ -547,6 +552,8 @@ function drawMember(body, agent, after, tab, draft = "", isPrivate = draft !== "
       fillTab(body, page, agent, name, after);
       toNewest(page.querySelector(".lines"));
     });
+    tabButton.dataset.tab = name;
+    if (name === "Posts") markPostsTab(tabButton);
     tabButton.setAttribute("role", "tab");
     tabButton.setAttribute("aria-controls", "tab-page");
     tabButton.setAttribute("aria-selected", String(name === tab));
@@ -559,6 +566,7 @@ function drawMember(body, agent, after, tab, draft = "", isPrivate = draft !== "
 }
 
 function fillTab(body, page, agent, tab, after, draft = "") {
+  leavePosts();
   page.dataset.tab = tab;
   const ask = (question) => drawMember(body, agent, after, "Talk", question);
   const jobsAgain = () => {
@@ -569,7 +577,7 @@ function fillTab(body, page, agent, tab, after, draft = "") {
       polling = false;
     }
   };
-  page.replaceChildren(...(tab === "Talk" ? talkOf(body, agent, after, draft) : tab === "Resumes" ? resumesOf() : jobsOf(agent, ask, jobsAgain)));
+  page.replaceChildren(...(tab === "Talk" ? talkOf(body, agent, after, draft) : tab === "Resumes" ? resumesOf() : tab === "Posts" ? postsOf({ ask }) : jobsOf(agent, ask, jobsAgain)));
 }
 
 /** The gathered crew: the hall's group chat, the whole topic, with its name on top; or the front desk beside it. */
@@ -716,8 +724,8 @@ function topicOf(body, composer, after) {
  * reply box and the keyboard stay put.
  */
 export function redraw(body, after) {
-  // The resumes look after themselves: a poll here would wipe half-typed answers.
-  if (shown === null || shown.tab === "Resumes") return;
+  // The resumes and posts look after themselves: a poll here would wipe half-typed answers and stop a clip.
+  if (shown === null || shown.tab === "Resumes" || shown.tab === "Posts") return;
   const typing = [...body.querySelectorAll(".say-field")].some((field) => field.value !== "" || field === document.activeElement);
   const old = body.querySelector(".tab-page > .lines, .tab-page > .focus-calm");
   const oldList = old?.classList.contains("lines") ? old : null;

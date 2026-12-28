@@ -21,7 +21,8 @@ const PUSH_SERVICE_HOSTS = [/\.push\.apple\.com$/, /^fcm\.googleapis\.com$/, /\.
 const BASE64URL = /^[A-Za-z0-9_-]+={0,2}$/;
 
 export type PushSubscription = { endpoint: string; keys: { p256dh: string; auth: string } };
-export type PushPayload = { title: string; body: string; house: string };
+/** `post` opens that one post instead of the house (step 186). */
+export type PushPayload = { title: string; body: string; house: string; post?: string };
 export type VapidKeys = { publicKey: string; privateKey: string };
 export type SendPush = (subscription: PushSubscription, payload: string, options: RequestOptions) => Promise<unknown>;
 

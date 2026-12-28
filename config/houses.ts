@@ -13,6 +13,17 @@ export type HouseCommands = {
   readonly asks: readonly string[];
   /** Reads the owner's pick as one JSON line on its standard input and prints {accepted, reason}. */
   readonly decide: readonly string[];
+  /** The project's social posts, checked and answered from the hub (step 186). */
+  readonly posts?: HousePosts;
+};
+
+export type HousePosts = {
+  /** Where the pictures and clips are, inside the project's folder. The hub opens nothing outside it. */
+  readonly media: string;
+  /** Prints every post worth showing, one JSON line each (see lib/feed/posts.ts). */
+  readonly list: readonly string[];
+  /** Reads {id, version, choice, note} as one JSON line on its standard input and prints {accepted, reason}. */
+  readonly answer: readonly string[];
 };
 
 export type WakeableHouseEntry = HouseEntry & {
@@ -157,7 +168,13 @@ export const houseLooks: Readonly<Record<string, HouseLooks>> = {
     props: ["cardboard box", "box cutter"],
     folders: ["~/Projects/boxcutter", "~/Ventures/boxcutter-business"],
     // Step 40: outreach drafts at "email drafted" in Notion. A yes never sends anything.
-    commands: { folder: "~/Projects/boxcutter", asks: ["node", "hub/desk.mjs", "asks"], decide: ["node", "hub/desk.mjs", "decide"] },
+    // Step 186: Mars's posts. A yes schedules one in Buffer, on BoxCutter's three pages only.
+    commands: {
+      folder: "~/Projects/boxcutter",
+      asks: ["node", "hub/desk.mjs", "asks"],
+      decide: ["node", "hub/desk.mjs", "decide"],
+      posts: { media: "posts", list: ["node", "hub/posts.mjs", "list"], answer: ["node", "hub/posts.mjs", "answer"] },
+    },
   },
   // The money crew (step 79): its folder is private and lives outside this
   // repo. Its desk brings the crew's asks (accounts, money, publishing,

@@ -1131,6 +1131,29 @@ Decided so far:
 - **Done when:** tests pass, and Keani has cleared one sender from a card and one by chat.
 - **Out of scope:** deleting single emails, tools for other crew members.
 
+### 186. Check Mars's posts in the hub
+
+- **Status:** current
+- **Goal:** Keani sees each BoxCutter post on the phone before it goes out, plays it with sound, and says OK or pulls it. Nothing to click in Buffer.
+- **How it works:**
+  - One card per post, not one per page: the picture or clip, the day and time, and the words for LinkedIn, Facebook and Instagram a swipe apart.
+  - A new post waits for Keani's OK. No answer means it doesn't go out.
+  - An OK'd post can still be pulled until it goes out. After that the same spot shows it went out, on which pages, with a link to each.
+  - The hub never talks to Buffer. It reads the posts from BoxCutter's own command and hands the answer back through the same door as the outreach drafts (H1 to H3). BoxCutter's side tells Buffer, and its answer is what the card shows, a refusal included.
+  - Pulling needs the Mac awake. If it can't get through, the card says it's still going out and to pull it in Buffer's app.
+- **Parts, in order:**
+  - [x] **Shape first.** Agree what BoxCutter hands over: id, day and time, state (waiting, scheduled, out, pulled, failed), words per page, the picture or clip's file, links once out. The feed checker refuses a post with anything missing (H8).
+  - [x] **Design.** Sora draws the card, the clip playing, the OK and the pull, and how Mars and the BoxCutter object react on the stage. Night Print, same as the rest of the hub.
+  - [x] **Team 1, see it.** The list and the card, and the clip playing with sound on the iPhone. Safari only plays a clip the server can send in pieces, which the hub can't do yet. Only files inside BoxCutter's posts folder can be opened.
+  - [x] **Team 2, answer it.** OK, "Change this" with a note back to Mars, and pull. One answer each, sent once (H6), written to the hub's record first (H5).
+  - [x] **Team 3, what went out.** Out, pulled and failed posts in the same spot, and one phone notification when a new post is waiting.
+  - [ ] **Finish.** One pass joins the three, matches Sora's design, and checks small phone, big phone, sideways and reduced motion. Keani gets finished screenshots, then the real thing on the phone.
+    - Joined, tested and shown in screenshots on 2026-12-27, all with invented posts. BoxCutter's side is built and passed a run with the hub on a pretend Buffer the same day. It's in BoxCutter's main folder now. The Buffer key and the `posts` line went in that night, and the hub reads the real thing. Left: one real post on a real iPhone.
+- **Scope:** `config/houses.ts`, `lib/feed/`, `lib/decisions/`, `scripts/hub/phone-api.ts` and a new file beside it for posts, new `posts.js` and `posts.css` in `phone/versions/stage/`, small hooks in `stage.js`, tests in `tests/hub/` and `e2e/versions/`. Invented posts live only in test fixtures (H10).
+- **Dependencies:** BoxCutter's side: a posts folder, the command that lists them, and the Buffer key in the Keychain, never in a file. That is a change in another project, so it needs Keani's OK and its own session there. The hub side can be built and tested first with a fake command.
+- **Done when:** tests pass, and Keani has played one real post with sound on the phone, OK'd one and pulled one, and Buffer shows the same.
+- **Out of scope:** writing or editing posts in the hub, comments and DMs, likes and views, posting for any project but BoxCutter, Mars's Sunday writing run.
+
 ## Calls to review
 
 ### Whole-app review, 2026-12-20 (on the iPhone sim, most important first; nothing built)
