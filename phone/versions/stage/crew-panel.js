@@ -2,6 +2,7 @@
 // and under the gathered crew (the hall chat). Everything comes from the old
 // hub's own APIs; nothing here has a backend of its own.
 
+import { attachFor, attachedPictureOf } from "./chat-attach.js";
 import { leavePosts, postsOf } from "./posts.js";
 import { onPosts, waitingPosts } from "./posts-data.js";
 import { resumesOf } from "./resume.js";
@@ -50,10 +51,10 @@ export const thinkingNow = (agent) => {
   return state.privateChats?.[agent]?.answering === true;
 };
 
-const lineOf = (who, speaker, text, meta = "", at = "") => {
+const lineOf = (who, speaker, text, meta = "", at = "", attached = undefined) => {
   const side = who === "you" ? "you" : "them";
   const line = tagLine(make("li", `line ${side}`), side, text, at);
-  line.append(make("span", "line-who", speaker), make("span", "line-words", text));
+  line.append(make("span", "line-who", speaker), ...(attached === undefined ? [] : [attachedPictureOf(attached)]), make("span", "line-words", text));
   if (meta !== "") line.append(make("span", "line-meta", meta));
   return line;
 };
@@ -90,7 +91,7 @@ function calmOf(words) {
 }
 
 /** Your line shows the moment it's sent, in this page's chat, with their thinking bubble behind it. */
-const sendIntoPage = (room, thinker) => (text, field) => {
+const sendIntoPage = (room, thinker) => (text, field, attached) => {
   const page = field.closest(".tab-page");
   let list = page?.querySelector(":scope > .lines") ?? null;
   const calm = page?.querySelector(":scope > .focus-calm") ?? null;
@@ -98,10 +99,10 @@ const sendIntoPage = (room, thinker) => (text, field) => {
     list = logOf();
     calm.replaceWith(list);
   }
-  sendInto(list, field, text, thinker, room, full);
+  sendInto(list, field, text, thinker, room, full, attached);
 };
 
-function composerOf(placeholder, label, send, after, draft = "", onSent = null) {
+function composerOf(room, placeholder, label, send, after, draft = "", onSent = null) {
   const form = make("form", "say");
   const field = make("input", "say-field");
   field.type = "text";
@@ -120,7 +121,8 @@ function composerOf(placeholder, label, send, after, draft = "", onSent = null) 
   go.addEventListener("pointerdown", (event) => event.preventDefault());
   const note = make("p", "say-note");
   note.setAttribute("role", "status");
-  form.append(field, go, note);
+  const extra = attachFor(room, () => (note.textContent = ""));
+  form.append(extra.chip, extra.add, field, go, note);
   if (draft !== "") {
     field.value = draft;
     queueMicrotask(() => field.focus());
@@ -128,17 +130,23 @@ function composerOf(placeholder, label, send, after, draft = "", onSent = null) 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const text = field.value.trim();
+    const { attached, wait } = extra.ready();
+    if (wait !== undefined || (text === "" && attached !== undefined)) {
+      note.textContent = wait ?? "Say something about it first.";
+      return;
+    }
     if (text === "") return;
     go.disabled = true;
     note.textContent = "";
     navigator.vibrate?.(10);
     try {
-      const answer = await send(text);
+      const answer = await send(text, attached === undefined ? {} : { attached: attached.id });
       if (answer?.sent === false) note.textContent = answer.reason ?? "That didn't go through.";
       else {
         field.value = "";
+        extra.clear();
         note.textContent = "Sent.";
-        onSent?.(text, field);
+        onSent?.(text, field, attached);
         after();
       }
     } catch {
@@ -216,9 +224,9 @@ function talkOf(body, agent, after, draft = "") {
   const { chat, job, thinker } = talkChatOf(agent, shown.isPrivate);
   const room = `member:${agent}`;
   parts.push(chat);
-  if (job !== null) parts.push(composerOf(`Message ${name} on ${job.project}`, `Message ${name}`, (text) => post(`houses/${at(job.project)}/send`, { message: text }), after, "", sendIntoPage(room, thinker)));
+  if (job !== null) parts.push(composerOf(room, `Message ${name} on ${job.project}`, `Message ${name}`, (text, more) => post(`houses/${at(job.project)}/send`, { message: text, ...more }), after, "", sendIntoPage(room, thinker)));
   else {
-    const composer = composerOf(`Message ${name}`, `Message ${name}`, (text) => post("hall/private-send", { agent, text }), after, draft, sendIntoPage(room, thinker));
+    const composer = composerOf(room, `Message ${name}`, `Message ${name}`, (text, more) => post("hall/private-send", { agent, text, ...more }), after, draft, sendIntoPage(room, thinker));
     // Writing here keeps this chat up even if it only came up because their job just ended.
     composer.addEventListener("focusin", () => {
       shown.isPrivate = true;
@@ -246,7 +254,7 @@ function talkChatOf(agent, isPrivate) {
     const read = state.reads.get(job.project);
     const turns = (read?.turns ?? []).filter((each) => (each.who === "you" || each.who === "agent") && typeof each.text === "string" && each.text.trim() !== "").slice(-shownLines);
     for (const turn of turns) {
-      lines.push(lineOf(turn.who, turn.who === "you" ? "You" : nameOf(turn.agent), turn.who === "you" ? turn.text : (turn.short ?? turn.text), turn.who === "you" ? "" : job.project, turn.at));
+      lines.push(lineOf(turn.who, turn.who === "you" ? "You" : nameOf(turn.agent), turn.who === "you" ? turn.text : (turn.short ?? turn.text), turn.who === "you" ? "" : job.project, turn.at, turn.attached));
     }
     const thinker = read?.answering?.display ?? name;
     const thinking = read?.running === true;
@@ -254,7 +262,7 @@ function talkChatOf(agent, isPrivate) {
   }
   const turns = (state.privateChats?.[agent]?.turns ?? []).slice(-shownLines);
   for (const turn of turns) {
-    const line = lineOf(turn.who, turn.who === "you" ? "You" : name, turn.text, agoOf(turn.at), turn.at);
+    const line = lineOf(turn.who, turn.who === "you" ? "You" : name, turn.text, agoOf(turn.at), turn.at, turn.attached);
     if (turn.who === "agent") line.append(reactionsOf({ agent, text: turn.text, at: turn.at, private: true }));
     lines.push(line);
   }
@@ -609,14 +617,14 @@ function sidesOf(body, after, side) {
 
 function deskChatOf() {
   const turns = state.desk?.turns ?? [];
-  const lines = turns.map((turn) => lineOf(turn.who, turn.who === "you" ? "You" : "Desk", turn.text, agoOf(turn.at), turn.at));
+  const lines = turns.map((turn) => lineOf(turn.who, turn.who === "you" ? "You" : "Desk", turn.text, agoOf(turn.at), turn.at, turn.attached));
   return chatOf(lines, "Plan it here. The desk hands each job to the right crew member.", "desk", "Desk", state.desk?.answering === true, state.desk?.note);
 }
 
 function drawDesk(body, after) {
   const page = make("div", "tab-page hall-page desk-page");
   const said = deskChatOf();
-  const composer = composerOf("Message the desk", "Message the desk", (text) => post("hall/desk-send", { text }), after, "", sendIntoPage("desk", "Desk"));
+  const composer = composerOf("desk", "Message the desk", "Message the desk", (text, more) => post("hall/desk-send", { text, ...more }), after, "", sendIntoPage("desk", "Desk"));
   page.append(said, composer, sizeToggleOf(body, () => drawHall(body, after, "Desk")));
   body.replaceChildren(page);
   toNewest(said);
@@ -670,7 +678,7 @@ const HALL_THINKER = "The crew";
 function hallChatOf() {
   const turns = hallTurnsOf(state.hall).filter((turn) => turn.who === "you" || turn.who === "agent");
   const lines = turns.map((turn) => {
-    const line = lineOf(turn.who, turn.who === "you" ? "You" : nameOf(turn.agent), turn.text, agoOf(turn.at), turn.at);
+    const line = lineOf(turn.who, turn.who === "you" ? "You" : nameOf(turn.agent), turn.text, agoOf(turn.at), turn.at, turn.attached);
     if (turn.who === "agent") line.append(reactionsOf(turn));
     return line;
   });
@@ -680,7 +688,7 @@ function hallChatOf() {
 function drawCrewHall(body, after) {
   const page = make("div", "tab-page hall-page");
   const said = hallChatOf();
-  const composer = composerOf("Message the crew", "Message the crew", (text) => post("hall/send", { text }), after, "", sendIntoPage("hall", HALL_THINKER));
+  const composer = composerOf("hall", "Message the crew", "Message the crew", (text, more) => post("hall/send", { text, ...more }), after, "", sendIntoPage("hall", HALL_THINKER));
   page.append(topicOf(body, composer, after), said, composer, sizeToggleOf(body, () => drawHall(body, after, "Crew")));
   body.replaceChildren(page);
   toNewest(said);

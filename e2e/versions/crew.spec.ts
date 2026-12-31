@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { bootHub, iPhone15, type BootedHub } from "../break-phone/boot";
 
@@ -379,6 +380,7 @@ test.describe("on a phone", () => {
     // The Hall has no member tabs (Talk, Jobs), just its own Crew and Desk switch, opening on the crew's chat.
     await expect(panel(page).getByRole("tab")).toHaveText(["Crew", "Desk"]);
     await expect(panel(page).getByRole("tab", { name: "Crew" })).toHaveAttribute("aria-selected", "true");
+    await expect(panel(page).getByRole("button", { name: "Add a video or picture" })).toBeVisible();
     await panel(page).getByRole("textbox", { name: "Message the crew" }).fill("standup in five");
     await panel(page).getByRole("button", { name: "Send" }).click();
     await expect(panel(page)).toContainText("Sent.");
@@ -482,6 +484,82 @@ test.describe("on a phone, quieter cases", () => {
     await expect(panel(page).locator(".line.them.thinking")).toHaveCount(1);
     await shoot(page, "talk-thinking");
     expect(problems).toEqual([]);
+  });
+
+  test("a video goes along with a message to a crew member", async ({ page }) => {
+    const VIDEO_ID = "11111111-1111-4111-8111-111111111111";
+    const added = { id: VIDEO_ID, kind: "video", seconds: 39 };
+    let release = () => {};
+    await page.route("**/api/chat-media/add", async (route) => {
+      await new Promise<void>((go) => (release = go));
+      await route.fulfill({ json: { attached: added } });
+    });
+    const still = process.env.STAGE_STILL ? readFileSync(process.env.STAGE_STILL) : Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+    await page.route(`**/api/chat-media/${VIDEO_ID}.jpg`, (route) => route.fulfill({ body: still, contentType: process.env.STAGE_STILL ? "image/jpeg" : "image/gif" }));
+    await page.route("**/api/hall/private", (route) => route.fulfill({ json: { chats: {} } }));
+    const { problems, sent } = await openStage(page);
+    await openMember(page, "Mars");
+    await panel(page).getByRole("tab", { name: "Talk" }).click();
+    const add = panel(page).getByRole("button", { name: "Add a video or picture" });
+    const chip = panel(page).locator(".attach-chip");
+    const field = panel(page).getByRole("textbox", { name: "Message Mars" });
+    const send = panel(page).getByRole("button", { name: "Send" });
+    const pick = async () => {
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser"), add.click()]);
+      await chooser.setFiles({ name: "ad.mp4", mimeType: "video/mp4", buffer: Buffer.from("a video") });
+    };
+    await expect(chip).toBeHidden();
+    const { width, height } = (await add.boundingBox())!;
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+
+    // Taken off while it's still on its way: nothing is left of it.
+    await pick();
+    await expect(chip).toContainText("Sending it over…");
+    await panel(page).getByRole("button", { name: "Take it off" }).click();
+    await expect(chip).toBeHidden();
+
+    await pick();
+    await field.fill("love how clear this is, how do we do it?");
+    await send.click();
+    await expect(panel(page)).toContainText("Still sending it over. One moment.");
+    await expect(field).toHaveValue("love how clear this is, how do we do it?");
+    release();
+    await expect(chip).toContainText("They'll see it, but can't hear it.");
+    await expect(panel(page)).not.toContainText("Still sending it over.");
+    await expect(chip).toContainText("▶ 0:39");
+    await shoot(page, "attach-ready");
+    await field.fill("");
+    await send.click();
+    await expect(panel(page)).toContainText("Say something about it first.");
+    // A redraw from the next read keeps what was picked.
+    await page.waitForTimeout(2200);
+    await expect(chip).toContainText("They'll see it");
+    expect(sent).toEqual([]);
+
+    await field.fill("love how clear this is, how do we do it?");
+    await page.route("**/api/hall/private", (route) => route.fulfill({ json: { chats: { mars: { answering: true, turns: [{ who: "you", text: "love how clear this is, how do we do it?", attached: added, at: new Date().toISOString() }] } } } }));
+    await send.click();
+    await expect.poll(() => sent.at(-1)).toEqual({ agent: "mars", text: "love how clear this is, how do we do it?", attached: VIDEO_ID });
+    await expect(chip).toBeHidden();
+    await expect(panel(page).locator(".line.you").getByAltText("The video you added")).toBeVisible();
+    await page.waitForTimeout(2200);
+    await expect(panel(page).locator(".line.you")).toHaveCount(1);
+    await expect(panel(page).locator(".line.you")).toContainText("▶ 0:39");
+    await shoot(page, "attach-sent");
+    expect(problems).toEqual([]);
+  });
+
+  test("a video that can't go in says why, and the message still can", async ({ page }) => {
+    await page.route("**/api/chat-media/add", (route) => route.fulfill({ json: { reason: "Only a video or a picture can go in here." } }));
+    const { sent } = await openStage(page);
+    await openMember(page, "Mars");
+    await panel(page).getByRole("tab", { name: "Talk" }).click();
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), panel(page).getByRole("button", { name: "Add a video or picture" }).click()]);
+    await chooser.setFiles({ name: "notes.mp4", mimeType: "video/mp4", buffer: Buffer.from("not a video") });
+    await expect(panel(page)).toContainText("Only a video or a picture can go in here.");
+    await panel(page).getByRole("textbox", { name: "Message Mars" }).fill("never mind");
+    await panel(page).getByRole("button", { name: "Send" }).click();
+    await expect.poll(() => sent.at(-1)).toEqual({ agent: "mars", text: "never mind" });
   });
 
   test("a reply that never came says why, with no dots left going", async ({ page }) => {

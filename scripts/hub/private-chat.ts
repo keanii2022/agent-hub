@@ -9,6 +9,7 @@ import { logOwnerSaid } from "../../lib/hub/owner-log";
 import { projectsFoldersFrom } from "../../lib/hub/street-file";
 import { crewOf, type CrewAgent } from "./crew";
 import { hallSelvesOf, type HallSelf } from "./crew-card";
+import { withMedia, withoutMedia, type Attached, type MediaToSend } from "./chat-media";
 import type { MemberMoves } from "./crew-moves";
 import { notebookBlockOf } from "./crew-notebook";
 import { CREW_SPIRIT, HALL_ALLOWED_TOOLS, HALL_TIMEOUT_MS, hallArgsFor, hallCurrentNoteFileOf, hallFolderOf, hallNameOf, hallRoleOf, memberVoiceOf, movesTodayFor, movesVoiceOf, withoutIntro, withoutResends, type HallOptions, type HallReach } from "./hall";
@@ -36,9 +37,10 @@ import { ownerPausedWords, rememberWindowUse } from "./window-budget";
 // own under hall/private/<agent>/. Nothing said here shows in the Hall, its
 // topics, its notes or the notebook the whole crew reads.
 
-export type PrivateTurn = { who: "you" | "agent"; text: string; at: string };
+export type PrivateTurn = { who: "you" | "agent"; text: string; at: string; attached?: Attached };
 /** `note`: why the last reply isn't there. */
 export type PrivateChat = { turns: PrivateTurn[]; answering: boolean; note?: string };
+export type PrivateSendOptions = HallOptions & { media?: MediaToSend };
 export type PrivateSendOutcome = { sent: true } | { sent: false; reason: string };
 
 /** `kept`: the "remember this" lines already on the member's shelf, so each lands once. */
@@ -118,9 +120,14 @@ function notedIn(lines: readonly string[]): string[] {
   return turnsOfSession(lines).flatMap((turn) => (turn.who === "you" ? [] : turn.text.split("\n").flatMap((line) => NOTED_LINE.exec(line.trim())?.[1].trim() ?? [])));
 }
 
+function youTurnOf(message: string, at: string): PrivateTurn {
+  const { text, attached } = withoutMedia(message.trim());
+  return { who: "you", text: text.trim(), at, ...(attached !== undefined && { attached }) };
+}
+
 function turnsOfLines(lines: readonly string[], agent: CrewAgent): PrivateTurn[] {
   return withoutResends(turnsOfSession(lines))
-    .flatMap((turn): PrivateTurn[] => (turn.who === "clock" ? [] : [turn.who === "you" ? { who: "you", text: turn.text.trim(), at: turn.at } : { who: "agent", text: saidBy(agent, turn.text), at: turn.at }]))
+    .flatMap((turn): PrivateTurn[] => (turn.who === "clock" ? [] : [turn.who === "you" ? youTurnOf(turn.text, turn.at) : { who: "agent", text: saidBy(agent, turn.text), at: turn.at }]))
     .filter((turn) => turn.text !== "");
 }
 
@@ -137,7 +144,7 @@ function chatWith(desk: ChatDesk, hubFolder: string, agent: CrewAgent, state: Pr
   const live = liveReplyOf(linesOf(readText(privateFiles(desk.chatsFolder, agent.name).stream)));
   const said = live.finished || !answering ? saidBy(agent, live.text) : "";
   return {
-    turns: [...turnsOfLines(lines.slice(0, started.linesBefore), agent), { who: "you", text: started.message, at: started.startedAt }, ...(said === "" ? [] : [{ who: "agent" as const, text: said, at: started.startedAt }])],
+    turns: [...turnsOfLines(lines.slice(0, started.linesBefore), agent), youTurnOf(started.message, started.startedAt), ...(said === "" ? [] : [{ who: "agent" as const, text: said, at: started.startedAt }])],
     answering,
     ...why,
   };
@@ -180,7 +187,7 @@ function reachWith(tools: CrewTools & { file: string }, ownerSaid: readonly stri
 }
 
 /** One owner message to one member: they start one reply in their own session, unless they're still answering. */
-export function sendPrivately(desk: ChatDesk, to: string, message: string, { hubFolder = HUB_FOLDER, makeId = randomUUID }: HallOptions = {}): PrivateSendOutcome {
+export function sendPrivately(desk: ChatDesk, to: string, message: string, { hubFolder = HUB_FOLDER, makeId = randomUUID, media }: PrivateSendOptions = {}): PrivateSendOutcome {
   const text = message.trim();
   if (text === "") return { sent: false, reason: "There was nothing to send." };
   // Only a real crew name ever becomes part of a path.
@@ -213,12 +220,13 @@ export function sendPrivately(desk: ChatDesk, to: string, message: string, { hub
     // No asker: the shared search log would keep the words of a private message.
     const notebook = notebookBlockOf(hubDataFolderOf(desk.chatsFolder), { words: text }).join("\n");
     const tools = toolsOf(desk, agent.name);
-    const ownerSaid = [...turnsOfSession(lines).flatMap((turn) => (turn.who === "you" ? [turn.text] : [])), text].slice(-OWNER_MESSAGES_PASSED);
+    const ownerSaid = [...turnsOfSession(lines).flatMap((turn) => (turn.who === "you" ? [withoutMedia(turn.text).text] : [])), text].slice(-OWNER_MESSAGES_PASSED);
     const wholeVoice = [voice, ...(tools === null ? [] : [tools.voice.join("\n")]), ...(notebook === "" ? [] : [notebook])].join("\n\n");
+    const sent = withMedia(text, media);
     const pid = desk.launch({
       runId,
       folder: hubFolder,
-      command: hallArgsFor(text, state.sessionId, isFirst, wholeVoice, projectsFoldersFrom(desk.environment), false, tools === null ? undefined : reachWith(tools, ownerSaid)),
+      command: hallArgsFor(sent, state.sessionId, isFirst, wholeVoice, projectsFoldersFrom(desk.environment), false, tools === null ? undefined : reachWith(tools, ownerSaid)),
       environment: chatEnvironment(desk.environment),
       streamFile: files.stream,
       logFile: files.log,
@@ -228,7 +236,7 @@ export function sendPrivately(desk: ChatDesk, to: string, message: string, { hub
       hubLog: hubLogPlaceOf(desk.chatsFolder, "hall", `private: ${agent.name}`),
     });
     const carrier = carrierTokenOf(pid);
-    writeWhole(files.started, { runId, startedAt: desk.now.toISOString(), pid, message: text, linesBefore: lines.length, ...(carrier !== null && { carrier }) } satisfies PrivateStarted);
+    writeWhole(files.started, { runId, startedAt: desk.now.toISOString(), pid, message: sent, linesBefore: lines.length, ...(carrier !== null && { carrier }) } satisfies PrivateStarted);
     return { sent: true };
   } finally {
     rmSync(files.starting, { recursive: true, force: true });

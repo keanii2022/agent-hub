@@ -1206,6 +1206,15 @@ Decided so far:
 - **Dependencies:** step 187.
 - **Out of scope:** paid picture tools, downloads, and posting.
 
+### 193. Show the crew a video or picture
+
+- **Status:** done
+- **Goal:** a + next to the reply box in every crew chat on the phone, so the owner can show a video or picture and talk about it.
+- **Done when:** a video picked on the phone reaches the crew member as stills, the chat shows what was sent, and anything that can't go in says why.
+- **Scope:** the crew's Talk, the Hall and the desk. Seen, not heard.
+- **Dependencies:** none.
+- **Out of scope:** making or posting anything from it; the project rooms' own chat.
+
 ## Calls to review
 
 ### Whole-app review, 2026-12-20 (on the iPhone sim, most important first; nothing built)

@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { hubDataFolderOf, hubLogPlaceOf } from "../../lib/hub/hub-log";
 import { logOwnerSaid } from "../../lib/hub/owner-log";
 import { projectsFoldersFrom } from "../../lib/hub/street-file";
+import { withMedia, withoutMedia, type Attached, type MediaToSend } from "./chat-media";
 import { isGoAhead, notesFileOf, skipWordsOf, trainingFolderOf, type ChatNote } from "./chat-notes";
 import { crewOf, type CrewAgent } from "./crew";
 import { HALL_ALLOWED_TOOLS, hallArgsFor, hallFolderOf, hallNameOf, hallRoleOf, stopReplyIn, withoutResends, type HallReach } from "./hall";
@@ -32,7 +33,7 @@ import { ownerPausedWords, rememberWindowUse } from "./window-budget";
 // desk may also hand jobs to crew agents and read the hub through its MCP tools.
 // Every message the owner sends here is kept as a training note, like 171's.
 
-export type DeskTurn = { who: "you" | "desk"; text: string; at: string };
+export type DeskTurn = { who: "you" | "desk"; text: string; at: string; attached?: Attached };
 /** `note`: why the last reply isn't there. */
 export type DeskNow = { turns: DeskTurn[]; answering: boolean; note?: string };
 export type DeskSendOutcome = { sent: true } | { sent: false; reason: string };
@@ -126,7 +127,7 @@ export function isDeskWorking(chatsFolder: string): boolean {
 }
 
 function turnsOfLines(lines: readonly string[]): DeskTurn[] {
-  return withoutResends(turnsOfSession(lines)).flatMap((turn): DeskTurn[] => (turn.who === "clock" ? [] : [{ who: turn.who === "you" ? "you" : "desk", text: turn.text, at: turn.at }]));
+  return withoutResends(turnsOfSession(lines)).flatMap((turn): DeskTurn[] => (turn.who === "clock" ? [] : [{ who: turn.who === "you" ? "you" : "desk", ...(turn.who === "you" ? withoutMedia(turn.text) : { text: turn.text }), at: turn.at }]));
 }
 
 /** The desk's conversation; while a reply comes, the session as it was, the message, then what's streamed so far. */
@@ -140,7 +141,7 @@ export function deskNowOf(desk: ChatDesk, { hubFolder = HUB_FOLDER, makeId = ran
   if (!answering && lines.length > started.linesBefore) return { turns: turnsOfLines(lines), answering, ...why };
   const said = liveReplyOf(linesOf(readText(deskFiles(desk.chatsFolder).stream))).text;
   const live: DeskTurn[] = said.trim() === "" ? [] : [{ who: "desk", text: said, at: started.startedAt }];
-  return { turns: [...turnsOfLines(lines.slice(0, started.linesBefore)), { who: "you", text: started.message, at: started.startedAt }, ...live], answering, ...why };
+  return { turns: [...turnsOfLines(lines.slice(0, started.linesBefore)), { who: "you", ...withoutMedia(started.message), at: started.startedAt }, ...live], answering, ...why };
 }
 
 /** Keeps one desk message for hub:chat-lessons, unless it's a plain go-ahead or holds a skip word (171's rules). */
@@ -156,7 +157,7 @@ function keepDeskNote(desk: ChatDesk, note: Omit<DeskNote, "entrypoint">): void 
 }
 
 /** One owner message: the desk starts one reply in its session, unless it is still working. */
-export function sendToDesk(desk: ChatDesk, message: string, { hubFolder = HUB_FOLDER, makeId = randomUUID }: DeskOptions = {}): DeskSendOutcome {
+export function sendToDesk(desk: ChatDesk, message: string, { hubFolder = HUB_FOLDER, makeId = randomUUID, media }: DeskOptions & { media?: MediaToSend } = {}): DeskSendOutcome {
   const text = message.trim();
   if (text === "") return { sent: false, reason: "There was nothing to send." };
   logOwnerSaid(hubDataFolderOf(desk.chatsFolder), "desk", text);
@@ -177,10 +178,11 @@ export function sendToDesk(desk: ChatDesk, message: string, { hubFolder = HUB_FO
     rememberWindowUse(desk.chatsFolder, readText(files.stream));
     // The carrier only empties the stream once it's up, so the last reply would show again as this one's start.
     writeFileSync(files.stream, "");
+    const sent = withMedia(text, media);
     const pid = desk.launch({
       runId,
       folder: hubFolder,
-      command: hallArgsFor(text, sessionId, isFirst, deskVoiceOf(crewOf(desk.claudeHome)), projectsFoldersFrom(desk.environment), false, deskReachOf(hubFolder)),
+      command: hallArgsFor(sent, sessionId, isFirst, deskVoiceOf(crewOf(desk.claudeHome)), projectsFoldersFrom(desk.environment), false, deskReachOf(hubFolder)),
       environment: chatEnvironment(desk.environment),
       streamFile: files.stream,
       logFile: files.log,
@@ -191,7 +193,7 @@ export function sendToDesk(desk: ChatDesk, message: string, { hubFolder = HUB_FO
     });
     const carrier = carrierTokenOf(pid);
     const startedAt = desk.now.toISOString();
-    writeWhole(files.started, { runId, startedAt, pid, message: text, linesBefore: lines.length, ...(carrier !== null && { carrier }) } satisfies DeskStarted);
+    writeWhole(files.started, { runId, startedAt, pid, message: sent, linesBefore: lines.length, ...(carrier !== null && { carrier }) } satisfies DeskStarted);
     keepDeskNote(desk, { id: makeId(), at: startedAt, project: "desk", session: sessionId, said: text, before: lastReply.slice(0, BEFORE_LETTERS_AT_MOST) });
     return { sent: true };
   } finally {

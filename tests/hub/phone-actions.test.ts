@@ -425,3 +425,47 @@ describe("adding a Classroom test from the phone", () => {
     }
   });
 });
+
+describe("a video in a crew chat, from the phone", () => {
+  const VIDEO_ID = "11111111-1111-4111-8111-111111111111";
+  /** One that's already on the Mac, the way the upload leaves it. */
+  function keptVideo(root: string): string {
+    const folder = join(root, "chat-media", VIDEO_ID);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "about.json"), JSON.stringify({ id: VIDEO_ID, kind: "video", seconds: 39, every: 0.82, across: 4, down: 2, sheets: 1 }));
+    writeFileSync(join(folder, "thumb.jpg"), JPEG);
+    return folder;
+  }
+
+  it("needs the paired cookie to add one or see one", async () => {
+    const hub = await actionHub();
+    keptVideo(hub.root);
+    hub.signOut();
+    expect((await hub.call("POST", "/api/chat-media/add", "x")).status).toBe(401);
+    expect((await hub.call("GET", `/api/chat-media/${VIDEO_ID}.jpg`)).status).toBe(401);
+  });
+
+  it("H12: refuses what isn't a video or picture in plain words", async () => {
+    const hub = await actionHub();
+    expect(await hub.call("POST", "/api/chat-media/add", "just some words in a file")).toEqual({ status: 422, body: { reason: "Only a video or a picture can go in here." } });
+    expect((await hub.call("GET", "/api/chat-media/..%2F..%2Fphone-token.jpg")).status).toBe(404);
+  });
+
+  it("hands the stills to a job's chat, and lets that one reply read only their folder", async () => {
+    const hub = await actionHub();
+    const folder = keptVideo(hub.root);
+    expect((await hub.call("GET", `/api/chat-media/${VIDEO_ID}.jpg`)).status).toBe(200);
+    expect((await hub.call("POST", `/api/houses/${PROJECT}/send`, { message: "how do we do this?", attached: VIDEO_ID })).body).toMatchObject({ sent: true });
+    const { command } = (hub.chatLaunch.mock.calls as unknown as [ChatToLaunch][])[0][0];
+    expect(command.at(-1)).toContain("how do we do this?\n\n[The owner added a video");
+    expect(command.filter((part) => part.includes("chat-media") && part.startsWith("Read("))).toEqual([expect.stringContaining(`${VIDEO_ID}/**)`)]);
+    expect(existsSync(folder)).toBe(true);
+  });
+
+  it("sends nothing when what was added is gone", async () => {
+    const hub = await actionHub();
+    const reply = await hub.call("POST", "/api/hall/private-send", { agent: "carmina", text: "look at this", attached: VIDEO_ID });
+    expect(reply.body).toEqual({ sent: false, reason: "That one isn't on the Mac anymore. Take it off and add it again." });
+    expect(hub.chatLaunch).not.toHaveBeenCalled();
+  });
+});

@@ -1,0 +1,99 @@
+/* The + beside the reply box, what it's holding, and the small picture in the chat (step 193). */
+.say-add {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--control);
+  box-shadow: var(--control-light);
+  color: var(--ink);
+  font: 400 24px/1 var(--font);
+  cursor: pointer;
+  transition: scale 0.35s var(--press);
+}
+
+.say-add:active {
+  scale: 0.94;
+}
+
+.attach-chip {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--dim);
+  font: 400 var(--size-side)/1.35 var(--font);
+}
+
+.attach-chip[hidden] {
+  display: none;
+}
+
+.attach-chip[data-state="failed"] {
+  color: var(--ink);
+}
+
+.attach-words {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+}
+
+.attach-off {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font: 400 16px/1 var(--font);
+  cursor: pointer;
+}
+
+.attached {
+  position: relative;
+  display: block;
+  align-self: flex-start;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+.attached-picture {
+  display: block;
+  width: 76px;
+  height: 76px;
+  object-fit: cover;
+}
+
+.attach-chip .attached {
+  flex: none;
+  align-self: center;
+  border-radius: 9px;
+}
+
+.attach-chip .attached-picture {
+  width: 48px;
+  height: 56px;
+}
+
+.attached-length {
+  position: absolute;
+  bottom: 5px;
+  left: 5px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: rgba(5, 5, 5, 0.72);
+  color: #f4f1ea;
+  font: 600 11px/1 var(--font);
+  white-space: nowrap;
+}
+
+.attach-chip .attached-length {
+  bottom: 3px;
+  left: 3px;
+  padding: 2px 4px;
+  font-size: 9px;
+}

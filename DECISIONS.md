@@ -1233,3 +1233,14 @@ Template:
 **Built:** Mars reads every note first. If part of it is about the picture, clip or sound, she hands that part to Sora and the post says "Sora is on it". He works in the hub's own `data/post-studio/` folder, and what he makes lands beside the post as a new file. The post comes back for an OK either way.
 **Decided:** Sora's scripts run with no internet and can only write in his own workshop. Only one Blender runs at a time. A picture gets up to 75 minutes. Old pictures are never overwritten.
 **Good to know:** the scenes for the Dec 31 post were copied into the workshop by hand, so a small tweak to it doesn't start from nothing. New posts keep theirs there by themselves.
+
+## Step 193: Show the crew a video or picture (2026-12-30)
+
+**Built:** a + next to the reply box in every crew chat on the phone: each member's Talk, the Hall and the desk. Pick a video or picture, watch it go over, type something, send. The hub turns a video into up to 48 stills spread over its whole length and hands those over with the message. The chat shows a small picture of it.
+**Decided:**
+- The crew sees a video but can't hear it, and the screen says so.
+- The video itself is thrown away once the stills are made. The stills stay on this Mac in `data/chat-media/`, which is never committed.
+- 200 MB and 15 minutes at most.
+- It's only for talking. Nothing gets made or posted from it.
+- ffmpeg makes the stills. It was already on this Mac, so nothing new was added.
+**Left for later:** using somebody's video in a post with the owner talking over it. Not asked for yet. The project rooms' own chat has no + either.

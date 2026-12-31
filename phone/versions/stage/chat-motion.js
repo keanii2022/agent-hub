@@ -2,6 +2,7 @@
 // hub's own glass and warm glow: their replies write themselves out, yours rise out of the reply box,
 // older lines sink back smaller and softer, and a wire runs from the member's head to the live lines.
 import { make } from "../home/api.js";
+import { attachedPictureOf } from "./chat-attach.js";
 
 export const WORD_MS = 38;
 /** A reply that hasn't come back within this long stops showing them thinking. */
@@ -134,7 +135,7 @@ export function keepWaiting(list, room, readAt, now = Date.now()) {
   const mine = (waiting.get(room) ?? []).filter((sent) => sent.at >= readAt && now - sent.at < THINKS_AT_MOST_MS && countOf(list, sent.key) <= sent.before);
   if (mine.length === 0) waiting.delete(room);
   else waiting.set(room, mine);
-  for (const sent of mine) list.append(yourLineOf(sent.text));
+  for (const sent of mine) list.append(yourLineOf(sent.text, sent.attached));
   return mine.length > 0;
 }
 
@@ -142,9 +143,9 @@ export const hasWaiting = (room) => (waiting.get(room) ?? []).length > 0;
 
 const countOf = (list, key) => [...list.querySelectorAll(".line[data-key]")].filter((line) => line.dataset.key === key).length;
 
-function yourLineOf(text) {
+function yourLineOf(text, attached) {
   const line = tagLine(make("li", "line you"), "you", text);
-  line.append(make("span", "line-who", "You"), make("span", "line-words", text));
+  line.append(make("span", "line-who", "You"), ...(attached === undefined ? [] : [attachedPictureOf(attached)]), make("span", "line-words", text));
   return line;
 }
 
@@ -200,11 +201,11 @@ function writeOut(line) {
  * Right as you send: your line appears at the reply box and glides up into the chat, and their
  * thinking bubble follows it. The hub's own copy of your line takes its place on the next read.
  */
-export function sendInto(list, field, text, name, room, full = false) {
+export function sendInto(list, field, text, name, room, full = false, attached = undefined) {
   if (list === null || !list.classList.contains("lines")) return;
-  const line = yourLineOf(text);
+  const line = yourLineOf(text, attached);
   const key = line.dataset.key;
-  waiting.set(room, [...(waiting.get(room) ?? []), { key, text, at: Date.now(), before: countOf(list, key) }]);
+  waiting.set(room, [...(waiting.get(room) ?? []), { key, text, attached, at: Date.now(), before: countOf(list, key) }]);
   seen.add(key);
   list.querySelector(".new-below")?.remove();
   list.parentElement?.querySelector(":scope > .new-below")?.remove();

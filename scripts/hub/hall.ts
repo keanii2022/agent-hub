@@ -6,6 +6,7 @@ import { basename, dirname, join, relative } from "node:path";
 import { hubDataFolderOf, hubLogPlaceOf } from "../../lib/hub/hub-log";
 import { logOwnerSaid } from "../../lib/hub/owner-log";
 import { projectsFoldersFrom } from "../../lib/hub/street-file";
+import { withMedia, type Attached, type MediaToSend } from "./chat-media";
 import { DEFAULT_AGENT, crewOf, type CrewAgent } from "./crew";
 import { hallSelvesOf, type HallSelf } from "./crew-card";
 import { crewMovesTodayOf, movesFolderOf, type MemberMoves } from "./crew-moves";
@@ -44,7 +45,7 @@ import { ownerPausedWords, rememberWindowUse } from "./window-budget";
 // The room may only read (across the owner's projects) and search the web.
 // Everything the hall keeps sits in the hub's data folder, under hall/.
 
-export type HallTurn = { who: "you"; text: string; at: string; picture?: string; pictures?: string[] } | { who: "agent"; agent: string; name: string; text: string; at: string } | { who: "landed"; text: string; at: string } | { who: "noted"; text: string; at: string } | HallHandoffTurn;
+export type HallTurn = { who: "you"; text: string; at: string; picture?: string; pictures?: string[]; attached?: Attached } | { who: "agent"; agent: string; name: string; text: string; at: string } | { who: "landed"; text: string; at: string } | { who: "noted"; text: string; at: string } | HallHandoffTurn;
 
 /** A crew member as the hall shows them: `agent` is the agent file's name, `name` what the bubble says. */
 export type HallMember = { agent: string; name: string; role: string };
@@ -73,7 +74,7 @@ type HallStarted = { runId: string; startedAt: string; pid: number; topicId: str
 /** Where hub and tests can differ: the folder the room runs in (the hub's own) and how ids are made. */
 export type HallOptions = { hubFolder?: string; makeId?: () => string };
 /** `onCall`: the owner said it out loud on a call, and the replies get spoken back. */
-export type HallSendOptions = HallOptions & { onCall?: boolean; picture?: string; pictures?: string[] };
+export type HallSendOptions = HallOptions & { onCall?: boolean; picture?: string; pictures?: string[]; media?: MediaToSend };
 
 // Like the other scripts, this works from the repo's top folder.
 const HUB_FOLDER = process.cwd();
@@ -412,7 +413,8 @@ const STOPPED_REPLY = "No response requested.";
 function youTurnOf(text: string, at: string): HallTurn {
   const turn = ownerTurnOf(text);
   const pictures = turn.who === "you" ? (turn.screenshots ?? []) : [];
-  return { who: "you", text: turn.text.trim(), at, ...picturesOf(pictures) };
+  const attached = turn.who === "you" ? turn.attached : undefined;
+  return { who: "you", text: turn.text.trim(), at, ...picturesOf(pictures), ...(attached !== undefined && { attached }) };
 }
 
 /** A turn's pictures; `picture` (the first) stays for a page loaded before several could be sent. */
@@ -503,7 +505,7 @@ function spokenTurnsOf(desk: ChatDesk, lines: readonly string[], topic: HallTopi
   const live = liveReplyOf(linesOf(readText(hallFiles(desk.chatsFolder).stream)));
   const said = finishedLinesOf(live.text, live.finished || !answering);
   return {
-    turns: [...turnsOfLines(lines.slice(0, started.linesBefore), crew), { who: "you", text: started.message, at: started.startedAt, ...picturesOf(started.pictures ?? (started.picture === undefined ? [] : [started.picture])) }, ...roomTurnsOf(said, crew, started.startedAt)],
+    turns: [...turnsOfLines(lines.slice(0, started.linesBefore), crew), { ...youTurnOf(started.message, started.startedAt), ...picturesOf(started.pictures ?? (started.picture === undefined ? [] : [started.picture])) }, ...roomTurnsOf(said, crew, started.startedAt)],
     answering,
   };
 }
@@ -622,7 +624,7 @@ function currentNoteCommandOf(desk: ChatDesk, hubFolder: string): string[] {
 }
 
 /** One owner message: the room starts one reply in the topic's session, unless it is still talking. */
-export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FOLDER, makeId = randomUUID, onCall = false, picture, pictures = picture === undefined ? [] : [picture] }: HallSendOptions = {}): HallSendOutcome {
+export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FOLDER, makeId = randomUUID, onCall = false, media, picture, pictures = picture === undefined ? [] : [picture] }: HallSendOptions = {}): HallSendOutcome {
   const text = message.trim();
   if (text === "" && pictures.length === 0) return { sent: false, reason: "There was nothing to send." };
   logOwnerSaid(hubDataFolderOf(desk.chatsFolder), "hall", text);
@@ -645,10 +647,11 @@ export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FO
     rememberWindowUse(desk.chatsFolder, readText(files.stream));
     // The carrier only empties the stream once it's up, so the last reply would show again as this one's start.
     writeFileSync(files.stream, "");
+    const sent = withMedia(text, media);
     const pid = desk.launch({
       runId,
       folder: hubFolder,
-      command: hallArgsFor(pictures.reduce(messageWithScreenshot, text), topic.sessionId, isFirst, `${hallVoiceOf(crew, onCall, hallSelvesOf(desk.claudeHome, crew), movesTodayFor(desk.chatsFolder, desk.now))}\n\n${notesForPromptOf(desk.chatsFolder)}${hallNotebookOf(desk.chatsFolder, text)}${handoffVoiceOf(desk, onCall)}`, projectsFoldersFrom(desk.environment), onCall),
+      command: hallArgsFor(pictures.reduce(messageWithScreenshot, sent), topic.sessionId, isFirst, `${hallVoiceOf(crew, onCall, hallSelvesOf(desk.claudeHome, crew), movesTodayFor(desk.chatsFolder, desk.now))}\n\n${notesForPromptOf(desk.chatsFolder)}${hallNotebookOf(desk.chatsFolder, text)}${handoffVoiceOf(desk, onCall)}`, projectsFoldersFrom(desk.environment), onCall),
       environment: chatEnvironment(desk.environment),
       streamFile: files.stream,
       logFile: files.log,
@@ -658,7 +661,7 @@ export function sendToHall(desk: ChatDesk, message: string, { hubFolder = HUB_FO
       hubLog: hubLogPlaceOf(desk.chatsFolder, "hall", "hall"),
     });
     const carrier = carrierTokenOf(pid);
-    writeWhole(files.started, { runId, startedAt: desk.now.toISOString(), pid, topicId: topic.id, message: text, linesBefore, ...(carrier !== null && { carrier }), ...(pictures.length > 0 && { pictures: pictures.map((each) => basename(each)) }) } satisfies HallStarted);
+    writeWhole(files.started, { runId, startedAt: desk.now.toISOString(), pid, topicId: topic.id, message: sent, linesBefore, ...(carrier !== null && { carrier }), ...(pictures.length > 0 && { pictures: pictures.map((each) => basename(each)) }) } satisfies HallStarted);
     return { sent: true };
   } finally {
     rmSync(files.starting, { recursive: true, force: true });

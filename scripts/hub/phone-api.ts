@@ -6,6 +6,7 @@
 
 import { clockJobStillRunning, clockStateFileOf, MONEY_SCRIPT, SCHOOL_SCRIPT, readClockState, type ClockJob, type ClockRunning } from "./crew-clock";
 import { startStudyNow, studyNowOf, type StudyNowDoors } from "./study-now";
+import { MEDIA_WORDS, mediaThumbOf, mediaToSend, takeInMedia, type MediaToSend } from "./chat-media";
 import { crewOf } from "./crew";
 import { runShowOf } from "./run-show";
 import { phonePosts } from "./phone-posts";
@@ -639,6 +640,9 @@ function send(response: ServerResponse, status: number, body: unknown, headers: 
 }
 
 /** Thrown by readBody past BODY_BYTES_AT_MOST, so the server can answer 413 before it closes. */
+const CHAT_MEDIA_PATH = "/api/chat-media/";
+const MEDIA_GONE = { sent: false, reason: MEDIA_WORDS.gone };
+
 class BodyTooBig extends Error {}
 
 /** Whether every %-escape in `path` decodes: a broken one makes decodeURIComponent throw. */
@@ -955,7 +959,9 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (what === "send") {
       if (typeof body.message !== "string") return [400, NOT_UNDERSTOOD];
       await readAheadForSearch(hubDataFolderOf(desk.chatsFolder), body.message);
-      return [200, sendToHouse(deskNow(), project, body.message)];
+      const media = mediaWith(body);
+      if (media === null) return [200, MEDIA_GONE];
+      return [200, sendToHouse(deskNow(), project, body.message, { media })];
     }
     if (what === "stop") return [200, stopHouseChat(desk, project)];
     if (what === "unpin") return [200, unpinLink(desk.chatsFolder, project)];
@@ -986,6 +992,12 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     return outcome.switched ? [200, outcome.now] : [409, { reason: outcome.reason }];
   }
 
+  /** What the owner added to this message: undefined when nothing, null when it's no longer here. */
+  function mediaWith(body: Record<string, unknown>): MediaToSend | null | undefined {
+    if (body.attached === undefined) return undefined;
+    return typeof body.attached === "string" ? mediaToSend(hubDataFolderOf(deskNow().chatsFolder), body.attached) : null;
+  }
+
   async function hallCall(method: string, what: string | undefined, request: IncomingMessage): Promise<[number, unknown]> {
     const desk = deskNow();
     if (method === "GET" && what === undefined) return [200, hallNowOf(desk, hall)];
@@ -995,10 +1007,12 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (method !== "POST" || what === undefined) return [404, NOT_UNDERSTOOD];
     const body = await readBody(request, what === "attach" ? HALL_ATTACH_BODY_BYTES_AT_MOST : BODY_BYTES_AT_MOST);
     if (body === null) return [400, NOT_UNDERSTOOD];
+    const media = mediaWith(body);
+    if (media === null) return [200, MEDIA_GONE];
     if (what === "send") {
       if (typeof body.text !== "string") return [400, NOT_UNDERSTOOD];
       await readAheadForSearch(hubDataFolderOf(desk.chatsFolder), body.text);
-      return [200, sendToHall(deskNow(), body.text, hall)];
+      return [200, sendToHall(deskNow(), body.text, { ...hall, media })];
     }
     if (what === "attach") {
       // A page from before several pictures could go sends one `image`.
@@ -1016,11 +1030,11 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     }
     if (what === "picture") return typeof body.file === "string" ? [200, hallPictureOf(desk, body.file)] : [400, NOT_UNDERSTOOD];
     if (what === "stop") return [200, stopHall(desk)];
-    if (what === "desk-send") return typeof body.text === "string" ? [200, sendToDesk(desk, body.text, hall)] : [400, NOT_UNDERSTOOD];
+    if (what === "desk-send") return typeof body.text === "string" ? [200, sendToDesk(desk, body.text, { ...hall, media })] : [400, NOT_UNDERSTOOD];
     if (what === "private-send") {
       if (typeof body.agent !== "string" || typeof body.text !== "string") return [400, NOT_UNDERSTOOD];
       await readAheadForSearch(hubDataFolderOf(desk.chatsFolder), body.text);
-      return [200, sendPrivately(deskNow(), body.agent, body.text, hall)];
+      return [200, sendPrivately(deskNow(), body.agent, body.text, { ...hall, media })];
     }
     if (what === "desk-stop") return [200, stopDesk(desk)];
     if (what === "new") return switched(newHallTopic(desk, hall));
@@ -1085,6 +1099,19 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     return [moving.moved ? 200 : 409, moving.moved ? { moved: true } : moving];
   }
 
+  /** Step 193: a video or picture for a crew chat comes in here, and its small picture goes back out. */
+  async function chatMedia(method: string, what: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const dataFolder = hubDataFolderOf(deskNow().chatsFolder);
+    if (method === "POST" && what === "add") {
+      const outcome = await takeInMedia(dataFolder, request);
+      return send(response, "attached" in outcome ? 200 : 422, outcome);
+    }
+    const thumb = method === "GET" && what.endsWith(".jpg") ? mediaThumbOf(dataFolder, what.slice(0, -".jpg".length)) : null;
+    if (thumb === null) return send(response, 404, { reason: "Nothing here." });
+    response.writeHead(200, { ...SECURITY_HEADERS, "content-type": "image/jpeg", "cache-control": "private, max-age=86400" });
+    response.end(thumb);
+  }
+
   async function answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const method = request.method ?? "GET";
     const refused = headerRefusal(method, request.headers.host, request.headers.origin, allowedHosts, servedName);
@@ -1141,6 +1168,7 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (method === "GET" && path.startsWith(MADE_FILE_PREFIX)) return serveLearningFile(request, path, response, MADE_FILE_PREFIX, madeFileOf);
     const learning = await phoneLearningCallOf(method, path, () => readBody(request), deskNow().chatsFolder, files.phone);
     if (learning !== null) return send(response, ...learning);
+    if (path.startsWith(CHAT_MEDIA_PATH)) return chatMedia(method, path.slice(CHAT_MEDIA_PATH.length), request, response);
     if (method === "GET" && path === "/api/whiteboard") {
       const { chatsFolder } = deskNow();
       const seenAt = seenAtIn(join(hubDataFolderOf(chatsFolder), WHITEBOARD_SEEN_FILE));
