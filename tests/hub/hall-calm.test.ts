@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { crewOf } from "../../scripts/hub/crew";
 import { hallNowOf, hallVoiceOf, roomTurnsOf, sendToHall, withoutIntro } from "../../scripts/hub/hall";
 import { addHallNote, hallNotesFileOf, hallNotesOf, notesForPromptOf } from "../../scripts/hub/hall-notes";
-import { fixMessageOf, startWorkshopFix, workshopOf, WORKSHOP_PROJECT } from "../../scripts/hub/workshop";
+import { changeFix, readFix } from "../../lib/hub/fix-chats";
+import { openFix } from "../../scripts/hub/fix-mode";
+import { startWorkshopFix, workshopOf } from "../../scripts/hub/workshop";
 import { sessionFileOf, type ChatDesk, type ChatToLaunch } from "../../scripts/hub/talk-to-house";
 import { writeInventedCrew } from "./crew-fixture";
 
@@ -250,9 +252,9 @@ describe("the workshop", () => {
     writeLogs(hub.dataFolder);
     const report = workshopOf(hub.dataFolder, new Date(AT)).items.find((item) => item.report !== undefined);
     expect(report?.title).toBe("You reported: Voice not working");
-    expect(startWorkshopFix(hub.desk, hub.dataFolder, hub.hubFolder, { fixed: report?.id })).toEqual({ sent: false, marked: true, reason: "Ticked off as fixed." });
+    expect(startWorkshopFix(hub.desk.chatsFolder, { fixed: report?.id }, new Date(AT))).toEqual({ sent: false, marked: true, reason: "Ticked off as fixed." });
     expect(workshopOf(hub.dataFolder, new Date(AT)).items.some((item) => item.report !== undefined)).toBe(false);
-    expect(startWorkshopFix(hub.desk, hub.dataFolder, hub.hubFolder, { fixed: report?.id })).toMatchObject({ sent: false });
+    expect(startWorkshopFix(hub.desk.chatsFolder, { fixed: report?.id }, new Date(AT))).toMatchObject({ sent: false });
     expect(hub.launched).toEqual([]);
   });
 
@@ -267,18 +269,35 @@ describe("the workshop", () => {
     expect(workshopOf(dataFolder, new Date(AT)).items.map((item) => item.title)).toEqual(["An inbox sweep ran out of time (kite)", "Hub self-improve failed (agent-hub)"]);
   });
 
-  it("'Fix this' and 'something's off' start agent-hub's chat in the hub's folder, even off the street", () => {
+  it("'Fix this' opens one fix chat about the line, and the line shows it's being fixed until it is (step 190)", () => {
     const hub = inventedHub();
     writeLogs(hub.dataFolder);
+    const { chatsFolder } = hub.desk;
+    const list = (at = AT) => workshopOf(hub.dataFolder, new Date(at)).items;
+    const [item] = list();
+    const before = list().length;
+    const started = startWorkshopFix(chatsFolder, { id: item.id }, new Date(AT));
+    if (!started.sent) throw new Error(started.reason);
+    expect(readFix(hub.dataFolder, started.fix)).toMatchObject({ state: "saved", about: item.id, screen: "Something's off", text: expect.stringContaining("A chat ran out of time (kite)") });
+    // The report every fix writes doesn't show as a second line about the same thing.
+    expect(list()).toHaveLength(before);
+    expect(list()[0]).toEqual({ ...item, fix: { id: started.fix, state: "saved" } });
+    expect(startWorkshopFix(chatsFolder, { id: item.id }, new Date(AT))).toEqual(started);
+    expect(startWorkshopFix(chatsFolder, { id: "nope" }, new Date(AT))).toMatchObject({ sent: false });
+    expect(startWorkshopFix(chatsFolder, { text: "the street is blank" } as object, new Date(AT))).toMatchObject({ sent: false });
+
+    changeFix(hub.dataFolder, started.fix, { state: "dropped" }, new Date(AT));
+    expect(list().find((each) => each.id === item.id)).toEqual(item);
+    changeFix(hub.dataFolder, started.fix, { state: "live" }, new Date(AT));
+    expect(list().map((each) => each.id)).not.toContain(item.id);
+  });
+
+  it("a report that already has its fix chat shows that one instead of starting another", () => {
+    const hub = inventedHub();
+    const { chatsFolder } = hub.desk;
+    const fix = openFix(chatsFolder, { text: "The ring is blank", screen: "Stage" }, new Date(AT))!;
     const [item] = workshopOf(hub.dataFolder, new Date(AT)).items;
-    const fixed = startWorkshopFix(hub.desk, hub.dataFolder, hub.hubFolder, { id: item.id });
-    expect(fixed).toMatchObject({ sent: true, house: WORKSHOP_PROJECT });
-    expect(hub.launched).toHaveLength(1);
-    expect(hub.launched[0].command.at(-1)).toContain("A chat ran out of time (kite)");
-    expect(startWorkshopFix(hub.desk, hub.dataFolder, hub.hubFolder, { id: "nope" })).toMatchObject({ sent: false });
-    expect(startWorkshopFix(hub.desk, hub.dataFolder, hub.hubFolder, { text: "  " })).toMatchObject({ sent: false });
-    writeFileSync(hub.launched[0].doneFile, JSON.stringify({ runId: hub.launched[0].runId, exitCode: 0 }));
-    expect(startWorkshopFix(hub.desk, hub.dataFolder, hub.hubFolder, { text: "the street is blank" })).toMatchObject({ sent: true });
-    expect(hub.launched[1].command.at(-1)).toContain("something's off in the hub: the street is blank");
+    expect(item).toMatchObject({ title: "You reported: The ring is blank", fix: { id: fix.id, state: "saved" } });
+    expect(startWorkshopFix(chatsFolder, { id: item.id }, new Date(AT))).toEqual({ sent: true, fix: fix.id });
   });
 });

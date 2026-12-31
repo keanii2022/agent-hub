@@ -1179,6 +1179,15 @@ Decided so far:
 - **Dependencies:** step 188.
 - **Out of scope:** endings for jobs from before this step. Nobody wrote those down, so they keep saying "Started".
 
+### 190. Fix this shows its progress
+
+- **Status:** not-started (built 2026-12-28; waits on Keani's first real tap)
+- **Goal:** "Fix this" in Something's off opens a fix chat about that line, and the line keeps saying how far it is until it's fixed.
+- **Done when:** tests pass, and Keani has fixed one real line from the phone.
+- **Scope:** `scripts/hub/workshop.ts`, `fix-mode.ts`, `lib/hub/fix-chats.ts`, the settings and fix chat files on the phone.
+- **Dependencies:** step 179.
+- **Out of scope:** starting a fix without Keani's tap.
+
 ## Calls to review
 
 ### Whole-app review, 2026-12-20 (on the iPhone sim, most important first; nothing built)

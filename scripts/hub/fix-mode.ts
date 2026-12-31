@@ -151,7 +151,7 @@ function crewWordsOf(closing: string): string {
 }
 
 /** Saves what the owner said as a problem report and a fix waiting to start. Null when they wrote nothing. */
-export function openFix(chatsFolder: string, asked: { text: unknown; screen: unknown }, now: Date): FixRecord | null {
+export function openFix(chatsFolder: string, asked: { text: unknown; screen: unknown; about?: string }, now: Date): FixRecord | null {
   const text = plainWords(asked.text);
   if (text === "") return null;
   const dataFolder = hubDataFolderOf(chatsFolder);
@@ -165,6 +165,7 @@ export function openFix(chatsFolder: string, asked: { text: unknown; screen: unk
     id,
     text,
     screen,
+    ...(asked.about !== undefined && { about: asked.about }),
     at: at.toISOString(),
     updatedAt: at.toISOString(),
     state: "saved",

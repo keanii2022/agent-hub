@@ -2,16 +2,18 @@ import { createHash } from "node:crypto";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { callLogOf, type CallEvent } from "../../lib/hub/call-log";
-import { hubLogOf, type HubLogEntry } from "../../lib/hub/hub-log";
+import { allFixesIn, FINISHED, type FixRecord } from "../../lib/hub/fix-chats";
+import { hubDataFolderOf, hubLogOf, type HubLogEntry } from "../../lib/hub/hub-log";
 import { markReport, reportsOf } from "../../lib/hub/issue-status";
-import { sendToHouse, type ChatDesk, type ChatOutcome } from "./talk-to-house";
+import { openFix } from "./fix-mode";
+import type { ChatDesk } from "./talk-to-house";
 import { limitNameOf, resetAfter, untilWordsOf, type LimitName } from "./window-budget";
 
 // The hub's workshop (step 141): the heart building on the street. Tapping it
 // shows what's broken or failing in the hub right now, read from the hub's own
 // logs (runs that failed or timed out, asks nobody answered, problems the owner
-// reported that aren't fixed), each with a "fix this" that starts a chat with
-// agent-hub's crew about it. The owner's "something's off" goes the same way.
+// reported that aren't fixed), each with a "fix this" that opens a fix chat
+// about it, so how far it got shows in the same place as every other fix.
 // Step P1 adds call turns the hub turned down (data/call-log.jsonl), hub
 // restarts (data/phone-hub.log), and for a usage limit what used it up.
 
@@ -20,10 +22,9 @@ export const WORKSHOP_PROJECT = "agent-hub";
 export const WORKSHOP_LOOKS_BACK_MS = 3 * 24 * 60 * 60 * 1000;
 const ITEMS_AT_MOST = 12;
 const DETAIL_LETTERS_AT_MOST = 200;
-const OFF_LETTERS_AT_MOST = 1000;
 
-/** `paused`: a usage limit, not a bug: the phone shows it calmly with no "fix this". `report`: the owner's own report, which they can tick off as fixed. */
-export type WorkshopItem = { id: string; title: string; detail: string; count: number; lastAt: string; projects: string[]; paused?: boolean; report?: string };
+/** `paused`: a usage limit, not a bug: the phone shows it calmly with no "fix this". `report`: the owner's own report, which they can tick off as fixed. `fix`: the open fix chat about it. */
+export type WorkshopItem = { id: string; title: string; detail: string; count: number; lastAt: string; projects: string[]; paused?: boolean; report?: string; fix?: Pick<FixRecord, "id" | "state"> };
 export type WorkshopNow = { items: WorkshopItem[]; checkedAt: string };
 
 const cut = (text: string, letters: number) => (text.length <= letters ? text : `${text.slice(0, letters - 1).trimEnd()}…`);
@@ -156,6 +157,20 @@ function groupsOf(entries: readonly HubLogEntry[], costed: readonly HubLogEntry[
   });
 }
 
+/** Ties each line to the fix that's on it. One that went live since the line was last seen takes it off the list. */
+function withFixes(items: readonly WorkshopItem[], fixes: readonly FixRecord[]): WorkshopItem[] {
+  const listed = new Set(items.map((item) => item.id));
+  return items.flatMap((item): WorkshopItem[] => {
+    const own = fixes.find((fix) => fix.id === item.report);
+    // Opening a fix also writes a report: with the line it came from still up, that would be the same thing twice.
+    if (own?.about !== undefined && listed.has(own.about)) return [];
+    const about = [...fixes.filter((fix) => fix.about === item.id), ...(own === undefined ? [] : [own])];
+    if (about.some((fix) => fix.state === "live" && fix.updatedAt >= item.lastAt)) return [];
+    const open = about.find((fix) => !FINISHED.includes(fix.state));
+    return [open === undefined ? item : { ...item, fix: { id: open.id, state: open.state } }];
+  });
+}
+
 /** What's broken or failing in the hub now, newest first. */
 export function workshopOf(dataFolder: string, now: Date): WorkshopNow {
   const since = new Date(now.getTime() - WORKSHOP_LOOKS_BACK_MS);
@@ -180,23 +195,14 @@ export function workshopOf(dataFolder: string, now: Date): WorkshopNow {
   const reported = reportsOf(dataFolder)
     .filter((report) => report.status !== "fixed")
     .map((report): WorkshopItem => ({ id: idOf(`report:${report.id}`), title: `You reported: ${cut(report.text.replace(/\s+/g, " ").trim(), 80)}`, detail: `On the ${report.screen} screen. ${report.note}`, count: 1, lastAt: report.at, projects: [], report: report.id }));
-  const items = [...fromLogs, ...restartsOf(dataFolder), ...reported].sort((one, other) => other.lastAt.localeCompare(one.lastAt)).slice(0, ITEMS_AT_MOST);
+  const items = withFixes([...fromLogs, ...restartsOf(dataFolder), ...reported], allFixesIn(dataFolder)).sort((one, other) => other.lastAt.localeCompare(one.lastAt)).slice(0, ITEMS_AT_MOST);
   return { items, checkedAt: now.toISOString() };
 }
 
-/** The message that starts agent-hub's chat on one item. */
-export function fixMessageOf(item: WorkshopItem): string {
+/** What a fix chat opens with when it starts from one of the list's lines. */
+export function fixWordsOf(item: WorkshopItem): string {
   const where = item.projects.length === 0 ? "" : ` It happened in ${item.projects.join(", ")}.`;
-  return [
-    `From the workshop: ${item.title}.`,
-    `What the hub's log says: ${item.detail}${where} Seen ${item.count === 1 ? "once" : `${item.count} times`}, last at ${item.lastAt}.`,
-    "Find the cause in agent-hub, fix it if it's the hub's to fix, and tell me in plain words what was wrong and what you changed. If it isn't something code can fix (like a usage limit), just say so.",
-  ].join("\n");
-}
-
-/** The owner's own words from "something's off". */
-export function offMessageOf(text: string): string {
-  return `From the workshop, something's off in the hub: ${text}\nFind out what's going on, fix it if it's the hub's to fix, and tell me in plain words what you found.`;
+  return `${item.title}. ${item.detail}${where} Seen ${item.count === 1 ? "once" : `${item.count} times`}, last ${new Date(item.lastAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.`;
 }
 
 /**
@@ -208,33 +214,29 @@ export function withWorkshopHouse(desk: ChatDesk, hubFolder: string): ChatDesk {
   return { ...desk, street: [...desk.street, { project: WORKSHOP_PROJECT, folder: realpathSync(hubFolder) }] };
 }
 
-/** `marked`: the owner ticked their own report off as fixed; no chat starts. */
-export type WorkshopFixOutcome = (ChatOutcome & { house?: string }) | { sent: false; marked: true; reason: string };
+/** `marked`: the owner ticked their own report off as fixed; no fix starts. `fix`: the fix chat that's on it. */
+export type WorkshopFixOutcome = { sent: true; fix: string } | { sent: false; marked?: true; reason: string };
 
 export const OWNER_FIXED_NOTE = "You ticked it off as fixed.";
+const NOT_LISTED = { sent: false, reason: "That one isn't on the workshop's list any more." } as const;
 
 /**
- * "Fix this" on an item, or the owner's own "something's off": one message to agent-hub's crew.
+ * "Fix this" on an item: opens a fix chat about it (step 190), or gives back the one already open.
  * `fixed` with an item's id ticks the owner's own report off instead.
  */
-export function startWorkshopFix(desk: ChatDesk, dataFolder: string, hubFolder: string, asked: { id?: unknown; text?: unknown; fixed?: unknown }): WorkshopFixOutcome {
-  let message: string;
+export function startWorkshopFix(chatsFolder: string, asked: { id?: unknown; fixed?: unknown }, now: Date): WorkshopFixOutcome {
+  const dataFolder = hubDataFolderOf(chatsFolder);
+  const itemOf = (id: string) => workshopOf(dataFolder, now).items.find((each) => each.id === id);
   if (typeof asked.fixed === "string") {
-    const report = workshopOf(dataFolder, desk.now).items.find((each) => each.id === asked.fixed)?.report;
-    if (report === undefined) return { sent: false, reason: "That one isn't on the workshop's list any more." };
-    markReport(dataFolder, report, "fixed", OWNER_FIXED_NOTE, desk.now);
+    const report = itemOf(asked.fixed)?.report;
+    if (report === undefined) return NOT_LISTED;
+    markReport(dataFolder, report, "fixed", OWNER_FIXED_NOTE, now);
     return { sent: false, marked: true, reason: "Ticked off as fixed." };
   }
-  if (typeof asked.id === "string") {
-    const item = workshopOf(dataFolder, desk.now).items.find((each) => each.id === asked.id);
-    if (item === undefined) return { sent: false, reason: "That one isn't on the workshop's list any more." };
-    message = fixMessageOf(item);
-  } else if (typeof asked.text === "string") {
-    const text = asked.text.replace(/\s+/g, " ").trim();
-    if (text === "") return { sent: false, reason: "Say what's off first." };
-    if (text.length > OFF_LETTERS_AT_MOST) return { sent: false, reason: `That fits in ${OFF_LETTERS_AT_MOST} letters.` };
-    message = offMessageOf(text);
-  } else return { sent: false, reason: "The workshop sent something the hub didn't understand." };
-  const outcome = sendToHouse(withWorkshopHouse(desk, hubFolder), WORKSHOP_PROJECT, message);
-  return outcome.sent ? { ...outcome, house: WORKSHOP_PROJECT } : outcome;
+  if (typeof asked.id !== "string") return { sent: false, reason: "The workshop sent something the hub didn't understand." };
+  const item = itemOf(asked.id);
+  if (item === undefined || item.paused === true) return NOT_LISTED;
+  if (item.fix !== undefined) return { sent: true, fix: item.fix.id };
+  const fix = openFix(chatsFolder, { text: fixWordsOf(item), screen: "Something's off", about: item.id }, now);
+  return fix === null ? { sent: false, reason: "The fix couldn't be opened." } : { sent: true, fix: fix.id };
 }

@@ -3,7 +3,7 @@
 // second step of the same sheet). A 401 shows stage.js's gate through api.js.
 
 import { agoOf, button, get, make, post } from "../home/api.js";
-import { openFixChat } from "./fix-chat.js";
+import { fixNow, openFixChat } from "./fix-chat.js";
 import { startStageSound } from "./stage-sound.js";
 
 const CANT_REACH = "Couldn't reach the hub.";
@@ -133,17 +133,18 @@ function showStep(onWorkshop) {
 }
 
 let busy = false;
+/** Each "how far" line on the list, with its fix. */
+const farLines = new Map();
 
-/** The crew has only been asked: the fix, or why there isn't one, shows up in their room. */
-async function sayWhereTheAnswerComes(house) {
-  const stage = await get("ring").catch(() => null);
-  if (stage?.ring?.some((each) => each.project === house) !== true) {
-    wsNote.textContent = `Asked the crew. Their answer comes in ${house}'s room: add it to the stage to read it.`;
-    return;
-  }
-  const room = make("a", "", `${house}'s room`);
-  room.href = `?open=${encodeURIComponent(house)}`;
-  wsNote.replaceChildren("Asked the crew. Their answer comes in ", room, ".");
+const FIX_STEPS = { looking: "Looking into it", building: "Building the fix", checking: "Checking it works" };
+const FIX_STATES = { saved: "Saved. It starts in a moment", working: "Being fixed", ready: "Ready for your yes", "needs-you": "Needs you", "going-live": "Going on your phone" };
+
+/** How far a fix is, from the fix chat's own newest read when it has one. */
+function fixWordsOf({ id, state }) {
+  const fix = fixNow(id) ?? { state, progress: null };
+  const step = fix.state === "working" ? FIX_STEPS[fix.progress?.step] : undefined;
+  const minutes = fix.progress?.minutes ?? 0;
+  return `${step ?? FIX_STATES[fix.state] ?? "Being fixed"}${step !== undefined && minutes > 0 ? ` · ${minutes} min` : ""}`;
 }
 
 async function startFix(what, pressed) {
@@ -168,7 +169,8 @@ async function startFix(what, pressed) {
     wsNote.textContent = outcome?.reason ?? CANT_REACH;
     return;
   }
-  await sayWhereTheAnswerComes(outcome.house ?? "agent-hub");
+  openFixChat(outcome.fix);
+  loadWorkshop({ quietly: true });
 }
 
 function itemOf(item, now) {
@@ -182,6 +184,15 @@ function itemOf(item, now) {
     return row;
   }
   const buttons = make("div", "ws-buttons");
+  if (item.fix !== undefined) {
+    const far = make("p", "ws-far", fixWordsOf(item.fix));
+    far.setAttribute("role", "status");
+    words.append(far);
+    farLines.set(far, item.fix);
+    buttons.append(button("ws-fix", "Open", () => openFixChat(item.fix.id), `Open the fix: ${item.title}`));
+    row.append(buttons);
+    return row;
+  }
   const fix = button("ws-fix", "Fix this", () => startFix({ id: item.id }, fix), `Fix this: ${item.title}`);
   buttons.append(fix);
   if (typeof item.report === "string") {
@@ -192,8 +203,9 @@ function itemOf(item, now) {
   return row;
 }
 
-async function loadWorkshop() {
-  wsList.replaceChildren(make("li", "ws-empty", "Checking the hub…"));
+/** `quietly`: what's up stays up until the new list is here. */
+async function loadWorkshop({ quietly = false } = {}) {
+  if (!quietly) wsList.replaceChildren(make("li", "ws-empty", "Checking the hub…"));
   let answer = null;
   try {
     answer = await get("workshop");
@@ -201,10 +213,12 @@ async function loadWorkshop() {
     // Shown as can't reach.
   }
   if (!Array.isArray(answer?.items)) {
+    if (quietly) return;
     wsList.replaceChildren(make("li", "ws-empty", CANT_REACH));
     return;
   }
   const now = Date.now();
+  farLines.clear();
   wsList.replaceChildren(...(answer.items.length === 0 ? [make("li", "ws-empty", "Nothing's broken right now.")] : answer.items.map((item) => itemOf(item, now))));
 }
 
@@ -215,6 +229,16 @@ document.getElementById("workshop-open").addEventListener("click", () => {
 document.getElementById("workshop-back").addEventListener("click", () => showStep(false));
 document.getElementById("ws-say").addEventListener("click", () => {
   if (!openFixChat()) wsNote.textContent = CANT_REACH;
+});
+
+document.addEventListener("fixes-read", () => {
+  if (workshop.hidden || farLines.size === 0) return;
+  for (const [line, fix] of farLines) {
+    const words = fixWordsOf(fix);
+    if (line.textContent !== words) line.textContent = words;
+  }
+  // One that ended comes off the list, or gets its "Fix this" back.
+  if ([...farLines.values()].some(({ id }) => ["live", "dropped"].includes(fixNow(id)?.state))) loadWorkshop({ quietly: true });
 });
 
 // ---- open and close; one sheet up at a time

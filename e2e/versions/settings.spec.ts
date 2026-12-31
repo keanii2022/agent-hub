@@ -140,15 +140,38 @@ for (const [name, look] of [
 test.describe("with the Projects sheet", () => {
   test.use({ ...iPhone15 });
 
-  test("Fix this only says it asked, and where the answer comes", async ({ page }) => {
-    await page.route("**/api/workshop", (route) => route.fulfill({ json: { now: "2026-12-21T10:00:00Z", items: [{ id: "one", title: "A run failed", detail: "The build stopped.", lastAt: "2026-12-21T09:00:00Z" }] } }));
-    await page.route("**/api/workshop/fix", (route) => route.fulfill({ json: { sent: true, house: "boxcutter" } }));
-    await openSettings(page);
+  test("Fix this opens its fix chat, and the line keeps saying how far it is (step 190)", async ({ page }) => {
+    const item = { id: "one", title: "A run failed", detail: "The build stopped.", lastAt: "2026-12-21T09:00:00Z" };
+    const at = "2026-12-21T10:00:00Z";
+    const text = "A run failed. The build stopped.";
+    let fix: Record<string, unknown> | null = null;
+    const asked: unknown[] = [];
+    await page.route("**/api/workshop", (route) => route.fulfill({ json: { checkedAt: at, items: fix?.state === "live" ? [] : [fix === null ? item : { ...item, fix: { id: fix.id, state: fix.state } }] } }));
+    await page.route(/\/api\/fixes(\/.*)?$/, (route) => route.fulfill({ json: new URL(route.request().url()).pathname === "/api/fixes" ? { fixes: fix === null ? [] : [fix], live: null } : fix }));
+    await page.route("**/api/workshop/fix", (route) => {
+      asked.push(route.request().postDataJSON());
+      fix = { id: "rabc1234", text, screen: "Something's off", at, updatedAt: at, state: "working", note: "", waitsFor: null, messages: [{ who: "you", text, at }], progress: { step: "looking", doing: "Reading the log", minutes: 0, unread: 0 }, pictures: { before: null, after: null } };
+      return route.fulfill({ json: { sent: true, fix: "rabc1234" } });
+    });
+    const { problems } = await openSettings(page);
     await page.locator("#workshop-open").click();
     await page.getByRole("button", { name: "Fix this: A run failed" }).click();
-    await expect(page.locator("#ws-note")).toHaveText("Asked the crew. Their answer comes in boxcutter's room.");
-    await expect(page.locator("#ws-note a")).toHaveAttribute("href", "?open=boxcutter");
-    await shoot(page, "fix-asked");
+    const chat = page.locator("#fix-chat");
+    await expect(chat).toContainText("Reading the log");
+    await expect(chat.locator(".fix-steps .now")).toHaveText("Looking");
+    await shoot(page, "fix-started");
+    expect(asked).toEqual([{ id: "one" }]);
+
+    fix = { ...fix!, progress: { step: "building", doing: null, minutes: 3, unread: 0 } };
+    await expect(chat.locator(".fix-steps .now")).toHaveText("Building", { timeout: 10_000 });
+    await chat.getByRole("button", { name: "Close" }).click();
+    await expect(page.locator("#ws-list")).toContainText("Building the fix · 3 min");
+    await expect(page.getByRole("button", { name: "Fix this: A run failed" })).toHaveCount(0);
+    await shoot(page, "fix-on-the-list");
+    await page.getByRole("button", { name: "Open the fix: A run failed" }).click();
+    fix = { ...fix!, state: "live", progress: null };
+    await expect(page.locator("#ws-list")).toContainText("Nothing's broken right now.", { timeout: 10_000 });
+    expect(problems).toEqual([]);
   });
 
   test("only one sheet is up at a time", async ({ page }) => {

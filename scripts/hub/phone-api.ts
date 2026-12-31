@@ -1298,8 +1298,10 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (method === "POST" && path === "/api/workshop/fix") {
       const body = await readBody(request);
       if (body === null) return send(response, 400, NOT_UNDERSTOOD);
-      const desk = deskNow();
-      return send(response, 200, startWorkshopFix(desk, hubDataFolderOf(desk.chatsFolder), workshopFolder, body));
+      const { chatsFolder, now } = deskNow();
+      const outcome = startWorkshopFix(chatsFolder, body, now);
+      if (outcome.sent) fixMode.advance();
+      return send(response, 200, outcome);
     }
     // Fix mode (step 179): what Keani says is wrong, the talk about it, and their yes.
     const fixAnswer = await fixMode.call(method, path, () => readBody(request));

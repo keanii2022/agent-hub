@@ -1217,3 +1217,8 @@ Template:
 
 **Built:** Each job the crew clock starts now leaves a note on how it ended: finished, nothing to do, didn't finish, ran out of time or stopped, with one line on what came of it. The Jobs tab shows it, and says "Working now" while it runs. The Classroom shows each person's last class: the lesson, what they made, or "Nothing saved" and why.
 **Decided:** when nobody can tell how a job ended, it says so. The clock hears about an ending on its next tick, so it can take up to 15 minutes to show.
+
+## Step 190: Fix this shows its progress (2026-12-28)
+
+**Built:** "Fix this" on a line in Something's off opens the same fix chat as the wrench, with its steps moving. The line itself says how far it is and has an Open button. It leaves the list once the fix is live.
+**Decided:** one line gets one fix chat, so a second tap opens the one that's there. The old way, a message to the project's room, is gone.

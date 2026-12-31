@@ -147,6 +147,7 @@ async function read() {
     if (answer !== null && answer.status !== 404) known = true;
   }
   drawAll();
+  document.dispatchEvent(new CustomEvent("fixes-read"));
   if (landed !== null) comeBackFixed();
   readLater();
 }
@@ -589,9 +590,13 @@ function show(next) {
   read();
 }
 
+/** A fix as last read, for a screen that shows how far it is; "fixes-read" on the document says when to look again. */
+export const fixNow = (id) => fixes.get(id) ?? null;
+
 /** Opens the fix chat over whatever is up: on `id`, else the one open fix, the list of several, or a fresh one. */
 export function openFixChat(id = null) {
-  if (!known) return false;
+  // An id came from the hub just now, so it has fixes even if the first look at them isn't back.
+  if (!known && id === null) return false;
   if (!isOpen()) lastFocus = document.activeElement;
   document.dispatchEvent(new CustomEvent("corner-open", { detail: "fix" }));
   ui.panel.hidden = false;

@@ -335,6 +335,11 @@
   font: 400 var(--size-small)/1.2 var(--font);
 }
 
+.ws-words .ws-far {
+  margin-top: 8px;
+  font: 500 var(--size-side)/1.35 var(--font);
+}
+
 .ws-item.paused .ws-title::after {
   content: " · resting";
   color: var(--dim);

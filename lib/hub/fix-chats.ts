@@ -16,6 +16,8 @@ export type FixRecord = {
   id: string;
   text: string;
   screen: string;
+  /** The line in "Something's off" it was started from, by its id. */
+  about?: string;
   at: string;
   updatedAt: string;
   state: FixState;
@@ -46,7 +48,7 @@ export type FixRecord = {
 export type Fix = Pick<FixRecord, "id" | "text" | "screen" | "at" | "updatedAt" | "state" | "note" | "waitsFor" | "messages"> & { progress: FixProgress | null; pictures: Record<FixPicture, string | null> };
 
 const FIX_ID = /^r[0-9a-z]{6,12}$/;
-const FINISHED: readonly FixState[] = ["live", "dropped"];
+export const FINISHED: readonly FixState[] = ["live", "dropped"];
 const FINISHED_SHOWN_AT_MOST = 5;
 
 export function isFixId(id: string): boolean {
