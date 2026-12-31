@@ -1,6 +1,6 @@
 // Break team B: the school calendar, the crew clock and report day, on fake
 // dates in a temp school folder. Each `it.fails` is a real bug
-// (docs/break-log/team-b.md); it flips to a failure once the bug is fixed.
+// that flips to a failure once the bug is fixed.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";

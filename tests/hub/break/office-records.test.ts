@@ -1,5 +1,5 @@
 // Break team B: the office (report cards, lifelong folder, conference,
-// retention). Each `it.fails` is a real bug (docs/break-log/team-b.md).
+// retention). Each `it.fails` is a real bug.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";

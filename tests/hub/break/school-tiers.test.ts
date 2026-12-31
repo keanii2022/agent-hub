@@ -1,5 +1,5 @@
 // Break team B: school stages, tiers and IEP goals. Each `it.fails` is a real
-// bug (docs/break-log/team-b.md); it flips to a failure once the bug is fixed.
+// bug; it flips to a failure once the bug is fixed.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";

@@ -2,7 +2,6 @@
 // the crew npm scripts. Each `it.fails` is a real bug that flips to a failure
 // (and should become a plain `it`) once it's fixed. Everything runs in temp
 // folders with a temp HOME; nothing touches data/, ~/ or the live hub.
-// See docs/break-log/team-a.md for the plain-words write-up.
 import { execFile, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

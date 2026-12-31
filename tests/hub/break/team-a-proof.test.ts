@@ -1,6 +1,5 @@
 // Break team A: goals, levels and proof. Each `it.fails` is a real bug that
 // flips to a failure (and should become a plain `it`) once it's fixed.
-// See docs/break-log/team-a.md for the plain-words write-up.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
