@@ -19,6 +19,12 @@ add-only logbook and its own rules. The hub never decides anything by itself.
 | 10 | Decision door | Each project's own entrance for decisions. It re-checks with its own rules and may refuse | No | Only the project's own door | 12, Stage 2 (real) |
 | 11 | Floating widget | An Übersicht widget that draws the village on the desktop as a small island over the wallpaper. Every 5 seconds it runs the catch-up and village-state commands; in between it animates on its own clock. A failed run shows every house with "no news" | No | No | 21 |
 | 12 | Crew hook | Claude Code's SubagentStart/SubagentStop hooks run `scripts/hub/crew-hook.mjs`, which keeps `data/crew.json`: who on the crew is running, and how their last jobs ended. Locked and written whole, so runs starting at once never clash. Ported from build-board | No | No | 42 |
+| 13 | Phone app | The hub's main face: the crew, the Hall, the Classroom and every project as 3D objects you tap. Plain JavaScript and Three.js in `phone/`, no framework | No | No | 61, 153, 159 |
+| 14 | Hub server | Serves the phone app from the Mac, on loopback or a Tailscale address only. Pairing, a Face ID lock, live updates and phone notifications | No | No | 61, 75 |
+| 15 | Crew chats | Start one agent in one project's folder with a fixed list of what it may do. Anything past that list comes back as Allow or Deny | Claude Code, on the owner's plan | Only that project's folder | 54, 169 |
+| 16 | Crew clock | Every 15 minutes: is anything due, and is there room in the plan's limit? Study, checks and improvement rounds start here | Claude Code, on the owner's plan | Its own project folders | 92, 98 |
+| 17 | Classroom and notebook | What each agent is learning, the test that shows whether it helped, and the short lessons the whole crew shares | A small model on the Mac searches the notes | No | 168, 176, 177 |
+| 18 | Posts | Shows a project's planned posts and carries the owner's OK or note back. The project does the posting | No | Only the project's own door | 186 |
 
 ## Flow
 
@@ -52,7 +58,7 @@ Translator ──► Feed line ──► Feed checker ──► Hub store (add-o
 6. The owner approves, or rejects with a note. The decision is written to the store first. If it can't be written, nothing is sent (H5).
 7. The decision is handed to the project's own door. The project re-checks with its own rules and may refuse. The hub shows the answer.
 
-No server runs: the widget and the `hub:*` commands read from disk, and no project needs its own server running. (The web hub on localhost was cut in step 57.)
+The phone app and the desktop village are two views of the same record. The phone goes through the hub server; the village's `hub:*` commands read from disk. No project needs its own server running.
 
 ## The feed
 
@@ -95,7 +101,7 @@ One line per step. It says which project, which agent, which request, what step,
 
 **A request's life.** A `needs_human` line opens it. It is closed by a later line for the same request, in the same project, that is either a decision (its `refers_to` points at the `needs_human` line) or a finish (its status is `done`, `blocked` or `failed`). If a request asks again with a new `needs_human` line, the newest one is the open one. The desk shows the open ones. (Settled in step 2, Q3.)
 
-## What you see
+## What the desktop village shows
 
 | The feed says | The village shows |
 |---------------|-------------------|
@@ -111,18 +117,19 @@ One line per step. It says which project, which agent, which request, what step,
 | No project in the house | A for-sale sign |
 | Nothing going on anywhere | A small "all quiet" sign by the desk |
 
-## Planned folders
+## Folders
 
 ```
+phone/               the phone app: the stage, its rooms, sprites and icons
+scripts/hub/         the hub server, the crew's chats and the hub:* commands
+scripts/crew/        the crew's school: goals, tests, records
 lib/feed/            the format and the checker
 lib/store/           the add-only record
 lib/hub/             the running hub: real feeds, the record, the clock
 lib/village/         pixel engine, plaza, houses, characters, chat words
 lib/desk/            what lies on the owner's desk, in the order asks are brought
 lib/decisions/       the decision writer and the project doors
-lib/translators/     one per project (Stage 2)
 widget/              the floating widget's island and its install command
-scripts/hub/         the hub:* commands the widget runs
 mcp/                 the MCP server for Claude sessions
 config/              the list of projects and houses
 tests/  e2e/         Vitest and Playwright
@@ -140,7 +147,7 @@ The floating widget is installed with `npm run widget:install` (optionally follo
 
 Feed checker, store, decisions, the ask dialog, and the village's state (what the village believes is happening).
 
-- Ordinary tests: Vitest, plus Playwright for the widget (`e2e/widget-package.spec.ts`).
+- Ordinary tests: Vitest, plus Playwright for the phone app (`e2e/versions/`) and the widget (`e2e/widget-package.spec.ts`).
 - Tests make up their own lines in fixtures, never shown in the app: no AI calls and no network, so tests are fast, free and give the same result every time.
 - Each test names the rule it checks by ID (see `RULES.md`), for example "H5: a decision that can't be written is not sent".
 

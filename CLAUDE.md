@@ -1,8 +1,9 @@
 # Agent Hub: working rules
 
-A pixel-art village that shows all of the owner's AI agents and what their
-workflows are doing. One house per project, one resident per agent. A human
-desk in the middle collects everything that needs the owner.
+A phone app for running the owner's crew of AI agents: who's working, what
+needs a yes or no, what each one is learning. Every project and every agent is
+a 3D object you tap (`phone/versions/stage/`). It began as a pixel-art village
+on the desktop, which still works and reads the same record.
 
 ## Where things are
 
@@ -17,7 +18,7 @@ desk in the middle collects everything that needs the owner.
 TypeScript, SQLite (Node's built-in one), Vitest, Playwright,
 Übersicht for the floating desktop widget (the owner asked for it on 2026-11-13).
 The crew notebook's search runs a small model on the Mac: EmbeddingGemma with `onnxruntime-node` and `@huggingface/tokenizers` (the owner OK'd it on 2026-12-24).
-The village uses a plain canvas: no game library.
+The phone app is plain JavaScript with `three`. The village uses a plain canvas: no game library.
 Ask before adding anything outside this list.
 
 ## Session rules

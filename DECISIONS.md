@@ -1244,3 +1244,12 @@ Template:
 - It's only for talking. Nothing gets made or posted from it.
 - ffmpeg makes the stills. It was already on this Mac, so nothing new was added.
 **Left for later:** using somebody's video in a post with the owner talking over it. Not asked for yet. The project rooms' own chat has no + either.
+
+## The front page catches up (2026-12-30)
+
+**Built:** a new README that opens with the 3D hub, a phone-first setup guide, and an architecture page that covers the phone app, the hub server, the crew's chats, the clock, the Classroom and posts. `e2e/versions/readme-pictures.spec.ts` retakes the README's pictures from the real app with made-up chats.
+
+**Decided:**
+- The README says the chats and scores in its pictures are made up.
+- The December bug-hunt log, the step 61 and 64 reviews and the December 16 audit left the repo. Git still has them.
+- The privacy check allows two made-up test lines, each with its reason.

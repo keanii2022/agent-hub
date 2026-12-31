@@ -1,8 +1,13 @@
-# Stage 1 plan
+# Plan
 
-One step per session. The step marked **current** is the one to work on.
+Every step of the hub, oldest first. One step per session. The step marked **current** is the one to work on.
 
-**PRIORITY NOW (owner, 2026-12-11): Step 61, the hub on the phone. Build it in the iPhone simulator; Tailscale comes last.**
+- **Stage 1:** the pixel-art village, on made-up data.
+- **Stage 2:** real projects, the desktop widget, chats with the crew.
+- **Stage 3:** the lean hub, and the hub on the phone.
+- **Stage 4:** the calm hub, and the crew's school.
+- **Stage 5:** the 3D home. This is where it is now.
+
 Part numbers match `ARCHITECTURE.md`. Rule IDs match `RULES.md`.
 
 **How to use this file**
@@ -10,6 +15,8 @@ Part numbers match `ARCHITECTURE.md`. Rule IDs match `RULES.md`.
 - A step is finished only when its "done when" is true, with proof shown (for example, test output).
 - To tick a step: change its Status to `done`, tick its box, and mark the next step `current`.
 - Statuses: `not-started`, `current`, `done`. Only one step is ever `current`.
+
+## Stage 1: the village
 
 **Milestones**
 
@@ -790,7 +797,7 @@ Decided when each starts. The rules in `RULES.md` stay the same.
 
 ## Stage 4: calm hub (Keani 2026-12-15)
 
-Keani: "if somebody was to hand this to me, it would stress me the fuck out." The hub works but is too many buttons in too many places, a confusing chat, a dated look, and no real proof the crew learns. Goal: one hub on the Mac and the phone that a stranger could use without help. Keani asked not to build their words literally: use judgment, keep it simple. Houses are projects. Non-house buildings are core operations. The heart (approval-desk's old spot) is the hub's own workshop, where you fix the hub. Money crew and school stay as decided; only how they're shown changes.
+Keani: "if somebody was to hand this to me, it would stress me out." The hub works but is too many buttons in too many places, a confusing chat, a dated look, and no real proof the crew learns. Goal: one hub on the Mac and the phone that a stranger could use without help. Keani asked not to build their words literally: use judgment, keep it simple. Houses are projects. Non-house buildings are core operations. The heart (approval-desk's old spot) is the hub's own workshop, where you fix the hub. Money crew and school stay as decided; only how they're shown changes.
 
 ### 140. Tap a house, see where it's at
 - **Status:** done
@@ -1190,7 +1197,7 @@ Decided so far:
 
 ### 191. The phone buzzes when a post doesn't make it
 
-- **Status:** not-started (built 2026-12-28; waits on going live)
+- **Status:** done (live 2026-12-30)
 - **Goal:** one buzz when a scheduled post fails, or can't reach one of its pages.
 - **Done when:** tests pass, and it's running on the phone's hub.
 - **Scope:** `scripts/hub/post-news.ts`.

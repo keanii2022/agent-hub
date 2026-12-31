@@ -33,7 +33,10 @@ export interface Allowance {
   reason: string;
 }
 
-export const ALLOWED: Allowance[] = [];
+export const ALLOWED: Allowance[] = [
+  { file: "tests/hub/notion-logs.test.ts", contains: "Skipped while you were away: Edit", reason: "a made-up home folder the test turns into plain words" },
+  { file: "tests/hub/resume-tool.test.ts", contains: "robin@example.com", reason: "a made-up person's number on a made-up resume" },
+];
 
 export interface PublicCheckResult {
   findings: Finding[];

@@ -1,36 +1,59 @@
 # Setup and reference
 
-## Run it
+You need macOS, Node 24 and [Claude Code](https://claude.com/claude-code), signed in.
 
-You need Node 24 and macOS for the widget.
+## Try the demo
 
-The hub lives in a desktop widget that runs in [Übersicht](https://tracesof.net/uebersicht/):
-
-```
+```bash
 npm install
-npm run widget:install
+npm run hub:phone-demo
 ```
 
-That writes a small widget into Übersicht's widgets folder that draws with this
-repo's code (`npm run widget:install -- <folder>` for another folder). Run it
-again after pulling to update.
+Made-up projects and a pretend `claude`, in a throwaway folder. It prints a link
+to open. It never touches your real projects, and no AI runs. The 3D models
+aren't in this repo, so projects show as plain blocks.
 
-The widget sits under every window. `npm run hub:show` shows the desktop
-(Mission Control's Show Desktop, like F11) and opens the widget's close look.
-To put it on a key, in the Shortcuts app:
+## Run the hub
 
-1. New shortcut, add the **Run Shell Script** action with
-   `export PATH=<node folder>:$PATH; cd <path to agent-hub> && npm run hub:show`,
-   where `<node folder>` is what `dirname $(which node)` prints in your
-   terminal (Shortcuts doesn't load your shell setup).
-2. In the shortcut's details (the ⓘ panel), **Add Keyboard Shortcut** and
-   press the keys you want.
+It's a small web app that runs on the Mac and opens on the phone.
 
-The first press, macOS asks whether Shortcuts may control Übersicht; allow it
-so the widget zooms at once. Without it the close look still opens at the
-widget's next refresh, within 20 seconds. Pressing again brings the windows back.
+```bash
+npm run hub:phone                 # serves it on http://127.0.0.1:4180 and prints a pair link
+npm run hub:phone -- pair         # prints the pair link again
+npm run hub:phone -- new-token    # new link; every paired phone has to pair again
+```
 
-## The house chat: what it can and can't do
+Open the pair link once. It signs that browser in and drops the token from the
+address bar.
+
+### On your phone
+
+<img src="screenshots/phone-home.png" alt="The hub on a phone: the Classroom and the Hall, the ten crew members, and three projects on round stands." width="260">
+
+1. Put [Tailscale](https://tailscale.com) (a private network between your own
+   devices) on the Mac and the phone.
+2. On the Mac, run `npm run hub:install -- <mac>.<tailnet>.ts.net`. That keeps
+   the hub up in the background, from a frozen copy of the code. Run it again
+   after a change to put the change on the phone.
+3. Open the pair link on the phone, then Share, Add to Home Screen.
+4. The app offers to set up Face ID (a passkey). From then on nothing opens
+   without it, and it asks again after 5 idle minutes. Lost the passkey? Pair
+   again from the Mac and set up a new one.
+
+The hub only listens on the Mac itself or a Tailscale address and refuses
+anything else, including 0.0.0.0. Never put it behind a public tunnel: it can
+approve commands on the Mac. The Mac has to stay awake.
+
+### The crew's own time
+
+```bash
+npm run crew:clock:install        # the crew's clock: study, improvement rounds, checks
+npm run hub:notebook-model        # the small model that searches the crew's shared notes
+```
+
+Both are optional. The clock starts Claude runs on your own plan.
+
+## Project chats: what they can and can't do
 
 Each message goes to one agent of the crew, the agents with a file in
 `~/.claude/agents/`:
@@ -40,14 +63,13 @@ Each message goes to one agent of the crew, the agents with a file in
 - **Matched:** otherwise, the agent whose description fits the words best
   ("build the login page" goes to the builder, "is this plan any good" to the
   skeptic).
-- **Otherwise** the builder (Hexx) answers. No model is asked, so the panel
-  says "Hexx is on it..." the moment the message is sent, and while the reply
-  runs, that crew member walks over and works in the house.
+- **Otherwise** the builder (Hexx) answers. No model is asked, so the
+  chat shows who's on it the moment the message is sent.
 
 The agent then runs as `claude -p --agent <name> --resume <its session for that
-house>` in the project's folder, with no shell in between. Every reply starts
-with the house's latest shared conversation (who said what), so each agent
-knows what the others did. Every house gets a fixed rule, written per house in
+project>` in the project's folder, with no shell in between. Every reply starts
+with the project's latest shared conversation (who said what), so each agent
+knows what the others did. Every project gets a fixed rule, written in
 `config/houses.ts`:
 
 - **Can:** read, edit and write files in its own project folder, search, look at
@@ -56,12 +78,12 @@ knows what the others did. Every house gets a fixed rule, written per house in
   touch anything outside its folder. For anything bigger, it tells me to open
   the full view.
 - **Asks me:** a plain `git push`, anything else the agent wants, and anything Claude Code's own
-  safety checks stop, shows in the panel as Allow / Deny. Only my click answers
+  safety checks stop, shows in the chat as Allow / Deny. Only my tap answers
   it; nothing is allowed by itself, and no answer in 15 minutes is a no. The
   chat's claude runs in the plain asking mode with the hub's own MCP server as
   its permission prompt tool (`mcp/permission-tool.ts`).
 - One message at a time, up to 4000 characters. Closing the box only hides it:
-  the reply keeps going, and opening the house again shows how far it got. Stop
+  the reply keeps going, and opening the project again shows how far it got. Stop
   stops it, and a reply is cut off after 25 minutes (10 of work plus a whole approval wait).
 - **Parallel** is the one exception, for that run only: it may also start
   subagents and use git worktree, checkout, switch, branch, merge, add, commit,
@@ -71,31 +93,6 @@ knows what the others did. Every house gets a fixed rule, written per house in
 
 The tests run against a fake `claude` command; one real conversation has
 been checked by hand.
-
-## Phone
-
-The same house chats on a phone: tap a house card, talk to its crew, Allow or
-Deny, with the quick buttons, the status strip and sounds. It runs on the Mac.
-
-```bash
-npm run hub:phone                 # serves it on http://127.0.0.1:4180 and prints a pair link
-npm run hub:phone -- pair         # prints the pair link again
-npm run hub:phone -- new-token    # new link; every paired phone has to pair again
-```
-
-Open the pair link once on the phone (Safari in the iPhone Simulator reaches
-the Mac's 127.0.0.1 as is). It signs that browser in and drops the token from
-the address bar. Then Share, Add to Home Screen for the app.
-
-Later, over Tailscale: start it on the Mac's Tailscale address,
-`npm run hub:phone -- --host 100.x.y.z`, and pair from the phone. It only
-listens on loopback or a Tailscale address and refuses anything else,
-including 0.0.0.0. Never put it behind a public tunnel: it can approve
-commands on the Mac.
-
-The Mac must stay awake (Settings → Battery → prevent sleep when plugged in), and `npm run hub:install -- <mac>.<tailnet>.ts.net` keeps the hub up.
-
-Face ID lock: right after pairing on the `.ts.net` name, the app offers to set up Face ID (a passkey); from then on the hub and the preview refuse everything until a Face ID check, and ask again after 5 idle minutes. Lost the passkey? Pair again from the Mac (`npm run hub:phone -- pair`) and set up a new one.
 
 ## Settings
 
@@ -151,6 +148,38 @@ The MCP server, as `claude mcp add` writes it into `~/.claude.json`:
 
 The hook is plain Node with nothing to install, and never fails a session.
 
+## The desktop village
+
+The first version of the hub: a pixel-art village on the desktop, one house per
+project. It still works and reads the same record.
+
+![The village: project houses with neon name signs, the owner at a desk in the middle, and the ledger underneath.](screenshots/widget-preview.png)
+
+It runs in [Übersicht](https://tracesof.net/uebersicht/):
+
+```
+npm run widget:install
+```
+
+That writes a small widget into Übersicht's widgets folder that draws with this
+repo's code (`npm run widget:install -- <folder>` for another folder). Run it
+again after pulling to update.
+
+The widget sits under every window. `npm run hub:show` shows the desktop
+(Mission Control's Show Desktop, like F11) and opens the widget's close look.
+To put it on a key, in the Shortcuts app:
+
+1. New shortcut, add the **Run Shell Script** action with
+   `export PATH=<node folder>:$PATH; cd <path to agent-hub> && npm run hub:show`,
+   where `<node folder>` is what `dirname $(which node)` prints in your
+   terminal (Shortcuts doesn't load your shell setup).
+2. In the shortcut's details (the ⓘ panel), **Add Keyboard Shortcut** and
+   press the keys you want.
+
+The first press, macOS asks whether Shortcuts may control Übersicht; allow it
+so the widget zooms at once. Without it the close look still opens at the
+widget's next refresh, within 20 seconds. Pressing again brings the windows back.
+
 ## Tests and the safety check
 
 ```
@@ -160,8 +189,8 @@ npm run e2e
 npm run check:public
 ```
 
-`npm run e2e` drives the widget in a browser against an invented, frozen
-village; it never touches the real record.
+`npm run e2e` drives the phone app and the village in a browser against made-up
+data; it never touches the real record.
 
 `npm run check:public` looks through every file git tracks for things that must
 never be published: keys and tokens, passwords in config, tracked `.env` files,
@@ -170,5 +199,10 @@ listed in a public file are read from `private/banned-names.txt` (never
 committed). Anything flagged on purpose goes in the `ALLOWED` list in
 `scripts/check-public.ts`, with a reason.
 
-The pictures here are taken by the widget test (`e2e/widget-package.spec.ts`)
-from its invented village, so `npm run e2e` retakes them.
+The README's pictures come from the real app with made-up chats:
+
+```
+README_PICTURES=docs/screenshots npx playwright test e2e/versions/readme-pictures.spec.ts
+```
+
+The village's picture is taken by `e2e/widget-package.spec.ts`.
