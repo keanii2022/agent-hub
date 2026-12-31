@@ -81,11 +81,11 @@ const DEBRIEFS = {
 
 const reactions: unknown[] = [];
 
-async function openStage(page: Page): Promise<{ problems: string[]; sent: unknown[] }> {
+async function openStage(page: Page, moves: object = MOVES): Promise<{ problems: string[]; sent: unknown[] }> {
   const sent: unknown[] = [];
   await page.route("**/api/classroom", (route) => route.fulfill({ json: CLASSROOM }));
   await page.route("**/api/whiteboard", (route) => route.fulfill({ json: WHITEBOARD }));
-  await page.route("**/api/crew/moves", (route) => route.fulfill({ json: MOVES }));
+  await page.route("**/api/crew/moves", (route) => route.fulfill({ json: moves }));
   await page.route("**/api/crew/debriefs", (route) => route.fulfill({ json: DEBRIEFS }));
   await page.route("**/api/crew/debriefs/put-back", (route) => {
     sent.push(route.request().postDataJSON());
@@ -292,6 +292,48 @@ test.describe("on a phone", () => {
     expect(sent.at(-1)).toEqual({ id: "sora-1" });
     await panel(page).getByRole("button", { name: "Show older debriefs" }).click();
     await expect(panel(page)).toContainText("My sheet still fits.");
+    expect(problems).toEqual([]);
+  });
+
+  test("Jobs says how each one ended, and which is still going (step 189)", async ({ page }) => {
+    const job = (hour: string, words: string, over: object) => ({ at: `2026-12-21T${hour}:00Z`, move: "study", words, why: "It was next.", status: "ran", ...over });
+    const moves = [
+      job("13:00", "Study", { running: true }),
+      job("12:00", "Improvement round in boxcutter", { end: { how: "failed", words: "The build stopped on a missing file.", at: "2026-12-21T12:20:00Z" } }),
+      job("11:00", "Class", { end: { how: "finished", words: "Learned how to space a list.", at: "2026-12-21T11:15:00Z" } }),
+    ];
+    const { problems } = await openStage(page, { ...MOVES, members: { sora: { quiet: 0, asked: 0, moves } } });
+    await openMember(page, "Sora");
+    await panel(page).getByRole("tab", { name: "Jobs" }).click();
+    await expect(panel(page)).toContainText("Working now");
+    await expect(panel(page)).toContainText("The build stopped on a missing file.");
+    await expect(panel(page)).toContainText("FinishedLearned how to space a list.");
+    await expect(panel(page)).toContainText("Didn't finishThe build stopped on a missing file.");
+    await panel(page).getByText("The build stopped on a missing file.").scrollIntoViewIfNeeded();
+    await shoot(page, "phone-agent-ends");
+    expect(problems).toEqual([]);
+  });
+
+  test("the Classroom shows how each one's last class went (step 189)", async ({ page }) => {
+    const { problems } = await openStage(page);
+    const last = (over: object) => ({ at: "2026-12-21T09:00:00Z", saved: true, title: null, learned: null, made: [], why: null, ...over });
+    const [sora] = CLASSROOM.crew;
+    const crew = [
+      { ...sora, lastClass: last({ title: "Line up the left edges first", learned: "People read a list down its left edge, so that edge has to be straight.", made: ["Settings redraw"] }) },
+      { ...sora, name: "hexx", lastClass: last({ saved: false, why: "Claude's limit ran out before the class was over." }) },
+    ];
+    await page.route("**/api/classroom", (route) => route.fulfill({ json: { crew } }));
+    await page.getByRole("button", { name: "Classroom, training" }).click();
+    await expect(panel(page).locator('.class-person[data-agent="sora"]')).toContainText("Last class: Line up the left edges first");
+    await expect(panel(page).locator('.class-person[data-agent="hexx"]')).toContainText("Last class: Nothing saved");
+    await shoot(page, "phone-classroom-last");
+    await panel(page).locator('.class-person[data-agent="sora"]').click();
+    await expect(panel(page).locator(".last-class")).toContainText("that edge has to be straight.");
+    await expect(panel(page).locator(".last-class")).toContainText("Made: Settings redraw");
+    await shoot(page, "phone-classroom-person-last");
+    await panel(page).getByRole("button", { name: "Everyone" }).click();
+    await panel(page).locator('.class-person[data-agent="hexx"]').click();
+    await expect(panel(page).locator(".last-class")).toContainText("Claude's limit ran out before the class was over.");
     expect(problems).toEqual([]);
   });
 

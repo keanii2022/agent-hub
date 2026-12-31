@@ -4,10 +4,9 @@
 // address, every /api call needs the pairing cookie, and the Host and Origin
 // headers must name the server itself (DNS rebinding and cross-site posts).
 
-import { clockJobStillRunning, clockStateFileOf, MONEY_SCRIPT, readClockState, type ClockJob, type ClockRunning } from "./crew-clock";
+import { clockJobStillRunning, clockStateFileOf, MONEY_SCRIPT, SCHOOL_SCRIPT, readClockState, type ClockJob, type ClockRunning } from "./crew-clock";
 import { startStudyNow, studyNowOf, type StudyNowDoors } from "./study-now";
 import { crewOf } from "./crew";
-import { spawn as spawnChild } from "node:child_process";
 import { runShowOf } from "./run-show";
 import { phonePosts } from "./phone-posts";
 import { NOTE_MAX_LENGTH } from "../../lib/decisions/words";
@@ -21,7 +20,7 @@ import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { readAheadForSearch } from "./crew-notebook";
 import { fixedPushOf, reportsOf } from "../../lib/hub/issue-status";
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { BlockList, isIP } from "node:net";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
@@ -77,6 +76,7 @@ import { restingNow } from "./window-budget";
 import { crewRunPausedWords, SIGNED_OUT_PUSH, shouldTellSignedOut, signedOutNow } from "./claude-login";
 import { SIGNED_OUT_NOTICE } from "../../lib/hub/signed-out";
 import { crewMovesTodayOf, movesFolderOf } from "./crew-moves";
+import { jobEndOf, jobOutcomesOf, logJobEnd, startClockScript } from "./job-ends";
 import { debriefsNowOf, putDebriefBack } from "./crew-debrief";
 import { leadsTodayOf } from "../crew/lead-log";
 import { HEAR_BYTES_AT_MOST, VoiceNotReady, voiceOf, type HearRound, type Voice } from "./voice";
@@ -1262,13 +1262,8 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
         crew: crewOf(desk.claudeHome).map((agent) => agent.name),
         paused: () => crewRunPausedWords(desk.chatsFolder, now),
         stillRunning: (running) => clockJobStillRunning(desk.chatsFolder, running, now),
-        start: (member) => {
-          const log = openSync(join(dirname(clockFile), "crew-clock.log"), "a");
-          const child = spawnChild("npm", ["run", "--silent", "crew:school", "--", "--member", member], { cwd: workshopFolder, detached: true, stdio: ["ignore", log, log] });
-          child.unref();
-          if (child.pid === undefined) throw new Error("School couldn't be started.");
-          return child.pid;
-        },
+        start: (member) => startClockScript(workshopFolder, clockFile, SCHOOL_SCRIPT, ["--member", member]),
+        jobEnded: (running) => logJobEnd(movesFolderOf(hubDataFolderOf(desk.chatsFolder)), running, jobEndOf(desk.chatsFolder, clockFile, running)),
       };
     }
     if (method === "GET" && path === "/api/class-tests") return send(response, 200, classroomOf(deskNow().chatsFolder));
@@ -1352,7 +1347,10 @@ export function createPhoneServer({ host, port, tokenFile, deskNow, files, serve
     if (path === "/api/crew/moves" && method === "GET") {
       const desk = deskNow();
       const dataFolder = hubDataFolderOf(desk.chatsFolder);
-      return send(response, 200, crewMovesTodayOf(movesFolderOf(dataFolder), desk.now, leadsTodayOf(dataFolder, desk.now)));
+      const places = { chatsFolder: desk.chatsFolder, clockFile: clockStateFileOf(desk.chatsFolder), movesFolder: movesFolderOf(dataFolder) };
+      const midnight = new Date(desk.now.getFullYear(), desk.now.getMonth(), desk.now.getDate());
+      const outcomes = jobOutcomesOf(places, readClockState(places.clockFile).running, (running) => clockJobStillRunning(desk.chatsFolder, running, desk.now), midnight);
+      return send(response, 200, crewMovesTodayOf(places.movesFolder, desk.now, leadsTodayOf(dataFolder, desk.now), outcomes));
     }
     // Each member's debriefs with what they changed, and Keani's way to undo one (step 173).
     if (path === "/api/crew/debriefs" && method === "GET") return send(response, 200, debriefsNowOf(hubDataFolderOf(deskNow().chatsFolder)));

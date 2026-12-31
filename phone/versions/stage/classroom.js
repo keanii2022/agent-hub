@@ -8,7 +8,7 @@ import { localDayOf, pieceWordsOf, shortWhyOf } from "../home/classroom.js";
 import { CREW, nameOf, roleOf } from "../home/people.js";
 import { dayOf } from "../home/training.js";
 import { onJobOf, part } from "./crew-panel.js";
-import { checkpointWordsOf, currentGoalOf, levelWordsOf, reportCardWordsOf, studyNowWordsOf, testScoreWordsOf } from "./crew-words.js";
+import { checkpointWordsOf, clockOf, currentGoalOf, lastClassWordsOf, levelWordsOf, reportCardWordsOf, studyNowWordsOf, testScoreWordsOf } from "./crew-words.js";
 import { openTurntable } from "./turntable.js";
 
 const READ_WHILE_RUNNING_MS = 4000;
@@ -201,6 +201,12 @@ function rowOf(now, agent, isInClass) {
     const line = make("span", "class-goal-line");
     line.append(make("span", "class-goal", goal.goal), make("span", "goal-count", `${goal.done}/${goal.steps}`));
     words.append(line, barOf(goal));
+    if (record.lastClass !== undefined) {
+      const last = lastClassWordsOf(record.lastClass);
+      const said = make("span", "class-last", `Last class: ${last.title}`);
+      said.classList.toggle("bad", last.bad);
+      words.append(said);
+    }
   }
   row.append(faceOf(agent), words, make("span", "class-go", "›"));
   const item = make("li");
@@ -218,7 +224,10 @@ function personOf(now, agent) {
   head.append(faceOf(agent), words);
   const parts = [backTo("Everyone", (byKeyboard) => goTo(now, HOME, byKeyboard)), head, sendToClassOf(now, agent)];
   if (record === undefined) parts.push(make("p", "focus-calm", now.crew === null ? "Can't reach their record right now." : "No classes on record yet."));
-  else parts.push(...progressOf(record));
+  else {
+    if (record.lastClass !== undefined && now.study?.inClass !== agent) parts.push(lastClassPartOf(record.lastClass));
+    parts.push(...progressOf(record));
+  }
   parts.push(testsOf(now, agent));
   return parts;
 }
@@ -243,6 +252,17 @@ function sendToClassOf(now, agent) {
   line.setAttribute("role", "status");
   holder.append(go, line);
   return holder;
+}
+
+function lastClassPartOf(last) {
+  const words = lastClassWordsOf(last);
+  const title = make("p", "focus-line", words.title);
+  title.classList.toggle("bad", words.bad);
+  const day = localDayOf(last.at);
+  const when = `${day === localDayOf(new Date()) ? "Today" : day}, ${clockOf(last.at)}`;
+  const each = part("Last class", title, ...words.lines.map((line) => make("p", "focus-sub", line)), make("p", "focus-sub class-when", when));
+  each.classList.add("last-class");
+  return each;
 }
 
 function progressOf(record) {

@@ -20,6 +20,8 @@ export type StudyNowDoors = {
   paused: () => string | null;
   stillRunning: (running: ClockRunning) => boolean;
   start: (member: string) => number;
+  /** Writes down how the clock's last job ended: this tap takes its place before the clock's next look. */
+  jobEnded?: (running: ClockRunning) => void;
 };
 
 export type StudyNowView = { left: number; busy: string | null; inClass: string | null };
@@ -56,6 +58,8 @@ export function startStudyNow(doors: StudyNowDoors, member: unknown): StudyNowAn
   const taps = tapsToday(state, doors.now);
   if (taps >= STUDY_NOW_PER_DAY) return { started: false, reason: `That's all ${STUDY_NOW_PER_DAY} for today. More tomorrow.` };
   const job: ClockJob = { kind: "script", script: SCHOOL_SCRIPT, member };
+  // Before the start: the new class writes over what the last one left.
+  if (state.running !== null) doors.jobEnded?.(state.running);
   const pid = doors.start(member);
   const at = doors.now.toISOString();
   mkdirSync(dirname(doors.clockFile), { recursive: true });

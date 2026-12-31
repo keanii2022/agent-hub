@@ -111,7 +111,18 @@ export function hallRowsOf(count, perRow) {
 
 const MOVE_STATUS_WORDS = { waiting: "Waiting its turn", ran: "Started", "turned down": "Turned down", "carried on": "Carried on" };
 
-/** A picked move's state in plain words (step 170). */
+/** How a started job ended (step 189). */
+const JOB_END_WORDS = {
+  finished: "Finished",
+  nothing: "Nothing to do",
+  failed: "Didn't finish",
+  "out of time": "Ran out of time",
+  stopped: "You stopped it",
+  going: "The clock moved on",
+  unseen: "Over, no word on how",
+};
+const BAD_ENDS = ["failed", "out of time"];
+
 /** The Study now button's label and the line under it: taps left, or why it can't go yet. */
 export function studyNowWordsOf(name, view, onJob) {
   const label = `Send ${name} to class`;
@@ -122,13 +133,28 @@ export function studyNowWordsOf(name, view, onJob) {
   return { label, enabled: true, line: `${view.left} left today · uses your Claude plan` };
 }
 
+/** A member's last class in plain words (step 189): the lesson, what they made, or that nothing was saved. */
+export function lastClassWordsOf(last) {
+  if (!last.saved) return { title: "Nothing saved", lines: [last.why ?? "The class ended without a lesson or anything made."], bad: true };
+  const lines = [last.learned, last.made.length > 0 ? `Made: ${last.made.join(", ")}` : null].filter(Boolean);
+  return { title: last.title ?? "Made something, no lesson written", lines, bad: false };
+}
+
 /** The question a tapped move puts in their chat box, ready to send or change. */
 export function askWhyOf(words) {
   return `why'd you pick "${words}"?`;
 }
 
-export function moveStatusWordsOf(status) {
-  return MOVE_STATUS_WORDS[status] ?? "";
+/** A picked move's state in plain words (step 170), down to how it ended. */
+export function moveStatusWordsOf(row) {
+  if (row.running) return "Working now";
+  return JOB_END_WORDS[row.end?.how] ?? MOVE_STATUS_WORDS[row.status] ?? "";
+}
+
+/** The state a move's dot shows: "bad" for a job that didn't make it. */
+export function moveLookOf(row) {
+  if (row.running) return "running";
+  return BAD_ENDS.includes(row.end?.how) ? "bad" : row.status;
 }
 
 /** How many ticks today cost nothing because nothing changed, and how often Claude was asked to choose. */

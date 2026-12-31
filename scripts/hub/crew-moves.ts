@@ -13,6 +13,7 @@ import { appendCapped, jsonLinesOf } from "../../lib/hub/capped-log";
 import type { LoggedLead } from "../crew/lead-log";
 import { askClaude } from "./ask-claude";
 import type { ClockJob, ClockOutcome, ClockWorld } from "./crew-clock";
+import type { JobEnd, JobOutcomes } from "./job-ends";
 
 export const MOVES_FOLDER = "crew-moves";
 export const MOVES_STATE_FILE = "state.json";
@@ -363,12 +364,16 @@ export function askClaudeToChoose(prompt: string, chatsFolder: string): string |
   return askClaude(prompt, CHOOSE_MODEL, chatsFolder);
 }
 
-export type MoveRow = { at: string; move: string; words: string; why: string; status: "waiting" | "ran" | "turned down" | "carried on"; reason?: string };
+export type MoveRow = { at: string; move: string; words: string; why: string; status: "waiting" | "ran" | "turned down" | "carried on"; reason?: string; running?: true; end?: JobEnd };
 export type MemberMoves = { moves: MoveRow[]; quiet: number; asked: number; leads?: LoggedLead[] };
 export type CrewMovesToday = { day: string; claudeRuns: number; members: Record<string, MemberMoves> };
 
 /** Today's picks for the phone, newest first, each with what came of it. */
-export function crewMovesTodayOf(folder: string, now: Date, leads: readonly LoggedLead[] = []): CrewMovesToday {
+export function crewMovesTodayOf(folder: string, now: Date, leads: readonly LoggedLead[] = [], outcomes: JobOutcomes = new Map()): CrewMovesToday {
+  const outcomeOf = (startedAt: string): Pick<MoveRow, "running" | "end"> => {
+    const outcome = outcomes.get(startedAt);
+    return outcome === undefined ? {} : outcome === "running" ? { running: true } : { end: outcome };
+  };
   const state = withToday(readMovesState(folder), now);
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const entries = jsonLinesOf<MoveEntry>(join(folder, MOVES_LOG_FILE), new Date(midnight.getTime() - 1));
@@ -378,7 +383,7 @@ export function crewMovesTodayOf(folder: string, now: Date, leads: readonly Logg
   entries.forEach((entry, index) => {
     // A ran line with a reason and no pick before it is Keani's own tap (step 174): its own row.
     if (entry.kind === "ran") {
-      if (entry.reason !== undefined) memberOf(entry.agent).moves.unshift({ at: entry.at, move: entry.move, words: entry.words, why: "", status: "ran", reason: entry.reason });
+      if (entry.reason !== undefined) memberOf(entry.agent).moves.unshift({ at: entry.at, move: entry.move, words: entry.words, why: "", status: "ran", reason: entry.reason, ...outcomeOf(entry.at) });
       return;
     }
     if (entry.kind === "turned-down" && entries.slice(0, index).some((earlier) => earlier.kind === "chose" && earlier.agent === entry.agent && earlier.move === entry.move)) return;
@@ -387,7 +392,7 @@ export function crewMovesTodayOf(folder: string, now: Date, leads: readonly Logg
     const row: MoveRow = { at: entry.at, move: entry.move, words: entry.words, why: entry.why ?? "", status: "waiting" };
     if (entry.kind === "turned-down") Object.assign(row, { status: "turned down", reason: entry.reason });
     else if (kindOf(entry.move) === "carry-on") row.status = "carried on";
-    else if (later?.kind === "ran") row.status = "ran";
+    else if (later?.kind === "ran") Object.assign(row, { status: "ran", ...outcomeOf(later.at) });
     else if (later?.kind === "turned-down") Object.assign(row, { status: "turned down", reason: later.reason });
     else if (replaced) Object.assign(row, { status: "turned down", reason: "They picked again before it ran." });
     memberOf(entry.agent).moves.unshift(row);

@@ -237,7 +237,17 @@ type StartedChat = {
   /** A hash of the carrier's command line as it was launched: a pid is only signalled while it still matches. */
   carrier?: string;
 };
-export type EndedChat = { runId: string; exitCode: number | null; stopped?: "timeout" | "owner" };
+export type EndedChat = { runId: string; exitCode: number | null; stopped?: "timeout" | "owner"; finishedAt?: string };
+
+/** What a Claude run left on disk: when it started, how it ended (null when it never said), and what it said. */
+export type LeftByRun = { startedAt: string; ended: EndedChat | null; stream: string; log: string };
+
+export function leftByRun(files: { started: string; done: string; stream: string; log: string }): LeftByRun | null {
+  const started = readJson<{ runId?: unknown; startedAt?: unknown }>(files.started);
+  if (typeof started?.runId !== "string" || typeof started.startedAt !== "string") return null;
+  const ended = readJson<EndedChat>(files.done);
+  return { startedAt: started.startedAt, ended: ended?.runId === started.runId ? ended : null, stream: readText(files.stream), log: readText(files.log) };
+}
 
 /** The hub's chat notes for the hub whose record is at `databasePath`. */
 export function chatsFolderOf(databasePath: string): string {
@@ -982,6 +992,12 @@ function parallelRouteOf(crew: readonly CrewAgent[]): { agent: CrewAgent } | nul
 /** The Parallel button: /parallel as the main thread, under the run's own rule and clock. */
 export function runParallel(desk: ChatDesk, project: string, { makeId, unattended }: Pick<SendOptions, "makeId" | "unattended"> = {}): ChatOutcome {
   return sendToHouse(desk, project, PARALLEL_MESSAGE, { makeId, parallel: true, unattended });
+}
+
+/** What the house's newest chat run left behind, when it was a Parallel run. */
+export function parallelRunOf(chatsFolder: string, project: string): LeftByRun | null {
+  const files = chatFiles(chatsFolder, project);
+  return startedOf(files)?.parallel === true ? leftByRun(files) : null;
 }
 
 /** Whether the reply running in the house now is a Parallel run. */

@@ -1168,12 +1168,16 @@ Decided so far:
 - **Status:** not-started (built and live 2026-12-28; waits on Keani's look)
 - **Goal:** no spot in the hub claims work is going or finished when the hub doesn't know that.
 - **Done when:** tests pass, and Keani has used it for a day without a false "done".
-- **Left, each its own piece:**
-  - Say how a crew job on the Jobs tab ended, not only that it started.
-  - Show live progress on a "Fix this" in Something's off, instead of sending you to the room.
-  - Show how the last class went in the Classroom.
-  - Let a note about a picture or clip start Sora.
-  - Buzz the phone when a scheduled post fails or loses a page.
+- **Left:** the five bigger ones became steps 189 to 192.
+
+### 189. How a job ended, and how the last class went
+
+- **Status:** not-started (built 2026-12-28; waits on Keani's look)
+- **Goal:** the Jobs tab says how each picked job ended and in a line what came of it, and the Classroom shows what each person's last class left behind.
+- **Done when:** tests pass, and a real job and a real class show their endings on the phone.
+- **Scope:** `scripts/hub/job-ends.ts`, `carry-script.mjs`, the crew clock, `scripts/crew/last-class.ts`, the crew and classroom files on the phone.
+- **Dependencies:** step 188.
+- **Out of scope:** endings for jobs from before this step. Nobody wrote those down, so they keep saying "Started".
 
 ## Calls to review
 

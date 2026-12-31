@@ -25,6 +25,7 @@ import { SCHOOL_FOLDER, crewMembersIn, nextMemberOf, owedTodayOf, stateOf as sch
 import { calendarIn, dueMembersIn, lastClosedWindowOn, localDayOf, reportedWindowIn } from "../crew/role-check";
 import { hubDataFolderOf } from "../../lib/hub/hub-log";
 import { nextNewReportOf } from "../../lib/hub/issue-status";
+import { jobEndOf, logJobEnd, startClockScript } from "./job-ends";
 import { finishFix, isFixRunning, startFix } from "./fix-report";
 import { FIX_MODE_BUSY_WORDS, isFixModeRunning } from "./fix-mode-run";
 import { trimInPlace } from "../../lib/hub/capped-log";
@@ -291,6 +292,8 @@ export type ClockDoors = {
   planHashOf?: (project: string) => string | null;
   /** The crew member whose school turn is next (who studied longest ago), for the clock's words. */
   nextStudent?: () => string | null;
+  /** Writes down how a job ended, or that the clock moved on while it kept going (`stuck` says why). */
+  jobEnded?: (running: ClockRunning, stuck: string | null) => void;
   /** Marks the report of a fix run that ended. */
   fixEnded?: (running: ClockRunning) => void;
   save: (state: ClockState) => void;
@@ -324,14 +327,16 @@ export function tickClock(doors: ClockDoors): ClockOutcome {
   const { now } = doors;
   const running = doors.state.running;
   const stillGoing = running !== null && doors.stillRunning(running, now);
+  let stuck: string | null = null;
   if (running !== null && stillGoing) {
-    const stuck = doors.stuckWords?.(running, now) ?? null;
+    stuck = doors.stuckWords?.(running, now) ?? null;
     if (stuck === null) return { outcome: "busy", words: `${jobWords(running.job)} is still running.` };
     const job = running.job;
     doors.told?.(job.kind === "script" ? job.script : job.kind === "fix" ? "agent-hub" : job.project, stuck);
   }
   const ended = running !== null && !stillGoing;
   const state = running === null ? doors.state : buildEndedState({ ...doors.state, running: null }, running, ended, doors);
+  if (running !== null) doors.jobEnded?.(running, stuck);
   if (running?.job.kind === "fix") doors.fixEnded?.(running);
   // A finished run is forgotten even on a tick that starts nothing.
   const forgetFinished = () => {
@@ -608,12 +613,19 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
         const sent = startFix(desk, repo, report);
         return sent.started ? { started: true } : { started: false, reason: sent.reason };
       },
+      jobEnded: (running, stuck) => {
+        try {
+          logJobEnd(movesFolder, running, stuck === null ? jobEndOf(chatsFolder, stateFile, running) : { how: "going", words: stuck, at: null });
+        } catch (problem) {
+          console.error(`${now.toISOString()} Couldn't write down how ${jobWords(running.job)} ended: ${problem instanceof Error ? problem.message : String(problem)}`);
+        }
+      },
       fixEnded: () => {
         const ended = finishFix(chatsFolder, now);
         // The pulse and the Notion log both read this line.
         if (ended !== null) console.log(`${now.toISOString()} ${JSON.stringify({ outcome: ended.fixed ? "fixed" : "needs_you", words: ended.words })}`);
       },
-      startScript: (script, member) => startDetached(repo, stateFile, script, member === undefined ? [] : ["--member", member]),
+      startScript: (script, member) => startClockScript(repo, stateFile, script, member === undefined ? [] : ["--member", member]),
       save: (state) => {
         mkdirSync(dirname(stateFile), { recursive: true });
         writeFileSync(stateFile, `${JSON.stringify(state, null, 2)}\n`);

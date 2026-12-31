@@ -42,7 +42,7 @@ export function entriesOf(log: string): LibraryEntry[] {
   return entries.map((entry) => ({ date: entry.date, text: entry.text.trim() }));
 }
 
-function filesUnder(agentFolder: string, relative: string, kind: LibraryFileKind): LibraryFile[] {
+export function filesUnder(agentFolder: string, relative: string, kind: LibraryFileKind): LibraryFile[] {
   const here = join(agentFolder, relative);
   if (!existsSync(here)) return [];
   return readdirSync(here, { withFileTypes: true }).flatMap((entry) => {

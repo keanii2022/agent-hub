@@ -12,7 +12,11 @@ import { ROLE_CHECKS, type RoleTask } from "../../config/role-checks";
 import { jsonLinesOf } from "../../lib/hub/capped-log";
 import { checksIn, localDayOf, type CheckRecord } from "../crew/role-check";
 import { classroomOf, crewFileOf, levelOfUses, usesOf } from "../crew/goals";
-import { candidatesIn, rulesIn, type Candidate } from "../crew/school";
+import { candidatesIn, rulesIn, stateOf as schoolStateOf, type Candidate } from "../crew/school";
+import { lastClassOf } from "../crew/last-class";
+import { clockJobStillRunning, clockStateFileOf, readClockState, SCHOOL_SCRIPT } from "./crew-clock";
+import { movesFolderOf } from "./crew-moves";
+import { jobEndsSince, type JobEndEntry } from "./job-ends";
 import { crewFeedbackFileOf, sendBacksFileOf, type ReworkArrived, type SentBack } from "./send-back";
 import { hubDataFolderOf, hubReportOf } from "../../lib/hub/hub-log";
 import { logOwnerTap } from "../../lib/hub/owner-log";
@@ -278,8 +282,19 @@ const MEMBER_FOLDER = /^[a-z][a-z0-9-]*$/;
 /** Files opened on the phone are the owner reading a shelf, which the access log keeps. */
 const OWNER_READER = "owner";
 
+/** Whether a class is going right now, and how the clock's last week of jobs ended. */
+export type ClassNews = { goingSince: string | null; ends: readonly JobEndEntry[] };
+
+const ENDS_LOOK_BACK_MS = 7 * 24 * 60 * 60 * 1000;
+
+function classNewsOf(chatsFolder: string, now: Date): ClassNews {
+  const running = readClockState(clockStateFileOf(chatsFolder)).running;
+  const inClass = running !== null && running.job.kind === "script" && running.job.script === SCHOOL_SCRIPT && clockJobStillRunning(chatsFolder, running, now);
+  return { goingSince: inClass ? running.startedAt : null, ends: jobEndsSince(movesFolderOf(hubDataFolderOf(chatsFolder)), new Date(now.getTime() - ENDS_LOOK_BACK_MS)) };
+}
+
 /** The newest report-day conference, when one ran, then every member with a shelf: their honest level (proven uses only), their classroom, school stage, help tier, next checkpoint, latest report card and folder summary when made, and whether the then-vs-now judge is trusted. Read-only. */
-export function phoneClassroomOf(schoolFolder: string, crewFile: string | null = crewFileOf()) {
+export function phoneClassroomOf(schoolFolder: string, crewFile: string | null = crewFileOf(), news: ClassNews = { goingSince: null, ends: [] }) {
   let names: string[];
   try {
     names = readdirSync(schoolFolder, { withFileTypes: true }).filter((entry) => entry.isDirectory() && MEMBER_FOLDER.test(entry.name)).map((entry) => entry.name).sort();
@@ -288,6 +303,7 @@ export function phoneClassroomOf(schoolFolder: string, crewFile: string | null =
   }
   const judgeTrusted = judgeTrustedIn(schoolFolder);
   const conference = latestConferenceIn(schoolFolder);
+  const classes = schoolStateOf(schoolFolder).last ?? {};
   return {
     ...(conference !== null && { conference }),
     crew: names.map((name) => {
@@ -299,6 +315,7 @@ export function phoneClassroomOf(schoolFolder: string, crewFile: string | null =
       const checkpoint = calendar === undefined ? null : calendar.current !== null ? { start: calendar.current.start, end: calendar.current.end, open: true } : { start: calendar.next.start, end: calendar.next.end, open: false };
       const reportCard = latestReportCardIn(folder);
       const summary = folderSummaryIn(folder);
+      const lastClass = lastClassOf(schoolFolder, name, classes[name], news.goingSince, news.ends);
       return {
         name,
         ...levelOfUses(provenUses),
@@ -312,6 +329,7 @@ export function phoneClassroomOf(schoolFolder: string, crewFile: string | null =
         ...(tier !== undefined && { tier: tier.now }),
         ...(checkpoint !== null && { checkpoint }),
         ...(reportCard !== null && { reportCard }),
+        ...(lastClass !== null && { lastClass }),
         ...(summary !== null && { folder: summary }),
       };
     }),
@@ -321,7 +339,7 @@ export function phoneClassroomOf(schoolFolder: string, crewFile: string | null =
 /** The JSON calls this file answers (GET /api/learning, GET /api/classroom, GET /api/hub-report, POST /api/taps, POST /api/call-log, POST /api/report), or null when the call is someone else's. Call only after the pairing cookie is checked. */
 export async function phoneLearningCallOf(method: string, path: string, readBody: () => Promise<Record<string, unknown> | null>, chatsFolder: string, phoneFolder: string): Promise<[number, unknown] | null> {
   if (method === "GET" && path === "/api/learning") return [200, phoneLearningOf(schoolFolderOf(chatsFolder))];
-  if (method === "GET" && path === "/api/classroom") return [200, phoneClassroomOf(schoolFolderOf(chatsFolder))];
+  if (method === "GET" && path === "/api/classroom") return [200, phoneClassroomOf(schoolFolderOf(chatsFolder), crewFileOf(), classNewsOf(chatsFolder, new Date()))];
   if (method === "GET" && path === "/api/hub-report") return [200, hubReportOf(hubDataFolderOf(chatsFolder), phoneFolder)];
   if (method === "POST" && path === "/api/taps") {
     const body = await readBody();

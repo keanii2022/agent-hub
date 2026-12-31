@@ -9,7 +9,7 @@ import { agoOf, at, button, get, make, post } from "../home/api.js";
 import { nameOf, roleOf } from "../home/people.js";
 import { hallTurnsOf, isOnTheJob, onWordsOf, presenceOf } from "../home/presence.js";
 import { follow, hasWaiting, keepWaiting, nearBottom, sendInto, settle, tagLine, thinkingLineOf } from "./chat-motion.js";
-import { askWhyOf, moveStatusWordsOf, quietWordsOf, lessonsUsedWordsOf, recentJobsOf, clockOf, dayFeedOf, dayRecapOf, debriefChangesOf, debriefMetaOf, noDebriefWordsOf, recapSentenceOf, timesWordOf } from "./crew-words.js";
+import { askWhyOf, moveLookOf, moveStatusWordsOf, quietWordsOf, lessonsUsedWordsOf, recentJobsOf, clockOf, dayFeedOf, dayRecapOf, debriefChangesOf, debriefMetaOf, noDebriefWordsOf, recapSentenceOf, timesWordOf } from "./crew-words.js";
 
 const TALK_LINES = 4;
 const TABS = ["Talk", "Jobs"];
@@ -339,7 +339,8 @@ function statsOf(agent, recap) {
 
 function moveItemOf(row, ask) {
   const body = make("div", "feed-body");
-  body.append(make("span", "feed-words", row.words), make("span", "feed-meta", moveStatusWordsOf(row.status)));
+  body.append(make("span", "feed-words", row.words), make("span", "feed-meta", moveStatusWordsOf(row)));
+  if (row.end?.words) body.append(make("span", "feed-end", row.end.words));
   if (row.why) body.append(make("span", "move-why", `"${row.why}"`));
   if (row.reason) body.append(make("span", "move-why move-reason", row.reason));
   body.append(button("move-ask", "Ask why", () => ask(askWhyOf(row.words))));
@@ -383,7 +384,7 @@ function todayPartOf(agent, ask, redrawFeed) {
   let staggered = 0;
   for (const item of all ? items : items.slice(0, FEED_FIRST)) {
     const row = make("li", "feed-item");
-    row.dataset.status = item.kind === "leads" ? "leads" : item.row.status;
+    row.dataset.status = item.kind === "leads" ? "leads" : moveLookOf(item.row);
     const time = make("time", "feed-time", clockOf(item.at));
     time.dateTime = item.at;
     time.title = agoOf(item.at);

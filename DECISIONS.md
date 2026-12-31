@@ -1212,3 +1212,8 @@ Template:
 - A resume that failed says "Didn't finish". The wrench only says the crew is on it once they are. The Projects sheet says when a 3D object isn't made yet or failed.
 **Decided:** "On now" only shows a job that's running, not the last thing they were up to.
 **Left for later:** listed under step 188 in `PLAN.md`.
+
+## Step 189: How a job ended, and how the last class went (2026-12-28)
+
+**Built:** Each job the crew clock starts now leaves a note on how it ended: finished, nothing to do, didn't finish, ran out of time or stopped, with one line on what came of it. The Jobs tab shows it, and says "Working now" while it runs. The Classroom shows each person's last class: the lesson, what they made, or "Nothing saved" and why.
+**Decided:** when nobody can tell how a job ended, it says so. The clock hears about an ending on its next tick, so it can take up to 15 minutes to show.

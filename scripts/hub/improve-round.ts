@@ -30,6 +30,7 @@ import {
   chatEnvironment,
   chatOfHouse,
   isRunning,
+  leftByRun,
   mcpConfigFor,
   parallelRuleOf,
   readJson,
@@ -37,6 +38,7 @@ import {
   writeWhole,
   type ChatDesk,
   type EndedChat,
+  type LeftByRun,
 } from "./talk-to-house";
 import { clockWordsOf, crewPausedWords, crewWindowOf, rememberWindowUse } from "./window-budget";
 
@@ -203,6 +205,10 @@ function roundFiles(chatsFolder: string, project: string) {
 }
 
 type StartedRound = { runId: string; startedAt: string; pid: number; worktree: string; carrier?: string };
+
+export function roundRunOf(chatsFolder: string, project: string): LeftByRun | null {
+  return leftByRun(roundFiles(chatsFolder, project));
+}
 
 export function isRoundRunning(chatsFolder: string, project: string): boolean {
   const files = roundFiles(chatsFolder, project);

@@ -7,6 +7,7 @@
   --waiting: var(--glow);
   --lead: #a9cbe8;
   --down: #ff9d8f;
+  --bad: #ff5c4a;
 }
 
 .today-recap {
@@ -121,17 +122,19 @@
 }
 
 .feed-item[data-status="ran"] { --bead: var(--ran); }
+.feed-item[data-status="running"] { --bead: var(--ran); }
+.feed-item[data-status="bad"] { --bead: var(--bad); }
 .feed-item[data-status="waiting"] { --bead: var(--waiting); }
 .feed-item[data-status="turned down"] { --bead: var(--down); }
 .feed-item[data-status="leads"] { --bead: var(--lead); }
 .feed-item[data-status="carried on"] .feed-dot { background: transparent; }
 
-.feed-item[data-status="waiting"] .feed-dot::after {
+.feed-item:is([data-status="waiting"], [data-status="running"]) .feed-dot::after {
   content: "";
   position: absolute;
   inset: -5px;
   border-radius: 50%;
-  border: 1px solid var(--waiting);
+  border: 1px solid var(--bead);
   animation: bead-breathe 2.4s ease-out infinite;
 }
 
@@ -151,6 +154,12 @@
 .feed-meta {
   color: var(--dim);
   font-size: var(--size-small);
+}
+
+.feed-end {
+  flex-basis: 100%;
+  font: 400 14px/1.4 var(--font);
+  overflow-wrap: anywhere;
 }
 
 .feed-item[data-status="turned down"] .feed-words {
@@ -372,7 +381,7 @@
   .feed-item.arrive,
   .lead-fold.open .lead-name,
   .tick.ticking,
-  .feed-item[data-status="waiting"] .feed-dot::after {
+  .feed-item:is([data-status="waiting"], [data-status="running"]) .feed-dot::after {
     animation: none;
   }
 

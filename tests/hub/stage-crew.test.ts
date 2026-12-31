@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askWhyOf, checkpointWordsOf, studyNowWordsOf, crewListOf, dayFeedOf, dayRecapOf, debriefChangesOf, debriefMetaOf, noDebriefWordsOf, frameAt, hallRowsOf, moveStatusWordsOf, onceFrameAt, quietWordsOf, recapSentenceOf, lessonsUsedWordsOf, recentJobsOf, levelWordsOf, reportCardWordsOf, currentGoalOf, testScoreWordsOf, timesWordOf } from "../../phone/versions/stage/crew-words.js";
+import { askWhyOf, checkpointWordsOf, studyNowWordsOf, crewListOf, dayFeedOf, dayRecapOf, debriefChangesOf, debriefMetaOf, noDebriefWordsOf, frameAt, hallRowsOf, moveStatusWordsOf, onceFrameAt, moveLookOf, quietWordsOf, recapSentenceOf, lessonsUsedWordsOf, recentJobsOf, levelWordsOf, reportCardWordsOf, currentGoalOf, testScoreWordsOf, timesWordOf } from "../../phone/versions/stage/crew-words.js";
 import { lineKeyOf } from "../../phone/versions/stage/chat-motion.js";
 
 const CREW = ["hexx", "sora"];
@@ -103,10 +103,15 @@ describe("picked moves in plain words (step 170)", () => {
     expect(quietWordsOf(0, 0)).toBe("0 quiet ticks, no Claude used");
     expect(quietWordsOf(1, 1)).toBe("1 quiet tick, no Claude used · picked with Claude once");
     expect(quietWordsOf(12, 3)).toBe("12 quiet ticks, no Claude used · picked with Claude 3 times");
-    expect(moveStatusWordsOf("waiting")).toBe("Waiting its turn");
-    expect(moveStatusWordsOf("turned down")).toBe("Turned down");
+    expect(moveStatusWordsOf({ status: "waiting" })).toBe("Waiting its turn");
+    expect(moveStatusWordsOf({ status: "turned down" })).toBe("Turned down");
     // The clock only knows it started one, so it never says it got done.
-    expect(moveStatusWordsOf("ran")).toBe("Started");
+    expect(moveStatusWordsOf({ status: "ran" })).toBe("Started");
+    expect(moveStatusWordsOf({ status: "ran", running: true })).toBe("Working now");
+    expect(moveStatusWordsOf({ status: "ran", end: { how: "finished" } })).toBe("Finished");
+    expect(moveStatusWordsOf({ status: "ran", end: { how: "failed" } })).toBe("Didn't finish");
+    expect(moveLookOf({ status: "ran", end: { how: "failed" } })).toBe("bad");
+    expect(moveLookOf({ status: "ran", end: { how: "nothing" } })).toBe("ran");
   });
 
 });

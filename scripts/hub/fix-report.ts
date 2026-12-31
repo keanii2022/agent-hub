@@ -17,7 +17,7 @@ import { isForSale } from "../../lib/village/houses/list";
 import { folderGateSettingsOf } from "./folder-gate-settings";
 import { houseNotePath } from "./house-notes";
 import { realGit, roundArgsOf, roundRuleOf, type GitRunner } from "./improve-round";
-import { carrierTokenOf, chatEnvironment, isRunning, mcpConfigFor, readJson, readText, writeWhole, type ChatDesk, type EndedChat } from "./talk-to-house";
+import { carrierTokenOf, chatEnvironment, isRunning, leftByRun, mcpConfigFor, readJson, readText, writeWhole, type ChatDesk, type EndedChat, type LeftByRun } from "./talk-to-house";
 import { crewPausedWords, rememberWindowUse } from "./window-budget";
 
 export const FIX_PROJECT = "agent-hub";
@@ -45,6 +45,10 @@ function fixFiles(chatsFolder: string) {
     stream: houseNotePath(chatsFolder, FIX_PROJECT, ".fix.stream.jsonl"),
     log: houseNotePath(chatsFolder, FIX_PROJECT, ".fix.log"),
   };
+}
+
+export function fixRunOf(chatsFolder: string): LeftByRun | null {
+  return leftByRun(fixFiles(chatsFolder));
 }
 
 export function isFixRunning(chatsFolder: string): boolean {

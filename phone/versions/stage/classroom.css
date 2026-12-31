@@ -272,6 +272,23 @@
   height: 3px;
 }
 
+.class-last {
+  overflow: hidden;
+  color: var(--dim);
+  font-size: var(--size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.class-last.bad,
+.last-class .bad {
+  color: #ffb4a8;
+}
+
+.last-class .focus-sub {
+  margin-top: 6px;
+}
+
 .class-now {
   color: #8ff0b4;
   font-size: var(--size-side);
