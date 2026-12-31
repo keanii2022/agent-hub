@@ -1222,3 +1222,8 @@ Template:
 
 **Built:** "Fix this" on a line in Something's off opens the same fix chat as the wrench, with its steps moving. The line itself says how far it is and has an Open button. It leaves the list once the fix is live.
 **Decided:** one line gets one fix chat, so a second tap opens the one that's there. The old way, a message to the project's room, is gone.
+
+## Step 191: The phone buzzes when a post doesn't make it (2026-12-28)
+
+**Built:** One buzz when a scheduled post doesn't go out, misses a page, or won't reach a page it's set for.
+**Decided:** no buzz while the project itself isn't sure yet. The hub never tries again by itself (H1).

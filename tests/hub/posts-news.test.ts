@@ -21,7 +21,7 @@ beforeEach(() => {
 
 describe("the buzz when a post is waiting (step 186)", () => {
   it("tells about a waiting post once, even after a restart, and never about the others", () => {
-    tell(WAITING_POST, SCHEDULED_POST, OUT_POST);
+    tell(WAITING_POST, SCHEDULED_POST);
     tell(WAITING_POST);
     expect(told).toEqual([{ title: "Thursday's post is ready to check", body: "The kettle at night", house: "kettle", post: "kettle/kettle-thursday" }]);
   });
@@ -44,13 +44,38 @@ describe("the buzz when a post is waiting (step 186)", () => {
   });
 
   it("tells once when Mars got stuck on a sent-back post, and again for the next try (step 187)", () => {
-    const stuck = (run: string | null) => tellNewPosts({ folder, push: (payload) => told.push(payload), writePrivately: (file, text) => writeFileSync(file, text), stuckRunOf: () => run }, [streetPost({ ...WAITING_POST, state: "changing" })]);
+    const stuck = (run: string | null, who = "Mars") => tellNewPosts({ folder, push: (payload) => told.push(payload), writePrivately: (file, text) => writeFileSync(file, text), stuckRunOf: () => (run === null ? null : { runId: run, who }) }, [streetPost({ ...WAITING_POST, state: "changing" })]);
     stuck(null);
     expect(told).toEqual([]);
     stuck("run-1");
     stuck("run-1");
     expect(told).toEqual([{ title: "Mars got stuck on Thursday's post", body: "The kettle at night. Tap to see why.", house: "kettle", post: "kettle/kettle-thursday" }]);
-    stuck("run-2");
-    expect(told).toHaveLength(2);
+    stuck("run-2", "Sora");
+    expect(told.map(({ title }) => title)).toEqual(["Mars got stuck on Thursday's post", "Sora got stuck on Thursday's post"]);
+  });
+});
+
+describe("the buzz when a post doesn't go out (step 191)", () => {
+  const lost = (post: object, ...pages: string[]) => ({ ...post, pages: WAITING_POST.pages.map((page) => (pages.includes(page.page) ? { ...page, problem: "Too many posts today." } : page)) });
+
+  it("tells once when nobody took it", () => {
+    const failed = { ...WAITING_POST, state: "failed", note: "Facebook: Too many posts today." };
+    tell(failed);
+    tell(failed);
+    expect(told).toEqual([{ title: "Thursday's post didn't go out", body: "The kettle at night. Tap to see why.", house: "kettle", post: "kettle/kettle-thursday" }]);
+  });
+
+  it("names the pages it lost, once, even after the others go out", () => {
+    const scheduled = lost({ ...WAITING_POST, state: "scheduled" }, "facebook", "instagram");
+    tell(scheduled);
+    tell({ ...scheduled, state: "out" });
+    expect(told.map(({ title }) => title)).toEqual(["Thursday's post won't reach Facebook and Instagram"]);
+    tell(lost({ ...WAITING_POST, id: "cup", state: "out" }, "instagram"));
+    expect(told.at(-1)).toMatchObject({ title: "Thursday's post missed Instagram" });
+  });
+
+  it("H10: stays quiet while the project isn't sure yet, and when every page took it", () => {
+    tell({ ...WAITING_POST, state: "scheduled", pages: WAITING_POST.pages.map((page) => ({ ...page, problem: "Not sure yet if it goes out here. Still checking with Buffer." })) }, SCHEDULED_POST);
+    expect(told).toEqual([]);
   });
 });

@@ -1188,6 +1188,15 @@ Decided so far:
 - **Dependencies:** step 179.
 - **Out of scope:** starting a fix without Keani's tap.
 
+### 191. The phone buzzes when a post doesn't make it
+
+- **Status:** not-started (built 2026-12-28; waits on going live)
+- **Goal:** one buzz when a scheduled post fails, or can't reach one of its pages.
+- **Done when:** tests pass, and it's running on the phone's hub.
+- **Scope:** `scripts/hub/post-news.ts`.
+- **Dependencies:** step 186.
+- **Out of scope:** trying the post again by itself.
+
 ## Calls to review
 
 ### Whole-app review, 2026-12-20 (on the iPhone sim, most important first; nothing built)
