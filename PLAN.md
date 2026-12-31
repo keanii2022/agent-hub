@@ -1197,6 +1197,15 @@ Decided so far:
 - **Dependencies:** step 186.
 - **Out of scope:** trying the post again by itself.
 
+### 192. A picture note starts Sora
+
+- **Status:** not-started (built 2026-12-28; waits on Keani's first real picture note)
+- **Goal:** when a note on a post is about the picture, clip or sound, Mars does the words and Sora does the rest, and the post shows who's on it.
+- **Done when:** tests pass, and one real picture note has come back as a new version.
+- **Scope:** `scripts/hub/post-changes.ts`, `post-studio.mjs`, the gates, `config/houses.ts`, the posts files on the phone.
+- **Dependencies:** step 187.
+- **Out of scope:** paid picture tools, downloads, and posting.
+
 ## Calls to review
 
 ### Whole-app review, 2026-12-20 (on the iPhone sim, most important first; nothing built)

@@ -16,8 +16,9 @@ const OUTCOMES = ["accepted", "refused", "no_answer", "not_sent", "unreachable"]
 const NOT_SURE = "Not sure it landed";
 const NOT_THROUGH = "That didn't get through";
 
-/** What a rework goes through: the first three come from what her run really did. */
+/** What a rework goes through: the first three come from what the run really did. */
 const STEPS = [["looking", "Reading"], ["building", "Rewriting"], ["checking", "Checking"], ["ready", "Ready"]];
+const PICTURE_STEPS = [["looking", "Looking"], ["building", "Making it"], ["checking", "Checking"], ["ready", "Ready"]];
 
 /** Half-typed notes by post, for this visit only. */
 const drafts = new Map();
@@ -86,11 +87,12 @@ function row(className, ...parts) {
   return made;
 }
 
-/** How far Mars is: filled steps are done, the glowing one is now. */
-function stepsOf({ step }) {
+/** How far it is: filled steps are done, the glowing one is now. */
+function stepsOf({ step, who }) {
   const steps = make("ol", "fix-steps");
-  const now = STEPS.findIndex(([each]) => each === step);
-  STEPS.forEach(([, name], place) => {
+  const names = who === "Sora" ? PICTURE_STEPS : STEPS;
+  const now = names.findIndex(([each]) => each === step);
+  names.forEach(([, name], place) => {
     const each = make("li", place < now ? "done" : place === now ? "now" : "", name);
     if (place === now) each.setAttribute("aria-current", "step");
     steps.append(each);
@@ -98,8 +100,8 @@ function stepsOf({ step }) {
   return steps;
 }
 
-function soFarOf({ minutes, doing }) {
-  const time = minutes < 1 ? "Just started." : `${minutes} min so far.`;
+function soFarOf({ minutes, doing, who }) {
+  const time = `${minutes < 1 ? "Just started." : `${minutes} min so far.`}${who === "Sora" ? " A new clip can take an hour." : ""}`;
   return make("p", "fix-minutes", doing === null ? time : `${time} ${doing}`);
 }
 
@@ -170,7 +172,7 @@ export function footOf(firstPost, { ask, changed, noteOpened }) {
     const box = make("textarea");
     box.rows = 3;
     box.maxLength = LONGEST_NOTE;
-    box.placeholder = "Say it in your own words";
+    box.placeholder = "The words, picture, clip or sound";
     box.value = drafts.get(ref()) ?? (isSentBack ? (post.change?.note ?? "") : "");
     // Sideways, an error takes the question's line, so the box carries its own name too.
     box.setAttribute("aria-label", "What should Mars change?");
@@ -212,11 +214,11 @@ export function footOf(firstPost, { ask, changed, noteOpened }) {
     const held = "It won't go out until you see it again.";
     if (change === null) return swap([say("Sent back to Mars", `${said}${held} She can't start on this one from here, so tell Claude it's there.`)], moves);
     if (change.state === "working") {
-      const line = say("Mars is on it", `${said}${held}`);
+      const line = say(`${change.who} is on it`, `${said}${held}`);
       line.setAttribute("role", "status");
       return swap([line, stepsOf(change), soFarOf(change)], moves);
     }
-    if (change.state === "stuck") return showStuck(say("Mars got stuck", `${change.why} ${held}`, { bad: true }), moves);
+    if (change.state === "stuck") return showStuck(say(`${change.who} got stuck`, `${change.why} ${held}`, { bad: true }), moves);
     const start = note ? button("posts-go", "Start Mars", () => startAgain()) : button("posts-go", "Tell her what to change", () => showNote());
     swap([say("Mars hasn't started", `${said}${held}`), answers(start)], moves);
   }
@@ -228,7 +230,9 @@ export function footOf(firstPost, { ask, changed, noteOpened }) {
 
   /** Starts Mars on a post that's already sent back, with a new note or the one she had. */
   async function startAgain(note) {
-    const stopSaying = showSending({ startedAt: Date.now() }, "Starting Mars…");
+    // Sora already has this note's picture half; new words go to Mars first.
+    const who = note === undefined ? (post.change?.who ?? "Mars") : "Mars";
+    const stopSaying = showSending({ startedAt: Date.now() }, `Starting ${who}…`);
     const reply = await within(startMars(post, note), GIVE_UP_MS).catch(() => null);
     const now = await readAgain(post).catch(() => undefined);
     stopSaying();
@@ -238,14 +242,14 @@ export function footOf(firstPost, { ask, changed, noteOpened }) {
       if (note !== undefined) drafts.delete(ref());
       return settleOn(now);
     }
-    const line = say(reply === null ? NOT_THROUGH : "Mars didn't start", reply?.words || "Try again in a moment.", { bad: true });
+    const line = say(reply === null ? NOT_THROUGH : `${who} didn't start`, reply?.words || "Try again in a moment.", { bad: true });
     if (note !== undefined) return showNoteProblem(line);
     showStuck(line);
   }
 
   foot.moveAlong = (now) => {
     const steps = foot.querySelector(".fix-steps");
-    if (steps === null || !isMarsOn(now) || now.version !== post.version || now.change.note !== post.change.note) return false;
+    if (steps === null || !isMarsOn(now) || now.version !== post.version || now.change.note !== post.change.note || now.change.who !== post.change.who) return false;
     post = now;
     steps.replaceWith(stepsOf(now.change));
     foot.querySelector(".fix-minutes").replaceWith(soFarOf(now.change));

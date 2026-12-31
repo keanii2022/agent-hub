@@ -1,9 +1,9 @@
-// A PreToolUse hook for a run that may use exactly one terminal command. The
+// A PreToolUse hook for a run that may use only the terminal commands named here. The
 // owner's own Claude settings already allow plenty of commands (npm, git, cp),
 // and a hook's "deny" is the only word that beats them.
 //
-// Usage: node command-gate.mjs <the one command, as it must be typed>
-const only = process.argv[2] ?? "";
+// Usage: node command-gate.mjs <a command, as it must be typed>...
+const only = process.argv.slice(2).filter((command) => command !== "");
 
 const answerOf = (decision, reason) => JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: decision, permissionDecisionReason: reason } });
 
@@ -16,6 +16,6 @@ process.stdin.on("end", () => {
   } catch {
     // Unreadable is refused below, the same as any other command.
   }
-  const isAllowed = only !== "" && typeof command === "string" && command.trim() === only;
-  process.stdout.write(isAllowed ? answerOf("allow", "The one command this run may use.") : answerOf("deny", `The only command you can run here is: ${only}`));
+  const isAllowed = typeof command === "string" && only.includes(command.trim());
+  process.stdout.write(isAllowed ? answerOf("allow", "A command this run may use.") : answerOf("deny", `The only ${only.length > 1 ? "commands" : "command"} you can run here: ${only.join("  or  ")}`));
 });

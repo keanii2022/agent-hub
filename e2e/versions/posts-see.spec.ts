@@ -68,7 +68,7 @@ test.describe("the list", () => {
   test("puts posts under their headings, the soonest first, and earlier ones newest first", async ({ page }) => {
     await stubPosts(page, [
       madeUpPost("wait", { title: "Kettle" }),
-      madeUpPost("change", { title: "Teapot", state: "changing", change: { state: "stuck", note: "Shorter.", why: "She stopped." } }),
+      madeUpPost("change", { title: "Teapot", state: "changing", change: { state: "stuck", who: "Mars", note: "Shorter.", why: "She stopped." } }),
       madeUpPost("late", { title: "Late cup", state: "scheduled", goesOut: fromNow(72) }),
       madeUpPost("soon", { title: "Soon cup", state: "scheduled", goesOut: fromNow(30) }),
       madeUpPost("missed", { title: "Missed", goesOut: fromNow(-24) }),

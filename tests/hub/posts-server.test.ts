@@ -45,7 +45,7 @@ say({ type: "text", text: "Reading it" });
 say({ type: "tool_use", name: "Edit", input: {} });
 say({ type: "text", text: "Writing it shorter" });
 await until("go-on");
-const plan = readFileSync("mars", "utf8");
+const plan = readFileSync(args.includes("sora") ? "sora" : "mars", "utf8");
 if (plan === "finish") {
   const posts = readFileSync("posts.txt", "utf8").trim().split("\\n").map((line) => JSON.parse(line));
   writeFileSync("posts.txt", posts.map((post) => JSON.stringify(post.state === "changing" ? { ...post, state: "waiting", version: "v-new", note: null } : post) + "\\n").join(""));
@@ -81,7 +81,7 @@ beforeEach(async () => {
   writeFileSync(join(folder, "posts", WAITING_POST.media.file), "made-up clip");
   const street = [{ project: PHONE_PROJECT, folder }];
   const [house] = houseListOf(street);
-  const commands = { folder, asks: [], decide: [], posts: { media: "posts", list: [process.execPath, "posts.mjs", "list"], answer: [process.execPath, "posts.mjs", "answer"], change: { agent: "mars", guide: "posts/README.md", file: "post.json", ready: ["node", "posts.mjs", "ready"] } } };
+  const commands = { folder, asks: [], decide: [], posts: { media: "posts", list: [process.execPath, "posts.mjs", "list"], answer: [process.execPath, "posts.mjs", "answer"], change: { agent: "mars", guide: "posts/README.md", file: "post.json", ready: ["node", "posts.mjs", "ready"], picture: { agent: "sora", reads: [join(root, "pieces")] } } } };
   const desk = (): ChatDesk => ({
     street,
     houses: [{ ...house!, commands }],
@@ -151,7 +151,7 @@ describe("sending a post back starts Mars (step 187)", () => {
   it("H10: shows how far she is from what she did, then the new version with the note it answers", async () => {
     marsWill("finish");
     expect((await sendBack()).body.outcome).toBe("accepted");
-    await vi.waitFor(async () => expect((await postNow()).change).toEqual({ state: "working", note: NOTE, step: "building", doing: "Writing it shorter", minutes: 0 }), 8_000);
+    await vi.waitFor(async () => expect((await postNow()).change).toEqual({ state: "working", who: "Mars", note: NOTE, step: "building", doing: "Writing it shorter", minutes: 0 }), 8_000);
     letHerGoOn();
     await vi.waitFor(async () => expect(await postNow()).toMatchObject({ state: "waiting", version: "v-new", change: { state: "done", note: NOTE } }), 8_000);
   });
@@ -174,7 +174,7 @@ describe("sending a post back starts Mars (step 187)", () => {
     marsWill("NEEDS YOU: That needs a new clip.");
     letHerGoOn();
     await sendBack();
-    await vi.waitFor(async () => expect((await postNow()).change).toEqual({ state: "stuck", note: NOTE, why: "That needs a new clip." }), 8_000);
+    await vi.waitFor(async () => expect((await postNow()).change).toEqual({ state: "stuck", who: "Mars", note: NOTE, why: "That needs a new clip." }), 8_000);
     marsWill("finish");
     expect((await call("POST", "/api/posts/start", asked)).body).toEqual({ outcome: "started", words: "" });
     await vi.waitFor(async () => expect((await postNow()).change).toEqual({ state: "done", note: NOTE }), 8_000);
@@ -186,6 +186,44 @@ describe("sending a post back starts Mars (step 187)", () => {
     letHerGoOn();
     await sendBack();
     await vi.waitFor(async () => expect((await postNow()).change).toMatchObject({ state: "stuck", why: "She said it's ready, but the new version didn't come back." }), 8_000);
+  });
+
+  it("passes the picture on to Sora, who gets his workshop, his two commands and nothing else (step 192)", async () => {
+    marsWill("FOR SORA: The same window, with the lamp off.");
+    writeFileSync(join(projectFolder, "sora"), "NEEDS YOU: I need a real photo of the lamp.");
+    letHerGoOn();
+    await sendBack();
+    await vi.waitFor(async () => expect((await postNow()).change).toEqual({ state: "stuck", who: "Sora", note: NOTE, why: "I need a real photo of the lamp." }), 8_000);
+    expect(runs()).toHaveLength(2);
+    const sora = runs()[1]!;
+    const after = (flag: string) => sora[sora.indexOf(flag) + 1]!;
+    expect([after("--agent"), after("--tools")]).toEqual(["sora", "Read,Write,Edit,Glob,Bash"]);
+    expect(sora.find((word) => word.includes("The same window, with the lamp off."))).toContain(NOTE);
+    const [files, commands] = JSON.parse(after("--settings")).hooks.PreToolUse;
+    const [write, read] = files.hooks[0].command.split("'--read'");
+    expect(write).toContain(`post-studio/${PHONE_PROJECT}/${WAITING_POST.id}'`);
+    expect(write).toContain(`posts/${WAITING_POST.id}/post.json'`);
+    expect(write).not.toContain(`posts/${WAITING_POST.id}'`);
+    expect(read).toContain("/pieces'");
+    expect(commands.hooks[0].command).toMatch(new RegExp(`post-studio\\.mjs .+ 'node posts\\.mjs ready ${WAITING_POST.id}'$`));
+
+    // Trying again picks up with Sora; Mars already did her half.
+    writeFileSync(join(projectFolder, "sora"), "finish");
+    await call("POST", "/api/posts/start", asked);
+    await vi.waitFor(async () => expect((await postNow()).change).toEqual({ state: "done", note: NOTE }), 8_000);
+    expect(runs().map((args) => args[args.indexOf("--agent") + 1])).toEqual(["mars", "sora", "sora"]);
+  });
+
+  it("a new note after Sora got stuck goes to Mars first", async () => {
+    marsWill("FOR SORA: Lamp off.");
+    writeFileSync(join(projectFolder, "sora"), "NEEDS YOU: Which lamp?");
+    letHerGoOn();
+    await sendBack();
+    await vi.waitFor(async () => expect((await postNow()).change).toMatchObject({ state: "stuck", who: "Sora" }), 8_000);
+    marsWill("finish");
+    await call("POST", "/api/posts/start", { ...asked, note: "Just shorter words then." });
+    await vi.waitFor(async () => expect((await postNow()).state).toBe("waiting"), 8_000);
+    expect(runs().map((args) => args[args.indexOf("--agent") + 1])).toEqual(["mars", "sora", "mars"]);
   });
 
   it("a second tap while she works doesn't start another run", async () => {

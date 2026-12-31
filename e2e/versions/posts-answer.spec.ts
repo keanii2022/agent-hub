@@ -171,7 +171,7 @@ test("a note goes to Mars once, trimmed, and shows as changing", async ({ page }
   expect(state.answers).toEqual([{ project: "boxcutter", id: "kettle", version: "v1", choice: "change", note: NOTE }]);
 });
 
-const working = (over: object = {}) => ({ state: "working" as const, note: NOTE, step: "looking" as const, doing: null, minutes: 0, ...over });
+const working = (over: object = {}) => ({ state: "working" as const, who: "Mars", note: NOTE, step: "looking" as const, doing: null, minutes: 0, ...over });
 const steps = (page: Page) => foot(page).locator(".fix-steps li");
 const sentBack = (change: PhonePost["change"]) => madeUpPost("kettle", { state: "changing", note: NOTE, change });
 
@@ -198,7 +198,7 @@ test("Send to Mars: she shows as on it, her steps move by themselves, and the ne
 });
 
 test("Mars stuck: says why, and Try again starts her with the same note", async ({ page }) => {
-  const state = await open(page, sentBack({ state: "stuck", note: NOTE, why: "She ran out of time before she finished." }));
+  const state = await open(page, sentBack({ state: "stuck", who: "Mars", note: NOTE, why: "She ran out of time before she finished." }));
   await expect(foot(page).getByRole("alert")).toHaveText("Mars got stuckShe ran out of time before she finished. It won't go out until you see it again.");
   await expect(buttons(page)).toHaveText(["Try again", "Say it differently"]);
   await page.screenshot({ path: process.env.POSTS_SHOTS ? `${process.env.POSTS_SHOTS}/stuck.png` : test.info().outputPath("stuck.png") });
@@ -212,7 +212,7 @@ test("Mars stuck: says why, and Try again starts her with the same note", async 
 });
 
 test("Mars stuck: the note can be said differently, and stays there when it doesn't get through", async ({ page }) => {
-  const state = await open(page, sentBack({ state: "stuck", note: NOTE, why: "That needs a new clip." }));
+  const state = await open(page, sentBack({ state: "stuck", who: "Mars", note: NOTE, why: "That needs a new clip." }));
   await press(page, "Say it differently");
   await expect(box(page)).toHaveValue(NOTE);
   await box(page).fill("Just make it shorter.");
@@ -424,3 +424,22 @@ for (const size of [{ width: 393, height: 852 }, { width: 375, height: 667 }, { 
     await isAboveKeyboard(foot(page).getByRole("button", { name: "Try again" }));
   });
 }
+
+test("a picture note carries on with Sora, and he can get stuck and start again (step 192)", async ({ page }) => {
+  const state = await open(page, sentBack(working()));
+  await expect(foot(page)).toContainText("Mars is on it");
+  state.posts = [sentBack(working({ who: "Sora", step: "building", doing: "Moving the lamp, then a test picture", minutes: 12 }))];
+  await expect(foot(page)).toContainText("Sora is on it", { timeout: 10_000 });
+  await expect(foot(page)).toContainText("12 min so far. A new clip can take an hour. Moving the lamp, then a test picture");
+  await expect(steps(page)).toHaveText(["Looking", "Making it", "Checking", "Ready"]);
+  await page.screenshot({ path: process.env.POSTS_SHOTS ? `${process.env.POSTS_SHOTS}/sora.png` : test.info().outputPath("sora.png") });
+  state.posts = [sentBack({ state: "stuck", who: "Sora", note: NOTE, why: "I need a real photo of the lamp." })];
+  await expect(foot(page).getByRole("alert")).toContainText("Sora got stuckI need a real photo of the lamp.", { timeout: 10_000 });
+  state.onStart = () => {
+    state.posts = [sentBack(working({ who: "Sora" }))];
+    return { outcome: "started", words: "" };
+  };
+  await press(page, "Try again");
+  await expect(foot(page)).toContainText("Sora is on it");
+  expect(state.starts).toEqual([{ project: "boxcutter", id: "kettle", version: "v1" }]);
+});

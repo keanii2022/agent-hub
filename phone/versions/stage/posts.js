@@ -200,8 +200,8 @@ function rowWordsOf(post) {
 
 function marsWordsOf({ change = null }) {
   if (change === null) return [];
-  if (change.state === "stuck") return [make("span", "posts-bad", "Mars got stuck")];
-  return [make("span", "", change.state === "working" ? "Mars is on it" : "Mars hasn't started")];
+  if (change.state === "stuck") return [make("span", "posts-bad", `${change.who} got stuck`)];
+  return [make("span", "", change.state === "working" ? `${change.who} is on it` : "Mars hasn't started")];
 }
 
 function thumbOf(post) {

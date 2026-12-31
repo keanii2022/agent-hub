@@ -37,6 +37,8 @@ export type HousePostChange = {
   readonly file: string;
   /** Puts the reworked post back in front of the owner; the post's id goes at the end. */
   readonly ready: readonly string[];
+  /** Who makes a new picture, clip or sound when the note asks for one, and what they may look at besides the post. Without it, that's the owner's to sort out. */
+  readonly picture?: { readonly agent: string; readonly reads: readonly string[] };
 };
 
 export type WakeableHouseEntry = HouseEntry & {
@@ -190,7 +192,13 @@ export const houseLooks: Readonly<Record<string, HouseLooks>> = {
         media: "posts",
         list: ["node", "hub/posts.mjs", "list"],
         answer: ["node", "hub/posts.mjs", "answer"],
-        change: { agent: "mars", guide: "posts/README.md", file: "post.json", ready: ["node", "hub/posts.mjs", "ready"] },
+        change: {
+          agent: "mars",
+          guide: "posts/README.md",
+          file: "post.json",
+          ready: ["node", "hub/posts.mjs", "ready"],
+          picture: { agent: "sora", reads: ["~/Projects/boxcutter/assets-raw", "~/.claude/skills/night-print/tools"] },
+        },
       },
     },
   },

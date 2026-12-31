@@ -62,4 +62,10 @@ describe("the command gate", () => {
     for (const other of ["git push", `${ONLY} && git push`, `${ONLY}; ls`, `${ONLY} > out.txt`, "node hub/posts.mjs ready other", ""]) expect(running(other)).toBe("deny");
     expect(decide("{oops")).toBe("deny");
   });
+
+  it("holds a run with two commands to those two, and one with none to nothing", () => {
+    const decideWith = (commands: string[], command: string) => JSON.parse(spawnSync(process.execPath, [join(process.cwd(), COMMAND_GATE_SCRIPT), ...commands], { input: JSON.stringify({ tool_name: "Bash", tool_input: { command } }), encoding: "utf8" }).stdout).hookSpecificOutput.permissionDecision;
+    expect([ONLY, "node make.mjs", `${ONLY} && node make.mjs`, "make.mjs"].map((command) => decideWith([ONLY, "node make.mjs"], command))).toEqual(["allow", "allow", "deny", "deny"]);
+    expect([decideWith([], ""), decideWith([""], "")]).toEqual(["deny", "deny"]);
+  });
 });

@@ -1227,3 +1227,9 @@ Template:
 
 **Built:** One buzz when a scheduled post doesn't go out, misses a page, or won't reach a page it's set for.
 **Decided:** no buzz while the project itself isn't sure yet. The hub never tries again by itself (H1).
+
+## Step 192: A picture note starts Sora (2026-12-28)
+
+**Built:** Mars reads every note first. If part of it is about the picture, clip or sound, she hands that part to Sora and the post says "Sora is on it". He works in the hub's own `data/post-studio/` folder, and what he makes lands beside the post as a new file. The post comes back for an OK either way.
+**Decided:** Sora's scripts run with no internet and can only write in his own workshop. Only one Blender runs at a time. A picture gets up to 75 minutes. Old pictures are never overwritten.
+**Good to know:** the scenes for the Dec 31 post were copied into the workshop by hand, so a small tweak to it doesn't start from nothing. New posts keep theirs there by themselves.
